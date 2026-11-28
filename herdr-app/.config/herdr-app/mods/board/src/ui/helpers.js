@@ -1,6 +1,6 @@
 // Which tones and tints these helpers take: tones.js.
 
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState } from "gpui-base";
 import { knownAgents, layout, notify, panes, settings, spaces } from "herdr";
 import { COPPER_HUES, MOD, andJoined, cardType, firstLine } from "../shared.js";
@@ -104,8 +104,11 @@ export const inPlace = (from, to) => !from || !to || Math.hypot(to.x - from.x, t
 // herdr before 0.1.18 has no on_window_mouse_up.
 export const observesReleases = (el) => typeof el.on_window_mouse_up === "function";
 
-export const SPINNER_FRAMES = ["◐", "◓", "◑", "◒"];
-export const spinner = () => div().frames(SPINNER_FRAMES, 150);
+// From the application root (gpui-kit's svg).
+export const REFRESH_ICON = "mods/board/refresh.svg";
+export const SPIN_MS = 1000;
+// The refresh button's icon, turning, in the text color where it stands.
+export const spinner = (size = 12) => svg(REFRESH_ICON).size(size).flex_none().spin(SPIN_MS);
 export const LOADING = "lädt …";
 export const loadingLine = (t, text = LOADING) => h_flex().gap(8).text_size(12).text_color(t.muted).child(spinner()).child(text);
 

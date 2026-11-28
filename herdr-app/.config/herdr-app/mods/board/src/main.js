@@ -246,7 +246,7 @@ import { AGENT_STATUS, itemSessions, placeKey, placed, readClaudeSessions, secon
 import { makeSources } from "./sources/index.js";
 import { readProjectMeta } from "./sources/github.js";
 import { keptRelated, lineAt, lineCount, lineId, lineIndex, lineNow, pathLabel, pickedLine, relatedLines, sectionOf, stepLine, wholeSection } from "./related.js";
-import { store, boardShown, inPlace, observesReleases, shownOf, button, detailSection, detailWidth, selectedLook, sessionReasons, spinner, toggleSwitch, CANDIDATE, DETAIL_MIN_W, DETAIL_MAX_W } from "./ui/helpers.js";
+import { store, boardShown, inPlace, observesReleases, shownOf, button, detailSection, detailWidth, selectedLook, sessionReasons, spinner, toggleSwitch, CANDIDATE, REFRESH_ICON, SPIN_MS, DETAIL_MIN_W, DETAIL_MAX_W } from "./ui/helpers.js";
 import { layers } from "./ui/layer.js";
 import { NOTE_TONES, toneColor } from "./ui/tones.js";
 import { SHAPES } from "./ui/shapes/index.js";
@@ -333,8 +333,6 @@ export * from "./ui/settings/draw.js";
 
 const TICK_MS = 30000;
 export const PREFETCH_GAP_MS = 1500;
-// From the application root (gpui-kit's svg).
-export const REFRESH_ICON = "mods/board/refresh.svg";
 // on_mouse_down_out fires for each of them.
 const OUTSIDE_BUTTONS = ["left", "right", "middle", "back", "forward"];
 // How often a copy looks whether it shows (watchShown). herdr draws, and so
@@ -2285,7 +2283,7 @@ export default class Board extends View {
       .when(Boolean(reading), (el) => el.child(div().id("reading").flex_none().text_size(12).text_color(t.muted).child(reading)))
       .when(Boolean(age), (el) => el.child(div().id("age").flex_none().text_size(12).text_color(t.muted).child(age)))
       .when(Boolean(unsaved), (el) => el.child(div().id("unsaved").flex_none().text_size(12).text_color(t.dim).child(unsaved)))
-      .child(button(t, "refresh", svg(REFRESH_ICON).size(14).when(Boolean(st?.loading), (el) => el.spin(1000)), false, (cx) => this.reload(cx)));
+      .child(button(t, "refresh", svg(REFRESH_ICON).size(14).when(Boolean(st?.loading), (el) => el.spin(SPIN_MS)), false, (cx) => this.reload(cx)));
     return v_flex().id("top-bar").flex_none().border_b(1).border_color(t.border).child(nav).child(tools);
   }
 
@@ -2400,7 +2398,7 @@ export default class Board extends View {
   main(t, mono, view, st) {
     const box = v_flex().flex_1().min_w(0).min_h(0);
     const message = (text) => box.child(div().p(20).text_color(t.muted).child(text));
-    const loading = () => box.child(h_flex().id("loading").p(20).gap(8).text_color(t.muted).child(spinner()).child("Lädt …"));
+    const loading = () => box.child(h_flex().id("loading").p(20).gap(8).text_color(t.muted).child(spinner(14)).child("Lädt …"));
     if (!this.config) return this.configErrors.length ? message(`Keine gültige Ansicht in ${CONFIG_NAME}.json`) : loading();
     if (!view) return message("Keine Ansicht verfügbar");
     const shape = this.shape(view);

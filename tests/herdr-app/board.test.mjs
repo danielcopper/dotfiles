@@ -5238,13 +5238,20 @@ function pageWith(moved, from, to, next, options) {
 // tender#3005 and #3007 (Ready in github-board.json) in Backlog.
 const IN_BACKLOG = { PVTI_rec5: "Backlog", PVTI_rec6: "Backlog" };
 const backlogPage = (...args) => pageWith(IN_BACKLOG, ...args);
+// Whether `el` is the spinner: the refresh button's icon, turning.
+const isSpinner = (el) => el?.kind === "svg" && el.with.path?.[0] === board.REFRESH_ICON && el.styles.includes("spin");
 // Whether a spinner turns in `el`.
-const turns = (el) => Boolean(el?.with?.frames) || (el?.kids ?? []).some(turns);
+const turns = (el) => isSpinner(el) || (el?.kids ?? []).some(turns);
+const spinnerSizes = (el) => (isSpinner(el) ? [el.with.size[0]] : (el?.kids ?? []).flatMap(spinnerSizes));
+// The shown column `name` as the board draws it now, null where it draws none.
+function columnElement(b, name) {
+  const at = b.navColumns(b.view()).findIndex((c) => c.name === name);
+  return at < 0 ? null : byId(b.render(), `col-${at}`);
+}
 // How the board draws its shown column `name` now: null where it draws none,
 // else its texts and whether a spinner turns in it.
 function drawnColumn(b, name) {
-  const at = b.navColumns(b.view()).findIndex((c) => c.name === name);
-  const el = at < 0 ? null : byId(b.render(), `col-${at}`);
+  const el = columnElement(b, name);
   return el && { texts: texts(el), spins: turns(el) };
 }
 const shownNames = (b) => b.navColumns(b.view()).map((c) => c.name);
@@ -5328,6 +5335,7 @@ test("UI: a column shown again draws while the columns shown before have no card
   assert.equal(byId(b.render(), "columns"), null, "no card: the board says so in place of its columns");
   await click(b, cx, "show-opt-backlog");
   assert.deepEqual(drawnColumn(b, "Backlog"), { texts: ["Backlog", "", "Lädt …"], spins: true });
+  assert.deepEqual(spinnerSizes(columnElement(b, "Backlog")), [12], "beside its 12 px text");
   await host.answer("gh", ghFailed, isBoardCall);
   assert.equal(st().error, "GitHub antwortete mit HTTP 502: Bad Gateway");
   assert.deepEqual(drawnColumn(b, "Backlog"), { texts: ["Backlog", "", "Karten nicht gelesen – r liest neu"], spins: false });
@@ -5343,6 +5351,7 @@ test("UI: on a board with swimlanes a column shown again has the spinner in its 
   const look = (name) => [texts(head(name)), turns(head(name))];
   await click(b, cx, "show-opt-backlog");
   assert.deepEqual([look("Backlog"), look("Ready")], [[["Backlog", "265"], true], [["Ready", "3"], false]]);
+  assert.deepEqual(spinnerSizes(head("Backlog")), [12], "beside the 12 px count");
   await host.answer("gh", ghFailed, isBoardCall);
   assert.deepEqual([look("Backlog"), look("Ready")], [[["Backlog", "265", "nicht gelesen – r liest neu"], false], [["Ready", "3"], false]], "no read runs: no spinner");
   await press(b, cx, "r");
@@ -19345,13 +19354,17 @@ test("each gh, az and sh run logs one line: what it ran for, its view and how lo
   assert.equal(board.callLine("gh", undefined, 3, "ok"), "board: gh call 3 ms ok view=-");
 });
 
-test("UI: „Lädt …“ in an empty view has a spinner before it; the ↻ turns while a read of the shown view runs, also over data, not for a prefetch of another view", async () => {
+test("UI: „Lädt …“ in an empty view has the spinner before it, the ↻ turning as the refresh button's does, a little larger than the 12 px places; the ↻ turns while a read of the shown view runs, also over data, not for a prefetch of another view", async () => {
   const { b, cx, host } = await bootBoard();
+  const t = copperTheme("dark");
+  host.theme = () => t;
   let root = b.render();
   const loading = byId(root, "loading");
-  assert.deepEqual(loading.kids[0].with.frames, [["◐", "◓", "◑", "◒"], 150]);
+  const icon = byId(root, "refresh").kids[0];
+  assert.ok(isSpinner(loading.kids[0]));
+  assert.deepEqual([loading.kids[0].with.spin, loading.kids[0].with.size, loading.with.text_color[0]], [icon.with.spin, [14], t.muted]);
   assert.equal(loading.kids[1], "Lädt …");
-  assert.deepEqual([refreshSpins(root), byId(root, "refresh").kids[0].with.path[0]], [true, "mods/board/refresh.svg"]);
+  assert.deepEqual([refreshSpins(root), icon.with.path[0]], [true, "mods/board/refresh.svg"]);
   assert.equal(byId(root, "age"), null, "a view never read names no age");
   await host.answer("gh", ok(fixture("github-board.json")));
   root = b.render();
@@ -19367,6 +19380,18 @@ test("UI: „Lädt …“ in an empty view has a spinner before it; the ↻ turn
   assert.match(readFileSync(join(modDir, "refresh.svg"), "utf8"), /^<svg [^>]*stroke="currentColor"/, "tinted with the text color");
 });
 
+test("the spinner is the refresh button's icon turning, 12 px by default and without a color of its own; a loading line sets it beside its 12 px text in the muted color; the board's code draws no frames and no spinner glyph", async () => {
+  await bootBoard();
+  const t = copperTheme("dark");
+  const icon = board.spinner();
+  assert.deepEqual([icon.kind, icon.with.path, icon.with.size, icon.with.spin, icon.styles.includes("flex_none")], ["svg", [board.REFRESH_ICON], [12], [board.SPIN_MS], true]);
+  assert.equal("text_color" in icon.with, false, "the color of where it stands: refresh.svg strokes in currentColor");
+  const line = board.loadingLine(t);
+  assert.deepEqual([isSpinner(line.kids[0]), line.with.text_size, line.with.text_color, line.kids[1]], [true, [12], [t.muted], board.LOADING]);
+  const code = readFileSync(mainPath, "utf8");
+  assert.deepEqual([/\.frames\(/.test(code), /[◐◓◑◒⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u.test(code)], [false, false], "no frames, no spinner glyph");
+});
+
 // unseen: the count stands invisible in its place under the spinner.
 function tabCount(b, id) {
   const slot = byId(b.render(), `tab-${id}`).kids.at(-1);
@@ -19376,9 +19401,11 @@ function tabCount(b, id) {
 }
 const SPINS_ALONE = { texts: [], spins: true, unseen: false };
 
-test("UI: a tab shows the spinner in its count's place while a read of its view runs, the shown tab's and the prefetch's: alone without data, over the count kept unseen with data; the count comes back once the read ends", async () => {
+test("UI: a tab shows the spinner in its count's place, as large as the count, while a read of its view runs, the shown tab's and the prefetch's: alone without data, over the count kept unseen with data; the count comes back once the read ends", async () => {
   const { b, cx, host } = await bootBoard();
+  const slotSpinners = (id) => spinnerSizes(byId(b.render(), `tab-${id}`).kids.at(-1));
   assert.deepEqual([tabCount(b, MINE_TAB), tabCount(b, OTHER_TAB)], [SPINS_ALONE, { texts: [""], spins: false, unseen: false }], "the shown tab's first read");
+  assert.deepEqual(slotSpinners(MINE_TAB), [12], "as large as the 12 px count");
   await host.answer("gh", ok(fixture("github-board.json")), isMineCall);
   assert.deepEqual(tabCount(b, MINE_TAB), { texts: ["6"], spins: false, unseen: false });
   await cx.fire();
@@ -19389,6 +19416,7 @@ test("UI: a tab shows the spinner in its count's place while a read of its view 
   advance(3 * MIN);
   await cx.tick();
   assert.deepEqual(tabCount(b, MINE_TAB), { texts: ["6"], spins: true, unseen: true }, "the refresh every refreshMinutes, over data");
+  assert.deepEqual(slotSpinners(MINE_TAB), [12], "over the count, as large");
   assert.ok(byId(b.render(), `tab-${MINE_TAB}`).kids.at(-1).styles.includes("flex_none"), "the name gives way, not the count's place");
   await host.answer("gh", ok(fixture("github-board.json")), isMineCall);
   assert.deepEqual(tabCount(b, MINE_TAB), { texts: ["6"], spins: false, unseen: false });
@@ -19746,8 +19774,11 @@ test("UI: a repo turned off in the Issues tab goes at once and is left out of th
   assert.deepEqual(st().data.readHidden, ["sample-user/tender"]);
   await toggleInRepoMenu(b, cx, "tender");
   assert.equal(host.open("gh").filter((c) => isIssuesCall(c.args)).length, 1, "read again");
+  host.theme = () => copperTheme("dark");
   const waiting = issueRows(b).at(-1);
   assert.deepEqual([waiting.with.id[0], texts(waiting), turns(waiting)], ["group-repo:sample-user/tender", ["tender", "", "Lädt …"], true]);
+  const muted = copperTheme("dark").muted;
+  assert.deepEqual([waiting.kids.find(isSpinner).with.text_color?.[0], waiting.kids.at(-1).with.text_color[0]], [muted, muted], "in the color of „Lädt …“");
   assert.deepEqual((await repoMenuNow(b, cx)).map((r) => r.slice(2, 4)), [["atlas", "2"], ["quiet", "0"], ["tender", ""]], "no count while it waits");
   await host.answer("gh", { code: 1, stdout: "", stderr: "gh: Something went wrong\n" }, isIssuesCall);
   assert.deepEqual(texts(issueRows(b).at(-1)), ["tender", "", "nicht gelesen – r liest neu"]);

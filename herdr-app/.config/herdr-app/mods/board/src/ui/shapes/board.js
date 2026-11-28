@@ -24,8 +24,8 @@ import { moveCardTo, unclearMoveLines } from "../../actions/move.js";
 import { tellOutcomes } from "../../actions/write.js";
 import { unclearAssignLines } from "../../actions/assign.js";
 import {
-  CARD_EDGE, button, cardEdge, cardEnd, cardFoot, cardHead, cardMeta, chip, columnHead, footLines, groupHead, inPlace, labelChip, selectedLook, showsMeta, shownOf, spinner, statusPill, typeChip,
-  typeLine, unzoomed,
+  CARD_EDGE, button, cardEdge, cardEnd, cardFoot, cardHead, cardMeta, chip, columnHead, footLines, groupHead, inPlace, labelChip, loadingLine, selectedLook, showsMeta, shownOf,
+  spinner, statusPill, typeChip, typeLine, unzoomed,
 } from "../helpers.js";
 import { NOTE_TONES, dropBg, toneColor } from "../tones.js";
 import { spanStarts } from "../../scroll.js";
@@ -214,8 +214,8 @@ function headCount(col) {
 }
 
 function cardsComing(b, t, st) {
-  const line = h_flex().flex_none().gap(8).text_size(12).text_color(t.muted);
-  return st.loading ? line.child(spinner()).child("Lädt …") : line.child(`Karten nicht gelesen – ${b.keyShown("reload")} liest neu`);
+  if (st.loading) return loadingLine(t, "Lädt …").flex_none();
+  return div().flex_none().text_size(12).text_color(t.muted).child(`Karten nicht gelesen – ${b.keyShown("reload")} liest neu`);
 }
 
 function laneHeadCount(b, st, col) {

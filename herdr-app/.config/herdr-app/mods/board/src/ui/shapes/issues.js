@@ -106,7 +106,7 @@ function drawIssues(b, t, mono, view, st) {
     const head = groupHead(t, l.group, l.waiting ? "" : shownOf(l.shown, l.held)).id(`group-${l.group.id}`).h(ISSUE_GROUP_H).px(20);
     if (!l.waiting) return head;
     const said = div().text_size(12).text_color(t.muted);
-    return st.loading ? head.child(spinner()).child(said.child("Lädt …")) : head.child(said.child(`nicht gelesen – ${b.keyShown("reload")} liest neu`));
+    return st.loading ? head.child(spinner().text_color(t.muted)).child(said.child("Lädt …")) : head.child(said.child(`nicht gelesen – ${b.keyShown("reload")} liest neu`));
   };
   const list = windowedLines(issuesState(b), "issue-rows", lines, lines.map(issueLineHeight), (l) => (l.row ? row(l.row) : groupRow(l)));
   const box = v_flex().id("issues-box").flex_1().min_h(0);

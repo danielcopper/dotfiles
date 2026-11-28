@@ -7011,8 +7011,11 @@ export const inPlace = (from, to) => !from || !to || Math.hypot(to.x - from.x, t
 // herdr before 0.1.18 has no on_window_mouse_up.
 export const observesReleases = (el) => typeof el.on_window_mouse_up === "function";
 
-export const SPINNER_FRAMES = ["◐", "◓", "◑", "◒"];
-export const spinner = () => div().frames(SPINNER_FRAMES, 150);
+// From the application root (gpui-kit's svg).
+export const REFRESH_ICON = "mods/board/refresh.svg";
+export const SPIN_MS = 1000;
+// The refresh button's icon, turning, in the text color where it stands.
+export const spinner = (size = 12) => svg(REFRESH_ICON).size(size).flex_none().spin(SPIN_MS);
 export const LOADING = "lädt …";
 export const loadingLine = (t, text = LOADING) => h_flex().gap(8).text_size(12).text_color(t.muted).child(spinner()).child(text);
 
@@ -12069,8 +12072,8 @@ function headCount(col) {
 }
 
 function cardsComing(b, t, st) {
-  const line = h_flex().flex_none().gap(8).text_size(12).text_color(t.muted);
-  return st.loading ? line.child(spinner()).child("Lädt …") : line.child(`Karten nicht gelesen – ${b.keyShown("reload")} liest neu`);
+  if (st.loading) return loadingLine(t, "Lädt …").flex_none();
+  return div().flex_none().text_size(12).text_color(t.muted).child(`Karten nicht gelesen – ${b.keyShown("reload")} liest neu`);
 }
 
 function laneHeadCount(b, st, col) {
@@ -12452,7 +12455,7 @@ function drawIssues(b, t, mono, view, st) {
     const head = groupHead(t, l.group, l.waiting ? "" : shownOf(l.shown, l.held)).id(`group-${l.group.id}`).h(ISSUE_GROUP_H).px(20);
     if (!l.waiting) return head;
     const said = div().text_size(12).text_color(t.muted);
-    return st.loading ? head.child(spinner()).child(said.child("Lädt …")) : head.child(said.child(`nicht gelesen – ${b.keyShown("reload")} liest neu`));
+    return st.loading ? head.child(spinner().text_color(t.muted)).child(said.child("Lädt …")) : head.child(said.child(`nicht gelesen – ${b.keyShown("reload")} liest neu`));
   };
   const list = windowedLines(issuesState(b), "issue-rows", lines, lines.map(issueLineHeight), (l) => (l.row ? row(l.row) : groupRow(l)));
   const box = v_flex().id("issues-box").flex_1().min_h(0);
@@ -13923,8 +13926,6 @@ export function drawSettingsPage(b, t, mono) {
 
 const TICK_MS = 30000;
 export const PREFETCH_GAP_MS = 1500;
-// From the application root (gpui-kit's svg).
-export const REFRESH_ICON = "mods/board/refresh.svg";
 // on_mouse_down_out fires for each of them.
 const OUTSIDE_BUTTONS = ["left", "right", "middle", "back", "forward"];
 // How often a copy looks whether it shows (watchShown). herdr draws, and so
@@ -15875,7 +15876,7 @@ export default class Board extends View {
       .when(Boolean(reading), (el) => el.child(div().id("reading").flex_none().text_size(12).text_color(t.muted).child(reading)))
       .when(Boolean(age), (el) => el.child(div().id("age").flex_none().text_size(12).text_color(t.muted).child(age)))
       .when(Boolean(unsaved), (el) => el.child(div().id("unsaved").flex_none().text_size(12).text_color(t.dim).child(unsaved)))
-      .child(button(t, "refresh", svg(REFRESH_ICON).size(14).when(Boolean(st?.loading), (el) => el.spin(1000)), false, (cx) => this.reload(cx)));
+      .child(button(t, "refresh", svg(REFRESH_ICON).size(14).when(Boolean(st?.loading), (el) => el.spin(SPIN_MS)), false, (cx) => this.reload(cx)));
     return v_flex().id("top-bar").flex_none().border_b(1).border_color(t.border).child(nav).child(tools);
   }
 
@@ -15990,7 +15991,7 @@ export default class Board extends View {
   main(t, mono, view, st) {
     const box = v_flex().flex_1().min_w(0).min_h(0);
     const message = (text) => box.child(div().p(20).text_color(t.muted).child(text));
-    const loading = () => box.child(h_flex().id("loading").p(20).gap(8).text_color(t.muted).child(spinner()).child("Lädt …"));
+    const loading = () => box.child(h_flex().id("loading").p(20).gap(8).text_color(t.muted).child(spinner(14)).child("Lädt …"));
     if (!this.config) return this.configErrors.length ? message(`Keine gültige Ansicht in ${CONFIG_NAME}.json`) : loading();
     if (!view) return message("Keine Ansicht verfügbar");
     const shape = this.shape(view);
