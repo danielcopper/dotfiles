@@ -203,8 +203,9 @@
 // related.js (the items related to an item, read when its details open: what
 // is kept, their lines), description.js (a description as drawn, without
 // anything it could load), scroll.js (how the details scroll; the sums a
-// board column shares), sources/ (GitHub; Azure in sources/azure/:
-// common.js, sprint.js, backlog.js, related.js, index.js), tools.js
+// board column shares), sources/ (GitHub: github.js, and github-search.js
+// its search syntax for the filter; Azure in sources/azure/: common.js,
+// sprint.js, backlog.js, related.js, index.js), tools.js
 // (running gh and az, a log line each), loading.js (the saved state, what a
 // load draws before its end, the prefetch's order, the top bar's words for a
 // read), sessions.js (an item's sessions: the places in herdr and the
@@ -235,7 +236,7 @@ import { CHANGED_MEANWHILE, CHANGED_SINCE, ORIGIN, pathText, readSettings, sameA
 import { hiddenColumns, hiddenKey, isDue, pendingMoves, sameNames, storedHiddenMoves, withHidden } from "./kinds/board.js";
 import { readStoredFolds } from "./kinds/sprint.js";
 import { kindOf, viewKind } from "./kinds/index.js";
-import { matches, shows, navigate, columnOf, edgeOf, placeOf, selectionAfter } from "./select.js";
+import { NO_FACTS, filterRemarks, matches, shows, navigate, columnOf, edgeOf, placeOf, selectionAfter } from "./select.js";
 import {
   contextViews, contextsOf, firstContextOf, firstViewId, goneProjects, hasViews, tabViewName, pick, projectKey, tabView, viewOf, viewsOf, hasViewSwitch, shownContextMoves, shownIndex, sourceName, stepIndex, tabViewAfter, tabViewKey, viewsOfTab,
 } from "./contexts.js";
@@ -281,6 +282,7 @@ export * from "./related.js";
 export * from "./description.js";
 export * from "./scroll.js";
 export * from "./sources/github.js";
+export * from "./sources/github-search.js";
 export * from "./sources/azure/common.js";
 export * from "./sources/azure/sprint.js";
 export * from "./sources/azure/backlog.js";
@@ -357,6 +359,9 @@ export const BAND_MS = 100;
 // Why "nur meine" cannot tell one's own items, where the source has no words
 // of its own for it (noViewer): it did not name the login it read as.
 const NO_VIEWER = "die Quelle hat nicht gesagt, als wer sie gelesen wurde";
+
+const FILTER_PLACEHOLDER = "Filter: Text in Titel, Schlüssel, Labels …";
+
 // Keys the board binds in its own key context. herdr binds Tab and
 // shift-Tab app-wide (gpui-kit's ShellRoot), to moving the keyboard to the
 // next or previous tab stop, and runs a matching binding's action before
@@ -437,6 +442,7 @@ export default class Board extends View {
     this.mine = store.get("mine") === true;
     this.filterText = "";
     this.filtering = false;
+    this.filterFocus = null; // the filter field that has the keyboard
     this.modal = null; // a dialog: { kind, … }, its kind a key of MODALS
     this.notice = null; // { text, level }
     this.drag = null; // { key, from, at }: `at` where it was pressed
@@ -444,6 +450,8 @@ export default class Board extends View {
     this.over = null; // the column index under a drag
     this.paths = toolPaths(exec);
     this.sources = makeSources(this.paths);
+    this.qualifierSources = new Set(Object.keys(this.sources).filter((id) => this.sources[id].takesQualifiers));
+    this.factsOf = new WeakMap();
     // Loaders asked to refresh while one of their views (together) read; a per-view `again` would make the views restart one another.
     this.againTogether = new Set();
     // What each shape keeps per Board, by shape name (state(),
@@ -463,20 +471,28 @@ export default class Board extends View {
     this.claudeReading = false;
     this.claudeSeen = null;
     this.drawnSessions = null;
-    this.filterInput = InputState.new({ placeholder: "Filter: Text in Titel, Schlüssel, Labels …" });
-    this.filterInput.on("change", (_e, cx) => {
-      this.filterText = this.filterInput.value();
-      cx.notify();
-    });
-    this.filterInput.on("focus", (_e, cx) => {
-      this.filtering = true;
-      cx.notify();
-    });
-    this.filterInput.on("blur", (_e, cx) => {
-      this.filtering = false;
-      cx.notify();
-    });
-    this.filterInput.on("submit", () => this.handle.focus());
+    // One field per placeholder: herdr sets a placeholder only when it makes the field.
+    const placeholders = new Set([FILTER_PLACEHOLDER, ...Object.values(this.sources).map((s) => s.filterPlaceholder).filter(Boolean)]);
+    this.filterInputs = new Map([...placeholders].map((placeholder) => [placeholder, InputState.new({ placeholder })]));
+    for (const input of this.filterInputs.values()) {
+      input.on("change", (_e, cx) => {
+        this.setFilterText(input.value(), input);
+        cx.notify();
+      });
+      input.on("focus", (_e, cx) => {
+        this.filterFocus = input;
+        this.filtering = true;
+        cx.notify();
+      });
+      // The field a view switch leaves may tell its blur after the shown one took the keyboard.
+      input.on("blur", (_e, cx) => {
+        if (this.filterFocus !== input) return;
+        this.filterFocus = null;
+        this.filtering = false;
+        cx.notify();
+      });
+      input.on("submit", () => this.handle.focus());
+    }
     if (checking()) return;
     // A copy that is not shown (a reload of a background tab, or the layer's
     // copy behind the tab's content) leaves the keyboard where it is.
@@ -1581,10 +1597,34 @@ export default class Board extends View {
 
   // ---- what is shown ----
 
-  // Whether an item of `data` shows: it matches the filter and, with "nur
-  // meine" on, is one's own.
   visible(item, data) {
-    return shows(item, this.filterText, this.mine, data.viewer);
+    return shows(item, this.filterText, this.mine, this.filterFacts(data));
+  }
+
+  // What `data` says for the filter's qualifiers (select.js's NO_FACTS).
+  filterFacts(data) {
+    if (!data) return NO_FACTS;
+    if (!this.factsOf.has(data)) {
+      const shape = SHAPES[data.shape];
+      this.factsOf.set(data, { takesQualifiers: this.qualifierSources.has(data.source), viewer: data.viewer ?? null, openOrClosed: shape?.openOrClosed?.(data) ?? null, readsNoLabels: Boolean(shape?.readsNoLabels) });
+    }
+    return this.factsOf.get(data);
+  }
+
+  get filterInput() {
+    return this.filterInputs.get(this.sources[this.view()?.source]?.filterPlaceholder ?? FILTER_PLACEHOLDER);
+  }
+
+  setFilterText(text, from = null) {
+    this.filterText = text;
+    for (const input of this.filterInputs.values()) if (input !== from) input.set_value(text);
+  }
+
+  filterRemark(view, st) {
+    if (!this.qualifierSources.has(view?.source) || !this.filterText.trim()) return null;
+    const read = Boolean(st?.data) && SHAPES[st.data.shape]?.loads !== false;
+    const remarks = filterRemarks(this.filterText, read ? this.filterFacts(st.data) : null);
+    return remarks.length ? remarks.join(" · ") : null;
   }
 
   // The view's columns as navigate takes them (a list as one).
@@ -1683,6 +1723,7 @@ export default class Board extends View {
     if (v) this.restore(v);
     if (v && !st.loading && (!st.data || refreshDue(st, Date.now(), this.config.refreshMinutes * 60000))) this.refresh(v, cx);
     if (v && !this.loader(v)) this.schedulePrefetch(cx);
+    if (this.filtering && this.filterFocus !== this.filterInput) this.filterInput.focus();
     cx.notify();
   }
 
@@ -2063,10 +2104,8 @@ export default class Board extends View {
     if (k === "escape") {
       if (st?.detail) st.detail = false;
       else if (this.notice) this.notice = null;
-      else if (this.filterText) {
-        this.filterInput.set_value("");
-        this.filterText = "";
-      } else layers.leaveLayer();
+      else if (this.filterText) this.setFilterText("");
+      else layers.leaveLayer();
       return done();
     }
     if (!view) return;
@@ -2251,6 +2290,7 @@ export default class Board extends View {
     const context = this.context();
     const tab = this.tab();
     const solo = view && st?.data ? this.shape(view).soloSwitch?.(this, st) : null;
+    const remark = this.filterRemark(view, st);
     const row = () => h_flex().gap(12).px(16).items_center();
     let nav = row().pt(8).pb(4);
     if (!context) nav = nav.child(div().flex_none().text_size(15).font_semibold().child("Board"));
@@ -2280,7 +2320,8 @@ export default class Board extends View {
           .id("filter")
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .child(div().text_color(t.dim).child("/"))
-          .child(Input.new(this.filterInput).flex_1().text_size(12.5).text_color(t.foreground)),
+          .child(Input.new(this.filterInput).flex_1().text_size(12.5).text_color(t.foreground))
+          .when(Boolean(remark), (el) => el.child(div().id("filter-remark").flex_none().text_size(12).text_color(toneColor(t, NOTE_TONES.warning)).child(remark))),
       )
       .when(Boolean(reading), (el) => el.child(div().id("reading").flex_none().text_size(12).text_color(t.muted).child(reading)))
       .when(Boolean(age), (el) => el.child(div().id("age").flex_none().text_size(12).text_color(t.muted).child(age)))
@@ -2415,13 +2456,13 @@ export default class Board extends View {
     return shown.child(shape.render(this, t, mono, view, st));
   }
 
-  // With "nur meine" on and no login the data was read as: what the text
-  // filter leaves but "nur meine" hides only for want of that login (not
-  // from a search of one's own) is said, with what still shows, and why:
-  // the data's own words (noViewer) where it has them, else its source's.
+  // With "nur meine" on and no login the data was read as: what the filter
+  // leaves but "nur meine" hides only for want of that login (not from a
+  // search of one's own) is said, with what still shows, and why: the data's
+  // own words (noViewer) where it has them, else its source's.
   noViewerWarning(view, st, shape) {
     if (!this.mine || !st.data || st.data.viewer) return [];
-    const left = shape.items(st.data).filter((i) => matches(i, this.filterText));
+    const left = shape.items(st.data).filter((i) => matches(i, this.filterText, this.filterFacts(st.data)));
     if (!left.some((i) => !i.ownByQuery)) return [];
     const what = left.some((i) => i.ownByQuery) ? "nur Treffer eigener Suchen" : "nichts";
     return [`„nur meine“ zeigt ${what}: ${st.data.noViewer ?? this.sources[view.source].noViewer ?? NO_VIEWER}`];

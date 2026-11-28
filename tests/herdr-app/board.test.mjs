@@ -2105,6 +2105,102 @@ test("the filter keeps cards holding every word, in title, key, repo, labels or 
   assert.equal(all("").length, 6);
 });
 
+// A GitHub issue as the filter's qualifiers read it.
+const qualItem = (extra = {}) => ({
+  source: "github", kind: "issue", number: 1, repo: "sample-user/tender", repoShort: "tender", title: "Page through long lists", author: "Sample-Contributor",
+  assignees: ["Sam Ple"], assigneeLogins: ["sample-user"], labels: ["bug", "good first issue"], ...extra,
+});
+// What a GitHub view's data says for the qualifiers (Board.filterFacts).
+const githubFacts = (at = {}) => ({ ...board.NO_FACTS, takesQualifiers: true, ...at });
+const qualMatches = (text, item = qualItem(), viewer = "sample-user", openOrClosed = null) => board.matches(item, text, githubFacts({ viewer, openOrClosed }));
+
+test("on a GitHub item the filter takes author:, assignee:, label: and repo: case-insensitively, - negating one, all of them and the words holding", () => {
+  const m = qualMatches;
+  assert.deepEqual([m("author:sample-contributor"), m("AUTHOR:SAMPLE-CONTRIBUTOR"), m("author:sample-user"), m("author:sample")], [true, true, false, false], "author: by the whole login");
+  assert.deepEqual([m("assignee:Sample-User"), m("assignee:sam"), m("assignee:someone")], [true, false, false], "assignee: by login");
+  assert.deepEqual([m("label:BUG"), m('label:"Good First Issue"'), m("label:good"), m("label:bug label:docs"), m('label:bug label:"good first issue"')], [true, true, false, false, true], "label: by the whole name, quoted with spaces, every one holding");
+  assert.deepEqual([m("repo:sample-user/tender"), m("repo:Tender"), m("repo:sample-other/tender"), m("repo:atlas"), m("repo:tender", qualItem({ repo: "", repoShort: "" }))], [true, true, false, false, false], "repo: by owner/name or the name alone");
+  assert.deepEqual([m("-label:bug"), m("-label:docs"), m("-author:sample-contributor"), m("-repo:atlas")], [false, true, false, true], "- negates");
+  assert.deepEqual([m("page label:bug"), m("LISTS -label:docs assignee:sample-user"), m("nothing label:bug"), m("page label:docs")], [true, true, false, false], "with the words, as wordsMatch takes them");
+});
+
+test("on a GitHub item label: takes a comma list as GitHub does, holding where any of its labels does, quoted ones too", () => {
+  const m = qualMatches;
+  assert.deepEqual([m("label:docs,BUG"), m("LABEL:docs,bug"), m("label:docs,wip"), m('label:docs,"Good First Issue"'), m('label:"docs","good first issue"'), m('label:"docs","wip"')], [true, true, false, true, true, false]);
+  assert.deepEqual([m("-label:docs,bug"), m("-label:docs,wip"), m("label:docs,bug label:wip"), m("label:,bug"), m("label:bug,")], [false, true, false, true, true], "negated, with other labels, an empty value left out");
+  assert.deepEqual([m("author:sample-contributor,x"), m("repo:tender,atlas")], [false, false], "only label: takes a list");
+  const remarks = (text) => board.filterRemarks(text, githubFacts({ viewer: "sample-user" }));
+  assert.deepEqual([remarks('label:"docs","good first'), remarks('label:docs,"good first issue" page'), remarks("label:,")], [["label: Anführungszeichen nicht geschlossen"], [], ["label: ohne Wert"]]);
+  assert.deepEqual([m('label:docs,"good first issue'), m('label:docs,"good first')], [true, false], "an unclosed quote in the list runs to the end");
+});
+
+test("on a GitHub item @me in author: and assignee: is the login the data was read as and holds for none without one; a bare @me is a word", () => {
+  const m = qualMatches;
+  assert.deepEqual([m("author:@me", qualItem(), "sample-contributor"), m("assignee:@me"), m("assignee:@ME", qualItem(), "SAMPLE-USER"), m("author:@me")], [true, true, true, false]);
+  assert.deepEqual([m("assignee:@me", qualItem(), null), m("author:@me", qualItem(), null), m("-assignee:@me", qualItem(), null)], [false, false, true], "without a login");
+  assert.deepEqual([m("@me"), m("@me", qualItem({ title: "ask @me" }))], [false, true], "a bare @me");
+  assert.equal(m("label:@me", qualItem({ labels: ["@me"] }), null), true, "label: names a label");
+});
+
+test("on a GitHub item is:open and is:closed hold by the state its view's search holds the items to, and for none where it holds them to neither", () => {
+  const m = qualMatches;
+  assert.deepEqual([m("is:open", qualItem(), "x", "open"), m("is:closed", qualItem(), "x", "open"), m("IS:Closed", qualItem(), "x", "closed"), m("-is:open", qualItem(), "x", "closed")], [true, false, true, true]);
+  assert.deepEqual([m("is:open"), m("is:closed"), m("-is:open")], [false, false, true], "a view that does not say");
+});
+
+test("a GitHub qualifier the filter does not take, one without a value and any other word with a colon match as text; an Azure item takes the whole filter as text", () => {
+  const m = qualMatches;
+  assert.deepEqual([m("milestone:v1"), m("milestone:v1", qualItem({ title: "plan milestone:v1" })), m("is:pr"), m("is:pr", qualItem({ title: "is:pr" }))], [false, true, false, true], "an unknown one");
+  assert.deepEqual([m("author:"), m("author:", qualItem({ title: "author: me" })), m('label:""', qualItem({ title: 'label:""' }))], [false, true, true], "one without a value");
+  assert.equal(m("area:arch", qualItem({ labels: ["area:architecture"] })), true, "a label with a colon");
+  assert.deepEqual([m('area:"long lists"'), m('area:"long lists"', qualItem({ title: 'area:"long and short lists"' }))], [false, true], "a word with a colon splits at spaces, as text does");
+  const azure = { source: "azure", kind: "workitem", number: 5, title: "author:sample-user wins", labels: [], assigneeLogins: ["sample-user"] };
+  const az = (text) => board.matches(azure, text, { ...board.NO_FACTS, viewer: "sample-user" });
+  assert.deepEqual([az("author:sample-user"), az("assignee:sample-user"), az("-author:other")], [true, false, false]);
+});
+
+test("the filter's remark on a GitHub view names a GitHub qualifier it does not take, one without a value, and once the view is read @me without a login, is: and label: where the view cannot tell", () => {
+  const remarks = (text, at = {}) => board.filterRemarks(text, githubFacts({ viewer: "sample-user", openOrClosed: "open", ...at }));
+  assert.deepEqual(remarks("milestone:v1 no:assignee is:pr author: label:bug fix"), ["milestone: kennt der Filter nicht", "no: kennt der Filter nicht", "is:pr kennt der Filter nicht", "author: ohne Wert"]);
+  assert.deepEqual(remarks("state:open type:bug milestone:v1"), ["state: kennt der Filter nicht", "type: kennt der Filter nicht", "milestone: kennt der Filter nicht"]);
+  assert.deepEqual([remarks("fix: crash http://x area:arch"), remarks("is:")], [[], ["is: ohne Wert"]], "any other word with a colon is text; is: without a value");
+  assert.deepEqual(remarks("milestone:a -Milestone:b milestone:c"), ["milestone: kennt der Filter nicht", "Milestone: kennt der Filter nicht"], "each as typed, once");
+  assert.deepEqual([remarks("author:@me assignee:x is:closed label:bug"), remarks(""), remarks("@me")], [[], [], []]);
+  assert.deepEqual([remarks("assignee:@me", { viewer: null }), remarks("-author:@me", { viewer: null }), remarks("label:@me", { viewer: null })],
+    [["@me: Login unbekannt"], ["@me: Login unbekannt"], []], "@me: with no login, only a person's");
+  assert.deepEqual([remarks("is:closed", { openOrClosed: null }), remarks("-is:open", { openOrClosed: null })], [["is:closed: offen/geschlossen liest diese Ansicht nicht"], ["is:open: offen/geschlossen liest diese Ansicht nicht"]]);
+  assert.deepEqual([remarks("label:bug", { readsNoLabels: true }), remarks("bug", { readsNoLabels: true })], [["label: Labels liest diese Ansicht nicht"], []]);
+  assert.deepEqual(board.filterRemarks("assignee:@me is:open label:bug is:pr", null), ["is:pr kennt der Filter nicht"], "before a read only the text's own");
+});
+
+test("an unclosed quote in a qualifier's value runs to the end of the filter, and the field says so", () => {
+  const m = qualMatches;
+  assert.deepEqual([m('label:"good first'), m('label:"good first issue'), m('label:"good first issue" page'), m('label:"bug')], [false, true, true, true]);
+  const remarks = (text) => board.filterRemarks(text, githubFacts({ viewer: "sample-user" }));
+  assert.deepEqual([remarks('label:"good first'), remarks('-Label:"'), remarks('label:"good first issue"'), remarks('area:"x')],
+    [["label: Anführungszeichen nicht geschlossen"], ["Label: Anführungszeichen nicht geschlossen"], [], []]);
+});
+
+test("a view of 1000 cards takes the filter apart once per change of its text, not per card", () => {
+  const cards = Array.from({ length: 1000 }, (_, i) => ({ key: `k${i}`, source: "github", kind: "issue", number: i, repo: "sample-user/tender", title: `item ${i}`, labels: i % 2 ? ["bug"] : [] }));
+  const data = { columns: [{ id: "c", name: "Ready", cards }], viewer: "sample-user" };
+  const facts = githubFacts({ viewer: "sample-user" });
+  const shown = (text) => board.shownColumns(data, text, false, facts)[0].shown.length;
+  const split = [];
+  const matchAll = String.prototype.matchAll;
+  String.prototype.matchAll = function (re) {
+    split.push(String(this));
+    return matchAll.call(this, re);
+  };
+  try {
+    assert.deepEqual([shown("label:bug 99 once-a"), shown("label:bug 99 once-a"), shown("-label:bug 99 once-b")], [0, 0, 0]);
+    assert.deepEqual([shown("label:bug 99"), shown("-label:bug 99")], [14, 5]);
+  } finally {
+    String.prototype.matchAll = matchAll;
+  }
+  assert.deepEqual(split.filter((t) => /99/.test(t)), ["label:bug 99 once-a", "-label:bug 99 once-b", "label:bug 99", "-label:bug 99"]);
+});
+
 test("„nur meine“ keeps the items assigned to, opened by or asking a review of the login the data was read as, with the filter", () => {
   const data = json("github-board.json");
   const nodes = data.data.repositoryOwner.projectV2.items.nodes;
@@ -2113,7 +2209,7 @@ test("„nur meine“ keeps the items assigned to, opened by or asking a review 
   nodes[2].content.assignees.nodes = [];
   nodes[2].content.author.login = "sample-user";
   const b = board.parseGithubBoard(data, githubView(), HIDDEN, [], planOf());
-  const all = (text, mine) => board.shownColumns(b, text, mine).flatMap((c) => c.shown.map((x) => x.number));
+  const all = (text, mine) => board.shownColumns(b, text, mine, { ...board.NO_FACTS, viewer: b.viewer }).flatMap((c) => c.shown.map((x) => x.number));
   assert.deepEqual(all("", true), [3004, 3005, 3007, 3003], "not 3000 (someone else's) nor 3001 (no one's); 3003 unassigned but opened by sample-user");
   assert.deepEqual(all("BUG input", true), [3007], "with the filter");
   assert.deepEqual(all("", false).length, 6);
@@ -2121,7 +2217,8 @@ test("„nur meine“ keeps the items assigned to, opened by or asking a review 
   assert.deepEqual([board.isMine(pr, "sample-user"), board.isMine(pr, "other"), board.isMine({ assignees: ["x"] }, "x"), board.isMine({ assigneeLogins: ["x"] }, "x"), board.isMine({}, "x")], [true, false, false, true, false]);
   assert.equal(board.isMine({ assignees: [null], author: null }, null), false, "without a login nothing is one's own");
   assert.deepEqual([board.isMine({ reviewers: ["x"] }, "x"), board.isMine({ reviewers: ["y"] }, "x")], [true, false], "a reviewer asked for");
-  assert.deepEqual([board.shows(pr, "", true, "sample-user"), board.shows(pr, "nothing", true, "sample-user"), board.shows(pr, "", true, null), board.shows(pr, "", false, null)],
+  const as = (viewer) => ({ ...board.NO_FACTS, viewer });
+  assert.deepEqual([board.shows(pr, "", true, as("sample-user")), board.shows(pr, "nothing", true, as("sample-user")), board.shows(pr, "", true, as(null)), board.shows(pr, "", false, as(null))],
     [true, false, false, true]);
 });
 
@@ -7931,6 +8028,144 @@ test("UI: „nur meine“ over data without the viewer's login shows nothing and
   assert.ok(texts(b.render()).includes("„nur meine“ zeigt nichts: GitHub hat nicht gesagt, als wer gh angemeldet ist"));
 });
 
+// What the filter field says beside its text, or null.
+const filterRemark = (b) => {
+  const remark = byId(b.render(), "filter-remark");
+  return remark ? texts(remark).join("") : null;
+};
+const GITHUB_PLACEHOLDER = "Filter: Text, author:@me, label:bug …";
+const OTHER_PLACEHOLDER = "Filter: Text in Titel, Schlüssel, Labels …";
+
+test("UI: on a project the filter field offers GitHub's qualifiers, narrows the cards by them as they are typed and says what it cannot apply", async () => {
+  const { b, cx } = await openBoard();
+  const shown = () => b.navColumns(b.view()).flatMap((c) => c.shown.map((x) => x.number)).sort();
+  assert.equal(b.filterInput.placeholder, GITHUB_PLACEHOLDER);
+  b.filterInput.focus();
+  b.filterInput.type("label:bug");
+  assert.deepEqual([shown(), filterRemark(b)], [[3007], null]);
+  b.filterInput.type("-label:enhancement assignee:@me");
+  assert.deepEqual(shown(), [3001, 3005, 3007]);
+  b.filterInput.type("docs -label:enhancement repo:tender author:SAMPLE-contributor");
+  assert.deepEqual(shown(), [3005]);
+  b.filterInput.type("milestone:v1 epic");
+  assert.deepEqual([shown(), filterRemark(b)], [[], "milestone: kennt der Filter nicht"], "an unknown qualifier matches as text");
+  b.filterInput.type("area:arch author:");
+  assert.deepEqual([shown(), filterRemark(b)], [[], "author: ohne Wert"], "area: is no GitHub qualifier");
+  b.filterInput.type("area:arch");
+  assert.deepEqual(shown(), [3000], "a label with a colon still matches as text");
+  b.filterInput.type("is:open");
+  assert.deepEqual([shown(), filterRemark(b)], [[], "is:open: offen/geschlossen liest diese Ansicht nicht"], "a project's cards carry no state");
+  b.filterInput.type("-is:closed");
+  assert.equal(shown().length, 6);
+  b.filterInput.type("");
+  assert.deepEqual([shown().length, filterRemark(b)], [6, null]);
+  await press(b, cx, "escape");
+  await press(b, cx, "2");
+  b.filterInput.type("assignee:@me");
+  assert.deepEqual([b.state(b.view().id).data, filterRemark(b)], [null, null], "no @me remark before the view is read");
+});
+
+test("UI: on a project read without the viewer's login, author:@me and assignee:@me show nothing and the field says why", async () => {
+  const project = projectJson();
+  delete project.data.viewer;
+  const { b } = await openBoard({ projectAnswer: () => ok(JSON.stringify(project)) });
+  const shown = () => b.navColumns(b.view()).flatMap((c) => c.shown).length;
+  b.filterInput.type("assignee:@me");
+  assert.deepEqual([shown(), filterRemark(b)], [0, "@me: Login unbekannt"]);
+  b.filterInput.type("-assignee:@me");
+  assert.deepEqual([shown(), filterRemark(b)], [6, "@me: Login unbekannt"]);
+  b.filterInput.type("@me");
+  assert.deepEqual([shown(), filterRemark(b)], [0, null], "a bare @me is a word");
+});
+
+test("UI: on the Issues tab is:open and is:closed hold by its view, the qualifiers narrow the rows and the groups' counts", async () => {
+  const { b } = await openIssues();
+  const none = () => texts(b.render()).includes(board.NOTHING_SHOWS);
+  b.filterInput.type("is:closed");
+  assert.deepEqual([none(), filterRemark(b)], [true, null]);
+  b.filterInput.type("is:open label:bug author:@me");
+  assert.deepEqual(issueLineIds(b), ["group-repo:sample-user/tender", "row-I_issue12"]);
+  assert.deepEqual(texts(issueRows(b)[0]), ["▾", "tender", "1/2"]);
+  b.filterInput.type("-assignee:sample-other repo:sample-user/tender");
+  assert.deepEqual(issueLineIds(b), ["group-repo:sample-user/tender", "row-I_issue12"]);
+  b.filterInput.type("-is:open");
+  assert.equal(none(), true);
+  b.filterInput.type("is:open");
+  assert.equal(issueLineIds(b).filter((id) => id.startsWith("row-")).length, 4);
+});
+
+test("UI: on an Issues tab read without the viewer's login, „nur meine“ says it shows nothing for that where is: leaves issues", async () => {
+  const data = json("github-issues.json");
+  delete data.data.viewer;
+  const { b, cx } = await openIssues({ answer: JSON.stringify(data) });
+  await press(b, cx, "m");
+  const warning = () => texts(b.render()).filter((s) => s.startsWith("„nur meine“"));
+  b.filterInput.type("is:open");
+  assert.deepEqual(warning(), ["„nur meine“ zeigt nichts: GitHub hat nicht gesagt, als wer gh angemeldet ist"]);
+  b.filterInput.type("is:closed");
+  assert.deepEqual(warning(), [], "the filter alone empties the view");
+});
+
+test("UI: on an Issues tab not read yet the field says nothing of its data: is:, label: and @me", async () => {
+  const { b } = await openIssues({ answer: null });
+  b.filterInput.type("is:open");
+  assert.deepEqual([b.state(b.view().id).data, filterRemark(b)], [null, null]);
+  b.filterInput.type("is:closed label:bug author:@me");
+  assert.equal(filterRemark(b), null);
+});
+
+test("UI: on a PR tab the qualifiers narrow the pull requests; label: and is: hold for none, the field saying why", async () => {
+  const { b } = await openPrList();
+  const shown = () => b.navColumns(b.view())[0].shown.map((r) => r.number);
+  b.filterInput.type("author:sample-release-bot");
+  assert.deepEqual([shown(), filterRemark(b)], [[1921, 808], null]);
+  b.filterInput.type("assignee:@me");
+  assert.deepEqual(shown(), [808]);
+  b.filterInput.type("label:bug is:open");
+  assert.deepEqual([shown(), filterRemark(b)], [[], "is:open: offen/geschlossen liest diese Ansicht nicht · label: Labels liest diese Ansicht nicht"]);
+});
+
+test("UI: on a PR tab with every repo turned off the repo menu still counts the pull requests the qualifiers leave", async () => {
+  const { b, cx } = await openPrList();
+  b.filterInput.type("author:sample-release-bot");
+  const menu = async () => (await repoMenuNow(b, cx)).map((r) => r.filter(Boolean).slice(1).join(" "));
+  assert.deepEqual(await menu(), ["✓ tender 1/3 gezeigt", "✓ atlas 1 gezeigt"]);
+  for (const name of ["tender", "atlas"]) await toggleInRepoMenu(b, cx, name);
+  assert.deepEqual([b.navColumns(b.view())[0].shown.length, await menu()], [0, ["tender 1/3 ausgeblendet", "atlas 1 ausgeblendet"]]);
+});
+
+test("UI: an Azure view keeps its placeholder and takes the filter as text, with no remark; the field of the view shown keeps the keyboard and the text across a switch", async () => {
+  const { b, cx } = await openBoard();
+  const github = b.filterInput;
+  github.focus();
+  github.type("author:x");
+  const azureAt = b.contexts().findIndex((c) => c.id === AZURE_CONTEXT);
+  cx.call((own) => b.switchContext(azureAt, own));
+  await settle();
+  const azure = b.filterInput;
+  assert.notEqual(azure, github);
+  assert.deepEqual([azure.placeholder, azure.value(), b.filtering, b.filterFocus === azure, filterRemark(b)], [OTHER_PLACEHOLDER, "author:x", true, true, null]);
+  github.blur();
+  assert.equal(b.filtering, true, "the field left behind telling its blur late");
+  azure.type("is:open milestone:");
+  assert.deepEqual([github.value(), filterRemark(b)], ["is:open milestone:", null]);
+  await press(b, cx, "escape");
+  assert.equal(b.filtering, false);
+  await press(b, cx, "escape");
+  assert.deepEqual([b.filterText, github.value(), azure.value()], ["", "", ""], "Esc clears both");
+  cx.call((own) => b.switchContext(b.contexts().findIndex((c) => c.id !== AZURE_CONTEXT), own));
+  await settle();
+  assert.deepEqual([b.filterInput, b.filtering], [github, false], "no keyboard taken where the filter has none");
+});
+
+test("UI: on an Azure Sprint a GitHub qualifier is a word, as the source takes none", async () => {
+  const { b } = await openSprint();
+  const shown = () => b.navColumns(b.view()).flatMap((c) => c.shown).length;
+  const all = shown();
+  b.filterInput.type("-author:nobody");
+  assert.deepEqual([all > 0, shown(), filterRemark(b)], [true, 0, null]);
+});
+
 // ---- A GitHub project's views ----
 
 // Project 7 with GitHub's views in their order: its board, a roadmap, a
@@ -8379,6 +8614,15 @@ test("UI: a view of a layout the board does not draw keeps its layout's name, re
   const { b, host } = await bootBoard({ projectAnswer: withViews([{ name: "Kalender", layout: "calendar", column: null }]) });
   assert.deepEqual([b.view().name, b.view().layout, itemCalls(host).length, b.state(MINE).data?.shape], ["Kalender", "calendar", 0, "placeholder"]);
   assert.ok(texts(b.render()).includes("Ansicht „Kalender“: Darstellung „calendar“ kennt das Board nicht"));
+});
+
+test("UI: on a project's view of a layout the board does not draw the field says nothing of its data, only of the text", async () => {
+  const { b } = await bootBoard({ projectAnswer: withViews([{ name: "Kalender", layout: "calendar", column: null }]) });
+  assert.deepEqual([b.state(MINE).data?.shape, b.state(MINE).data?.source], ["placeholder", "github"]);
+  b.filterInput.type("author:@me is:open label:bug");
+  assert.equal(filterRemark(b), null);
+  b.filterInput.type("assignee:@me milestone:v1");
+  assert.equal(filterRemark(b), "milestone: kennt der Filter nicht");
 });
 
 test("UI: a table's row shows its item's session; Enter twice goes to it, or on an item without one opens the start dialog", async () => {
@@ -9234,7 +9478,7 @@ test("the Sprint's keys walk the stories, then each column in row order; h/l sta
   assert.deepEqual(board.sprintNavigate(synthetic, { col: 2, key: "d" }, "left"), { col: 1, key: "c" }, "the nearest column that has one");
   assert.deepEqual(board.sprintNavigate(synthetic, { col: 1, key: null }, "right"), { col: 2, key: "d" }, "with no item selected, as navigate");
   assert.deepEqual(go(1, "AB#331", "down"), { col: 1, key: "AB#311" });
-  const mine = board.sprintNav(data, "", true);
+  const mine = board.sprintNav(data, "", true, { ...board.NO_FACTS, viewer: data.viewer });
   assert.deepEqual(mine.map((c) => c.shown.map((i) => i.number)), [[301], [331, 311], [], [313], []]);
   assert.deepEqual(go(1, "AB#311", "right", mine), { col: 3, key: "AB#313" }, "an empty column is passed over");
   assert.deepEqual(board.shownRows(data, mine).map((r) => r.key), ["none", "AB#301"]);
@@ -18704,16 +18948,16 @@ test("the saved state: an entry is a view's only while its form and hidden colum
   assert.deepEqual(board.goneSaved(["board:data:mine", "board:data:gone", "data:gone", "source", "hidden:gone"], new Set(["mine"])), ["board:data:gone"]);
 });
 
-test("the saved state of each shipped view signs as SAVED_VERSION 5 has it, a project's view once the board knows it; where its settings lie, its tab's views and the repos a PR tab turns off are no form of it", () => {
+test("the saved state of each shipped view signs as SAVED_VERSION 6 has it, a project's view once the board knows it; where its settings lie, its tab's views and the repos a PR tab turns off are no form of it", () => {
   const known = { get: () => ({ title: "P", url: null, views: [{ number: 1, name: "Board", layout: "board", filter: "" }] }) };
   const sigs = board.viewsOf(board.readConfig(shippedConfig()).config, known).map((v) => {
     const text = board.savedText(v, board.hiddenColumns(v), { data: { shape: "board" }, warnings: [] }, 1);
     return [board.viewKind(v), createHash("sha256").update(JSON.parse(text).sig).digest("hex").slice(0, 16)];
   });
   assert.deepEqual(sigs, [
-    ["github board", "44363005361199d9"], ["github issues", "032c039735be12aa"], ["github issues", "cec12ed776ab546d"], ["github list", "0dc7d4693c698167"],
-    ["azure sprint", "059951778d67152f"], ["azure backlog", "a25ef2a55d9dc776"], ["azure prs", "f1f0b376679f9271"],
-    ["azure sprint", "1b79e44e660fddd6"], ["azure backlog", "9327819c47162386"], ["azure prs", "1faefca7ee01bc5b"],
+    ["github board", "5830a46e13e27326"], ["github issues", "6dab46886058d7b6"], ["github issues", "9ba4af7f47cdb1a3"], ["github list", "65e6157e8cc6770b"],
+    ["azure sprint", "871696124bcf2565"], ["azure backlog", "3c7f577d724e5c39"], ["azure prs", "a27136572baeb2e9"],
+    ["azure sprint", "6e9993a6fc2f6400"], ["azure backlog", "0246659811c5c2be"], ["azure prs", "c7869183d425dfd3"],
   ]);
   const view = githubView();
   const text = board.savedText(view, HIDDEN, { data: githubBoard(), warnings: [] }, 1);
@@ -18751,7 +18995,21 @@ test("what each shape keeps in its saved data is the form SAVED_VERSION names: a
   };
   for (const k of ["board", "sprint", "backlog"]) assert.match(JSON.stringify(saved(shapes[k])), /"priority":\{"name":/, `${k}: a priority in what it keeps`);
   assert.deepEqual({ version: board.SAVED_VERSION, ...Object.fromEntries(Object.entries(shapes).map(([k, d]) => [k, print(d)])) },
-    { version: 5, board: "ea26d8e02220", prs: "a995da7f9b5f", sprint: "a51de1177e88", backlog: "c4437d013757", table: "2589329862d5", issues: "f55335c593ff" });
+    { version: 6, board: "1383946894cc", prs: "651aa3b01dd9", sprint: "1a4f552ef287", backlog: "effc6fa76b02", table: "8215aa78d24b", issues: "bccb5eff7254" });
+});
+
+test("the data each source reads names that source, as the shape contract has it (data.source)", () => {
+  const read = {
+    board: board.parseGithubBoard(json("github-board.json"), githubView(), HIDDEN, [], planOf(projectFor(FIXTURE_OPTIONS["github-board.json"]))),
+    prs: board.parseGithubList(json("github-list.json"), testView("prs")),
+    table: tableData(),
+    issues: issuesData(),
+    sprint: board.sprintBoard({ ...sprintParts(), items: board.parseWorkItems(fixture("azure-sprint-items.json"), sprintTeam()) }),
+    backlog: backlogData(),
+  };
+  assert.deepEqual(Object.fromEntries(Object.entries(read).map(([k, d]) => [k, [d.shape, d.source]])), {
+    board: ["board", "github"], prs: ["prs", "github"], table: ["table", "github"], issues: ["issues", "github"], sprint: ["sprint", "azure"], backlog: ["backlog", "azure"],
+  });
 });
 
 test("UI: a PR tab's repos turned off apply to a saved state it draws and to a read that ends after the switch", async () => {
@@ -20366,6 +20624,13 @@ test("UI: the Issues tab's saved state draws at once after a restart, with its a
   await host.answer("gh", ok(fixture("github-issues.json")), isIssuesCall);
   assert.deepEqual([st().saved, texts(byId(b.render(), "row-I_issue12"))[1]], [false, "Export the shelf as CSV"]);
   assert.deepEqual(board.SHAPES.issues.fromSaved(JSON.parse(memory.get(board.savedKey(OPEN_ISSUES))).data).rows.length, 4, "the read is saved");
+});
+
+test("UI: the Issues tab's saved state takes the filter's qualifiers before the read ends", async () => {
+  const saved = board.savedText(issuesView(), new Set(), { data: board.savedIssues(issuesData()), warnings: [] }, realNow() - MIN);
+  const { b, st } = await openIssues({ answer: null, raw: { [board.savedKey(OPEN_ISSUES)]: saved } });
+  b.filterInput.type("is:open label:bug author:@me");
+  assert.deepEqual([st().saved, issueLineIds(b)], [true, ["group-repo:sample-user/tender", "row-I_issue12"]]);
 });
 
 // GitHub's answer for `n` open issues in five repos, each with labels, an

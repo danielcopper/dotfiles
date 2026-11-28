@@ -1,15 +1,70 @@
-// What shows and what is selected, whatever a view's shape: the text filter,
+// What shows and what is selected, whatever a view's shape: the filter,
 // "nur meine", and keyboard movement over columns (a list is one column).
 
 import { itemKey, sameItem } from "./shared.js";
+import { OTHER_QUALIFIERS, PERSON_QUALIFIERS, TAKEN_IS, TAKEN_QUALIFIERS, searchTerms } from "./sources/github-search.js";
 
 // Whether `texts` (falsy ones left out) hold every word of `filter`
 // between them, case-insensitive.
-export function wordsMatch(texts, filter) {
-  const words = String(filter ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+export const wordsMatch = (texts, filter) => holdWords(texts, textWords(filter));
+
+const textWords = (text) => String(text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+
+function holdWords(texts, words) {
   if (!words.length) return true;
   const hay = texts.filter(Boolean).join("\n").toLowerCase();
   return words.every((w) => hay.includes(w));
+}
+
+// Board.filterFacts sets these; openOrClosed and readsNoLabels as ui/shapes/index.js says.
+export const NO_FACTS = { takesQualifiers: false, viewer: null, openOrClosed: null, readsNoLabels: false };
+
+function parseFilter(text) {
+  const parsed = { words: [], qualifiers: [], remarks: [] };
+  for (const term of searchTerms(text)) {
+    const key = term.name?.toLowerCase();
+    const values = term.values.map((v) => v.toLowerCase());
+    const taken = TAKEN_QUALIFIERS.has(key) && (key !== "is" || !values.length || TAKEN_IS.has(values[0]));
+    if (taken && values.length) parsed.qualifiers.push({ key, values, not: term.not });
+    else parsed.words.push(...textWords(term.text));
+    if (OTHER_QUALIFIERS.has(key)) parsed.remarks.push(`${term.name}: kennt der Filter nicht`);
+    else if (TAKEN_QUALIFIERS.has(key) && !taken) parsed.remarks.push(`${term.name}:${term.values[0]} kennt der Filter nicht`);
+    else if (taken && term.unclosed) parsed.remarks.push(`${term.name}: Anführungszeichen nicht geschlossen`);
+    else if (taken && !values.length) parsed.remarks.push(`${term.name}: ohne Wert`);
+  }
+  return parsed;
+}
+
+// Once per change of the text: herdr draws within 50 ms, and a view of 1000
+// items filters per keystroke.
+let lastParse = { text: "", parsed: parseFilter("") };
+const parseOnce = (text) => {
+  if (text !== lastParse.text) lastParse = { text, parsed: parseFilter(text) };
+  return lastParse.parsed;
+};
+
+const asksMe = (q) => PERSON_QUALIFIERS.has(q.key) && q.values[0] === "@me";
+
+function holds(item, q, { viewer, openOrClosed }) {
+  const [value] = q.values;
+  const wanted = asksMe(q) ? viewer?.toLowerCase() ?? null : value;
+  const same = (text) => typeof text === "string" && text.toLowerCase() === wanted;
+  if (q.key === "author") return same(item.author);
+  if (q.key === "assignee") return (item.assigneeLogins ?? []).some(same);
+  if (q.key === "label") return (item.labels ?? []).some((label) => typeof label === "string" && q.values.includes(label.toLowerCase()));
+  if (q.key === "repo") return same(value.includes("/") ? item.repo : item.repoShort);
+  return openOrClosed === value;
+}
+
+// `facts` null: the view not read yet.
+export function filterRemarks(text, facts) {
+  const parsed = parseOnce(String(text ?? ""));
+  const asks = (key) => parsed.qualifiers.find((q) => q.key === key);
+  const remarks = [...parsed.remarks];
+  if (facts?.viewer === null && parsed.qualifiers.some(asksMe)) remarks.push("@me: Login unbekannt");
+  if (facts?.openOrClosed === null && asks("is")) remarks.push(`is:${asks("is").values[0]}: offen/geschlossen liest diese Ansicht nicht`);
+  if (facts?.readsNoLabels && asks("label")) remarks.push("label: Labels liest diese Ansicht nicht");
+  return [...new Set(remarks)];
 }
 
 // A menu's filter (rankByName): { entry, at } for each entry of `list` whose
@@ -72,12 +127,13 @@ export function fuzzyMatch(text, query) {
   return { score: best[end].score, at };
 }
 
-// Cards whose text holds every word of the filter (wordsMatch); their
-// assignees count by name and by login.
-export function matches(card, text) {
+export function matches(card, text, facts = NO_FACTS) {
   if (!String(text ?? "").trim()) return true;
-  return wordsMatch([card.title, card.number !== null ? `#${card.number}` : "", itemKey(card), card.repo, card.type, card.author, card.branch,
-    ...(card.labels ?? []), ...(card.assignees ?? []), ...(card.assigneeLogins ?? [])], text);
+  const texts = [card.title, card.number !== null ? `#${card.number}` : "", itemKey(card), card.repo, card.type, card.author, card.branch,
+    ...(card.labels ?? []), ...(card.assignees ?? []), ...(card.assigneeLogins ?? [])];
+  if (!facts.takesQualifiers) return wordsMatch(texts, text);
+  const parsed = parseOnce(String(text));
+  return holdWords(texts, parsed.words) && parsed.qualifiers.every((q) => holds(card, q, facts) !== q.not);
 }
 
 // Whether an item is one's own, for "nur meine": it came from a search of
@@ -89,9 +145,7 @@ export const isMine = (item, me) =>
   item.ownByQuery === true ||
   (Boolean(me) && ((item.assigneeLogins ?? []).includes(me) || item.author === me || (item.reviewers ?? []).includes(me)));
 
-// Whether an item shows in data read as `viewer`: it matches the filter and,
-// with `mine` on, it is one's own.
-export const shows = (item, filter, mine, viewer) => matches(item, filter) && (!mine || isMine(item, viewer));
+export const shows = (item, filter, mine, facts = NO_FACTS) => matches(item, filter, facts) && (!mine || isMine(item, facts.viewer));
 
 export const showsAll = (filter, mine) => !mine && !String(filter ?? "").trim();
 

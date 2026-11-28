@@ -456,7 +456,29 @@ by that run. Which files of the package git tracks is set in the root
   whose query sets author, assignee, reviewed-by, review-requested or
   user-review-requested to @me, counts whole, so "Geprüft" stays; on Azure:
   assigned to the account az is signed in as, which needs `az login`, and a
-  story stays dimmed for my tasks in it) without reading anything again. A
+  story stays dimmed for my tasks in it) without reading anything again.
+  The filter (`/`) keeps the items whose title, key, repo, type, author,
+  branch, labels and assignees (by name and by login) hold every word typed,
+  case-insensitive. On a GitHub view it also takes GitHub's qualifiers, as
+  GitHub's search writes them, over the items read, with no search of its
+  own: `author:` and `assignee:` by login (`@me` is the login the data was
+  read as; where the source did not say it, `@me` holds for no item),
+  `label:` by name (a value with spaces in quotes:
+  `label:"good first issue"`; a comma list, `label:bug,docs`, holds where
+  any of its labels does), `repo:` by "owner/name" or the name alone,
+  `is:open` and `is:closed`; each case-insensitive, a `-` before one negates
+  it, and all of them hold together and with the words
+  (`label:bug label:docs` wants both). `is:` holds by the view: an Issues
+  tab's "Offen" or "Geschlossen"; a project's cards and a PR tab's pull
+  requests carry no state, and those of a PR tab no labels, so there `is:`
+  and `label:` hold for none (`-is:open` for all). Once the view is read,
+  the field says so beside the text, as it says `@me` without a login; at
+  once it says a GitHub qualifier it does not take ("milestone: kennt der
+  Filter nicht", `is:pr` too), one without a value, and an unclosed quote
+  in the value of one it takes, which runs to the end. The first two match
+  as text, as does any other word with a colon. A bare `@me` is a word, as
+  GitHub takes it as no search term. On an Azure view the filter takes the
+  text alone, and its placeholder names no qualifiers. A
   context, a team or a project added to `views.json` adds a context or a tab,
   and `r` reads the file again; the board remembers the context shown last, each
   context's tab, each team's and each project's view and "nur meine". A board
@@ -1206,8 +1228,8 @@ by that run. Which files of the package git tracks is set in the root
   a task in is Azure's to say. Who an item is assigned to shows the same way on
   both sources, by name (on GitHub the login where the account has no name): on
   a card and a story after its state or chips, in the Backlog's "Zugewiesen"
-  column and in the details ("zugewiesen: …"); the filter finds it by name and
-  by login. `a` on a GitHub card, a Sprint's story or task or a Backlog's row
+  column and in the details ("zugewiesen: …"); the filter (`/`, above) finds
+  it. `a` on a GitHub card, a Sprint's story or task or a Backlog's row
   opens a picker: "Ich", "niemand", then the people of the item's repo that
   GitHub lets it be assigned to (the first 100), or the members of the view's
   team on Azure, narrowed by typing; `↑`/`↓` (or `ctrl-j/k`, `ctrl-n/p`) mark

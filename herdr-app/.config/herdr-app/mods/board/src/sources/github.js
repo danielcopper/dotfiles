@@ -533,6 +533,7 @@ export function parseGithubBoard(json, view, hidden, errors, plan) {
   }
   return {
     shape: "board",
+    source: "github",
     meta: {
       projectId: project.id,
       fieldId: plan.column.id,
@@ -583,6 +584,7 @@ export function parseGithubTable(json, view, errors, plan) {
   }));
   return {
     shape: "table",
+    source: "github",
     meta: {
       projectId: project.id,
       title: project.title,
@@ -708,6 +710,7 @@ export function parseGithubIssues(json, view, { repos, hidden, query }, errors =
   const total = search.issueCount ?? rows.length;
   return {
     shape: "issues",
+    source: "github",
     meta: { owner: view.owner, state: view.issueState, query },
     repos,
     rows,
@@ -1104,7 +1107,7 @@ export function parseGithubList(json, view, errors = [], { pending = null, login
     };
   });
   return {
-    shape: "prs", sections, viewer, owners: view.owners,
+    shape: "prs", source: "github", sections, viewer, owners: view.owners,
     warnings: errors.filter((e) => !shown.has(e)).map((e) => firstLine(e.message)).filter(Boolean),
   };
 }
@@ -1500,7 +1503,7 @@ export function makeGithub(paths) {
       }
       const learnt = live.project(meta);
       const toPlan = planFor(shown.layout);
-      if (learnt === false || !toPlan) return { data: { shape: "placeholder" }, warnings: head.warnings };
+      if (learnt === false || !toPlan) return { data: { shape: "placeholder", source: "github" }, warnings: head.warnings };
       const now = learnt ?? view;
       const plan = toPlan(project, shown);
       if (now !== view) hidden = hiddenFor(now);
@@ -1589,6 +1592,8 @@ export function makeGithub(paths) {
     ownerRepos: (owner, { issues }) =>
       (issues ? issueRepos.get(foldedName(owner), () => readOwnerRepos({ owner }, ISSUE_REPOS_QUERY)) : readOwnerRepos({ owner }, OWNER_REPOS_QUERY)),
     noViewer: "GitHub hat nicht gesagt, als wer gh angemeldet ist",
+    takesQualifiers: true,
+    filterPlaceholder: "Filter: Text, author:@me, label:bug …",
     related: {
       reads: (item) => item.kind === "issue" && Number.isInteger(item.number) && item.repo.includes("/"),
       async load(item, view) {

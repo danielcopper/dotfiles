@@ -179,6 +179,7 @@ export function sprintBoard({ iteration, currentId = iteration?.id ?? null, gone
   const ranked = [...stories.values(), ...outside.values()].sort(byOrder((a, b) => a.number - b.number));
   return {
     shape: "sprint",
+    source: "azure",
     meta: {
       iterationId: iteration?.id ?? null, iteration: iteration?.name ?? null, finish: iteration?.finish ?? null, currentId, gone,
       typeStates: types.types, states: types.states, typeColors: types.colors, unplaced, unknownColumns,

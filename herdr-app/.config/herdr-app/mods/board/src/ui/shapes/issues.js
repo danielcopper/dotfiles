@@ -121,6 +121,7 @@ export const issuesShape = {
   },
   bandsLeft: (b) => linesLeftBand(issuesState(b)),
   items: keptIssues,
+  openOrClosed: (data) => data.meta.state,
   count(b, data) {
     const rows = keptIssues(data);
     return { shown: rows.filter(issueVisible(b, data)).length, total: rows.length };

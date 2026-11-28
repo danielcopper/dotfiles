@@ -9,7 +9,7 @@ import { shows } from "../select.js";
 export const withBacklogState = (data, key, state) => withRow(data, key, { state });
 
 // The rows that show, as one column (navigate walks a list as one).
-export const backlogNav = (data, filter, mine) => [{ id: "backlog", name: data.meta.level.name, shown: data.rows.filter((r) => shows(r, filter, mine, data.viewer)) }];
+export const backlogNav = (data, filter, mine, facts) => [{ id: "backlog", name: data.meta.level.name, shown: data.rows.filter((r) => shows(r, filter, mine, facts)) }];
 
 // The types a new work item may have: the level's, its default first, then
 // with a selected item of the level (`parent`) the types of the level

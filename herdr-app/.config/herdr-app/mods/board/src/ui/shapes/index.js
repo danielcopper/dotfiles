@@ -1,6 +1,8 @@
 // The shapes a view's data is drawn and worked in, by name: data carries
-// the shape it was read in (data.shape); before any, the view's kind names
-// it (KINDS), and a view its source reads nothing for has the placeholder.
+// the shape it was read in (data.shape) and the source that read it
+// (data.source, a key of the Board's sources); before any, the view's kind
+// names the shape (KINDS), and a view its source reads nothing for has the
+// placeholder.
 // Each shape, taking the Board as `b`: nav (b, st, view: the columns that
 // keyboard movement and selection walk, a list as one), selected (b, st,
 // view: the selected item), scrollTo, items (every item the shape draws,
@@ -46,7 +48,10 @@
 // key), withItem(data, key, patch) (the data with the item's fields set),
 // where (where an item no longer is: "im Sprint") }; a shape that has it
 // takes a, the assignee picker, ui/modals/assign.js, and its settle says the
-// outcomes of unclear assignments, unclearAssignLines).
+// outcomes of unclear assignments, unclearAssignLines); for the filter's
+// qualifiers (select.js), openOrClosed (data: "open" or "closed", what the
+// view's search holds every item to, for is:) and readsNoLabels (its items
+// carry no labels, so label: holds for none of them).
 // A shape keeps its own state per Board in b.shapeState[name], which its
 // state() makes once, when the Board starts: herdr refuses a ScrollHandle
 // made while a view draws ("cannot run during render"). A new way to draw

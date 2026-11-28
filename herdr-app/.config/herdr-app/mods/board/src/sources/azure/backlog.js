@@ -139,6 +139,7 @@ export function backlogList({ level, childLevel, config, settings, area, ids, it
   const read = Math.min(ids.length, AZ_QUERY_LIMIT);
   return {
     shape: "backlog",
+    source: "azure",
     meta: {
       level, childLevel, typeStates: config.typeStates, states: config.states, typeColors, orderField: config.orderField,
       area, iteration: settings.defaultIteration, follows: Boolean(settings.follows), missing: read - rows.length,

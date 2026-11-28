@@ -205,8 +205,9 @@
 // related.js (the items related to an item, read when its details open: what
 // is kept, their lines), description.js (a description as drawn, without
 // anything it could load), scroll.js (how the details scroll; the sums a
-// board column shares), sources/ (GitHub; Azure in sources/azure/:
-// common.js, sprint.js, backlog.js, related.js, index.js), tools.js
+// board column shares), sources/ (GitHub: github.js, and github-search.js
+// its search syntax for the filter; Azure in sources/azure/: common.js,
+// sprint.js, backlog.js, related.js, index.js), tools.js
 // (running gh and az, a log line each), loading.js (the saved state, what a
 // load draws before its end, the prefetch's order, the top bar's words for a
 // read), sessions.js (an item's sessions: the places in herdr and the
@@ -1338,18 +1339,104 @@ export function startSettings(config, view, repo) {
 
 export const repoExceptions = (config) => Object.entries(config.repos).filter(([, e]) => isText(e.checkout));
 
+// ==== src/sources/github-search.js ====
+
+// GitHub's search syntax for issues and pull requests, as docs.github.com
+// writes it ("Searching issues and pull requests", "Sorting search
+// results"): its terms, and which of its qualifiers the board's filter takes.
+
+export const TAKEN_QUALIFIERS = new Set(["author", "assignee", "label", "repo", "is"]);
+export const TAKEN_IS = new Set(["open", "closed"]);
+export const PERSON_QUALIFIERS = new Set(["author", "assignee"]);
+
+export const OTHER_QUALIFIERS = new Set([
+  "archived", "base", "category", "closed", "commenter", "comments", "created", "draft", "has", "head", "in", "interactions", "involves", "language",
+  "linked", "merged", "mentions", "milestone", "no", "org", "project", "reactions", "reason", "review", "review-involves", "review-requested",
+  "reviewed-by", "sort", "state", "status", "team", "team-review-requested", "team-review-requested-user", "type", "updated", "user",
+  "user-review-requested",
+]);
+
+// GitHub takes a comma list in these as any of its values.
+const LIST_QUALIFIERS = new Set(["label"]);
+
+// An unclosed quote runs to the end of the text, as in GitHub's own field.
+const SEARCH_TERM = /(-?)([a-z][a-z-]*):((?:"[^"]*"?|[^\s"])*)|\S+/gi;
+const LIST_VALUE = /"([^"]*)"?|[^,"]+/g;
+
+export function searchTerms(text) {
+  return [...String(text).matchAll(SEARCH_TERM)].map(([typed, minus, name, raw = ""]) => {
+    const value = raw.replace(/^"|"$/g, "");
+    const values = LIST_QUALIFIERS.has(name?.toLowerCase()) ? [...raw.matchAll(LIST_VALUE)].map(([typedValue, quoted]) => quoted ?? typedValue) : [value];
+    return { text: typed, not: minus === "-", name: name ?? null, values: values.filter(Boolean), unclosed: (raw.match(/"/g) ?? []).length % 2 === 1 };
+  });
+}
+
 // ==== src/select.js ====
 
-// What shows and what is selected, whatever a view's shape: the text filter,
+// What shows and what is selected, whatever a view's shape: the filter,
 // "nur meine", and keyboard movement over columns (a list is one column).
 
 // Whether `texts` (falsy ones left out) hold every word of `filter`
 // between them, case-insensitive.
-export function wordsMatch(texts, filter) {
-  const words = String(filter ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+export const wordsMatch = (texts, filter) => holdWords(texts, textWords(filter));
+
+const textWords = (text) => String(text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+
+function holdWords(texts, words) {
   if (!words.length) return true;
   const hay = texts.filter(Boolean).join("\n").toLowerCase();
   return words.every((w) => hay.includes(w));
+}
+
+// Board.filterFacts sets these; openOrClosed and readsNoLabels as ui/shapes/index.js says.
+export const NO_FACTS = { takesQualifiers: false, viewer: null, openOrClosed: null, readsNoLabels: false };
+
+function parseFilter(text) {
+  const parsed = { words: [], qualifiers: [], remarks: [] };
+  for (const term of searchTerms(text)) {
+    const key = term.name?.toLowerCase();
+    const values = term.values.map((v) => v.toLowerCase());
+    const taken = TAKEN_QUALIFIERS.has(key) && (key !== "is" || !values.length || TAKEN_IS.has(values[0]));
+    if (taken && values.length) parsed.qualifiers.push({ key, values, not: term.not });
+    else parsed.words.push(...textWords(term.text));
+    if (OTHER_QUALIFIERS.has(key)) parsed.remarks.push(`${term.name}: kennt der Filter nicht`);
+    else if (TAKEN_QUALIFIERS.has(key) && !taken) parsed.remarks.push(`${term.name}:${term.values[0]} kennt der Filter nicht`);
+    else if (taken && term.unclosed) parsed.remarks.push(`${term.name}: Anführungszeichen nicht geschlossen`);
+    else if (taken && !values.length) parsed.remarks.push(`${term.name}: ohne Wert`);
+  }
+  return parsed;
+}
+
+// Once per change of the text: herdr draws within 50 ms, and a view of 1000
+// items filters per keystroke.
+let lastParse = { text: "", parsed: parseFilter("") };
+const parseOnce = (text) => {
+  if (text !== lastParse.text) lastParse = { text, parsed: parseFilter(text) };
+  return lastParse.parsed;
+};
+
+const asksMe = (q) => PERSON_QUALIFIERS.has(q.key) && q.values[0] === "@me";
+
+function holds(item, q, { viewer, openOrClosed }) {
+  const [value] = q.values;
+  const wanted = asksMe(q) ? viewer?.toLowerCase() ?? null : value;
+  const same = (text) => typeof text === "string" && text.toLowerCase() === wanted;
+  if (q.key === "author") return same(item.author);
+  if (q.key === "assignee") return (item.assigneeLogins ?? []).some(same);
+  if (q.key === "label") return (item.labels ?? []).some((label) => typeof label === "string" && q.values.includes(label.toLowerCase()));
+  if (q.key === "repo") return same(value.includes("/") ? item.repo : item.repoShort);
+  return openOrClosed === value;
+}
+
+// `facts` null: the view not read yet.
+export function filterRemarks(text, facts) {
+  const parsed = parseOnce(String(text ?? ""));
+  const asks = (key) => parsed.qualifiers.find((q) => q.key === key);
+  const remarks = [...parsed.remarks];
+  if (facts?.viewer === null && parsed.qualifiers.some(asksMe)) remarks.push("@me: Login unbekannt");
+  if (facts?.openOrClosed === null && asks("is")) remarks.push(`is:${asks("is").values[0]}: offen/geschlossen liest diese Ansicht nicht`);
+  if (facts?.readsNoLabels && asks("label")) remarks.push("label: Labels liest diese Ansicht nicht");
+  return [...new Set(remarks)];
 }
 
 // A menu's filter (rankByName): { entry, at } for each entry of `list` whose
@@ -1412,12 +1499,13 @@ export function fuzzyMatch(text, query) {
   return { score: best[end].score, at };
 }
 
-// Cards whose text holds every word of the filter (wordsMatch); their
-// assignees count by name and by login.
-export function matches(card, text) {
+export function matches(card, text, facts = NO_FACTS) {
   if (!String(text ?? "").trim()) return true;
-  return wordsMatch([card.title, card.number !== null ? `#${card.number}` : "", itemKey(card), card.repo, card.type, card.author, card.branch,
-    ...(card.labels ?? []), ...(card.assignees ?? []), ...(card.assigneeLogins ?? [])], text);
+  const texts = [card.title, card.number !== null ? `#${card.number}` : "", itemKey(card), card.repo, card.type, card.author, card.branch,
+    ...(card.labels ?? []), ...(card.assignees ?? []), ...(card.assigneeLogins ?? [])];
+  if (!facts.takesQualifiers) return wordsMatch(texts, text);
+  const parsed = parseOnce(String(text));
+  return holdWords(texts, parsed.words) && parsed.qualifiers.every((q) => holds(card, q, facts) !== q.not);
 }
 
 // Whether an item is one's own, for "nur meine": it came from a search of
@@ -1429,9 +1517,7 @@ export const isMine = (item, me) =>
   item.ownByQuery === true ||
   (Boolean(me) && ((item.assigneeLogins ?? []).includes(me) || item.author === me || (item.reviewers ?? []).includes(me)));
 
-// Whether an item shows in data read as `viewer`: it matches the filter and,
-// with `mine` on, it is one's own.
-export const shows = (item, filter, mine, viewer) => matches(item, filter) && (!mine || isMine(item, viewer));
+export const shows = (item, filter, mine, facts = NO_FACTS) => matches(item, filter, facts) && (!mine || isMine(item, facts.viewer));
 
 export const showsAll = (filter, mine) => !mine && !String(filter ?? "").trim();
 
@@ -1670,9 +1756,9 @@ export function withOlderCards(board, before) {
 
 // The columns as the board shows them: hidden ones left out, the others with
 // the cards that show (`mine`: only one's own).
-export function shownColumns(board, filter, mine = false) {
+export function shownColumns(board, filter, mine = false, facts) {
   const all = showsAll(filter, mine);
-  return (board?.columns ?? []).filter((c) => !c.hidden).map((c) => ({ ...c, shown: all ? c.cards : c.cards.filter((card) => shows(card, filter, mine, board.viewer)) }));
+  return (board?.columns ?? []).filter((c) => !c.hidden).map((c) => ({ ...c, shown: all ? c.cards : c.cards.filter((card) => shows(card, filter, mine, facts)) }));
 }
 
 // The rows of a board with swimlanes (data.lanes), as it draws them: per
@@ -1764,12 +1850,12 @@ export function shownState(item, column) {
 // and in a row by the backlog's order, as Azure's taskboard stacks them (a
 // task moved in comes last in its column's data). withoutFolded leaves the
 // tasks of folded rows out of them.
-export function sprintNav(data, filter, mine) {
+export function sprintNav(data, filter, mine, facts) {
   const order = new Map(data.rows.map((r, i) => [r.key, i]));
-  const stories = { id: STORY_COLUMN, name: "Story", shown: sprintStories(data).filter((s) => shows(s, filter, mine, data.viewer)) };
+  const stories = { id: STORY_COLUMN, name: "Story", shown: sprintStories(data).filter((s) => shows(s, filter, mine, facts)) };
   const inRow = byOrder((a, b) => a.number - b.number);
   const byRow = (a, b) => order.get(rowOf(a)) - order.get(rowOf(b)) || inRow(a, b);
-  return [stories, ...shownColumns(data, filter, mine).map((c) => ({ ...c, shown: [...c.shown].sort(byRow) }))];
+  return [stories, ...shownColumns(data, filter, mine, facts).map((c) => ({ ...c, shown: [...c.shown].sort(byRow) }))];
 }
 
 // sprintNav's columns without the tasks of the rows in `folded`.
@@ -2324,7 +2410,7 @@ export async function call(tool, args, on, timeout, { write = false, paths = nul
 export const SAVED_MAX = 1000000;
 export const SAVED_PREFIX = "board:data:";
 // Raised when what a shape draws from changes, so that no older data is drawn.
-export const SAVED_VERSION = 5;
+export const SAVED_VERSION = 6;
 export const savedKey = (id) => `${SAVED_PREFIX}${id}`;
 // What a view says beside its age where the store did not take its last
 // read: more than SAVED_MAX bytes, or refused by the store itself (the 8
@@ -3402,7 +3488,7 @@ export function checkStateResult(stdout, state) {
 export const withBacklogState = (data, key, state) => withRow(data, key, { state });
 
 // The rows that show, as one column (navigate walks a list as one).
-export const backlogNav = (data, filter, mine) => [{ id: "backlog", name: data.meta.level.name, shown: data.rows.filter((r) => shows(r, filter, mine, data.viewer)) }];
+export const backlogNav = (data, filter, mine, facts) => [{ id: "backlog", name: data.meta.level.name, shown: data.rows.filter((r) => shows(r, filter, mine, facts)) }];
 
 // The types a new work item may have: the level's, its default first, then
 // with a selected item of the level (`parent`) the types of the level
@@ -3601,6 +3687,7 @@ export function sprintBoard({ iteration, currentId = iteration?.id ?? null, gone
   const ranked = [...stories.values(), ...outside.values()].sort(byOrder((a, b) => a.number - b.number));
   return {
     shape: "sprint",
+    source: "azure",
     meta: {
       iterationId: iteration?.id ?? null, iteration: iteration?.name ?? null, finish: iteration?.finish ?? null, currentId, gone,
       typeStates: types.types, states: types.states, typeColors: types.colors, unplaced, unknownColumns,
@@ -4004,6 +4091,7 @@ export function backlogList({ level, childLevel, config, settings, area, ids, it
   const read = Math.min(ids.length, AZ_QUERY_LIMIT);
   return {
     shape: "backlog",
+    source: "azure",
     meta: {
       level, childLevel, typeStates: config.typeStates, states: config.states, typeColors, orderField: config.orderField,
       area, iteration: settings.defaultIteration, follows: Boolean(settings.follows), missing: read - rows.length,
@@ -5258,6 +5346,7 @@ export function parseGithubBoard(json, view, hidden, errors, plan) {
   }
   return {
     shape: "board",
+    source: "github",
     meta: {
       projectId: project.id,
       fieldId: plan.column.id,
@@ -5308,6 +5397,7 @@ export function parseGithubTable(json, view, errors, plan) {
   }));
   return {
     shape: "table",
+    source: "github",
     meta: {
       projectId: project.id,
       title: project.title,
@@ -5433,6 +5523,7 @@ export function parseGithubIssues(json, view, { repos, hidden, query }, errors =
   const total = search.issueCount ?? rows.length;
   return {
     shape: "issues",
+    source: "github",
     meta: { owner: view.owner, state: view.issueState, query },
     repos,
     rows,
@@ -5829,7 +5920,7 @@ export function parseGithubList(json, view, errors = [], { pending = null, login
     };
   });
   return {
-    shape: "prs", sections, viewer, owners: view.owners,
+    shape: "prs", source: "github", sections, viewer, owners: view.owners,
     warnings: errors.filter((e) => !shown.has(e)).map((e) => firstLine(e.message)).filter(Boolean),
   };
 }
@@ -6225,7 +6316,7 @@ export function makeGithub(paths) {
       }
       const learnt = live.project(meta);
       const toPlan = planFor(shown.layout);
-      if (learnt === false || !toPlan) return { data: { shape: "placeholder" }, warnings: head.warnings };
+      if (learnt === false || !toPlan) return { data: { shape: "placeholder", source: "github" }, warnings: head.warnings };
       const now = learnt ?? view;
       const plan = toPlan(project, shown);
       if (now !== view) hidden = hiddenFor(now);
@@ -6314,6 +6405,8 @@ export function makeGithub(paths) {
     ownerRepos: (owner, { issues }) =>
       (issues ? issueRepos.get(foldedName(owner), () => readOwnerRepos({ owner }, ISSUE_REPOS_QUERY)) : readOwnerRepos({ owner }, OWNER_REPOS_QUERY)),
     noViewer: "GitHub hat nicht gesagt, als wer gh angemeldet ist",
+    takesQualifiers: true,
+    filterPlaceholder: "Filter: Text, author:@me, label:bug …",
     related: {
       reads: (item) => item.kind === "issue" && Number.isInteger(item.number) && item.repo.includes("/"),
       async load(item, view) {
@@ -11641,7 +11734,7 @@ export const MODALS = { start: startModal, status: statusModal, columns: columns
 // list's scroll handle.
 const backlogState = (b) => b.shapeState.backlog;
 
-const backlogColumns = (b, st) => backlogNav(st.data, b.filterText, b.mine);
+const backlogColumns = (b, st) => backlogNav(st.data, b.filterText, b.mine, b.filterFacts(st.data));
 
 // How the backlog finds an item, and where one no longer is: what its
 // states and its assignments share.
@@ -11986,8 +12079,8 @@ export const boardShape = {
     if (!windowed) console.log("board: this herdr reads no scroll position back (0.1.18 does), so every card of a column draws whole");
     return { pool, byId: new Map(), clock: 0, showing: [], windowed, heights: new Map() };
   },
-  nav: (b, st) => shownColumns(st.data, b.filterText, b.mine),
-  columnCount: (b, st) => shownColumns(st.data, b.filterText, b.mine).length,
+  nav: (b, st) => shownColumns(st.data, b.filterText, b.mine, b.filterFacts(st.data)),
+  columnCount: (b, st) => shownColumns(st.data, b.filterText, b.mine, b.filterFacts(st.data)).length,
   selected: (b, st) => findCard(st.data, st.sel?.key)?.card ?? null,
   scrollTo(b, view, sel, row) {
     const st = b.state(view.id);
@@ -12008,7 +12101,7 @@ export const boardShape = {
   // All items, whatever the filter: the cards of the shown columns.
   items: (data) => data.columns.filter((c) => !c.hidden).flatMap((c) => c.cards),
   count(b, data) {
-    const cols = shownColumns(data, b.filterText, b.mine);
+    const cols = shownColumns(data, b.filterText, b.mine, b.filterFacts(data));
     return { shown: cols.reduce((n, c) => n + c.shown.length, 0), total: cols.reduce((n, c) => n + c.cards.length, 0) };
   },
   render: (b, t, mono, view, st) => (st.data.columns.length ? drawBoard(b, t, mono, view, st) : div().p(20).text_color(t.muted).child(emptyText(st.data))),
@@ -12508,6 +12601,7 @@ export const issuesShape = {
   },
   bandsLeft: (b) => linesLeftBand(issuesState(b)),
   items: keptIssues,
+  openOrClosed: (data) => data.meta.state,
   count(b, data) {
     const rows = keptIssues(data);
     return { shown: rows.filter(issueVisible(b, data)).length, total: rows.length };
@@ -12631,6 +12725,7 @@ export const prsShape = {
   selected: (b, st) => prsRows(b, st)[0].shown.find((r) => r.key === st.sel?.key) ?? null,
   scrollTo: (b, view, sel) => scrollToRow(b, view, sel.key),
   items: keptAll,
+  readsNoLabels: true,
   count(b, data) {
     const rows = keptAll(data);
     return { shown: rows.filter((r) => b.visible(r, data)).length, total: rows.length };
@@ -12776,7 +12871,7 @@ const sprintState = (b) => b.shapeState.sprint;
 // columns with every task the filter and "nur meine" leave (openColumns),
 // which say which rows show and what the column heads count: folding is no
 // filter.
-const openColumns = (b, st) => sprintNav(st.data, b.filterText, b.mine);
+const openColumns = (b, st) => sprintNav(st.data, b.filterText, b.mine, b.filterFacts(st.data));
 const sprintColumns = (b, st) => withoutFolded(openColumns(b, st), foldedStories(foldsOf(st, st.data), st.data));
 
 // An item's state as shown: a task's as its column maps it (shownState).
@@ -13352,8 +13447,10 @@ function drawTable(b, t, mono, view, st) {
 // ==== src/ui/shapes/index.js ====
 
 // The shapes a view's data is drawn and worked in, by name: data carries
-// the shape it was read in (data.shape); before any, the view's kind names
-// it (KINDS), and a view its source reads nothing for has the placeholder.
+// the shape it was read in (data.shape) and the source that read it
+// (data.source, a key of the Board's sources); before any, the view's kind
+// names the shape (KINDS), and a view its source reads nothing for has the
+// placeholder.
 // Each shape, taking the Board as `b`: nav (b, st, view: the columns that
 // keyboard movement and selection walk, a list as one), selected (b, st,
 // view: the selected item), scrollTo, items (every item the shape draws,
@@ -13399,7 +13496,10 @@ function drawTable(b, t, mono, view, st) {
 // key), withItem(data, key, patch) (the data with the item's fields set),
 // where (where an item no longer is: "im Sprint") }; a shape that has it
 // takes a, the assignee picker, ui/modals/assign.js, and its settle says the
-// outcomes of unclear assignments, unclearAssignLines).
+// outcomes of unclear assignments, unclearAssignLines); for the filter's
+// qualifiers (select.js), openOrClosed (data: "open" or "closed", what the
+// view's search holds every item to, for is:) and readsNoLabels (its items
+// carry no labels, so label: holds for none of them).
 // A shape keeps its own state per Board in b.shapeState[name], which its
 // state() makes once, when the Board starts: herdr refuses a ScrollHandle
 // made while a view draws ("cannot run during render"). A new way to draw
@@ -14067,6 +14167,9 @@ export const BAND_MS = 100;
 // Why "nur meine" cannot tell one's own items, where the source has no words
 // of its own for it (noViewer): it did not name the login it read as.
 const NO_VIEWER = "die Quelle hat nicht gesagt, als wer sie gelesen wurde";
+
+const FILTER_PLACEHOLDER = "Filter: Text in Titel, Schlüssel, Labels …";
+
 // Keys the board binds in its own key context. herdr binds Tab and
 // shift-Tab app-wide (gpui-kit's ShellRoot), to moving the keyboard to the
 // next or previous tab stop, and runs a matching binding's action before
@@ -14147,6 +14250,7 @@ export default class Board extends View {
     this.mine = store.get("mine") === true;
     this.filterText = "";
     this.filtering = false;
+    this.filterFocus = null; // the filter field that has the keyboard
     this.modal = null; // a dialog: { kind, … }, its kind a key of MODALS
     this.notice = null; // { text, level }
     this.drag = null; // { key, from, at }: `at` where it was pressed
@@ -14154,6 +14258,8 @@ export default class Board extends View {
     this.over = null; // the column index under a drag
     this.paths = toolPaths(exec);
     this.sources = makeSources(this.paths);
+    this.qualifierSources = new Set(Object.keys(this.sources).filter((id) => this.sources[id].takesQualifiers));
+    this.factsOf = new WeakMap();
     // Loaders asked to refresh while one of their views (together) read; a per-view `again` would make the views restart one another.
     this.againTogether = new Set();
     // What each shape keeps per Board, by shape name (state(),
@@ -14173,20 +14279,28 @@ export default class Board extends View {
     this.claudeReading = false;
     this.claudeSeen = null;
     this.drawnSessions = null;
-    this.filterInput = InputState.new({ placeholder: "Filter: Text in Titel, Schlüssel, Labels …" });
-    this.filterInput.on("change", (_e, cx) => {
-      this.filterText = this.filterInput.value();
-      cx.notify();
-    });
-    this.filterInput.on("focus", (_e, cx) => {
-      this.filtering = true;
-      cx.notify();
-    });
-    this.filterInput.on("blur", (_e, cx) => {
-      this.filtering = false;
-      cx.notify();
-    });
-    this.filterInput.on("submit", () => this.handle.focus());
+    // One field per placeholder: herdr sets a placeholder only when it makes the field.
+    const placeholders = new Set([FILTER_PLACEHOLDER, ...Object.values(this.sources).map((s) => s.filterPlaceholder).filter(Boolean)]);
+    this.filterInputs = new Map([...placeholders].map((placeholder) => [placeholder, InputState.new({ placeholder })]));
+    for (const input of this.filterInputs.values()) {
+      input.on("change", (_e, cx) => {
+        this.setFilterText(input.value(), input);
+        cx.notify();
+      });
+      input.on("focus", (_e, cx) => {
+        this.filterFocus = input;
+        this.filtering = true;
+        cx.notify();
+      });
+      // The field a view switch leaves may tell its blur after the shown one took the keyboard.
+      input.on("blur", (_e, cx) => {
+        if (this.filterFocus !== input) return;
+        this.filterFocus = null;
+        this.filtering = false;
+        cx.notify();
+      });
+      input.on("submit", () => this.handle.focus());
+    }
     if (checking()) return;
     // A copy that is not shown (a reload of a background tab, or the layer's
     // copy behind the tab's content) leaves the keyboard where it is.
@@ -15291,10 +15405,34 @@ export default class Board extends View {
 
   // ---- what is shown ----
 
-  // Whether an item of `data` shows: it matches the filter and, with "nur
-  // meine" on, is one's own.
   visible(item, data) {
-    return shows(item, this.filterText, this.mine, data.viewer);
+    return shows(item, this.filterText, this.mine, this.filterFacts(data));
+  }
+
+  // What `data` says for the filter's qualifiers (select.js's NO_FACTS).
+  filterFacts(data) {
+    if (!data) return NO_FACTS;
+    if (!this.factsOf.has(data)) {
+      const shape = SHAPES[data.shape];
+      this.factsOf.set(data, { takesQualifiers: this.qualifierSources.has(data.source), viewer: data.viewer ?? null, openOrClosed: shape?.openOrClosed?.(data) ?? null, readsNoLabels: Boolean(shape?.readsNoLabels) });
+    }
+    return this.factsOf.get(data);
+  }
+
+  get filterInput() {
+    return this.filterInputs.get(this.sources[this.view()?.source]?.filterPlaceholder ?? FILTER_PLACEHOLDER);
+  }
+
+  setFilterText(text, from = null) {
+    this.filterText = text;
+    for (const input of this.filterInputs.values()) if (input !== from) input.set_value(text);
+  }
+
+  filterRemark(view, st) {
+    if (!this.qualifierSources.has(view?.source) || !this.filterText.trim()) return null;
+    const read = Boolean(st?.data) && SHAPES[st.data.shape]?.loads !== false;
+    const remarks = filterRemarks(this.filterText, read ? this.filterFacts(st.data) : null);
+    return remarks.length ? remarks.join(" · ") : null;
   }
 
   // The view's columns as navigate takes them (a list as one).
@@ -15393,6 +15531,7 @@ export default class Board extends View {
     if (v) this.restore(v);
     if (v && !st.loading && (!st.data || refreshDue(st, Date.now(), this.config.refreshMinutes * 60000))) this.refresh(v, cx);
     if (v && !this.loader(v)) this.schedulePrefetch(cx);
+    if (this.filtering && this.filterFocus !== this.filterInput) this.filterInput.focus();
     cx.notify();
   }
 
@@ -15773,10 +15912,8 @@ export default class Board extends View {
     if (k === "escape") {
       if (st?.detail) st.detail = false;
       else if (this.notice) this.notice = null;
-      else if (this.filterText) {
-        this.filterInput.set_value("");
-        this.filterText = "";
-      } else layers.leaveLayer();
+      else if (this.filterText) this.setFilterText("");
+      else layers.leaveLayer();
       return done();
     }
     if (!view) return;
@@ -15961,6 +16098,7 @@ export default class Board extends View {
     const context = this.context();
     const tab = this.tab();
     const solo = view && st?.data ? this.shape(view).soloSwitch?.(this, st) : null;
+    const remark = this.filterRemark(view, st);
     const row = () => h_flex().gap(12).px(16).items_center();
     let nav = row().pt(8).pb(4);
     if (!context) nav = nav.child(div().flex_none().text_size(15).font_semibold().child("Board"));
@@ -15990,7 +16128,8 @@ export default class Board extends View {
           .id("filter")
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .child(div().text_color(t.dim).child("/"))
-          .child(Input.new(this.filterInput).flex_1().text_size(12.5).text_color(t.foreground)),
+          .child(Input.new(this.filterInput).flex_1().text_size(12.5).text_color(t.foreground))
+          .when(Boolean(remark), (el) => el.child(div().id("filter-remark").flex_none().text_size(12).text_color(toneColor(t, NOTE_TONES.warning)).child(remark))),
       )
       .when(Boolean(reading), (el) => el.child(div().id("reading").flex_none().text_size(12).text_color(t.muted).child(reading)))
       .when(Boolean(age), (el) => el.child(div().id("age").flex_none().text_size(12).text_color(t.muted).child(age)))
@@ -16125,13 +16264,13 @@ export default class Board extends View {
     return shown.child(shape.render(this, t, mono, view, st));
   }
 
-  // With "nur meine" on and no login the data was read as: what the text
-  // filter leaves but "nur meine" hides only for want of that login (not
-  // from a search of one's own) is said, with what still shows, and why:
-  // the data's own words (noViewer) where it has them, else its source's.
+  // With "nur meine" on and no login the data was read as: what the filter
+  // leaves but "nur meine" hides only for want of that login (not from a
+  // search of one's own) is said, with what still shows, and why: the data's
+  // own words (noViewer) where it has them, else its source's.
   noViewerWarning(view, st, shape) {
     if (!this.mine || !st.data || st.data.viewer) return [];
-    const left = shape.items(st.data).filter((i) => matches(i, this.filterText));
+    const left = shape.items(st.data).filter((i) => matches(i, this.filterText, this.filterFacts(st.data)));
     if (!left.some((i) => !i.ownByQuery)) return [];
     const what = left.some((i) => i.ownByQuery) ? "nur Treffer eigener Suchen" : "nichts";
     return [`„nur meine“ zeigt ${what}: ${st.data.noViewer ?? this.sources[view.source].noViewer ?? NO_VIEWER}`];

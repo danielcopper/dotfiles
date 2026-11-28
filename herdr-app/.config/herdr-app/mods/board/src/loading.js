@@ -9,7 +9,7 @@
 export const SAVED_MAX = 1000000;
 export const SAVED_PREFIX = "board:data:";
 // Raised when what a shape draws from changes, so that no older data is drawn.
-export const SAVED_VERSION = 5;
+export const SAVED_VERSION = 6;
 export const savedKey = (id) => `${SAVED_PREFIX}${id}`;
 // What a view says beside its age where the store did not take its last
 // read: more than SAVED_MAX bytes, or refused by the store itself (the 8

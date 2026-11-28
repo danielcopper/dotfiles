@@ -47,12 +47,12 @@ export function shownState(item, column) {
 // and in a row by the backlog's order, as Azure's taskboard stacks them (a
 // task moved in comes last in its column's data). withoutFolded leaves the
 // tasks of folded rows out of them.
-export function sprintNav(data, filter, mine) {
+export function sprintNav(data, filter, mine, facts) {
   const order = new Map(data.rows.map((r, i) => [r.key, i]));
-  const stories = { id: STORY_COLUMN, name: "Story", shown: sprintStories(data).filter((s) => shows(s, filter, mine, data.viewer)) };
+  const stories = { id: STORY_COLUMN, name: "Story", shown: sprintStories(data).filter((s) => shows(s, filter, mine, facts)) };
   const inRow = byOrder((a, b) => a.number - b.number);
   const byRow = (a, b) => order.get(rowOf(a)) - order.get(rowOf(b)) || inRow(a, b);
-  return [stories, ...shownColumns(data, filter, mine).map((c) => ({ ...c, shown: [...c.shown].sort(byRow) }))];
+  return [stories, ...shownColumns(data, filter, mine, facts).map((c) => ({ ...c, shown: [...c.shown].sort(byRow) }))];
 }
 
 // sprintNav's columns without the tasks of the rows in `folded`.

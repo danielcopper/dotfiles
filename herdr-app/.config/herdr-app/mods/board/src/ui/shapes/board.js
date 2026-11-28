@@ -85,8 +85,8 @@ export const boardShape = {
     if (!windowed) console.log("board: this herdr reads no scroll position back (0.1.18 does), so every card of a column draws whole");
     return { pool, byId: new Map(), clock: 0, showing: [], windowed, heights: new Map() };
   },
-  nav: (b, st) => shownColumns(st.data, b.filterText, b.mine),
-  columnCount: (b, st) => shownColumns(st.data, b.filterText, b.mine).length,
+  nav: (b, st) => shownColumns(st.data, b.filterText, b.mine, b.filterFacts(st.data)),
+  columnCount: (b, st) => shownColumns(st.data, b.filterText, b.mine, b.filterFacts(st.data)).length,
   selected: (b, st) => findCard(st.data, st.sel?.key)?.card ?? null,
   scrollTo(b, view, sel, row) {
     const st = b.state(view.id);
@@ -107,7 +107,7 @@ export const boardShape = {
   // All items, whatever the filter: the cards of the shown columns.
   items: (data) => data.columns.filter((c) => !c.hidden).flatMap((c) => c.cards),
   count(b, data) {
-    const cols = shownColumns(data, b.filterText, b.mine);
+    const cols = shownColumns(data, b.filterText, b.mine, b.filterFacts(data));
     return { shown: cols.reduce((n, c) => n + c.shown.length, 0), total: cols.reduce((n, c) => n + c.cards.length, 0) };
   },
   render: (b, t, mono, view, st) => (st.data.columns.length ? drawBoard(b, t, mono, view, st) : div().p(20).text_color(t.muted).child(emptyText(st.data))),

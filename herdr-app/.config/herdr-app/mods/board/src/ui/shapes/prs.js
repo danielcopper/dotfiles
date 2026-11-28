@@ -31,6 +31,7 @@ export const prsShape = {
   selected: (b, st) => prsRows(b, st)[0].shown.find((r) => r.key === st.sel?.key) ?? null,
   scrollTo: (b, view, sel) => scrollToRow(b, view, sel.key),
   items: keptAll,
+  readsNoLabels: true,
   count(b, data) {
     const rows = keptAll(data);
     return { shown: rows.filter((r) => b.visible(r, data)).length, total: rows.length };

@@ -168,9 +168,9 @@ export function withOlderCards(board, before) {
 
 // The columns as the board shows them: hidden ones left out, the others with
 // the cards that show (`mine`: only one's own).
-export function shownColumns(board, filter, mine = false) {
+export function shownColumns(board, filter, mine = false, facts) {
   const all = showsAll(filter, mine);
-  return (board?.columns ?? []).filter((c) => !c.hidden).map((c) => ({ ...c, shown: all ? c.cards : c.cards.filter((card) => shows(card, filter, mine, board.viewer)) }));
+  return (board?.columns ?? []).filter((c) => !c.hidden).map((c) => ({ ...c, shown: all ? c.cards : c.cards.filter((card) => shows(card, filter, mine, facts)) }));
 }
 
 // The rows of a board with swimlanes (data.lanes), as it draws them: per

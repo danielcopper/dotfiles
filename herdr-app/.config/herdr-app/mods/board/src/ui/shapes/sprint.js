@@ -55,7 +55,7 @@ const sprintState = (b) => b.shapeState.sprint;
 // columns with every task the filter and "nur meine" leave (openColumns),
 // which say which rows show and what the column heads count: folding is no
 // filter.
-const openColumns = (b, st) => sprintNav(st.data, b.filterText, b.mine);
+const openColumns = (b, st) => sprintNav(st.data, b.filterText, b.mine, b.filterFacts(st.data));
 const sprintColumns = (b, st) => withoutFolded(openColumns(b, st), foldedStories(foldsOf(st, st.data), st.data));
 
 // An item's state as shown: a task's as its column maps it (shownState).

@@ -29,7 +29,7 @@ import { listRow, sessionChip, shownOf, stateChip, typeLine, workItemDetail } fr
 // list's scroll handle.
 const backlogState = (b) => b.shapeState.backlog;
 
-const backlogColumns = (b, st) => backlogNav(st.data, b.filterText, b.mine);
+const backlogColumns = (b, st) => backlogNav(st.data, b.filterText, b.mine, b.filterFacts(st.data));
 
 // How the backlog finds an item, and where one no longer is: what its
 // states and its assignments share.
