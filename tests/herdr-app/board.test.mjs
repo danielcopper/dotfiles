@@ -7185,6 +7185,17 @@ test("UI: hiding the column of a card whose details are open closes them", async
   assert.deepEqual([st().sel, st().detail], [{ col: 1, key: null }, false]);
 });
 
+test("UI: a move onto an empty column closes open details, and the move back to the card leaves them closed", async () => {
+  const { b, cx, st } = await openBoard();
+  await press(b, cx, "l");
+  await press(b, cx, "enter");
+  assert.deepEqual([st().sel.key, st().detail], ["PVTI_rec1", true]);
+  await press(b, cx, "l");
+  assert.deepEqual([st().sel, st().detail], [{ col: 2, key: null }, false]);
+  await press(b, cx, "h");
+  assert.deepEqual([st().sel.key, st().detail], ["PVTI_rec1", false]);
+});
+
 test("UI: the column menu hiding a column before the selected one keeps the selection on its card", async () => {
   const { b, cx, st } = await openBoard();
   await press(b, cx, "l");
@@ -15838,6 +15849,15 @@ const KEYED = {
   status: { open: openBoard, key: ["s"] },
   assign: { open: openBoard, key: ["a"] },
   "fold-story": { open: openSprint, key: ["z"] },
+  "fold-repo-group": { open: openIssues, key: ["z"] },
+  "unfold-repo-group": {
+    open: async () => {
+      const opened = await openIssues();
+      await click(opened.b, opened.cx, `group-${TENDER}`);
+      return opened;
+    },
+    key: ["enter"],
+  },
   details: { open: openBoard, key: ["enter"] },
   start: {
     open: async () => {
@@ -19625,6 +19645,23 @@ test("an Issues tab's lines: per repo with issues that show, where its first iss
   assert.deepEqual([board.readsOtherRepos(["sample-user/Quiet"], ["sample-user/quiet"]), board.readsOtherRepos([], ["sample-user/quiet"]), board.readsOtherRepos(["a/b"], [])], [false, true, true]);
 });
 
+test("an Issues tab's folded group keeps its line, its count and its id in any case of the repo's name, its rows left out; a waiting repo and a solo repo fold nothing; the store keeps the folds as a list of ids, anything else folds none", () => {
+  const data = { ...issuesData("open", { hidden: ["sample-user/quiet"] }), hideRepos: [] };
+  const all = () => true;
+  const shape = (lines) => lines.map((l) => (l.row ? l.row.number : l.waiting ? `… ${l.group.name}` : `${l.folded ? "▸" : "▾"} ${l.group.name} ${l.shown}/${l.held}`));
+  const tender = board.repoGroupId("Sample-User/Tender");
+  assert.equal(tender, "repo:sample-user/tender");
+  const folds = board.toggledGroupFolds(new Set(), tender);
+  assert.deepEqual(shape(board.issueLines(data, all, null, folds)), ["▸ tender 2/2", "▾ atlas 2/2", 7, 5, "… quiet"]);
+  assert.deepEqual(shape(board.issueLines(data, (r) => r.number !== 9, null, folds)), ["▸ tender 1/2", "▾ atlas 2/2", 7, 5, "… quiet"], "its count of what shows");
+  assert.deepEqual(shape(board.issueLines(data, all, null)), ["▾ tender 2/2", 12, 9, "▾ atlas 2/2", 7, 5, "… quiet"], "none folded by default");
+  assert.deepEqual(shape(board.issueLines(data, all, null, board.toggledGroupFolds(folds, board.repoGroupId("sample-user/quiet")))), ["▸ tender 2/2", "▾ atlas 2/2", 7, 5, "… quiet"]);
+  assert.deepEqual(shape(board.issueLines(data, all, "sample-user/tender", folds)), [12, 9], "alone, no group line to unfold");
+  assert.deepEqual([...board.toggledGroupFolds(folds, tender)], [], "folded again: back");
+  assert.deepEqual([board.groupFoldsKey("github:issues:issues"), [...board.storedGroupFolds([tender, 7, null])], [...board.storedGroupFolds({ a: 1 })], [...board.storedGroupFolds(null)]],
+    ["groupFolds:github:issues:issues", [tender], [], []]);
+});
+
 test("an Issues tab's solo switch names a repo whose name changed in case only as its first issue does, chooses and counts it by that name and steps past it", () => {
   const rows = [["a", "sample-user/Atlas"], ["b", "sample-user/atlas"], ["c", "sample-user/tender"]].map(([key, repo]) => ({ key, repo }));
   const data = { rows, hideRepos: [], readHidden: [], repos: [], owners: { tabOwner: "sample-user", otherOwners: [] } };
@@ -19707,7 +19744,7 @@ test("UI: the Issues tab reads the owner's repos, then its open issues, and draw
   assert.deepEqual([b.tabs().map((x) => x.name), b.view().id, st().data.rows.length], [["Mine", "Other", "Issues", "PRs"], OPEN_ISSUES, 4]);
   assert.deepEqual(issueLineIds(b), ["group-repo:sample-user/tender", "row-I_issue12", "row-I_issue9", "group-repo:sample-user/atlas", "row-I_issue7", "row-I_issue5"]);
   const rows = issueRows(b);
-  assert.deepEqual([texts(rows[0]), rows[0].with.h[0]], [["tender", "2"], board.ISSUE_GROUP_H]);
+  assert.deepEqual([texts(rows[0]), rows[0].with.h[0]], [["▾", "tender", "2"], board.ISSUE_GROUP_H]);
   const row = rows[1];
   assert.deepEqual(texts(row), ["tender#12", "Export the shelf as CSV", "Bug", "bug", "v1", "Sample User", board.ageLabel("2026-11-26T09:00:00Z", Date.now())]);
   assert.deepEqual([row.with.h[0], row.with.border_color[0], byId(row, "type-line")?.with.bg[0]], [board.ISSUE_ROW_H, t.accent, board.toneColor(t, board.namedTone(t, "ansi1"))], "selected; its type's line");
@@ -19745,7 +19782,7 @@ test("UI: on the Issues tab j/k walk the issues past the group rows, Enter shows
   await press(b, cx, "escape");
   await press(b, cx, "m");
   assert.deepEqual(issueLineIds(b), ["group-repo:sample-user/tender", "row-I_issue12"]);
-  assert.deepEqual(texts(issueRows(b)[0]), ["tender", "1/2"]);
+  assert.deepEqual(texts(issueRows(b)[0]), ["▾", "tender", "1/2"]);
   await press(b, cx, "m");
   b.filterInput.type("bios");
   assert.deepEqual(issueLineIds(b), ["group-repo:sample-user/atlas", "row-I_issue7"]);
@@ -19759,6 +19796,317 @@ test("UI: on the Issues tab j/k walk the issues past the group rows, Enter shows
   await press(b, cx, "escape");
   await press(b, cx, "a");
   assert.equal(b.modal?.kind, "assign", "the assignee picker");
+});
+
+const TENDER = "repo:sample-user/tender";
+const ATLAS = "repo:sample-user/atlas";
+const FOLDS_KEY = `groupFolds:${ISSUES_TAB}`;
+
+test("UI: on the Issues tab a click on a group row folds its rows away and back, its count kept, its triangle turned; a selected row folded away hands the selection to the group's line, open details close, and j/k walk that line past the folded rows; z folds the selected line's group, and unfolds a folded one with its first row chosen; the folds hold for both views of the tab and after a restart", async () => {
+  const { b, cx, host, st } = await openIssues();
+  const t = copperTheme("dark");
+  host.theme = () => t;
+  assert.deepEqual(texts(byId(b.render(), `fold-${TENDER}`)), ["▾"]);
+  await press(b, cx, "enter");
+  assert.deepEqual([st().sel.key, st().detail], ["I_issue12", true]);
+  await click(b, cx, `group-${TENDER}`);
+  assert.deepEqual(issueLineIds(b), [`group-${TENDER}`, `group-${ATLAS}`, "row-I_issue7", "row-I_issue5"]);
+  assert.deepEqual(texts(issueRows(b)[0]), ["▸", "tender", "2"], "its count kept, its triangle turned");
+  assert.deepEqual([st().sel.key, st().picked, st().detail, b.selected(b.view())], [TENDER, null, false, null], "the selection on its line, which is no item; the details closed");
+  assert.deepEqual([issueRows(b)[0].with.border_color[0], issueRows(b)[1].with.border_color?.[0]], [t.accent, t.border], "selected as a row is");
+  assert.equal(memory.get(FOLDS_KEY), JSON.stringify([TENDER]));
+  await press(b, cx, "j");
+  assert.equal(st().sel.key, "I_issue7", "past the folded rows");
+  await press(b, cx, "k");
+  assert.equal(st().sel.key, TENDER, "the folded group's line is walked");
+  await press(b, cx, "z");
+  assert.deepEqual([issueLineIds(b).length, st().sel.key, st().picked], [6, "I_issue12", "I_issue12"], "z unfolds it, its first row chosen");
+  assert.equal(memory.has(FOLDS_KEY), false, "nothing folded, nothing kept");
+  await press(b, cx, "j");
+  await press(b, cx, "j");
+  await press(b, cx, "z");
+  assert.deepEqual([issueLineIds(b), st().sel.key, st().picked], [[`group-${TENDER}`, "row-I_issue12", "row-I_issue9", `group-${ATLAS}`], ATLAS, ATLAS], "z on a row folds its group, its line chosen");
+  assert.equal(host.scrolled.at(-1).row, 3, "scrolled to that line");
+  await click(b, cx, `group-${TENDER}`);
+  assert.deepEqual([issueLineIds(b), st().sel.key], [[`group-${TENDER}`, `group-${ATLAS}`], ATLAS], "another group folded leaves the selection");
+  await click(b, cx, `group-${ATLAS}`);
+  assert.deepEqual([st().sel.key, st().picked], ["I_issue7", null], "unfolded by a click: its first row, the board's own choice");
+  assert.equal(memory.get(FOLDS_KEY), JSON.stringify([TENDER]));
+  await press(b, cx, "r", { char: "R", modifiers: { shift: true } });
+  await click(b, cx, `group-${ATLAS}`);
+  assert.deepEqual([b.modal?.kind, issueLineIds(b).length], ["repos", 4], "not under a dialog");
+  await press(b, cx, "escape");
+  await press(b, cx, "v");
+  await host.answer("gh", ok(fixture("github-issues-closed.json")), isIssuesCall);
+  assert.deepEqual([b.view().id, issueLineIds(b)], [CLOSED_ISSUES, [`group-${TENDER}`, `group-${ATLAS}`, "row-I_issue2"]], "the closed issues' view folds it too");
+  const again = await openIssues({ stored: { [FOLDS_KEY]: [TENDER] } });
+  assert.deepEqual([issueLineIds(again.b), again.st().sel.key], [[`group-${TENDER}`, `group-${ATLAS}`, "row-I_issue7", "row-I_issue5"], TENDER], "after a restart");
+});
+
+test("UI: on the Issues tab the command menu offers „Gruppe zu-/aufklappen“ with z under the view's heading while a line of a group is selected; z folds nothing while the details panel has the keyboard, nor with a repo shown alone, where the menu offers none", async () => {
+  const { b, cx, st } = await openIssues();
+  await openMenu(b, cx);
+  const entry = b.modal.entries.find((e) => e.action.id === "fold-repo-group");
+  assert.deepEqual([entry.name, entry.key, entry.head], ["Gruppe zu-/aufklappen", "z", "Offen"]);
+  await press(b, cx, "escape");
+  await press(b, cx, "enter");
+  await tab(b, cx);
+  assert.ok(b.panel, "the details panel has the keyboard");
+  await press(b, cx, "z");
+  assert.deepEqual([issueLineIds(b).length, memory.has(FOLDS_KEY)], [6, false]);
+  await tab(b, cx);
+  await press(b, cx, "escape");
+  await press(b, cx, "v", { char: "V", modifiers: { shift: true } });
+  assert.equal(st().soloRepo, "sample-user/tender");
+  await press(b, cx, "z");
+  assert.deepEqual([issueLineIds(b), memory.has(FOLDS_KEY)], [["row-I_issue12", "row-I_issue9"], false]);
+  assert.equal((await openMenu(b, cx)).some(([name]) => name === "Gruppe zu-/aufklappen"), false);
+});
+
+test("UI: on the Issues tab z on an issue whose details show folds its group with the details closed, so that j shows the next issue without them", async () => {
+  const { b, cx, st } = await openIssues();
+  await press(b, cx, "enter");
+  assert.deepEqual([st().sel.key, st().detail], ["I_issue12", true]);
+  await press(b, cx, "z");
+  assert.deepEqual([st().sel.key, st().picked, st().detail], [TENDER, TENDER, false], "the group's line chosen, the details closed");
+  await press(b, cx, "j");
+  assert.deepEqual([st().sel.key, st().detail], ["I_issue7", false]);
+});
+
+test("UI: on the Issues tab Enter on a folded group's line unfolds it as z does, its first issue chosen, and the hint line and the menu („Gruppe aufklappen“) say so; a and o there are taken and do nothing, and the hint line offers neither", async () => {
+  const { b, cx, st } = await openIssues();
+  const hints = () => b.render().kids.at(-1).kids.map((h) => texts(h)).filter(([k]) => ["a", "Enter", "o"].includes(k));
+  assert.deepEqual(hints(), [["a", "zuweisen"], ["Enter", "Detail · Agent"], ["o", "öffnen"]], "on an issue");
+  await click(b, cx, `group-${TENDER}`);
+  assert.equal(st().sel.key, TENDER);
+  assert.deepEqual(hints(), [["Enter", "aufklappen"]], "on the folded group's line");
+  const entries = await openMenu(b, cx);
+  const unfold = b.modal.entries.find((e) => e.action.id === "unfold-repo-group");
+  assert.deepEqual([unfold?.name, unfold?.key, unfold?.head, entries.some(([name]) => name === "Details zeigen")], ["Gruppe aufklappen", "Enter", "Offen", false]);
+  await press(b, cx, "escape");
+  const stopped = cx.stopped;
+  await press(b, cx, "o");
+  await press(b, cx, "a");
+  assert.deepEqual([cx.stopped, cx.opened ?? [], b.modal, st().sel.key, b.notice], [stopped + 2, [], null, TENDER, null], "taken, nothing opened, nothing said");
+  await press(b, cx, "enter");
+  assert.deepEqual([cx.stopped, issueLineIds(b).length, st().sel.key, st().picked, st().detail], [stopped + 3, 6, "I_issue12", "I_issue12", false], "unfolded, no details shown");
+  assert.equal(memory.has(FOLDS_KEY), false);
+});
+
+test("UI: on the Issues tab a move onto a folded group's line, by k or gg, closes open details, so that j on shows the next issue without them", async () => {
+  const { b, cx, st } = await openIssues();
+  const hintKeys = () => b.render().kids.at(-1).kids.map((h) => texts(h)[0]);
+  await press(b, cx, "j");
+  await press(b, cx, "j");
+  await click(b, cx, `group-${TENDER}`);
+  await press(b, cx, "enter");
+  assert.deepEqual([st().sel.key, st().detail, hintKeys().includes("Tab")], ["I_issue7", true, true]);
+  await press(b, cx, "k");
+  assert.deepEqual([st().sel.key, st().detail, hintKeys().includes("Tab")], [TENDER, false, false], "on the folded line: closed");
+  await press(b, cx, "j");
+  assert.deepEqual([st().sel.key, st().detail], ["I_issue7", false], "and closed still");
+  await press(b, cx, "enter");
+  await press(b, cx, "g");
+  await press(b, cx, "g");
+  assert.deepEqual([st().sel.key, st().detail], [TENDER, false], "gg");
+});
+
+test("UI: on the Issues tab a click that folds another group than the selected issue's keeps the selection, the choice and the details as they are", async () => {
+  const { b, cx, st } = await openIssues();
+  await press(b, cx, "j");
+  await press(b, cx, "enter");
+  assert.deepEqual([st().sel.key, st().picked, st().detail], ["I_issue9", "I_issue9", true]);
+  await click(b, cx, `group-${ATLAS}`);
+  assert.deepEqual([issueLineIds(b), st().sel.key, st().picked, st().detail], [[`group-${TENDER}`, "row-I_issue12", "row-I_issue9", `group-${ATLAS}`], "I_issue9", "I_issue9", true]);
+});
+
+test("UI: on the Issues tab „Gruppe zu-/aufklappen“ from the menu folds only the group it opened for: with another group's issue selected since, it says so and folds nothing", async () => {
+  const { b, cx, st } = await openIssues();
+  await openMenu(b, cx);
+  b.modal.input.type("Gruppe zu-/aufklappen");
+  st().sel = { col: 0, key: "I_issue7" };
+  cx.call((own) => b.modal.input.submit(own));
+  await settle();
+  assert.deepEqual([b.notice?.text, issueLineIds(b).length, memory.has(FOLDS_KEY)], ["Die Gruppe „tender“ ist nicht mehr ausgewählt", 6, false]);
+});
+
+test("UI: on the Issues tab „Gruppe aufklappen“ from the menu unfolds only the group it opened for: with another folded group's line selected since, it says so and unfolds nothing", async () => {
+  const { b, cx, st } = await openIssues();
+  await click(b, cx, `group-${TENDER}`);
+  await click(b, cx, `group-${ATLAS}`);
+  assert.equal(st().sel.key, TENDER);
+  await openMenu(b, cx);
+  b.modal.input.type("Gruppe aufklappen");
+  st().sel = { col: 0, key: ATLAS };
+  cx.call((own) => b.modal.input.submit(own));
+  await settle();
+  assert.deepEqual([b.notice?.text, issueLineIds(b)], ["Die Gruppe „tender“ ist nicht mehr ausgewählt", [`group-${TENDER}`, `group-${ATLAS}`]]);
+});
+
+test("UI: two copies of the board on one Issues tab: a fold one makes keeps the folds the other made since, and shows them from then on, a selected issue they fold away handing the selection to its group's line", async () => {
+  const { b, cx, host, st } = await openIssues();
+  const copy = new board.default();
+  const copyCx = fakeCx();
+  copy.init({}, copyCx);
+  await settle();
+  await host.answer("gh", ok(fixture("github-issue-repos.json")), isReposCall);
+  await host.answer("gh", ok(fixture("github-issues.json")), isIssuesCall);
+  await press(b, cx, "j");
+  await press(b, cx, "j");
+  assert.equal(st().sel.key, "I_issue7");
+  await click(copy, copyCx, `group-${ATLAS}`);
+  await click(b, cx, `group-${TENDER}`);
+  assert.equal(memory.get(FOLDS_KEY), JSON.stringify([ATLAS, TENDER]), "the other copy's fold kept");
+  assert.deepEqual([issueLineIds(b), st().sel.key], [[`group-${TENDER}`, `group-${ATLAS}`], ATLAS]);
+  await click(copy, copyCx, `group-${ATLAS}`);
+  assert.equal(memory.get(FOLDS_KEY), JSON.stringify([TENDER]), "and its unfold keeps this copy's");
+  assert.deepEqual(issueLineIds(copy), [`group-${TENDER}`, `group-${ATLAS}`, "row-I_issue7", "row-I_issue5"]);
+});
+
+test("UI: a store that refuses an Issues tab's folds keeps them for the session", async () => {
+  const { b, cx } = await openIssues();
+  const local = globalThis.localStorage;
+  const setItem = local.setItem;
+  local.setItem = (k, v) => {
+    if (k === FOLDS_KEY) throw new Error("full");
+    return setItem(k, v);
+  };
+  try {
+    await click(b, cx, `group-${TENDER}`);
+    await click(b, cx, `group-${ATLAS}`);
+    assert.deepEqual(issueLineIds(b), [`group-${TENDER}`, `group-${ATLAS}`]);
+    await click(b, cx, `group-${TENDER}`);
+    assert.deepEqual(issueLineIds(b), [`group-${TENDER}`, "row-I_issue12", "row-I_issue9", `group-${ATLAS}`]);
+  } finally {
+    local.setItem = setItem;
+  }
+  assert.equal(memory.has(FOLDS_KEY), false);
+});
+
+test("UI: while the store refuses an Issues tab's folds, a fold, or an unfold of a group the store keeps, leaves the session's other folds; once it takes them again it keeps the session's and folds against it again", async () => {
+  const { b, cx } = await openIssues({ stored: { [FOLDS_KEY]: [TENDER] } });
+  const local = globalThis.localStorage;
+  const setItem = local.setItem;
+  let refuses = true;
+  local.setItem = (k, v) => {
+    if (refuses && k === FOLDS_KEY) throw new Error("full");
+    return setItem(k, v);
+  };
+  try {
+    await click(b, cx, `group-${ATLAS}`);
+    assert.deepEqual(issueLineIds(b), [`group-${TENDER}`, `group-${ATLAS}`]);
+    await click(b, cx, `group-${TENDER}`);
+    assert.deepEqual(issueLineIds(b), [`group-${TENDER}`, "row-I_issue12", "row-I_issue9", `group-${ATLAS}`], "the session's fold stays");
+    assert.equal(memory.get(FOLDS_KEY), JSON.stringify([TENDER]), "the store as it was");
+    refuses = false;
+    await click(b, cx, `group-${TENDER}`);
+    assert.deepEqual([issueLineIds(b), memory.get(FOLDS_KEY)], [[`group-${TENDER}`, `group-${ATLAS}`], JSON.stringify([ATLAS, TENDER])], "the session's folds kept");
+    memory.set(FOLDS_KEY, JSON.stringify([]));
+    await click(b, cx, `group-${TENDER}`);
+    assert.equal(memory.get(FOLDS_KEY), JSON.stringify([TENDER]), "against the store again, which another copy changed");
+    await click(b, cx, `group-${TENDER}`);
+    assert.equal(memory.has(FOLDS_KEY), false, "none folded: forgotten");
+    memory.set(FOLDS_KEY, JSON.stringify([ATLAS]));
+    await click(b, cx, `group-${TENDER}`);
+    assert.equal(memory.get(FOLDS_KEY), JSON.stringify([ATLAS, TENDER]), "and against the store from then on");
+  } finally {
+    local.setItem = setItem;
+  }
+});
+
+test("UI: a store that refuses to forget an Issues tab's last fold keeps the session's folds until it takes them again", async () => {
+  const { b, cx } = await openIssues({ stored: { [FOLDS_KEY]: [TENDER] } });
+  const local = globalThis.localStorage;
+  const removeItem = local.removeItem;
+  local.removeItem = (k) => {
+    if (k === FOLDS_KEY) throw new Error("refused");
+    return removeItem(k);
+  };
+  try {
+    await click(b, cx, `group-${TENDER}`);
+    assert.deepEqual([issueLineIds(b).length, memory.get(FOLDS_KEY)], [6, JSON.stringify([TENDER])], "unfolded, the store as it was");
+    await click(b, cx, `group-${ATLAS}`);
+    assert.deepEqual([issueLineIds(b), memory.get(FOLDS_KEY)], [[`group-${TENDER}`, "row-I_issue12", "row-I_issue9", `group-${ATLAS}`], JSON.stringify([ATLAS])]);
+  } finally {
+    local.removeItem = removeItem;
+  }
+});
+
+test("UI: two Issues tabs, of two contexts, fold their groups apart, each kept under its own tab", async () => {
+  const config = JSON.parse(issuesConfig());
+  config.sources.github.contexts.push({ owner: "sample-org", issues: { id: "org-issues" } });
+  const { b, cx, host } = await openIssues({ config: JSON.stringify(config) });
+  await click(b, cx, `group-${TENDER}`);
+  await press(b, cx, "}");
+  assert.equal(b.tab().id, "github:issues:org-issues");
+  await host.answer("gh", ok(fixture("github-issue-repos.json")), isReposCall);
+  await host.answer("gh", ok(fixture("github-issues.json")), isIssuesCall);
+  assert.equal(issueLineIds(b).length, 6, "nothing folded there");
+  await click(b, cx, `group-${ATLAS}`);
+  assert.deepEqual([memory.get(FOLDS_KEY), memory.get("groupFolds:github:issues:org-issues")], [JSON.stringify([TENDER]), JSON.stringify([ATLAS])]);
+  await press(b, cx, "{");
+  assert.deepEqual([b.tab().id, issueLineIds(b)], [ISSUES_TAB, [`group-${TENDER}`, `group-${ATLAS}`, "row-I_issue7", "row-I_issue5"]]);
+});
+
+test("UI: a store refusing one Issues tab's folds leaves another tab's folding against the store", async () => {
+  const config = JSON.parse(issuesConfig());
+  config.sources.github.contexts.push({ owner: "sample-org", issues: { id: "org-issues" } });
+  const { b, cx, host } = await openIssues({ config: JSON.stringify(config) });
+  const local = globalThis.localStorage;
+  const setItem = local.setItem;
+  local.setItem = (k, v) => {
+    if (k === FOLDS_KEY) throw new Error("full");
+    return setItem(k, v);
+  };
+  try {
+    await click(b, cx, `group-${TENDER}`);
+    assert.equal(memory.has(FOLDS_KEY), false, "refused");
+    await press(b, cx, "}");
+    await host.answer("gh", ok(fixture("github-issue-repos.json")), isReposCall);
+    await host.answer("gh", ok(fixture("github-issues.json")), isIssuesCall);
+    assert.equal(issueLineIds(b).length, 6, "nothing folded there, as the session holds it");
+    const orgKey = "groupFolds:github:issues:org-issues";
+    memory.set(orgKey, JSON.stringify([ATLAS]));
+    await click(b, cx, `group-${TENDER}`);
+    assert.equal(memory.get(orgKey), JSON.stringify([ATLAS, TENDER]), "the other copy's fold there kept");
+  } finally {
+    local.setItem = setItem;
+  }
+});
+
+test("UI: an Issues tab of 1000 issues in five groups draws within herdr's 50 ms with none folded and with four folded, each z folding one in less than that", async () => {
+  const { b, cx, host, st } = await openIssues({ answer: null });
+  const first = JSON.parse(largeIssuesAnswer(1000));
+  first.data.search.nodes = first.data.search.nodes.slice(0, 100);
+  first.data.search.pageInfo = { hasNextPage: true, endCursor: "c1" };
+  await host.answer("gh", ok(JSON.stringify(first)), isIssuesCall);
+  for (let p = 1; p < 10; p++) {
+    const next = JSON.parse(largeIssuesAnswer(1000));
+    next.data.search.nodes = next.data.search.nodes.slice(p * 100, p * 100 + 100);
+    next.data.search.pageInfo = { hasNextPage: p < 9, endCursor: `c${p + 1}` };
+    await host.answer("gh", ok(JSON.stringify(next)), isIssuesCall);
+  }
+  assert.equal(st().data.rows.length, 1000);
+  Object.assign(issuesHandle(b), { width: 1200, height: 900 });
+  const best = (step) => Math.min(...[0, 1, 2].map(() => {
+    const start = performance.now();
+    step();
+    return performance.now() - start;
+  }));
+  const unfolded = best(() => b.render());
+  assert.ok(unfolded < 50, `none folded: ${unfolded.toFixed(1)} ms`);
+  for (let i = 0; i < 4; i++) {
+    const start = performance.now();
+    cx.call((own) => b.key(key("z"), own));
+    const took = performance.now() - start;
+    assert.ok(took < 50, `z on repo${i}: ${took.toFixed(1)} ms`);
+    await settle();
+    assert.equal(st().sel.key, `repo:sample-user/repo${i}`);
+    await press(b, cx, "j");
+  }
+  assert.equal(issueRows(b).length, 205, "four folded lines, the last group's line and its 200 rows");
+  const folded = best(() => b.render());
+  assert.ok(folded < 50, `four folded: ${folded.toFixed(1)} ms`);
 });
 
 test("UI: a repo turned off in the Issues tab goes at once and is left out of the read that follows; one turned on again gets a group row at the list's end with the spinner until that read brings its issues, and says so where the read fails", async () => {
@@ -19777,8 +20125,9 @@ test("UI: a repo turned off in the Issues tab goes at once and is left out of th
   host.theme = () => copperTheme("dark");
   const waiting = issueRows(b).at(-1);
   assert.deepEqual([waiting.with.id[0], texts(waiting), turns(waiting)], ["group-repo:sample-user/tender", ["tender", "", "Lädt …"], true]);
-  const muted = copperTheme("dark").muted;
-  assert.deepEqual([waiting.kids.find(isSpinner).with.text_color?.[0], waiting.kids.at(-1).with.text_color[0]], [muted, muted], "in the color of „Lädt …“");
+  const line = waiting.kids.at(-1);
+  assert.deepEqual([isSpinner(line.kids[0]), spinnerSizes(waiting), line.with.text_size[0], line.with.text_color[0], line.kids[1]], [true, [12], 12, copperTheme("dark").muted, "Lädt …"],
+    "as large as „Lädt …“ and in its color");
   assert.deepEqual((await repoMenuNow(b, cx)).map((r) => r.slice(2, 4)), [["atlas", "2"], ["quiet", "0"], ["tender", ""]], "no count while it waits");
   await host.answer("gh", { code: 1, stdout: "", stderr: "gh: Something went wrong\n" }, isIssuesCall);
   assert.deepEqual(texts(issueRows(b).at(-1)), ["tender", "", "nicht gelesen – r liest neu"]);

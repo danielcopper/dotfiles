@@ -664,13 +664,14 @@ by that run. Which files of the package git tracks is set in the root
   while the details panel has the keyboard its keys, and the board's keys that
   still act there. It leaves out the moves (`h/j/k/l`, `ctrl-d/u`, `gg/G`),
   `/`, which the filter field shows, and `z`: a description's fold says "… mehr
-  (z)", a Sprint's story fold is named only in the command menu. The keys of
-  the board's actions, the hint line and the menu read one action table,
-  `mods/board/src/commands.js`, so each runs the same code. On a Sprint `j/k`
-  move within a column (the stories' or a taskboard column) and `h/l` stay in
-  the row: they go to the row's item in the next column that has one, past
-  empty cells, and move nothing where no column further on has one; `H/L` move
-  a task to the next column its type has (az takes the request from a file under
+  (z)", a Sprint's story fold is named only in the command menu, and an Issues
+  tab's group fold there and, on a folded group's row, as `Enter` "aufklappen".
+  The keys of the board's actions, the hint line and the menu read one action
+  table, `mods/board/src/commands.js`, so each runs the same code. On a Sprint
+  `j/k` move within a column (the stories' or a taskboard column) and `h/l` stay
+  in the row: they go to the row's item in the next column that has one, past
+  empty cells, and move nothing where no column further on has one; `H/L` move a
+  task to the next column its type has (az takes the request from a file under
   `~/.cache/herdr-app/board/`). Like Azure's taskboard, a move across states
   sets the state the column maps (as `s` does), and the column itself is sent
   where the task keeps its state or another column maps the new one too; a move
@@ -813,9 +814,10 @@ by that run. Which files of the package git tracks is set in the root
   on a card or a list's row selects it; a click on one I chose (clicked before,
   moved to with the keys or dragged onto another column; not one the board
   selected by itself) opens its details. Where the board selects another item by
-  itself (a refresh, the filter, a hidden column), open details close. The
-  details take a third of the board's width, half of it beside a single column,
-  but never less than 420 or more than 720 pixels (detailWidth in
+  itself (a refresh, the filter, a hidden column), open details close; a move
+  onto an empty column closes them too.
+  The details take a third of the board's width, half of it beside a single
+  column, but never less than 420 or more than 720 pixels (detailWidth in
   `mods/board/src/ui/helpers.js` has the rule).
   In each section of a GitHub PR tab the rows stand grouped by repo, each
   group where its first row would stand (so the rows that ask something of
@@ -882,7 +884,19 @@ by that run. Which files of the package git tracks is set in the root
   finds no issues in, goes back to "Alle", the choice forgotten. "nur meine",
   the filter and the tab's count work on top, as elsewhere (the count is the
   whole view's); `j/k`, `Enter` (the details, as on a project), the start dialog
-  and the sessions, `a` and `o` work as on a project's table.
+  and the sessions, `a` and `o` work as on a project's table. A click on a
+  group row, or `z` ("Gruppe zu-/aufklappen" in the command menu) on a row of
+  its group, folds the group's rows away and back; the row keeps its count, and
+  its triangle, as a Sprint's story has, points right while it is folded. A
+  folded group's row takes the selection as an issue's does: `j/k` walk it, past
+  its folded issues, `z` or `Enter` on it unfolds it and selects its first
+  issue, and a fold that takes the selected issue away selects the group's row
+  (a click chooses nothing, as on a story's triangle). There open details
+  close, the hint line says `Enter` "aufklappen" and leaves out `a` and `o`,
+  which do nothing there, as the other actions on an issue. The folds hold
+  for both views of the tab, "Offen" and "Geschlossen", and the board remembers
+  them per tab, after a restart too; with one repo shown alone nothing is
+  folded.
   The GitHub PR list says whether I have to act on a pull request: such a row
   carries a mark with the reasons ("● Review angefragt"), its details list
   them under "DU BIST DRAN", and in each section those rows come first, in
@@ -1042,7 +1056,8 @@ by that run. Which files of the package git tracks is set in the root
   "… mehr (z)" ("(z)" where `z` folds it then); `z` or a click unfolds it and
   folds it again. `z` folds what is where the keyboard is: the description
   while the details panel has it, and while the board has it the Sprint's story
-  there, the description on a view that folds nothing of its own. What reading
+  or the Issues tab's group there, the description on a view that folds nothing
+  of its own (an Issues tab showing one repo alone among them). What reading
   them costs and what a refresh keeps of them, the header of
   `mods/board/src/main.js` says; `r` reads them again while they are open.
   While they show, or the details list a session (on any item), `Tab` moves

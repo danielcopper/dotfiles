@@ -5,26 +5,40 @@
 // ui/modals/solo.js). A row has its key, title, type and labels, session,
 // milestone, assignees and age, a line across its top in its issue type's
 // color, and on a closed issue a stripe at its left by why it was closed
-// (closedTone). The repo menu (R) turns a repo off and on: the read leaves
-// the repos turned off out, so one turned on waits for the next read, its
-// group row with the spinner at the list's end. The list draws whole only
-// the lines about where it stands (ui/band.js), as a table does. The data:
-// parseGithubIssues's (sources/github.js). View fields it reads: id,
-// settingsPath, hideRepos.
+// (closedTone). A group row folds its rows away and back (toggleGroupFold;
+// groupFoldsKey says where that is kept). The repo menu (R) turns a repo
+// off and on: the read leaves the repos turned off out, so one turned on
+// waits for the next read, its group row with the spinner at the list's
+// end. The list draws whole only the lines about where it stands
+// (ui/band.js), as a table does. The data: parseGithubIssues's
+// (sources/github.js). View fields it reads: id, tab, settingsPath,
+// hideRepos.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { NOTHING_SHOWS, ageLabel, cardLabel, findRow, withRow } from "../../shared.js";
 import { withRepoView } from "../../kinds/list.js";
-import { closedTone, issueLines, issueSoloSwitch, issueSwitches, issuesFromSaved, keptIssues, readsOtherRepos, savedIssues, soloKey, soloRepoOf } from "../../kinds/issues.js";
+import {
+  closedTone, groupFoldsKey, issueLines, issueSoloSwitch, issueSwitches, issuesFromSaved, keptIssues, readsOtherRepos, savedIssues, soloKey, soloRepoOf, storedGroupFolds,
+  toggledGroupFolds,
+} from "../../kinds/issues.js";
 import { itemSessions } from "../../sessions.js";
 import { tellOutcomes } from "../../actions/write.js";
 import { unclearAssignLines } from "../../actions/assign.js";
 import { linesLeftBand, scrollToLine, windowedLines, windowedState } from "../band.js";
-import { groupHead, labelChip, limitNote, listRow, sessionChip, shownOf, spinner, store, toggleRepoSetting, toneChip, typeChip, typeLine } from "../helpers.js";
+import {
+  ROW_BORDER, foldChevron, groupHead, labelChip, limitNote, listRow, loadingLine, selectedLook, sessionChip, shownOf, store, toggleRepoSetting, toneChip, typeChip, typeLine,
+} from "../helpers.js";
 import { toneColor } from "../tones.js";
 
 const issuesState = (b) => b.shapeState.issues;
+
+// Cached per tab, so that draws do not parse the store.
+function groupFoldsOf(b, view) {
+  const kept = issuesState(b).groupFolds;
+  if (!kept.has(view.tab.id)) kept.set(view.tab.id, storedGroupFolds(store.get(groupFoldsKey(view.tab.id))));
+  return kept.get(view.tab.id);
+}
 
 const ISSUES_ASSIGN = { find: findRow, withItem: withRow, where: "in der Liste" };
 
@@ -32,22 +46,78 @@ const ISSUES_ASSIGN = { find: findRow, withItem: withRow, where: "in der Liste" 
 // needs no measure.
 export const ISSUE_ROW_H = 34;
 export const ISSUE_GROUP_H = 28;
+const GROUP_PAD = 20;
 
 const ISSUE_W = { key: 170, milestone: 140, assignees: 150, age: 70 };
 
 const issueVisible = (b, data) => (r) => b.visible(r, data);
-const issueLinesOf = (b, st) => issueLines(st.data, issueVisible(b, st.data), st.soloRepo);
+const issueLinesOf = (b, st, view) => issueLines(st.data, issueVisible(b, st.data), st.soloRepo, groupFoldsOf(b, view));
 const issueLineHeight = (line) => (line.row ? ISSUE_ROW_H : ISSUE_GROUP_H);
-const issueNav = (b, st) => [{ id: "issues", shown: issueLinesOf(b, st).flatMap((l) => (l.row ? [l.row] : [])) }];
+const selectionKey = (line) => line.row?.key ?? (line.folded ? line.group.id : null);
+const issueNav = (b, st, view) => [{ id: "issues", shown: issueLinesOf(b, st, view).flatMap((l) => (l.row ? [l.row] : l.folded ? [{ key: l.group.id, foldedGroup: true }] : [])) }];
+
+function selectedRepoGroup(b, st, view) {
+  const key = st.sel?.key;
+  let group = null;
+  for (const l of key ? issueLinesOf(b, st, view) : []) {
+    if (l.group) group = l.group;
+    if (selectionKey(l) === key) return group;
+  }
+  return null;
+}
+
+function writeGroupFolds(key, folds) {
+  if (folds.size) return !store.setText(key, JSON.stringify([...folds]));
+  store.remove(key);
+  return store.text(key) === null;
+}
+
+// Against the store: another copy of the board may have changed it since.
+// While it refuses them, against the session's: the store's would drop the
+// folds it never kept.
+function toggleStoredGroupFold(b, view, id) {
+  const tab = view.tab.id;
+  const refused = issuesState(b).foldsRefused;
+  const key = groupFoldsKey(tab);
+  const folds = toggledGroupFolds(refused.has(tab) ? groupFoldsOf(b, view) : storedGroupFolds(store.get(key)), id);
+  if (writeGroupFolds(key, folds)) refused.delete(tab);
+  else refused.add(tab);
+  return folds;
+}
+
+// z or Enter chooses the new selection, a click only reselects, as on a Sprint.
+function toggleGroupFold(b, view, id, chosen, cx) {
+  const st = b.state(view.id);
+  const before = st.sel?.key ? selectedRepoGroup(b, st, view) : null;
+  const folds = toggleStoredGroupFold(b, view, id);
+  issuesState(b).groupFolds.set(view.tab.id, folds);
+  const lines = issueLinesOf(b, st, view);
+  const gone = before && !lines.some((l) => selectionKey(l) === st.sel.key);
+  const to = !gone ? null : folds.has(before.id) ? before.id : lines[lines.findIndex((l) => l.group?.id === before.id) + 1]?.row?.key ?? null;
+  if (!to) b.keepSelection(view);
+  else {
+    b.reselect(view, { col: 0, key: to });
+    if (chosen) b.choose(view, { col: 0, key: to }, cx);
+  }
+  cx.notify();
+}
 
 export const issuesShape = {
-  state: windowedState,
+  state: () => ({ ...windowedState(), groupFolds: new Map(), foldsRefused: new Set() }),
   nav: issueNav,
-  selected: (b, st) => issueNav(b, st)[0].shown.find((r) => r.key === st.sel?.key) ?? null,
+  selected(b, st, view) {
+    const line = issueNav(b, st, view)[0].shown.find((r) => r.key === st.sel?.key);
+    return line && !line.foldedGroup ? line : null;
+  },
   scrollTo(b, view, sel) {
-    const lines = issueLinesOf(b, b.state(view.id));
-    const at = lines.findIndex((l) => l.row?.key === sel.key);
+    const lines = issueLinesOf(b, b.state(view.id), view);
+    const at = lines.findIndex((l) => selectionKey(l) === sel.key);
     if (at >= 0) scrollToLine(issuesState(b), lines.map(issueLineHeight), at);
+  },
+  selectedRepoGroup,
+  foldRepoGroup(b, view, st, cx) {
+    const group = selectedRepoGroup(b, st, view);
+    if (group) toggleGroupFold(b, view, group.id, true, cx);
   },
   bandsLeft: (b) => linesLeftBand(issuesState(b)),
   items: keptIssues,
@@ -84,7 +154,7 @@ function drawIssues(b, t, mono, view, st) {
   const data = st.data;
   const sessions = b.sessionsNow();
   const now = Date.now();
-  const lines = issueLinesOf(b, st);
+  const lines = issueLinesOf(b, st, view);
   const row = (r) => {
     const session = itemSessions(sessions, r)[0] ?? null;
     const line = typeLine(t, r, null);
@@ -103,10 +173,17 @@ function drawIssues(b, t, mono, view, st) {
       .when(Boolean(line), (el) => el.child(line));
   };
   const groupRow = (l) => {
-    const head = groupHead(t, l.group, l.waiting ? "" : shownOf(l.shown, l.held)).id(`group-${l.group.id}`).h(ISSUE_GROUP_H).px(20);
-    if (!l.waiting) return head;
-    const said = div().text_size(12).text_color(t.muted);
-    return st.loading ? head.child(spinner().text_color(t.muted)).child(said.child("Lädt …")) : head.child(said.child(`nicht gelesen – ${b.keyShown("reload")} liest neu`));
+    if (!l.waiting) {
+      return groupHead(t, l.group, shownOf(l.shown, l.held), foldChevron(t, l.folded).id(`fold-${l.group.id}`)).id(`group-${l.group.id}`).h(ISSUE_GROUP_H).px(GROUP_PAD)
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .when(st.sel?.key === l.group.id, (el) => el.border_l(ROW_BORDER).pl(GROUP_PAD - ROW_BORDER).map(selectedLook(t, true, t.border)))
+        .on_click((_e, cx) => {
+          if (!b.modal) toggleGroupFold(b, view, l.group.id, false, cx);
+        });
+    }
+    const head = groupHead(t, l.group, "").id(`group-${l.group.id}`).h(ISSUE_GROUP_H).px(GROUP_PAD);
+    return head.child(st.loading ? loadingLine(t, "Lädt …") : div().text_size(12).text_color(t.muted).child(`nicht gelesen – ${b.keyShown("reload")} liest neu`));
   };
   const list = windowedLines(issuesState(b), "issue-rows", lines, lines.map(issueLineHeight), (l) => (l.row ? row(l.row) : groupRow(l)));
   const box = v_flex().id("issues-box").flex_1().min_h(0);

@@ -6923,12 +6923,13 @@ export function typeTone(t, item) {
 // each team's view ("teamView:<tab>"), each GitHub project's view
 // ("projectView:<tab>") and what the board knows of the project
 // ("project:<tab>", Board.learnProject), each Issues tab's view
-// ("issuesView:<tab>") and each of its views' solo repo
-// ("soloRepo:<view>", kinds/issues.js), "nur meine" ("mine"), a Sprint's
-// folded stories ("folded:<view>", readStoredFolds), the repo a
-// view's work item last started in ("repo:<view>", ui/modals/start.js) and
-// each view's last good data ("board:data:<view>", loading.js). A full or
-// missing localStorage keeps them for this session only.
+// ("issuesView:<tab>"), each of its views' solo repo ("soloRepo:<view>")
+// and its folded repo groups ("groupFolds:<tab>", kinds/issues.js), "nur
+// meine" ("mine"), a Sprint's folded stories ("folded:<view>",
+// readStoredFolds), the repo a view's work item last started in
+// ("repo:<view>", ui/modals/start.js) and each view's last good data
+// ("board:data:<view>", loading.js). A full or missing localStorage keeps
+// them for this session only.
 export const store = {
   get(key) {
     const v = store.text(key);
@@ -7453,11 +7454,14 @@ export const listRow = (b, t, view, st, item, rest = t.background) =>
       if (!b.modal) b.clickItem(view, { col: 0, key: item.key }, cx);
     });
 
-export const groupHead = (t, group, count) =>
+export const groupHead = (t, group, count, lead = null) =>
   h_flex().flex_none().gap(8).items_center().border_b(1).border_color(t.border)
+    .when(Boolean(lead), (el) => el.child(lead))
     .child(div().size(9).flex_none().rounded(5).bg(toneColor(t, group.color)))
     .child(div().text_size(12.5).font_semibold().child(group.name))
     .child(div().text_size(12).text_color(t.muted).child(count));
+
+export const foldChevron = (t, folded) => div().flex_none().w(12).text_size(11).text_color(t.muted).child(folded ? "▸" : "▾");
 
 // A card's chip: `text` in `fg` on `bg`.
 export const chip = (t, text, fg = t.muted, bg = t.raised) => div().px(7).rounded(9).text_size(11).text_color(fg).bg(bg).child(text);
@@ -9975,6 +9979,11 @@ const onLine = (c) => Boolean(c.details) && Boolean(c.picked?.related);
 const onSession = (c) => Boolean(c.details) && Boolean(sessionLine(c));
 // Whether a view shows, its data is read, and its shape has `what`.
 const has = (c, what) => Boolean(c.view && c.st?.data && c.shape?.[what]);
+const repoGroupOf = (c) => (has(c, "foldRepoGroup") ? c.shape.selectedRepoGroup(c.b, c.st, c.view) : null);
+const foldsRepoGroup = (c) => Boolean(repoGroupOf(c));
+const onFoldedRepoGroup = (c) => !c.item && foldsRepoGroup(c);
+const foldAim = (c) => [repoGroupOf(c)?.id ?? null];
+const foldGone = (c) => `Die Gruppe „${repoGroupOf(c).name}“ ist nicht mehr ausgewählt`;
 
 // The selected column, where the shape hides columns and can hide it
 // (its canHide).
@@ -10150,24 +10159,39 @@ export const ACTIONS = [
     id: "assign", group: "item", name: "Zuweisen…", key: "a", menu: 4,
     when: (c) => has(c, "assign") && Boolean(c.item), takes: (c) => Boolean(c.st?.data),
     run: (b, c, cx) => b.openAssign(c.view, cx),
-    hint: (c) => (c.shape?.assign ? "zuweisen" : null),
+    hint: (c) => (c.shape?.assign && !onFoldedRepoGroup(c) ? "zuweisen" : null),
   },
   // z folds what is where the keyboard is: on a Sprint the selected
-  // story's tasks while the board has it, the description while the details
-  // panel has it, and on a view whose shape folds nothing of its own the
-  // description whenever the details show one that folds (the story's comes
-  // first in the table, so it wins while it takes z). The menu offers both
-  // where they can run, z beside the one it runs.
+  // story's tasks and on an Issues tab the selected line's repo group while
+  // the board has it, the description while the details panel has it, and
+  // on a view whose shape folds nothing of its own, or an Issues tab
+  // showing one repo alone, the description whenever the details show one
+  // that folds (the story's and the group's come first in the table, so
+  // they win while they take z). The menu offers both where they can run,
+  // z beside the one it runs.
   {
     id: "fold-story", group: "item", name: "Story zu-/aufklappen", key: "z", menu: 8,
     when: (c) => has(c, "fold") && Boolean(c.item), takes: (c) => !c.panel && has(c, "fold"),
     run: (b, c, cx) => c.shape.fold(b, c.view, c.st, cx),
   },
   {
+    id: "fold-repo-group", group: "view", name: "Gruppe zu-/aufklappen", key: "z", menu: 21,
+    when: foldsRepoGroup, takes: (c) => !c.panel && foldsRepoGroup(c),
+    aim: foldAim, gone: foldGone,
+    run: (b, c, cx) => c.shape.foldRepoGroup(b, c.view, c.st, cx),
+  },
+  {
+    id: "unfold-repo-group", group: "view", name: "Gruppe aufklappen", key: "enter", menu: 21,
+    when: onFoldedRepoGroup,
+    aim: foldAim, gone: foldGone,
+    run: (b, c, cx) => c.shape.foldRepoGroup(b, c.view, c.st, cx),
+    hint: (c) => (onFoldedRepoGroup(c) ? "aufklappen" : null),
+  },
+  {
     id: "details", group: "item", name: "Details zeigen", key: "enter", menu: 1,
     when: (c) => Boolean(c.item) && !c.st.detail,
     run: (b, c, cx) => b.enter(c.view, cx),
-    hint: (c) => (walks(c) ? c.shape.enterHint ?? "Detail · Agent" : null),
+    hint: (c) => (walks(c) && !onFoldedRepoGroup(c) ? c.shape.enterHint ?? "Detail · Agent" : null),
   },
   {
     id: "start", group: "item", name: (c) => startAction(c, c.item), key: "enter", menu: 2,
@@ -10176,9 +10200,9 @@ export const ACTIONS = [
   },
   {
     id: "open", group: "item", name: "Im Browser öffnen", key: "o", menu: 7,
-    when: (c) => Boolean(c.item), takes: (c) => Boolean(c.item) && !relatedChosen(c),
-    run: (b, c, cx) => b.open(c.item, cx),
-    hint: (c) => (walks(c) ? "öffnen" : null),
+    when: (c) => Boolean(c.item), takes: (c) => (Boolean(c.item) && !relatedChosen(c)) || onFoldedRepoGroup(c),
+    run: (b, c, cx) => c.item && b.open(c.item, cx),
+    hint: (c) => (walks(c) && !onFoldedRepoGroup(c) ? "öffnen" : null),
   },
   { id: "tab-hint", hint: (c) => (c.related || c.sessions || c.panel ? (c.panel ? "Board" : "Details") : null), hintKey: "Tab" },
   {
@@ -11320,7 +11344,8 @@ export const githubRowBack = (row) => ({ ...row, itemId: null, url: Object.hasOw
 // ==== src/kinds/issues.js ====
 
 // An Issues tab's view: its rows of the repos turned on, grouped by repo,
-// the repo it shows alone (its solo repo) and the choices of its switch,
+// the groups its tab folds, the repo it shows alone (its solo repo) and
+// the choices of its switch,
 // the switches of its repo menu, whether its query left out other repos
 // than it hides now, how a closed issue's row is marked, and the form its
 // saved state takes.
@@ -11384,21 +11409,39 @@ export const storedSolo = (kept) => (isText(kept) ? kept : null);
 
 export const soloRepoOf = (data, chosen) => soloAmong(soloRepos(data), chosen);
 
-const groupOf = ({ repo, name }) => ({ id: `repo:${foldedName(repo)}`, name, color: "muted" });
+// The id of a repo's group, whatever the case of the repo's name.
+export const repoGroupId = (repo) => `repo:${foldedName(repo)}`;
+
+const groupOf = ({ repo, name }) => ({ id: repoGroupId(repo), name, color: "muted" });
+
+// Where the store keeps the groups an Issues tab folds, for both its views,
+// by their ids.
+export const groupFoldsKey = (tabId) => `groupFolds:${tabId}`;
+
+export const storedGroupFolds = (kept) => new Set(Array.isArray(kept) ? kept.filter(isText) : []);
+
+export function toggledGroupFolds(folds, id) {
+  const next = new Set(folds);
+  if (!next.delete(id)) next.add(id);
+  return next;
+}
 
 // The lines of the list, in its order: with a solo repo its rows that
 // `visible` lets through ({ row }); else per repo with such a row, where its
 // first row stands, its group line ({ group, shown, held: how many of its
-// rows show and how many it holds }) and those rows, then a group line per
-// waiting repo ({ group, waiting: true }).
-export function issueLines(data, visible, solo) {
+// rows show and how many it holds, folded: whether `folds` holds its id })
+// and, unless folded, those rows, then a group line per waiting repo ({
+// group, waiting: true }).
+export function issueLines(data, visible, solo, folds = new Set()) {
   const rows = keptIssues(data);
   const alone = soloRepoOf(data, solo);
   if (alone) return rows.filter((r) => foldedName(r.repo) === foldedName(alone) && visible(r)).map((row) => ({ row }));
   const lines = [];
   for (const g of repoGroups(data, rows, visible)) {
-    lines.push({ group: groupOf(g), shown: g.rows.length, held: g.held });
-    lines.push(...g.rows.map((row) => ({ row })));
+    const group = groupOf(g);
+    const folded = folds.has(group.id);
+    lines.push({ group, shown: g.rows.length, held: g.held, folded });
+    if (!folded) lines.push(...g.rows.map((row) => ({ row })));
   }
   for (const repo of waitingRepos(data)) lines.push({ group: groupOf(repoLook(data, repo)), waiting: true });
   return lines;
@@ -12366,14 +12409,23 @@ function openBoardStatusMenu(b, view) {
 // ui/modals/solo.js). A row has its key, title, type and labels, session,
 // milestone, assignees and age, a line across its top in its issue type's
 // color, and on a closed issue a stripe at its left by why it was closed
-// (closedTone). The repo menu (R) turns a repo off and on: the read leaves
-// the repos turned off out, so one turned on waits for the next read, its
-// group row with the spinner at the list's end. The list draws whole only
-// the lines about where it stands (ui/band.js), as a table does. The data:
-// parseGithubIssues's (sources/github.js). View fields it reads: id,
-// settingsPath, hideRepos.
+// (closedTone). A group row folds its rows away and back (toggleGroupFold;
+// groupFoldsKey says where that is kept). The repo menu (R) turns a repo
+// off and on: the read leaves the repos turned off out, so one turned on
+// waits for the next read, its group row with the spinner at the list's
+// end. The list draws whole only the lines about where it stands
+// (ui/band.js), as a table does. The data: parseGithubIssues's
+// (sources/github.js). View fields it reads: id, tab, settingsPath,
+// hideRepos.
 
 const issuesState = (b) => b.shapeState.issues;
+
+// Cached per tab, so that draws do not parse the store.
+function groupFoldsOf(b, view) {
+  const kept = issuesState(b).groupFolds;
+  if (!kept.has(view.tab.id)) kept.set(view.tab.id, storedGroupFolds(store.get(groupFoldsKey(view.tab.id))));
+  return kept.get(view.tab.id);
+}
 
 const ISSUES_ASSIGN = { find: findRow, withItem: withRow, where: "in der Liste" };
 
@@ -12381,22 +12433,78 @@ const ISSUES_ASSIGN = { find: findRow, withItem: withRow, where: "in der Liste" 
 // needs no measure.
 export const ISSUE_ROW_H = 34;
 export const ISSUE_GROUP_H = 28;
+const GROUP_PAD = 20;
 
 const ISSUE_W = { key: 170, milestone: 140, assignees: 150, age: 70 };
 
 const issueVisible = (b, data) => (r) => b.visible(r, data);
-const issueLinesOf = (b, st) => issueLines(st.data, issueVisible(b, st.data), st.soloRepo);
+const issueLinesOf = (b, st, view) => issueLines(st.data, issueVisible(b, st.data), st.soloRepo, groupFoldsOf(b, view));
 const issueLineHeight = (line) => (line.row ? ISSUE_ROW_H : ISSUE_GROUP_H);
-const issueNav = (b, st) => [{ id: "issues", shown: issueLinesOf(b, st).flatMap((l) => (l.row ? [l.row] : [])) }];
+const selectionKey = (line) => line.row?.key ?? (line.folded ? line.group.id : null);
+const issueNav = (b, st, view) => [{ id: "issues", shown: issueLinesOf(b, st, view).flatMap((l) => (l.row ? [l.row] : l.folded ? [{ key: l.group.id, foldedGroup: true }] : [])) }];
+
+function selectedRepoGroup(b, st, view) {
+  const key = st.sel?.key;
+  let group = null;
+  for (const l of key ? issueLinesOf(b, st, view) : []) {
+    if (l.group) group = l.group;
+    if (selectionKey(l) === key) return group;
+  }
+  return null;
+}
+
+function writeGroupFolds(key, folds) {
+  if (folds.size) return !store.setText(key, JSON.stringify([...folds]));
+  store.remove(key);
+  return store.text(key) === null;
+}
+
+// Against the store: another copy of the board may have changed it since.
+// While it refuses them, against the session's: the store's would drop the
+// folds it never kept.
+function toggleStoredGroupFold(b, view, id) {
+  const tab = view.tab.id;
+  const refused = issuesState(b).foldsRefused;
+  const key = groupFoldsKey(tab);
+  const folds = toggledGroupFolds(refused.has(tab) ? groupFoldsOf(b, view) : storedGroupFolds(store.get(key)), id);
+  if (writeGroupFolds(key, folds)) refused.delete(tab);
+  else refused.add(tab);
+  return folds;
+}
+
+// z or Enter chooses the new selection, a click only reselects, as on a Sprint.
+function toggleGroupFold(b, view, id, chosen, cx) {
+  const st = b.state(view.id);
+  const before = st.sel?.key ? selectedRepoGroup(b, st, view) : null;
+  const folds = toggleStoredGroupFold(b, view, id);
+  issuesState(b).groupFolds.set(view.tab.id, folds);
+  const lines = issueLinesOf(b, st, view);
+  const gone = before && !lines.some((l) => selectionKey(l) === st.sel.key);
+  const to = !gone ? null : folds.has(before.id) ? before.id : lines[lines.findIndex((l) => l.group?.id === before.id) + 1]?.row?.key ?? null;
+  if (!to) b.keepSelection(view);
+  else {
+    b.reselect(view, { col: 0, key: to });
+    if (chosen) b.choose(view, { col: 0, key: to }, cx);
+  }
+  cx.notify();
+}
 
 export const issuesShape = {
-  state: windowedState,
+  state: () => ({ ...windowedState(), groupFolds: new Map(), foldsRefused: new Set() }),
   nav: issueNav,
-  selected: (b, st) => issueNav(b, st)[0].shown.find((r) => r.key === st.sel?.key) ?? null,
+  selected(b, st, view) {
+    const line = issueNav(b, st, view)[0].shown.find((r) => r.key === st.sel?.key);
+    return line && !line.foldedGroup ? line : null;
+  },
   scrollTo(b, view, sel) {
-    const lines = issueLinesOf(b, b.state(view.id));
-    const at = lines.findIndex((l) => l.row?.key === sel.key);
+    const lines = issueLinesOf(b, b.state(view.id), view);
+    const at = lines.findIndex((l) => selectionKey(l) === sel.key);
     if (at >= 0) scrollToLine(issuesState(b), lines.map(issueLineHeight), at);
+  },
+  selectedRepoGroup,
+  foldRepoGroup(b, view, st, cx) {
+    const group = selectedRepoGroup(b, st, view);
+    if (group) toggleGroupFold(b, view, group.id, true, cx);
   },
   bandsLeft: (b) => linesLeftBand(issuesState(b)),
   items: keptIssues,
@@ -12433,7 +12541,7 @@ function drawIssues(b, t, mono, view, st) {
   const data = st.data;
   const sessions = b.sessionsNow();
   const now = Date.now();
-  const lines = issueLinesOf(b, st);
+  const lines = issueLinesOf(b, st, view);
   const row = (r) => {
     const session = itemSessions(sessions, r)[0] ?? null;
     const line = typeLine(t, r, null);
@@ -12452,10 +12560,17 @@ function drawIssues(b, t, mono, view, st) {
       .when(Boolean(line), (el) => el.child(line));
   };
   const groupRow = (l) => {
-    const head = groupHead(t, l.group, l.waiting ? "" : shownOf(l.shown, l.held)).id(`group-${l.group.id}`).h(ISSUE_GROUP_H).px(20);
-    if (!l.waiting) return head;
-    const said = div().text_size(12).text_color(t.muted);
-    return st.loading ? head.child(spinner().text_color(t.muted)).child(said.child("Lädt …")) : head.child(said.child(`nicht gelesen – ${b.keyShown("reload")} liest neu`));
+    if (!l.waiting) {
+      return groupHead(t, l.group, shownOf(l.shown, l.held), foldChevron(t, l.folded).id(`fold-${l.group.id}`)).id(`group-${l.group.id}`).h(ISSUE_GROUP_H).px(GROUP_PAD)
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .when(st.sel?.key === l.group.id, (el) => el.border_l(ROW_BORDER).pl(GROUP_PAD - ROW_BORDER).map(selectedLook(t, true, t.border)))
+        .on_click((_e, cx) => {
+          if (!b.modal) toggleGroupFold(b, view, l.group.id, false, cx);
+        });
+    }
+    const head = groupHead(t, l.group, "").id(`group-${l.group.id}`).h(ISSUE_GROUP_H).px(GROUP_PAD);
+    return head.child(st.loading ? loadingLine(t, "Lädt …") : div().text_size(12).text_color(t.muted).child(`nicht gelesen – ${b.keyShown("reload")} liest neu`));
   };
   const list = windowedLines(issuesState(b), "issue-rows", lines, lines.map(issueLineHeight), (l) => (l.row ? row(l.row) : groupRow(l)));
   const box = v_flex().id("issues-box").flex_1().min_h(0);
@@ -12898,13 +13013,12 @@ function storyCell(b, t, mono, view, st, r, nav, folded, counts) {
   const end = cardEnd(t, story, null, Boolean(st.pending[story.key]));
   const meta = cardMeta(t, story, partOfText(story));
   const fold = counts.get(story.key)?.total
-    ? [div().id(`fold-${story.key}`).flex_none().w(12).text_size(11).text_color(t.muted).cursor_pointer()
+    ? [foldChevron(t, folded.has(story.key)).id(`fold-${story.key}`).cursor_pointer()
       .hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => {
         cx.stop_propagation();
         if (!b.modal) toggleStoryFold(b, view, story.key, cx);
-      })
-      .child(folded.has(story.key) ? "▸" : "▾")]
+      })]
     : [];
   const head = [
     ...fold,
@@ -13240,23 +13354,26 @@ function drawTable(b, t, mono, view, st) {
 // The shapes a view's data is drawn and worked in, by name: data carries
 // the shape it was read in (data.shape); before any, the view's kind names
 // it (KINDS), and a view its source reads nothing for has the placeholder.
-// Each shape, taking the Board as `b`: nav (the columns that keyboard
-// movement and selection walk, a list as one), selected (the selected
-// item), scrollTo, items (every item the shape draws, whatever the filter:
-// on a board, the cards of its shown columns; a shape without items, the
-// placeholder, leaves Enter, o and the arrows to herdr), count ({ shown,
-// total } items, or null), render, dirs (the arrow directions that move),
-// loads (false for the placeholder, which draws without data), received
-// (data, st, view: the data as kept after a refresh, `view` as the config
-// has it now) and warnings; and where it has them,
+// Each shape, taking the Board as `b`: nav (b, st, view: the columns that
+// keyboard movement and selection walk, a list as one), selected (b, st,
+// view: the selected item), scrollTo, items (every item the shape draws,
+// whatever the filter: on a board, the cards of its shown columns; a shape
+// without items, the placeholder, leaves Enter, o and the arrows to herdr),
+// count ({ shown, total } items, or null), render, dirs (the arrow
+// directions that move), loads (false for the placeholder, which draws
+// without data), received (data, st, view: the data as kept after a
+// refresh, `view` as the config has it now) and warnings; and where it has
+// them,
 // the actions it lends the action table (commands.js, which says their
 // keys and hints): move (b, view, st, by, cx: H/L) with canMove (st, item,
 // by: whether the item has a column that way) and moveHint, canHide (col:
 // whether a column can be hidden, beside toggleColumn), fold (b, view, st,
-// cx: z), create (b, view, cx: n), pickSprint (b, view, cx: the sprint
-// picker, ui/modals/sprints.js) with showSprint (b, view, sprint, cx, id:
-// the sprint it shows, null for the current one, whose id `id` names
-// where it is known) and enterHint (Enter's hint);
+// cx: z) or foldRepoGroup (b, view, st, cx: z, and Enter on a folded
+// group's line) with selectedRepoGroup (b, st, view: the repo group it
+// folds, null for none), create (b, view, cx: n), pickSprint (b, view, cx:
+// the sprint picker, ui/modals/sprints.js) with showSprint (b, view,
+// sprint, cx, id: the sprint it shows, null for the current one, whose id
+// `id` names where it is known) and enterHint (Enter's hint);
 // columnCount (how many columns it draws side by side, which the detail
 // panel's share of the width is no narrower than one of: detailWidth; a list
 // has none), bandsLeft (b: whether a column or list scrolled past the items
@@ -15182,13 +15299,13 @@ export default class Board extends View {
 
   // The view's columns as navigate takes them (a list as one).
   navColumns(view) {
-    return this.shape(view).nav(this, this.state(view.id));
+    return this.shape(view).nav(this, this.state(view.id), view);
   }
 
   selected(view) {
     const st = this.state(view.id);
     if (!st.sel?.key) return null;
-    return this.shape(view).selected(this, st);
+    return this.shape(view).selected(this, st, view);
   }
 
   keepSelection(view) {
@@ -15218,11 +15335,13 @@ export default class Board extends View {
 
   // The item the person chose (what counts as a choice: clickItem): selected
   // and kept as chosen; open details follow it, and its related items are
-  // read (readRelated).
+  // read (readRelated). A place that holds no item (an empty column, an
+  // Issues tab's folded group) closes them, as reselect does.
   choose(view, sel, cx) {
     const st = this.state(view.id);
     st.sel = sel;
     st.picked = sel.key;
+    if (!this.selected(view)) st.detail = false;
     this.scrollToSelection(view);
     this.readRelated(cx);
   }

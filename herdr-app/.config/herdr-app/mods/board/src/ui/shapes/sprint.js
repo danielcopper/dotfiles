@@ -39,7 +39,7 @@ import { unclearAssignLines } from "../../actions/assign.js";
 import { openStateMenu, setStateAtOnce, unclearStateLines } from "../../actions/state.js";
 import { stateColor } from "../../kinds/states.js";
 import {
-  cardEdge, cardEnd, cardFoot, cardHead, cardMeta, columnHead, selectedLook, shownOf, stateChip, store, toneChip, typeLine, workItemDetail,
+  cardEdge, cardEnd, cardFoot, cardHead, cardMeta, columnHead, foldChevron, selectedLook, shownOf, stateChip, store, toneChip, typeLine, workItemDetail,
 } from "../helpers.js";
 import { NOTE_TONES } from "../tones.js";
 import { MODALS } from "../modals/index.js";
@@ -292,13 +292,12 @@ function storyCell(b, t, mono, view, st, r, nav, folded, counts) {
   const end = cardEnd(t, story, null, Boolean(st.pending[story.key]));
   const meta = cardMeta(t, story, partOfText(story));
   const fold = counts.get(story.key)?.total
-    ? [div().id(`fold-${story.key}`).flex_none().w(12).text_size(11).text_color(t.muted).cursor_pointer()
+    ? [foldChevron(t, folded.has(story.key)).id(`fold-${story.key}`).cursor_pointer()
       .hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => {
         cx.stop_propagation();
         if (!b.modal) toggleStoryFold(b, view, story.key, cx);
-      })
-      .child(folded.has(story.key) ? "▸" : "▾")]
+      })]
     : [];
   const head = [
     ...fold,

@@ -1,23 +1,26 @@
 // The shapes a view's data is drawn and worked in, by name: data carries
 // the shape it was read in (data.shape); before any, the view's kind names
 // it (KINDS), and a view its source reads nothing for has the placeholder.
-// Each shape, taking the Board as `b`: nav (the columns that keyboard
-// movement and selection walk, a list as one), selected (the selected
-// item), scrollTo, items (every item the shape draws, whatever the filter:
-// on a board, the cards of its shown columns; a shape without items, the
-// placeholder, leaves Enter, o and the arrows to herdr), count ({ shown,
-// total } items, or null), render, dirs (the arrow directions that move),
-// loads (false for the placeholder, which draws without data), received
-// (data, st, view: the data as kept after a refresh, `view` as the config
-// has it now) and warnings; and where it has them,
+// Each shape, taking the Board as `b`: nav (b, st, view: the columns that
+// keyboard movement and selection walk, a list as one), selected (b, st,
+// view: the selected item), scrollTo, items (every item the shape draws,
+// whatever the filter: on a board, the cards of its shown columns; a shape
+// without items, the placeholder, leaves Enter, o and the arrows to herdr),
+// count ({ shown, total } items, or null), render, dirs (the arrow
+// directions that move), loads (false for the placeholder, which draws
+// without data), received (data, st, view: the data as kept after a
+// refresh, `view` as the config has it now) and warnings; and where it has
+// them,
 // the actions it lends the action table (commands.js, which says their
 // keys and hints): move (b, view, st, by, cx: H/L) with canMove (st, item,
 // by: whether the item has a column that way) and moveHint, canHide (col:
 // whether a column can be hidden, beside toggleColumn), fold (b, view, st,
-// cx: z), create (b, view, cx: n), pickSprint (b, view, cx: the sprint
-// picker, ui/modals/sprints.js) with showSprint (b, view, sprint, cx, id:
-// the sprint it shows, null for the current one, whose id `id` names
-// where it is known) and enterHint (Enter's hint);
+// cx: z) or foldRepoGroup (b, view, st, cx: z, and Enter on a folded
+// group's line) with selectedRepoGroup (b, st, view: the repo group it
+// folds, null for none), create (b, view, cx: n), pickSprint (b, view, cx:
+// the sprint picker, ui/modals/sprints.js) with showSprint (b, view,
+// sprint, cx, id: the sprint it shows, null for the current one, whose id
+// `id` names where it is known) and enterHint (Enter's hint);
 // columnCount (how many columns it draws side by side, which the detail
 // panel's share of the width is no narrower than one of: detailWidth; a list
 // has none), bandsLeft (b: whether a column or list scrolled past the items

@@ -1,5 +1,6 @@
 // An Issues tab's view: its rows of the repos turned on, grouped by repo,
-// the repo it shows alone (its solo repo) and the choices of its switch,
+// the groups its tab folds, the repo it shows alone (its solo repo) and
+// the choices of its switch,
 // the switches of its repo menu, whether its query left out other repos
 // than it hides now, how a closed issue's row is marked, and the form its
 // saved state takes.
@@ -69,21 +70,39 @@ export const storedSolo = (kept) => (isText(kept) ? kept : null);
 
 export const soloRepoOf = (data, chosen) => soloAmong(soloRepos(data), chosen);
 
-const groupOf = ({ repo, name }) => ({ id: `repo:${foldedName(repo)}`, name, color: "muted" });
+// The id of a repo's group, whatever the case of the repo's name.
+export const repoGroupId = (repo) => `repo:${foldedName(repo)}`;
+
+const groupOf = ({ repo, name }) => ({ id: repoGroupId(repo), name, color: "muted" });
+
+// Where the store keeps the groups an Issues tab folds, for both its views,
+// by their ids.
+export const groupFoldsKey = (tabId) => `groupFolds:${tabId}`;
+
+export const storedGroupFolds = (kept) => new Set(Array.isArray(kept) ? kept.filter(isText) : []);
+
+export function toggledGroupFolds(folds, id) {
+  const next = new Set(folds);
+  if (!next.delete(id)) next.add(id);
+  return next;
+}
 
 // The lines of the list, in its order: with a solo repo its rows that
 // `visible` lets through ({ row }); else per repo with such a row, where its
 // first row stands, its group line ({ group, shown, held: how many of its
-// rows show and how many it holds }) and those rows, then a group line per
-// waiting repo ({ group, waiting: true }).
-export function issueLines(data, visible, solo) {
+// rows show and how many it holds, folded: whether `folds` holds its id })
+// and, unless folded, those rows, then a group line per waiting repo ({
+// group, waiting: true }).
+export function issueLines(data, visible, solo, folds = new Set()) {
   const rows = keptIssues(data);
   const alone = soloRepoOf(data, solo);
   if (alone) return rows.filter((r) => foldedName(r.repo) === foldedName(alone) && visible(r)).map((row) => ({ row }));
   const lines = [];
   for (const g of repoGroups(data, rows, visible)) {
-    lines.push({ group: groupOf(g), shown: g.rows.length, held: g.held });
-    lines.push(...g.rows.map((row) => ({ row })));
+    const group = groupOf(g);
+    const folded = folds.has(group.id);
+    lines.push({ group, shown: g.rows.length, held: g.held, folded });
+    if (!folded) lines.push(...g.rows.map((row) => ({ row })));
   }
   for (const repo of waitingRepos(data)) lines.push({ group: groupOf(repoLook(data, repo)), waiting: true });
   return lines;

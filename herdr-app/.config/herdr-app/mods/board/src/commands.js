@@ -211,6 +211,11 @@ const onLine = (c) => Boolean(c.details) && Boolean(c.picked?.related);
 const onSession = (c) => Boolean(c.details) && Boolean(sessionLine(c));
 // Whether a view shows, its data is read, and its shape has `what`.
 const has = (c, what) => Boolean(c.view && c.st?.data && c.shape?.[what]);
+const repoGroupOf = (c) => (has(c, "foldRepoGroup") ? c.shape.selectedRepoGroup(c.b, c.st, c.view) : null);
+const foldsRepoGroup = (c) => Boolean(repoGroupOf(c));
+const onFoldedRepoGroup = (c) => !c.item && foldsRepoGroup(c);
+const foldAim = (c) => [repoGroupOf(c)?.id ?? null];
+const foldGone = (c) => `Die Gruppe „${repoGroupOf(c).name}“ ist nicht mehr ausgewählt`;
 
 // The selected column, where the shape hides columns and can hide it
 // (its canHide).
@@ -386,24 +391,39 @@ export const ACTIONS = [
     id: "assign", group: "item", name: "Zuweisen…", key: "a", menu: 4,
     when: (c) => has(c, "assign") && Boolean(c.item), takes: (c) => Boolean(c.st?.data),
     run: (b, c, cx) => b.openAssign(c.view, cx),
-    hint: (c) => (c.shape?.assign ? "zuweisen" : null),
+    hint: (c) => (c.shape?.assign && !onFoldedRepoGroup(c) ? "zuweisen" : null),
   },
   // z folds what is where the keyboard is: on a Sprint the selected
-  // story's tasks while the board has it, the description while the details
-  // panel has it, and on a view whose shape folds nothing of its own the
-  // description whenever the details show one that folds (the story's comes
-  // first in the table, so it wins while it takes z). The menu offers both
-  // where they can run, z beside the one it runs.
+  // story's tasks and on an Issues tab the selected line's repo group while
+  // the board has it, the description while the details panel has it, and
+  // on a view whose shape folds nothing of its own, or an Issues tab
+  // showing one repo alone, the description whenever the details show one
+  // that folds (the story's and the group's come first in the table, so
+  // they win while they take z). The menu offers both where they can run,
+  // z beside the one it runs.
   {
     id: "fold-story", group: "item", name: "Story zu-/aufklappen", key: "z", menu: 8,
     when: (c) => has(c, "fold") && Boolean(c.item), takes: (c) => !c.panel && has(c, "fold"),
     run: (b, c, cx) => c.shape.fold(b, c.view, c.st, cx),
   },
   {
+    id: "fold-repo-group", group: "view", name: "Gruppe zu-/aufklappen", key: "z", menu: 21,
+    when: foldsRepoGroup, takes: (c) => !c.panel && foldsRepoGroup(c),
+    aim: foldAim, gone: foldGone,
+    run: (b, c, cx) => c.shape.foldRepoGroup(b, c.view, c.st, cx),
+  },
+  {
+    id: "unfold-repo-group", group: "view", name: "Gruppe aufklappen", key: "enter", menu: 21,
+    when: onFoldedRepoGroup,
+    aim: foldAim, gone: foldGone,
+    run: (b, c, cx) => c.shape.foldRepoGroup(b, c.view, c.st, cx),
+    hint: (c) => (onFoldedRepoGroup(c) ? "aufklappen" : null),
+  },
+  {
     id: "details", group: "item", name: "Details zeigen", key: "enter", menu: 1,
     when: (c) => Boolean(c.item) && !c.st.detail,
     run: (b, c, cx) => b.enter(c.view, cx),
-    hint: (c) => (walks(c) ? c.shape.enterHint ?? "Detail · Agent" : null),
+    hint: (c) => (walks(c) && !onFoldedRepoGroup(c) ? c.shape.enterHint ?? "Detail · Agent" : null),
   },
   {
     id: "start", group: "item", name: (c) => startAction(c, c.item), key: "enter", menu: 2,
@@ -412,9 +432,9 @@ export const ACTIONS = [
   },
   {
     id: "open", group: "item", name: "Im Browser öffnen", key: "o", menu: 7,
-    when: (c) => Boolean(c.item), takes: (c) => Boolean(c.item) && !relatedChosen(c),
-    run: (b, c, cx) => b.open(c.item, cx),
-    hint: (c) => (walks(c) ? "öffnen" : null),
+    when: (c) => Boolean(c.item), takes: (c) => (Boolean(c.item) && !relatedChosen(c)) || onFoldedRepoGroup(c),
+    run: (b, c, cx) => c.item && b.open(c.item, cx),
+    hint: (c) => (walks(c) && !onFoldedRepoGroup(c) ? "öffnen" : null),
   },
   { id: "tab-hint", hint: (c) => (c.related || c.sessions || c.panel ? (c.panel ? "Board" : "Details") : null), hintKey: "Tab" },
   {

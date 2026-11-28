@@ -16,12 +16,13 @@ import { toggledRepos } from "../kinds/list.js";
 // each team's view ("teamView:<tab>"), each GitHub project's view
 // ("projectView:<tab>") and what the board knows of the project
 // ("project:<tab>", Board.learnProject), each Issues tab's view
-// ("issuesView:<tab>") and each of its views' solo repo
-// ("soloRepo:<view>", kinds/issues.js), "nur meine" ("mine"), a Sprint's
-// folded stories ("folded:<view>", readStoredFolds), the repo a
-// view's work item last started in ("repo:<view>", ui/modals/start.js) and
-// each view's last good data ("board:data:<view>", loading.js). A full or
-// missing localStorage keeps them for this session only.
+// ("issuesView:<tab>"), each of its views' solo repo ("soloRepo:<view>")
+// and its folded repo groups ("groupFolds:<tab>", kinds/issues.js), "nur
+// meine" ("mine"), a Sprint's folded stories ("folded:<view>",
+// readStoredFolds), the repo a view's work item last started in
+// ("repo:<view>", ui/modals/start.js) and each view's last good data
+// ("board:data:<view>", loading.js). A full or missing localStorage keeps
+// them for this session only.
 export const store = {
   get(key) {
     const v = store.text(key);
@@ -546,11 +547,14 @@ export const listRow = (b, t, view, st, item, rest = t.background) =>
       if (!b.modal) b.clickItem(view, { col: 0, key: item.key }, cx);
     });
 
-export const groupHead = (t, group, count) =>
+export const groupHead = (t, group, count, lead = null) =>
   h_flex().flex_none().gap(8).items_center().border_b(1).border_color(t.border)
+    .when(Boolean(lead), (el) => el.child(lead))
     .child(div().size(9).flex_none().rounded(5).bg(toneColor(t, group.color)))
     .child(div().text_size(12.5).font_semibold().child(group.name))
     .child(div().text_size(12).text_color(t.muted).child(count));
+
+export const foldChevron = (t, folded) => div().flex_none().w(12).text_size(11).text_color(t.muted).child(folded ? "▸" : "▾");
 
 // A card's chip: `text` in `fg` on `bg`.
 export const chip = (t, text, fg = t.muted, bg = t.raised) => div().px(7).rounded(9).text_size(11).text_color(fg).bg(bg).child(text);

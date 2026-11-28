@@ -1589,13 +1589,13 @@ export default class Board extends View {
 
   // The view's columns as navigate takes them (a list as one).
   navColumns(view) {
-    return this.shape(view).nav(this, this.state(view.id));
+    return this.shape(view).nav(this, this.state(view.id), view);
   }
 
   selected(view) {
     const st = this.state(view.id);
     if (!st.sel?.key) return null;
-    return this.shape(view).selected(this, st);
+    return this.shape(view).selected(this, st, view);
   }
 
   keepSelection(view) {
@@ -1625,11 +1625,13 @@ export default class Board extends View {
 
   // The item the person chose (what counts as a choice: clickItem): selected
   // and kept as chosen; open details follow it, and its related items are
-  // read (readRelated).
+  // read (readRelated). A place that holds no item (an empty column, an
+  // Issues tab's folded group) closes them, as reselect does.
   choose(view, sel, cx) {
     const st = this.state(view.id);
     st.sel = sel;
     st.picked = sel.key;
+    if (!this.selected(view)) st.detail = false;
     this.scrollToSelection(view);
     this.readRelated(cx);
   }
