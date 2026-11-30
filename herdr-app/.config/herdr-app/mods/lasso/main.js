@@ -1,8 +1,8 @@
-// Built from src/ by `mise run herdr-board-build`; edit the modules there, not this file.
+// Built from src/ by `mise run herdr-lasso-build`; edit the modules there, not this file.
 
 // The board: one's own work from GitHub (issues and pull requests on a
 // Projects v2 board, open pull requests) and Azure DevOps, as
-// mods/board/views.json sets them, as the board layer of the layout
+// mods/lasso/views.json sets them, as the board layer of the layout
 // (props { layer: true }) or in a tab "Board". What it shows, where, its
 // keys and behaviour: README, "herdr app".
 //
@@ -227,7 +227,7 @@
 // setting.js: the settings page's setting, settingChoice and settingRepos)
 // and this one, the Board, which looks the shape up.
 // Their data logic is plain exported functions, tested with a few UI paths
-// by tests/herdr-app/board.test.mjs with node.
+// by tests/herdr-app/lasso.test.mjs with node.
 
 import { View, div, svg } from "gpui-kit";
 import { Input, InputState, Popup, ScrollHandle, TextView, Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
@@ -239,7 +239,7 @@ import { appHome, checking, exec, focused, home, knownAgents, layout, machines, 
 // shown, its lines for herdr's log, small checks and text helpers, an
 // item's key, type and order, and labels for times.
 
-export const MOD = "board";
+export const MOD = "lasso";
 // The config's base name; the extension is added where the path is built.
 export const CONFIG_NAME = "views";
 
@@ -513,7 +513,7 @@ export const kindOf = (view) => KINDS[viewKind(view)] ?? null;
 // of the list)` names (config.js; null: settings set the list only as a
 // whole), which each function that walks a path takes.
 
-export const SETTINGS_FILE = "board/settings.json";
+export const SETTINGS_FILE = `${MOD}/settings.json`;
 export const settingsFileIn = (appHome) => `${appHome}/${SETTINGS_FILE}`;
 
 export const ORIGIN = { machine: "dieser Rechner", base: `${CONFIG_NAME}.json`, builtin: "Standard" };
@@ -700,13 +700,13 @@ const LANGUAGE_DEFAULT = LANGUAGES[0].id;
 const LANGUAGE_TEXT = `„language“ ist ${LANGUAGES.map((l) => `"${l.id}" (${l.name})`).join(" oder ")}; Englisch folgt später`;
 // What an old views.json, with its views at the top, is told.
 const OLD_SHAPE = "views.json hat noch die alte Form: die Einträge von „views“ stehen jetzt unter „sources“, die von GitHub in " +
-  "„sources.github.contexts“, die von Azure in „sources.azure“ mit „org“ und „contexts“ (Kopf von mods/board/src/main.js)";
+  "„sources.github.contexts“, die von Azure in „sources.azure“ mit „org“ und „contexts“ (Kopf von mods/lasso/src/main.js)";
 // What a views.json from before the contexts is told.
 const BEFORE_CONTEXTS = "views.json hat noch die Form vor den Kontexten: die Einträge von „sources.github.views“ stehen jetzt je Besitzer in " +
   "„sources.github.contexts“ ({ \"owner\", \"projects\": [die Projects als { \"number\" }, ihre Ansichten von GitHub], " +
   "\"prs\": der PR-Tab, ohne „source“, „layout“, „sections“ und „limit“, die für alle PR-Tabs in „sources.github.prs“ stehen }), " +
   "die Azure-Teams je Projekt in „sources.azure.contexts“ ({ \"project\", \"teams\": [{ \"team\", \"views\" }] }; den PR-Tab hat jedes Projekt von selbst) " +
-  "(Kopf von mods/board/src/main.js)";
+  "(Kopf von mods/lasso/src/main.js)";
 
 // inMachineFile: what settingsAlone says of the whole file stands in place
 // of what a blank checkout leaves out.
@@ -747,7 +747,7 @@ const limitProblems = (limit, most, at = "„limit“") =>
 
 // What a PR tab's „sections“ or „limit“ is told: the PR tabs of all
 // contexts share them.
-const SHARED_PRS = "steht jetzt in „sources.github.prs“, für die PR-Tabs aller Kontexte gleich (Kopf von mods/board/src/main.js)";
+const SHARED_PRS = "steht jetzt in „sources.github.prs“, für die PR-Tabs aller Kontexte gleich (Kopf von mods/lasso/src/main.js)";
 const SHARED_PRS_KEYS = ["sections", "limit"];
 const PRS_LIMIT = 50;
 
@@ -773,7 +773,7 @@ const switchOrderOk = (v) =>
 
 const projectBefore = (keys) =>
   `${keys.map((k) => `„${k}“`).join(", ")} ${keys.length > 1 ? "stammen" : "stammt"} aus der Form vor den Ansichten von GitHub: ein Project ist jetzt ${PROJECT_SHAPE}; ` +
-  "Name, Ansichten, Filter, Spalten und Priorität kommen von GitHub (Kopf von mods/board/src/main.js)";
+  "Name, Ansichten, Filter, Spalten und Priorität kommen von GitHub (Kopf von mods/lasso/src/main.js)";
 
 // A project's per-view keys: { "<view number>": { hide } }, its hidden
 // board columns, which GitHub's API does not give.
@@ -3707,7 +3707,7 @@ export function sprintBoard({ iteration, currentId = iteration?.id ?? null, gone
 // src/mod_files.rs, write: create_dir_all of the parent), and its
 // readTextFile gives null for a file that is not there (read: NotFound is
 // None).
-export const moveBodyPath = (id) => `${home()}/.cache/herdr-app/board/taskboard-move-${id}.json`;
+export const moveBodyPath = (id) => `${home()}/.cache/herdr-app/lasso/taskboard-move-${id}.json`;
 
 // The body that moves a task to a taskboard column. The REST reference
 // (Taskboard Work Items - Update, api-version 7.1) names the field
@@ -6596,14 +6596,14 @@ export const prsHead = (section) => `VERKNÜPFTE PRS${section.count === null ? "
 // The board layer: how the board finds the stack that shows it in place of
 // the shown tab's content, and how it shows that content again.
 
-// ---- layer: the same in leader/main.js, board-button/main.js and board/src/ui/layer.js ----
-// (a mod here is one main.js: README, "herdr app"; board.test.mjs checks
+// ---- layer: the same in leader/main.js, board-button/main.js and lasso/src/ui/layer.js ----
+// (a mod here is one main.js: README, "herdr app"; lasso.test.mjs checks
 // that the copies match.) Its layer shape is in focus-history/main.js and
 // board-tabs/main.js too.
 
-// ---- layer shape: the same in leader/main.js, board-button/main.js, board-tabs/main.js, focus-history/main.js and board/src/ui/layer.js ----
+// ---- layer shape: the same in leader/main.js, board-button/main.js, board-tabs/main.js, focus-history/main.js and lasso/src/ui/layer.js ----
 // The board layer (README, "herdr app") is a stack in the layout with a
-// block that shows the board mod with props { layer: true } and a block
+// block that shows the lasso mod with props { layer: true } and a block
 // that shows the shown tab. It is found by that shape, so its ids live in
 // the layout alone.
 
@@ -6621,7 +6621,7 @@ function findNode(node, test) {
 // stack's id, its board child's and its tab child's, and whether it shows
 // the board; null for a layout without one.
 function boardLayer(root) {
-  const isBoard = (n) => n.content?.mod === "board" && n.content.props?.layer === true;
+  const isBoard = (n) => n.content?.mod === "lasso" && n.content.props?.layer === true;
   const isTab = (n) => n.content?.tab === "active";
   const stack = findNode(root, (n) => n.type === "stack" && (n.children ?? []).some(isBoard) && n.children.some(isTab));
   if (!stack) return null;
@@ -6695,7 +6695,7 @@ export const layers = { boardLayer, showTab, leaveLayer };
 // under its text and chips). Measured against the copper themes' colors with copper's
 // own left out, and against catppuccin-mocha as herdr resolves it: that text
 // stays at 4.5:1 or more on every ground the shapes draw it on
-// (board.test.mjs), but for a muted chip and dim text on a selected card in
+// (lasso.test.mjs), but for a muted chip and dim text on a selected card in
 // catppuccin, which the test names. HEAD_ALPHA is bound by the muted count
 // on copper-light's chrome: at "11" the weakest head, yellow, gives 4.54:1.
 export const CHIP_ALPHA = "1a";
@@ -6759,7 +6759,7 @@ const RED_ORANGE = 40;
 // copper-design's bar for a tint drawn edge to edge with a panel level (its
 // tests/test_herdr.py), about one neutral step. copper holds a pair of two
 // neutral steps to 1.12:1 in luminance instead, which a neutral head on
-// neutral step 3 misses (board.test.mjs names it).
+// neutral step 3 misses (lasso.test.mjs names it).
 const TINT_APART = 3;
 
 // The tone's copper tint for a background drawn on each of `grounds`
@@ -7106,7 +7106,7 @@ export const inPlace = (from, to) => !from || !to || Math.hypot(to.x - from.x, t
 export const observesReleases = (el) => typeof el.on_window_mouse_up === "function";
 
 // From the application root (gpui-kit's svg).
-export const REFRESH_ICON = "mods/board/refresh.svg";
+export const REFRESH_ICON = "mods/lasso/refresh.svg";
 export const SPIN_MS = 1000;
 // The refresh button's icon, turning, in the text color where it stands.
 export const spinner = (size = 12) => svg(REFRESH_ICON).size(size).flex_none().spin(SPIN_MS);
@@ -14310,14 +14310,14 @@ export default class Board extends View {
       this.takeKeyboard();
       cx.timer.after(300, () => this.guarded("Tastatur", () => this.takeKeyboard()));
     }
-    // herdr hands "focus" (board.focus, pane.go) only to a copy that shows;
+    // herdr hands "focus" (lasso.focus, pane.go) only to a copy that shows;
     // the check guards against one that arrives late, after a switch.
     cx.spawn(async (cx) => {
       for (;;) {
         const command = await nextCommand();
         this.guarded("Befehl", () => {
           if (command !== "focus") return;
-          // board.focus may show again a board that missed the release of an
+          // lasso.focus may show again a board that missed the release of an
           // older press.
           this.pressedOut = null;
           if (boardShown(this.isLayer())) this.takeKeyboard();

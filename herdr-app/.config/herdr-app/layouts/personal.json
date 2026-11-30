@@ -149,7 +149,7 @@
                   "id": "board",
                   "type": "block",
                   "content": {
-                    "mod": "board",
+                    "mod": "lasso",
                     "props": {
                       "layer": true
                     }

@@ -1,11 +1,11 @@
-// Tests for the herdr board mod (herdr-app/.config/herdr-app/mods/board/main.js,
+// Tests for the herdr lasso mod (herdr-app/.config/herdr-app/mods/lasso/main.js,
 // built from its modules in src/ by build.mjs): the build, the mod's data
 // functions, and a few UI paths driven through the Board class with a fake
 // herdr; also the board button (mods/board-button/), the tab bar
 // (mods/board-tabs/) and their place in layouts/personal.json. They import
 // the built main.js, the file herdr loads. Run with `mise run
-// herdr-board-test` (README, "herdr app"), or from the repo root with `node
-// --test tests/herdr-app/board.test.mjs`.
+// herdr-lasso-test` (README, "herdr app"), or from the repo root with `node
+// --test tests/herdr-app/lasso.test.mjs`.
 //
 // The mod imports "gpui-kit", "gpui-base" and "herdr", which only herdr
 // provides. A resolve/load hook hands node a stand-in for each that exports
@@ -13,11 +13,10 @@
 // function (with `.new` and any other member) that calls the fake host a test
 // puts in globalThis.__boardHost, and throws when there is none. HOME points
 // at an empty temporary folder before the mod is imported (removed after the
-// run). BOARD_MAIN points
-// the tests at another copy of main.js (to see a test fail against a broken
-// one, or to run them against src/main.js).
+// run). LASSO_MAIN points the tests at another copy of main.js (to see a test
+// fail against a broken one, or to run them against src/main.js).
 //
-// Fixtures in board-fixtures/:
+// Fixtures in lasso-fixtures/:
 // - recorded from gh 2.96 and GitHub's GraphQL API, then reduced to six items
 //   and rewritten as sample data: github-board.json (the items of the
 //   query githubItemsArgs builds from the shipped views.json),
@@ -153,11 +152,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { deserialize, serialize } from "node:v8";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const modDir = resolve(here, "../../herdr-app/.config/herdr-app/mods/board");
-const mainPath = process.env.BOARD_MAIN ? resolve(process.env.BOARD_MAIN) : join(modDir, "main.js");
+const modDir = resolve(here, "../../herdr-app/.config/herdr-app/mods/lasso");
+const mainPath = process.env.LASSO_MAIN ? resolve(process.env.LASSO_MAIN) : join(modDir, "main.js");
 const STUBBED = new Set(["gpui-kit", "gpui-base", "herdr"]);
 const realHome = process.env.HOME;
-const tempHome = mkdtempSync(join(tmpdir(), "board-home-"));
+const tempHome = mkdtempSync(join(tmpdir(), "lasso-home-"));
 process.env.HOME = tempHome;
 after(() => rmSync(tempHome, { recursive: true, force: true }));
 
@@ -228,7 +227,7 @@ board.default.prototype.render = function render(...args) {
     if (host) host.drawing = false;
   }
 };
-const fixture = (name) => readFileSync(join(here, "board-fixtures", name), "utf8");
+const fixture = (name) => readFileSync(join(here, "lasso-fixtures", name), "utf8");
 const json = (name) => JSON.parse(fixture(name));
 const shippedConfig = () => readFileSync(join(modDir, "views.json"), "utf8");
 const shippedContext = (source) => board.contextsOf(board.readConfig(shippedConfig()).config).find((a) => a.source === source).id;
@@ -399,11 +398,11 @@ const notRun = (program) => new Error(`cannot run ${program}: No such file or di
 const stopped = (program, s = 30, on = null) => new Error(`${program} took longer than ${s} s${on ? ` on ${on}` : ""} and was stopped`);
 const notThere = (program) => new Error(`cannot start ${program}: program not found`);
 
-// mise run herdr-board-test sets BOARD_TEST_PERMISSION; then node must run
+// mise run herdr-lasso-test sets LASSO_TEST_PERMISSION; then node must run
 // under its permission model, and this test fails rather than skips.
-const underTask = Boolean(process.env.BOARD_TEST_PERMISSION);
-test("under mise run herdr-board-test nothing of the real home outside the repo can be read", { skip: !underTask && !process.permission && "node runs without --permission" }, () => {
-  assert.ok(process.permission, "BOARD_TEST_PERMISSION is set but node runs without --permission");
+const underTask = Boolean(process.env.LASSO_TEST_PERMISSION);
+test("under mise run herdr-lasso-test nothing of the real home outside the repo can be read", { skip: !underTask && !process.permission && "node runs without --permission" }, () => {
+  assert.ok(process.permission, "LASSO_TEST_PERMISSION is set but node runs without --permission");
   assert.equal(process.permission.has("fs.read", join(realHome, ".bashrc")), false);
   assert.equal(process.permission.has("fs.write", realHome), false);
   assert.equal(process.permission.has("fs.write", modDir), false, "the mod's folder is read-only");
@@ -422,7 +421,7 @@ test("a module sees herdr's process: run, nextTick, exit, platform and arch", as
   assert.deepEqual(seen, ["arch", "exit", "nextTick", "platform", "run"]);
 });
 
-// ---- The build (mods/board/build.mjs) ----
+// ---- The build (mods/lasso/build.mjs) ----
 
 const builder = await import(pathToFileURL(join(modDir, "build.mjs")).href);
 
@@ -512,7 +511,7 @@ test("the build script writes main.js only when the build succeeds", () => {
     writeFileSync(join(dir, "src/main.js"), "export default class Board {}\nconst x = 1;\nconst x = 2;\n");
     const failed = spawnSync(process.execPath, [join(dir, "build.mjs")], { encoding: "utf8" });
     assert.equal(failed.status, 1);
-    assert.match(failed.stderr, /herdr-board-build: src\/main\.js \(main\.js line \d+\): SyntaxError: Identifier 'x' has already been declared/);
+    assert.match(failed.stderr, /herdr-lasso-build: src\/main\.js \(main\.js line \d+\): SyntaxError: Identifier 'x' has already been declared/);
     assert.throws(() => readFileSync(join(dir, "main.js")), { code: "ENOENT" }, "nothing written");
     writeFileSync(join(dir, "src/main.js"), "export default class Board {}\n");
     const built = spawnSync(process.execPath, [join(dir, "build.mjs")], { encoding: "utf8" });
@@ -644,8 +643,8 @@ test("validateConfig keeps the valid tabs of each GitHub context and names each 
     "GitHub-Kontext 1 („o“), Project 8 (5): „views“ ist ein Objekt mit den Nummern der Ansichten als Schlüsseln, etwa { \"1\": { \"hide\": [\"Done\"] } }",
     "GitHub-Kontext 1 („o“), Project 9 (6): „views.2.colour“ gibt es nicht",
     "GitHub-Kontext 1 („o“), Project 9 (6): „views.3“ muss ein Objekt sein",
-    "GitHub-Kontext 1 („o“), Project 10: „id“, „name“ stammen aus der Form vor den Ansichten von GitHub: ein Project ist jetzt { \"number\" }, dazu „limit“, „start“ und je Ansicht „views“: { \"<Nummer der Ansicht>\": { \"hide\": [...] } }; Name, Ansichten, Filter, Spalten und Priorität kommen von GitHub (Kopf von mods/board/src/main.js)",
-    "GitHub-Kontext 1 („o“), Project 11 (7): „field“ stammt aus der Form vor den Ansichten von GitHub: ein Project ist jetzt { \"number\" }, dazu „limit“, „start“ und je Ansicht „views“: { \"<Nummer der Ansicht>\": { \"hide\": [...] } }; Name, Ansichten, Filter, Spalten und Priorität kommen von GitHub (Kopf von mods/board/src/main.js)",
+    "GitHub-Kontext 1 („o“), Project 10: „id“, „name“ stammen aus der Form vor den Ansichten von GitHub: ein Project ist jetzt { \"number\" }, dazu „limit“, „start“ und je Ansicht „views“: { \"<Nummer der Ansicht>\": { \"hide\": [...] } }; Name, Ansichten, Filter, Spalten und Priorität kommen von GitHub (Kopf von mods/lasso/src/main.js)",
+    "GitHub-Kontext 1 („o“), Project 11 (7): „field“ stammt aus der Form vor den Ansichten von GitHub: ein Project ist jetzt { \"number\" }, dazu „limit“, „start“ und je Ansicht „views“: { \"<Nummer der Ansicht>\": { \"hide\": [...] } }; Name, Ansichten, Filter, Spalten und Priorität kommen von GitHub (Kopf von mods/lasso/src/main.js)",
     "GitHub-Kontext 1 („o“), Project 12: muss ein Objekt sein",
     "GitHub-Kontext 3 („q“), PR-Tab: „name“ muss Text sein",
     "GitHub-Kontext 4 („o“): „owner“ o gibt es schon",
@@ -908,7 +907,7 @@ test("a checkout in views.json's start or a view's start is the form before the 
 
 // ---- This machine's settings ----
 
-const MACHINE_FILE = "/fake-home/board/settings.json";
+const MACHINE_FILE = "/fake-home/lasso/settings.json";
 const PROJECTS = ["sources", "github", "contexts", "sample-user", "projects"];
 const MINE_HIDE = [...PROJECTS, "7", "views", "1", "hide"];
 const projectsHere = (projects) => ({ sources: { github: { contexts: { "sample-user": { projects } } } } });
@@ -927,7 +926,7 @@ const SAMPLE_PRS = { id: "prs" };
 const projectsConfig = (projects) => JSON.stringify({ sources: { github: { contexts: [{ owner: "sample-user", projects, prs: SAMPLE_PRS }], prs: SHARED_PRS } } });
 
 test("this machine's settings lie in herdr's app folder, in board/settings.json", () => {
-  assert.equal(board.settingsFileIn("/x/herdr-app"), "/x/herdr-app/board/settings.json");
+  assert.equal(board.settingsFileIn("/x/herdr-app"), "/x/herdr-app/lasso/settings.json");
 });
 
 test("settings over views.json: a value overrides, an object merges key by key, a list replaces the views.json list whole", () => {
@@ -3896,7 +3895,7 @@ function fakeHost({
     },
     notify: (n) => host.notes.push(n),
     run: (name, args) => host.runs.push([name, args]),
-    panes: () => [...(shown ? [{ pane: "p1", mod: "board", tab: "t1" }] : []), ...host.paneList],
+    panes: () => [...(shown ? [{ pane: "p1", mod: "lasso", tab: "t1" }] : []), ...host.paneList],
     paneList: [],
     terminals: () => host.terminalList,
     terminalList: [],
@@ -4106,7 +4105,7 @@ const layerLayout = (active) => {
   findById(tree, "work-stack").active = active;
   return tree;
 };
-const SHOW_BOARD = [["layout.select", { stack: "work-stack", child: "board" }], ["board.focus", undefined]];
+const SHOW_BOARD = [["layout.select", { stack: "work-stack", child: "board" }], ["lasso.focus", undefined]];
 // The tab's content again, the keyboard back to the focused pane (the fake
 // host's p1).
 const SHOW_TAB = [["layout.select", { stack: "work-stack", child: "main" }], ["pane.focus", { pane: "p1" }]];
@@ -4447,7 +4446,7 @@ test("UI: the board's keyboard goes to the start dialog's open list or message o
 test("UI: a copy that comes to show takes the keyboard once, after its timer or its render saw it, whoever showed it, never rendered while hidden", async () => {
   // A Board tab's copy: its tab away and back.
   const tab = await openBoard({ shown: false });
-  const shownTab = (on) => (tab.host.panes = () => (on ? [{ pane: "p1", mod: "board", tab: "t1" }] : []));
+  const shownTab = (on) => (tab.host.panes = () => (on ? [{ pane: "p1", mod: "lasso", tab: "t1" }] : []));
   const before = tab.host.focusCalls;
   await tab.cx.look();
   shownTab(true);
@@ -4470,7 +4469,7 @@ test("UI: a copy that comes to show takes the keyboard once, after its timer or 
   shownTab(false);
   await tab.cx.fire();
   assert.equal(tab.host.focusCalls, before + 2, "only where it still shows");
-  // The layer's copy shown by a layout change, with no board.focus.
+  // The layer's copy shown by a layout change, with no lasso.focus.
   const layer = await openBoard({ shown: false, tree: layerLayout("main"), props: { layer: true } });
   const at = layer.host.focusCalls;
   await layer.cx.look();
@@ -4486,7 +4485,7 @@ test("UI: a copy that comes to show takes the keyboard once, after its timer or 
     ["the filter", (b) => b.filterInput.focus(), (b) => b.filtering && !b.handle.held],
   ]) {
     const copy = await openBoard({ shown: true, tree: layerLayout("main") });
-    const show = (on) => (copy.host.panes = () => (on ? [{ pane: "p1", mod: "board", tab: "t1" }] : []));
+    const show = (on) => (copy.host.panes = () => (on ? [{ pane: "p1", mod: "lasso", tab: "t1" }] : []));
     await open(copy.b, copy.cx);
     show(false);
     for (const h of copy.host.handles) h.held = false;
@@ -4982,8 +4981,8 @@ test("UI: two copies of the board on one file: a change one makes over its older
 
 test("UI: with settings that are no JSON the board runs on views.json, says so with the file's name, and writes nothing into them", async () => {
   const { b, cx, host, st } = await openBoard({ files: { [MACHINE_FILE]: "{ hide" } });
-  assert.match(b.configErrors[0], /^\/fake-home\/board\/settings\.json ist kein gültiges JSON: /);
-  assert.equal(b.configErrors[1], "/fake-home/board/settings.json gilt nicht: das Board zeigt views.json allein");
+  assert.match(b.configErrors[0], /^\/fake-home\/lasso\/settings\.json ist kein gültiges JSON: /);
+  assert.equal(b.configErrors[1], "/fake-home/lasso/settings.json gilt nicht: das Board zeigt views.json allein");
   assert.ok(b.configErrors.every((e) => texts(b.render()).includes(e)), "the banner shows them");
   assert.deepEqual([...st().hidden], ["Backlog", "Done"]);
   st().sel = { col: 1, key: "PVTI_rec1" };
@@ -4991,12 +4990,12 @@ test("UI: with settings that are no JSON the board runs on views.json, says so w
   await runCommand(b, cx, "Spalte ausblenden: In progress");
   assert.equal(host.files[MACHINE_FILE], "{ hide");
   assert.equal(host.open("gh").length, reads, "nothing changed, nothing read");
-  assert.match(b.notice.text, /^Nicht geändert: \/fake-home\/board\/settings\.json ist kein gültiges JSON/);
+  assert.match(b.notice.text, /^Nicht geändert: \/fake-home\/lasso\/settings\.json ist kein gültiges JSON/);
   assert.deepEqual([...st().hidden], ["Backlog", "Done"]);
   host.appHome = () => "/home/sample/.config/herdr-app";
-  host.files["/home/sample/.config/herdr-app/board/settings.json"] = "[]";
+  host.files["/home/sample/.config/herdr-app/lasso/settings.json"] = "[]";
   await press(b, cx, "r");
-  assert.equal(b.configErrors[0], "~/.config/herdr-app/board/settings.json: Oben muss ein Objekt stehen", "in the home folder named from ~");
+  assert.equal(b.configErrors[0], "~/.config/herdr-app/lasso/settings.json: Oben muss ein Objekt stehen", "in the home folder named from ~");
 });
 
 test("UI: the hidden columns the browser storage kept move into this machine's settings once and leave the storage", async () => {
@@ -6744,7 +6743,7 @@ function pathTo(el, match) {
 test("the board is named Board: its mod, the tab the leader opens and its header without a view", async () => {
   assert.equal(JSON.parse(readFileSync(join(modDir, "mod.json"), "utf8")).title, "Board");
   const leader = readFileSync(resolve(modDir, "../leader/main.js"), "utf8");
-  assert.ok(leader.includes('run("tab.new", { name: "Board", mod: "board" });'), "the leader opens the tab as Board");
+  assert.ok(leader.includes('run("tab.new", { name: "Board", mod: "lasso" });'), "the leader opens the tab as Board");
   const { b } = await bootBoard({ config: "{" });
   assert.ok(pathTo(b.render(), (s) => s === "Board"), "the header names the board");
 });
@@ -7141,7 +7140,7 @@ test("UI: while one types in the filter, m, :, v and digits are text, not keys",
 test("UI: the shown GitHub view refreshes every refreshMinutes while the board shows; an Azure tab without a loader and a hidden board read nothing", async () => {
   let shown = true;
   const { b, cx, host } = await openBoard();
-  host.panes = () => (shown ? [{ pane: "p1", mod: "board", tab: "t1" }] : []);
+  host.panes = () => (shown ? [{ pane: "p1", mod: "lasso", tab: "t1" }] : []);
   advance(2 * 60000);
   await cx.tick();
   assert.equal(host.open("gh").length, 0, "not before refreshMinutes");
@@ -7693,7 +7692,7 @@ test("a PR tab's repos turned off: hideRepos, a list of repos with their owner, 
   }
   const both = twoContexts({ hideRepos: ["tender"], sections: [] });
   assert.deepEqual(board.readConfig(JSON.stringify(both)).errors.filter((e) => e.startsWith("GitHub-Kontext 1")), [
-    "GitHub-Kontext 1 („sample-user“), PR-Tab: „sections“ steht jetzt in „sources.github.prs“, für die PR-Tabs aller Kontexte gleich (Kopf von mods/board/src/main.js)",
+    "GitHub-Kontext 1 („sample-user“), PR-Tab: „sections“ steht jetzt in „sources.github.prs“, für die PR-Tabs aller Kontexte gleich (Kopf von mods/lasso/src/main.js)",
     "GitHub-Kontext 1 („sample-user“), PR-Tab: „hideRepos“ ist eine Liste von Repos mit Besitzer, etwa [\"owner/repo\"]",
   ], "beside the sections' problem");
   const bad = twoContexts({ hideRepos: ["tender", 5] });
@@ -7745,7 +7744,7 @@ test("the PR tabs leave out the repos of the contexts the board reads with a PR 
 });
 
 test("a context's PR tab with its own sections or limit has the older form: the board names where they stand now and leaves the tab out; settings that set them are not applied; without sources.github.prs there is no PR tab", () => {
-  const moved = (n, owner, key) => `GitHub-Kontext ${n} („${owner}“), PR-Tab: „${key}“ steht jetzt in „sources.github.prs“, für die PR-Tabs aller Kontexte gleich (Kopf von mods/board/src/main.js)`;
+  const moved = (n, owner, key) => `GitHub-Kontext ${n} („${owner}“), PR-Tab: „${key}“ steht jetzt in „sources.github.prs“, für die PR-Tabs aller Kontexte gleich (Kopf von mods/lasso/src/main.js)`;
   const config = twoContexts();
   config.sources.github.contexts[1].prs = { id: "org-prs", sections: [{ name: "S", query: "is:pr" }], limit: 5 };
   const read = board.readConfig(JSON.stringify(config));
@@ -8819,11 +8818,11 @@ test("UI: in a layout without a board layer a press on the board button shows th
   const { host, press } = await boardButton();
   host.panes = () => [];
   press();
-  assert.deepEqual(host.runs.splice(0), [["tab.new", { name: "Board", mod: "board" }]]);
-  host.panes = () => [{ pane: "p1", mod: "board", tab: "t1" }];
+  assert.deepEqual(host.runs.splice(0), [["tab.new", { name: "Board", mod: "lasso" }]]);
+  host.panes = () => [{ pane: "p1", mod: "lasso", tab: "t1" }];
   press();
   assert.deepEqual(host.runs.splice(0), [["pane.focus", { pane: "p1" }]]);
-  host.panes = () => [{ pane: "p2", tab: "t1", zoomed: true }, { pane: "p1", mod: "board", tab: "t1" }];
+  host.panes = () => [{ pane: "p2", tab: "t1", zoomed: true }, { pane: "p1", mod: "lasso", tab: "t1" }];
   press();
   assert.deepEqual(host.runs.splice(0), [["pane.zoom", { pane: "p2" }], ["pane.focus", { pane: "p1" }]]);
 });
@@ -8875,11 +8874,11 @@ test("UI: the board layer is found by its shape: a stack with a board block whos
   assert.deepEqual(host.runs.splice(0), [["layout.select", { stack: "s", child: "t" }], ["pane.focus", { pane: "p1" }]]);
   active = "t";
   press();
-  assert.deepEqual(host.runs.splice(0), [["layout.select", { stack: "s", child: "b" }], ["board.focus", undefined]]);
+  assert.deepEqual(host.runs.splice(0), [["layout.select", { stack: "s", child: "b" }], ["lasso.focus", undefined]]);
   for (const broken of [
     (stack) => (stack.children[0].content = { mod: "files", props: { layer: true } }),
-    (stack) => (stack.children[0].content = { mod: "board" }),
-    (stack) => (stack.children[0].content = { mod: "board", props: { layer: "yes" } }),
+    (stack) => (stack.children[0].content = { mod: "lasso" }),
+    (stack) => (stack.children[0].content = { mod: "lasso", props: { layer: "yes" } }),
     (stack) => (stack.children[1].content = { mod: "pane" }),
     (stack) => (stack.type = "row"),
   ]) {
@@ -8890,7 +8889,7 @@ test("UI: the board layer is found by its shape: a stack with a board block whos
     } });
     other.panes = () => [];
     pressOther();
-    assert.deepEqual(other.runs, [["tab.new", { name: "Board", mod: "board" }]], `no layer: ${broken}`);
+    assert.deepEqual(other.runs, [["tab.new", { name: "Board", mod: "lasso" }]], `no layer: ${broken}`);
   }
 });
 
@@ -8906,7 +8905,7 @@ test("UI: a failed switch of the board layer says which stack and child; a faile
   press();
   active = "board";
   press();
-  failing = "board.focus";
+  failing = "lasso.focus";
   active = "main";
   press();
   failing = "pane.focus";
@@ -8917,7 +8916,7 @@ test("UI: a failed switch of the board layer says which stack and child; a faile
   assert.deepEqual(host.notes.map((n) => [n.title, n.body, n.level]), [
     ['Could not show "board" in "work-stack"', "layout.select broke", "error"],
     ['Could not show "main" in "work-stack"', "layout.select broke", "error"],
-    ["Could not give the board the keyboard", "board.focus broke", "error"],
+    ["Could not give the board the keyboard", "lasso.focus broke", "error"],
     ["Could not give pane p1 the keyboard", "pane.focus broke", "error"],
     ["Could not give terminal t7 the keyboard", "pane.focus broke", "error"],
   ]);
@@ -8992,7 +8991,7 @@ test("the personal layout's work area is the board layer: a stack of the shown t
   assert.equal(stack.type, "stack", "where the tab's content was");
   const [tab, boardBlock] = stack.children;
   assert.equal(stack.active, tab.id, "the tab's content shows first");
-  assert.deepEqual([tab.type, tab.content.tab, boardBlock.type, boardBlock.content], ["block", "active", "block", { mod: "board", props: { layer: true } }]);
+  assert.deepEqual([tab.type, tab.content.tab, boardBlock.type, boardBlock.content], ["block", "active", "block", { mod: "lasso", props: { layer: true } }]);
   assert.equal(stack.children.length, 2);
 });
 
@@ -9662,7 +9661,7 @@ test("UI: H/L move a task through the taskboard's columns with the column's name
   const { b, cx, host, st, view } = await openSprint();
   await click(b, cx, "card-AB#312");
   await press(b, cx, "l", shiftL);
-  const path = "/home/sample/.cache/herdr-app/board/taskboard-move-312.json";
+  const path = "/home/sample/.cache/herdr-app/lasso/taskboard-move-312.json";
   assert.deepEqual(JSON.parse(host.files[path]), { newColumn: "In PR/Work done" });
   const [move] = openAz(host, "move");
   assert.deepEqual(move.args, board.azMoveArgs(view.tab, ITERATION_ID, 312, path));
@@ -9693,7 +9692,7 @@ test("UI: a move Azure refuses goes back; one whose request cannot be written do
   host.failWrite = new Error("read-only file system");
   await press(b, cx, "l", shiftL);
   assert.deepEqual(openCounts(host, ["move", "state"]), [0, 0]);
-  assert.equal(b.notice.text, "AB#312 bleibt in „In Progress“: Die Anfrage an Azure ließ sich nicht ablegen (/home/sample/.cache/herdr-app/board/taskboard-move-312.json): read-only file system");
+  assert.equal(b.notice.text, "AB#312 bleibt in „In Progress“: Die Anfrage an Azure ließ sich nicht ablegen (/home/sample/.cache/herdr-app/lasso/taskboard-move-312.json): read-only file system");
   assert.deepEqual(openCounts(host, ["places", "query"]), [1, 1], "a refused move reads the Sprint again");
   await answerRefresh(host, { me: false });
   host.failWrite = null;
@@ -9733,7 +9732,7 @@ test("UI: a task moved to a column of another state gets that state by az boards
   const [update] = openAz(host, "state");
   assert.deepEqual(update.args, board.azStateArgs(sprintTeam(), 312, "To Do"));
   assert.equal(openAz(host, "move").length, 0, "no column sent before the state");
-  assert.equal(host.files["/home/sample/.cache/herdr-app/board/taskboard-move-312.json"], undefined, "nor written down");
+  assert.equal(host.files["/home/sample/.cache/herdr-app/lasso/taskboard-move-312.json"], undefined, "nor written down");
   assert.ok(texts(byId(b.render(), "card-AB#312")).includes("To Do"), "the card shows the state its new column maps at once");
   await host.answer("az", ok(JSON.stringify({ id: 312, fields: { "System.State": "To Do" } })), AZ.state);
   assert.equal(b.notice.text, "AB#312 hat jetzt den Status „To Do“", "the state, which is what Azure confirmed");
@@ -9745,7 +9744,7 @@ test("UI: a task moved to a column of another state gets that state by az boards
   assert.equal(board.findCard(st().data, "AB#312").column.name, "To Do");
   await click(b, cx, "card-AB#311");
   await press(b, cx, "l", shiftL);
-  const path = "/home/sample/.cache/herdr-app/board/taskboard-move-311.json";
+  const path = "/home/sample/.cache/herdr-app/lasso/taskboard-move-311.json";
   assert.deepEqual(JSON.parse(host.files[path]), { newColumn: "In Progress" }, "written down before the state is set");
   assert.deepEqual([openAz(host, "state").length, openAz(host, "move").length], [1, 0]);
   await host.answer("az", ok(JSON.stringify({ id: 311, fields: { "System.State": "In Progress" } })), AZ.state);
@@ -12992,7 +12991,7 @@ test("UI: related items are read where the shown item changes: a click, the keys
   host.panes = () => [];
   await cx.look();
   assert.equal(readsOf(host, 3007).length, 0, "not while the board is hidden");
-  host.panes = () => [{ pane: "p1", mod: "board", tab: "t1" }];
+  host.panes = () => [{ pane: "p1", mod: "lasso", tab: "t1" }];
   await cx.look();
   assert.equal(readsOf(host, 3007).length, 1, "the next look of a shown board");
 });
@@ -17979,7 +17978,7 @@ test("an item's sessions in panes: its key, or its bare number in a folder of it
   assert.deepEqual(of(paneOf("p1", "t1", { title: "✳ Fix tender#3000" })), [[false, "p1", "Terminal-Titel „✳ Fix tender#3000“"]]);
   assert.deepEqual(of(paneOf("p1", "t1", { title: "#3000" })), [[false, "p1", "Terminal-Titel „#3000“"]]);
   assert.deepEqual(of(paneOf("p1", "t1", { title: "#3000", cwd: "/r/atlas" })), []);
-  assert.deepEqual(of({ pane: "p9", terminal: null, mod: "board", tab: "t1", title: "tender#3000", name: "tender#3000" }), [], "a mod's pane");
+  assert.deepEqual(of({ pane: "p9", terminal: null, mod: "lasso", tab: "t1", title: "tender#3000", name: "tender#3000" }), [], "a mod's pane");
   assert.deepEqual(of(paneOf("p1", "t9", { name: "tender#3000" })), [], "a pane of no known tab");
   const azure = (...panes) => board.itemSessions(board.sessionIndex({ spaces, panes }), azureItem()).map((s) => s.reasons.join(" · "));
   assert.deepEqual(azure(paneOf("p1", "t1", { name: "AB#101 x" })), ["Pane-Name"]);
@@ -19642,7 +19641,7 @@ test("UI: „Lädt …“ in an empty view has the spinner before it, the ↻ tu
   assert.ok(isSpinner(loading.kids[0]));
   assert.deepEqual([loading.kids[0].with.spin, loading.kids[0].with.size, loading.with.text_color[0]], [icon.with.spin, [14], t.muted]);
   assert.equal(loading.kids[1], "Lädt …");
-  assert.deepEqual([refreshSpins(root), icon.with.path[0]], [true, "mods/board/refresh.svg"]);
+  assert.deepEqual([refreshSpins(root), icon.with.path[0]], [true, "mods/lasso/refresh.svg"]);
   assert.equal(byId(root, "age"), null, "a view never read names no age");
   await host.answer("gh", ok(fixture("github-board.json")));
   root = b.render();
@@ -20823,7 +20822,7 @@ test("UI: e opens the settings page in place of the board, on the shown context:
   await press(b, cx, "e");
   assert.equal(b.settingsPage?.topic, `context:${GITHUB_CONTEXT}`);
   const root = b.render();
-  assert.deepEqual(texts(byId(root, "top-bar")), ["Einstellungen", "views.json, darüber dieser Rechner: /fake-home/board/settings.json"]);
+  assert.deepEqual(texts(byId(root, "top-bar")), ["Einstellungen", "views.json, darüber dieser Rechner: /fake-home/lasso/settings.json"]);
   assert.equal(byId(root, "tabs"), null, "no tabs, no filter");
   assert.deepEqual(byId(root, "topics").kids.map((k) => texts(k)), [
     ["GitHub"], ["1", "sample-user", "Mine · Other · PRs"],
@@ -21429,7 +21428,7 @@ test("UI: the page where this machine's file is no JSON: a change is not made, a
   cx.call((own) => b.modal.inputs.value.submit(own));
   await settle();
   assert.equal(host.files[MACHINE_FILE], "{ hide");
-  assert.ok(knobTexts(b, "refreshMinutes").some((t) => /^\/fake-home\/board\/settings\.json ist kein gültiges JSON/.test(t)));
+  assert.ok(knobTexts(b, "refreshMinutes").some((t) => /^\/fake-home\/lasso\/settings\.json ist kein gültiges JSON/.test(t)));
   await press(b, cx, "escape");
   const stopped = cx.stopped;
   await press(b, cx, "tab");
@@ -21501,7 +21500,7 @@ test("UI: on the page a preset section whose add this machine's file refuses say
   await pickRow(b, cx);
   await settle();
   assert.deepEqual([b.modal, host.files[MACHINE_FILE]], [null, "{ hide"]);
-  assert.ok(texts(byId(b.render(), "add-section")).some((t) => /^\/fake-home\/board\/settings\.json ist kein gültiges JSON/.test(t)));
+  assert.ok(texts(byId(b.render(), "add-section")).some((t) => /^\/fake-home\/lasso\/settings\.json ist kein gültiges JSON/.test(t)));
 });
 
 test("UI: the page's list of the PR tab's repos says while they are read that they load, then why the read failed; „Kein Repo passt zum Filter“ only where a filter leaves none; the agent list loads with the spinner and says why it has none", async () => {
@@ -21546,7 +21545,7 @@ test("UI: on the page a change while this machine's file does not apply is not m
   const { b, cx, host } = await openSettings({ topic: "repos", config: foldersConfig(), files: { [MACHINE_FILE]: file } });
   await host.answer("sh", scanAnswer([[], []]), isScanCall);
   await press(b, cx, "j", shiftJ);
-  const refused = "Nicht geändert: /fake-home/board/settings.json gilt nicht: das Board zeigt views.json allein";
+  const refused = "Nicht geändert: /fake-home/lasso/settings.json gilt nicht: das Board zeigt views.json allein";
   assert.deepEqual([host.files[MACHINE_FILE], board.settingsSituation(b).knob.id, b.notice?.text, openScans(host).length], [file, "folder:~/Repos", refused, 0], "the mark stays, nothing read again");
   board.showSettingsTopic(b, "general", cx);
   await press(b, cx, "enter");

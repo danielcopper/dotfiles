@@ -29,13 +29,13 @@ const LANGUAGE_DEFAULT = LANGUAGES[0].id;
 const LANGUAGE_TEXT = `„language“ ist ${LANGUAGES.map((l) => `"${l.id}" (${l.name})`).join(" oder ")}; Englisch folgt später`;
 // What an old views.json, with its views at the top, is told.
 const OLD_SHAPE = "views.json hat noch die alte Form: die Einträge von „views“ stehen jetzt unter „sources“, die von GitHub in " +
-  "„sources.github.contexts“, die von Azure in „sources.azure“ mit „org“ und „contexts“ (Kopf von mods/board/src/main.js)";
+  "„sources.github.contexts“, die von Azure in „sources.azure“ mit „org“ und „contexts“ (Kopf von mods/lasso/src/main.js)";
 // What a views.json from before the contexts is told.
 const BEFORE_CONTEXTS = "views.json hat noch die Form vor den Kontexten: die Einträge von „sources.github.views“ stehen jetzt je Besitzer in " +
   "„sources.github.contexts“ ({ \"owner\", \"projects\": [die Projects als { \"number\" }, ihre Ansichten von GitHub], " +
   "\"prs\": der PR-Tab, ohne „source“, „layout“, „sections“ und „limit“, die für alle PR-Tabs in „sources.github.prs“ stehen }), " +
   "die Azure-Teams je Projekt in „sources.azure.contexts“ ({ \"project\", \"teams\": [{ \"team\", \"views\" }] }; den PR-Tab hat jedes Projekt von selbst) " +
-  "(Kopf von mods/board/src/main.js)";
+  "(Kopf von mods/lasso/src/main.js)";
 
 // inMachineFile: what settingsAlone says of the whole file stands in place
 // of what a blank checkout leaves out.
@@ -76,7 +76,7 @@ const limitProblems = (limit, most, at = "„limit“") =>
 
 // What a PR tab's „sections“ or „limit“ is told: the PR tabs of all
 // contexts share them.
-const SHARED_PRS = "steht jetzt in „sources.github.prs“, für die PR-Tabs aller Kontexte gleich (Kopf von mods/board/src/main.js)";
+const SHARED_PRS = "steht jetzt in „sources.github.prs“, für die PR-Tabs aller Kontexte gleich (Kopf von mods/lasso/src/main.js)";
 const SHARED_PRS_KEYS = ["sections", "limit"];
 const PRS_LIMIT = 50;
 
@@ -102,7 +102,7 @@ const switchOrderOk = (v) =>
 
 const projectBefore = (keys) =>
   `${keys.map((k) => `„${k}“`).join(", ")} ${keys.length > 1 ? "stammen" : "stammt"} aus der Form vor den Ansichten von GitHub: ein Project ist jetzt ${PROJECT_SHAPE}; ` +
-  "Name, Ansichten, Filter, Spalten und Priorität kommen von GitHub (Kopf von mods/board/src/main.js)";
+  "Name, Ansichten, Filter, Spalten und Priorität kommen von GitHub (Kopf von mods/lasso/src/main.js)";
 
 // A project's per-view keys: { "<view number>": { hide } }, its hidden
 // board columns, which GitHub's API does not give.

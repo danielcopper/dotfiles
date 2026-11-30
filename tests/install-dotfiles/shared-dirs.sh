@@ -168,7 +168,7 @@
 #   s90 with --backup, a run that stops before the backup on a staging
 #       directory beside a fold says of no link that it goes into the backup
 #   s91 a directory of a package stowed without folding that its
-#       .stow-local-ignore names (herdr-app's mods/board/src) is not made in
+#       .stow-local-ignore names (herdr-app's mods/lasso/src) is not made in
 #       the home, nor any directory below it
 #   a1  run again from a directory holding a file named
 #       s41_trailing_slash_accepted, the suite takes that name for the case
@@ -1545,12 +1545,12 @@ s90_backup_line_only_where_the_backup_runs() {
 }
 
 s91_ignored_dirs_not_made() {
-  local board=.config/herdr-app/mods/board
+  local lasso=.config/herdr-app/mods/lasso
   run_relink herdr-app
   check "exit 0 (got $RC)" eq "$RC" 0
-  check "the package has the ignored directory" test -d "$COPY/herdr-app/$board/src"
-  check "main.js linked" linked_to "$board/main.js" "$COPY/herdr-app/$board/main.js"
-  check "no src in the home" test ! -e "$HOME/$board/src"
+  check "the package has the ignored directory" test -d "$COPY/herdr-app/$lasso/src"
+  check "main.js linked" linked_to "$lasso/main.js" "$COPY/herdr-app/$lasso/main.js"
+  check "no src in the home" test ! -e "$HOME/$lasso/src"
 }
 
 # expect_case_beside_file <case> [arg ...]: this suite, run again from a

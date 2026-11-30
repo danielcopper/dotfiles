@@ -1,9 +1,9 @@
 // Builds the board's main.js from its modules in src/: `mise run
-// herdr-board-build` (or `node build.mjs` here). herdr loads a stowed mod's
+// herdr-lasso-build` (or `node build.mjs` here). herdr loads a stowed mod's
 // main.js through its link but refuses a module that main.js imports when
 // that module is a link out of the mod folder (README, "herdr app"), so the
 // board is written as modules and shipped as the one file this builds.
-// tests/herdr-app/board.test.mjs fails when main.js differs from a fresh
+// tests/herdr-app/lasso.test.mjs fails when main.js differs from a fresh
 // build. Neither this file nor src/ is stowed (herdr-app/.stow-local-ignore).
 //
 // The build concatenates the modules' text as it stands, comments included,
@@ -25,7 +25,7 @@
 //   imports; one that nothing imports would be left out of main.js.
 // A module that uses a name it does not import still works in main.js,
 // where all share one scope, but not as a module of its own:
-// `mise run herdr-board-test` runs the tests against src/main.js too, which
+// `mise run herdr-lasso-test` runs the tests against src/main.js too, which
 // catches such a name where a test reaches the code that uses it.
 // main.js is: a line that it is built, the entry's leading comment, the host
 // imports (each host module's names from all modules, sorted), then each
@@ -43,7 +43,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const SRC = join(here, "src");
 export const ENTRY = "main.js";
 export const OUT = join(here, "main.js");
-export const BANNER = "// Built from src/ by `mise run herdr-board-build`; edit the modules there, not this file.";
+export const BANNER = "// Built from src/ by `mise run herdr-lasso-build`; edit the modules there, not this file.";
 
 const IMPORT = /^import\s*\{([^}]*)\}\s*from\s*"([^"]+)";[ \t]*\n/;
 const REEXPORT = /^export \* from "([^"]+)";[ \t]*\n/;
@@ -180,9 +180,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     text = build();
   } catch (e) {
     if (!(e instanceof BuildError)) throw e;
-    console.error(`herdr-board-build: ${e.message}`);
+    console.error(`herdr-lasso-build: ${e.message}`);
     process.exit(1);
   }
   writeFileSync(OUT, text);
-  console.log(`herdr-board-build: wrote ${OUT}`);
+  console.log(`herdr-lasso-build: wrote ${OUT}`);
 }

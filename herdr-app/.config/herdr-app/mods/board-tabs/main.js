@@ -3,7 +3,7 @@ import { h_flex, ScrollHandle } from "gpui-base";
 import { appHome, checking, notify, readTextFile, spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
 
 // ---- upstream: board-tabs/main.js alone ----
-// herdr's tabs mod (upstream/main.js) plus the lines board.test.mjs lists;
+// herdr's tabs mod (upstream/main.js) plus the lines lasso.test.mjs lists;
 // README, "herdr app", says how to port.
 
 // Module code runs once per source version, shared by every copy.
@@ -31,9 +31,9 @@ function compareWithHerdr(cx) {
 }
 // ---- end upstream ----
 
-// ---- layer shape: the same in leader/main.js, board-button/main.js, board-tabs/main.js, focus-history/main.js and board/src/ui/layer.js ----
+// ---- layer shape: the same in leader/main.js, board-button/main.js, board-tabs/main.js, focus-history/main.js and lasso/src/ui/layer.js ----
 // The board layer (README, "herdr app") is a stack in the layout with a
-// block that shows the board mod with props { layer: true } and a block
+// block that shows the lasso mod with props { layer: true } and a block
 // that shows the shown tab. It is found by that shape, so its ids live in
 // the layout alone.
 
@@ -51,7 +51,7 @@ function findNode(node, test) {
 // stack's id, its board child's and its tab child's, and whether it shows
 // the board; null for a layout without one.
 function boardLayer(root) {
-  const isBoard = (n) => n.content?.mod === "board" && n.content.props?.layer === true;
+  const isBoard = (n) => n.content?.mod === "lasso" && n.content.props?.layer === true;
   const isTab = (n) => n.content?.tab === "active";
   const stack = findNode(root, (n) => n.type === "stack" && (n.children ?? []).some(isBoard) && n.children.some(isTab));
   if (!stack) return null;

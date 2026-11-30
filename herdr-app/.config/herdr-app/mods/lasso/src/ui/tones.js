@@ -27,7 +27,7 @@ import { COPPER_HUES, cardType, epicLabel } from "../shared.js";
 // under its text and chips). Measured against the copper themes' colors with copper's
 // own left out, and against catppuccin-mocha as herdr resolves it: that text
 // stays at 4.5:1 or more on every ground the shapes draw it on
-// (board.test.mjs), but for a muted chip and dim text on a selected card in
+// (lasso.test.mjs), but for a muted chip and dim text on a selected card in
 // catppuccin, which the test names. HEAD_ALPHA is bound by the muted count
 // on copper-light's chrome: at "11" the weakest head, yellow, gives 4.54:1.
 export const CHIP_ALPHA = "1a";
@@ -91,7 +91,7 @@ const RED_ORANGE = 40;
 // copper-design's bar for a tint drawn edge to edge with a panel level (its
 // tests/test_herdr.py), about one neutral step. copper holds a pair of two
 // neutral steps to 1.12:1 in luminance instead, which a neutral head on
-// neutral step 3 misses (board.test.mjs names it).
+// neutral step 3 misses (lasso.test.mjs names it).
 const TINT_APART = 3;
 
 // The tone's copper tint for a background drawn on each of `grounds`

@@ -370,15 +370,15 @@ test("a bound key whose handling throws outside its key's command says so in one
 // A layout with a board layer showing `active` ("tab" or "b"), the
 // stack and its children named as no layout here names them.
 const layerLayout = (active) => ({ id: "root", type: "row", children: [{ id: "work", type: "column", children: [
-  { id: "layer", type: "stack", active, children: [{ id: "tab", type: "block", content: { tab: "active" } }, { id: "b", type: "block", content: { mod: "board", props: { layer: true } } }] },
+  { id: "layer", type: "stack", active, children: [{ id: "tab", type: "block", content: { tab: "active" } }, { id: "b", type: "block", content: { mod: "lasso", props: { layer: true } } }] },
 ] }] });
 const B = { key: "b", keystroke: "b", key_char: "b", modifiers: PLAIN };
 
 test("b shows the board layer's board, or the tab's content with the keyboard back, else the board's tab, and closes the leader", async () => {
   for (const [what, layout, runs] of [
-    ["the layer showing the tab", layerLayout("tab"), [["layout.select", { stack: "layer", child: "b" }], ["board.focus", undefined]]],
+    ["the layer showing the tab", layerLayout("tab"), [["layout.select", { stack: "layer", child: "b" }], ["lasso.focus", undefined]]],
     ["the layer showing the board", layerLayout("b"), [["layout.select", { stack: "layer", child: "tab" }], ["pane.focus", { pane: "p1" }]]],
-    ["no layer", null, [["tab.new", { name: "Board", mod: "board" }]]],
+    ["no layer", null, [["tab.new", { name: "Board", mod: "lasso" }]]],
   ]) {
     const { leader, cx, host } = await openLeader();
     host.layout = () => layout;
@@ -544,7 +544,7 @@ function personal(active, board = "board") {
   stack.active = active;
   return tree;
 }
-const SHOW_BOARD = [["layout.select", { stack: "work-stack", child: "board" }], ["board.focus", undefined]];
+const SHOW_BOARD = [["layout.select", { stack: "work-stack", child: "board" }], ["lasso.focus", undefined]];
 const SHOW_MAIN = ["layout.select", { stack: "work-stack", child: "main" }];
 
 test("Tab from the board layer's board shows the tab's content again and focuses the place before the board, the pane under it too", async () => {
@@ -681,7 +681,7 @@ test("pane A, pane B, the board: Tab goes to B with the board hidden, Tab again 
     assert.deepEqual(recorded(), { current: "p2", previous: board }, board);
     await tab();
     assert.deepEqual([world.active, world.pane], [board, "p2"], board);
-    assert.deepEqual(host.runs.slice(-2), [["layout.select", { stack: "work-stack", child: board }], ["board.focus", undefined]], board);
+    assert.deepEqual(host.runs.slice(-2), [["layout.select", { stack: "work-stack", child: board }], ["lasso.focus", undefined]], board);
     await tab();
     assert.deepEqual([world.active, world.pane], ["main", "p2"], board);
   }

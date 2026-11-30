@@ -21,7 +21,7 @@ every mod under herdr-app/.config/herdr-app/mods/, comments included:
   (a `mod` inside its props does not count) fails too, so the check does
   not support openOverlay({ layout }); no mod here uses it;
 - the mod of a tab.new or pane.split run() call that names a literal `mod`
-  at its top level (`run("tab.new", { name: "Board", mod: "board" })`),
+  at its top level (`run("tab.new", { name: "Board", mod: "lasso" })`),
   by the same rule; one without a `mod` opens a terminal and passes.
 
 It also checks every action in the package's keys.json, the other place
@@ -51,7 +51,7 @@ KEYS = REPO / "herdr-app/.config/herdr-app/keys.json"
 # Shaped like commands but none: shared-state keys, the mod commands that
 # mods send with run(), and the host by which the board tells a GitHub
 # remote.
-NOT_COMMANDS = {"focus.history", "leader.state", "workspace.panels", "leader.send_prefix", "board.focus", "github.com"}
+NOT_COMMANDS = {"focus.history", "leader.state", "workspace.panels", "leader.send_prefix", "lasso.focus", "github.com"}
 # File names in the prose (keys.json, mod.json) are no commands.
 FILE_TYPES = {"js", "json", "md", "svg", "png", "ts", "toml"}
 

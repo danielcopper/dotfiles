@@ -4,7 +4,7 @@
 
 
 
-export const MOD = "board";
+export const MOD = "lasso";
 // The config's base name; the extension is added where the path is built.
 export const CONFIG_NAME = "views";
 

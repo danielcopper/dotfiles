@@ -106,7 +106,7 @@ export const inPlace = (from, to) => !from || !to || Math.hypot(to.x - from.x, t
 export const observesReleases = (el) => typeof el.on_window_mouse_up === "function";
 
 // From the application root (gpui-kit's svg).
-export const REFRESH_ICON = "mods/board/refresh.svg";
+export const REFRESH_ICON = "mods/lasso/refresh.svg";
 export const SPIN_MS = 1000;
 // The refresh button's icon, turning, in the text color where it stands.
 export const spinner = (size = 12) => svg(REFRESH_ICON).size(size).flex_none().spin(SPIN_MS);

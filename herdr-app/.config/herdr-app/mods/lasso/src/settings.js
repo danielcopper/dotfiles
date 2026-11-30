@@ -4,9 +4,9 @@
 // of the list)` names (config.js; null: settings set the list only as a
 // whole), which each function that walks a path takes.
 
-import { BoardError, CONFIG_NAME, isObject, isText } from "./shared.js";
+import { BoardError, CONFIG_NAME, MOD, isObject, isText } from "./shared.js";
 
-export const SETTINGS_FILE = "board/settings.json";
+export const SETTINGS_FILE = `${MOD}/settings.json`;
 export const settingsFileIn = (appHome) => `${appHome}/${SETTINGS_FILE}`;
 
 export const ORIGIN = { machine: "dieser Rechner", base: `${CONFIG_NAME}.json`, builtin: "Standard" };

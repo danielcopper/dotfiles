@@ -199,7 +199,7 @@ export function sprintBoard({ iteration, currentId = iteration?.id ?? null, gone
 // src/mod_files.rs, write: create_dir_all of the parent), and its
 // readTextFile gives null for a file that is not there (read: NotFound is
 // None).
-export const moveBodyPath = (id) => `${home()}/.cache/herdr-app/board/taskboard-move-${id}.json`;
+export const moveBodyPath = (id) => `${home()}/.cache/herdr-app/lasso/taskboard-move-${id}.json`;
 
 // The body that moves a task to a taskboard column. The REST reference
 // (Taskboard Work Items - Update, api-version 7.1) names the field

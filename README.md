@@ -12,7 +12,7 @@ cd ~/dotfiles
 
 Where `<class>` is one of `arch`, `debian`, `steamdeck`, `wsl-arch`. A `debian` host clones over HTTPS and has steps of its own ("Debian server" below).
 
-The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-board-build`, `herdr-board-test`, `herdr-leader-test`, `memex-sync-test`, `install-dotfiles-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
+The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-lasso-build`, `herdr-lasso-test`, `herdr-leader-test`, `memex-sync-test`, `install-dotfiles-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
 
 `bootstrap.sh` is the only command needed — same call on a fresh machine and after pulling changes. The whole pipeline is idempotent: pacman runs with `--needed`, apt leaves installed packages alone unless a newer version is available, brew skips already-installed packages and `upgrade`s new versions, flatpak's `--noninteractive` is a no-op on installed apps, and stow re-links while moving what is in the way of a package file into a timestamped backup under `~/.dotfiles-pre-stow.<ts>/`, as below.
 
@@ -45,7 +45,7 @@ A `mise install` that fails does not stop the steps after it: the run ends with 
 | `stow-packages.sh [--backup] <pkg>…` | Makes the directories real that must be ("Install / update"), stows the given packages and seeds missing live files of reference copies; with `--backup` it first moves conflicting files into the backup. `install-dotfiles.sh` and `mise run dotfiles-relink` stow through it. |
 | `bootstrap.sh <class>` | Wrapper that runs both `install-packages.sh` and `install-dotfiles.sh`. |
 | `samples/` | Snapshots that aren't dotfiles and aren't stow-managed (SDDM theme + login wallpapers — they live under `/usr/share/sddm/`, manual root deploy). Kept in repo as a record. |
-| `tests/` | Tests for scripts in this repo (`tests/memex-sync/`, `tests/install-dotfiles/`), for the Claude Code status line's width (`tests/statusline/width.sh`), the bash startup (`tests/bash/startup.sh`), `preview-serve` (`tests/bash/preview-serve.sh`), `image-page` (`tests/bash/image-page.sh`) and `agent-env` (`tests/bash/agent-env.sh`), for the herdr app's command check and board mod (`tests/herdr-app/`), and whether the Claude Code skills fire on the right prompts (`tests/skill-triggers/`); `tests/run-listed.sh` hands each named case to the test file that lists it. Not a stow package: `install-dotfiles.sh` stows only the packages it lists. |
+| `tests/` | Tests for scripts in this repo (`tests/memex-sync/`, `tests/install-dotfiles/`), for the Claude Code status line's width (`tests/statusline/width.sh`), the bash startup (`tests/bash/startup.sh`), `preview-serve` (`tests/bash/preview-serve.sh`), `image-page` (`tests/bash/image-page.sh`) and `agent-env` (`tests/bash/agent-env.sh`), for the herdr app's command check and lasso mod (`tests/herdr-app/`), and whether the Claude Code skills fire on the right prompts (`tests/skill-triggers/`); `tests/run-listed.sh` hands each named case to the test file that lists it. Not a stow package: `install-dotfiles.sh` stows only the packages it lists. |
 | `.stowrc` | Default stow flags (`--target=~`, ignores `install-*.sh`, `bootstrap.sh`, `packages/`, `samples/`, `host-*/`). |
 
 ## Adding or changing a file
@@ -228,7 +228,7 @@ is for a tmux in the focused terminal, see below),
 `Tab`: a pane, or the board while the personal layout shows it),
 `mods/file-popup/` (a popup with the files of the focused pane's repo or
 folder, or with the repo's changed files, that opens the picked one in nvim
-in a new pane on the right), `mods/board/` (the board
+in a new pane on the right), `mods/lasso/` (the board
 the leader's `b` shows, see below), `mods/board-button/` (a button at the
 start of the tab row that does the same) and `mods/board-tabs/` (the tab
 bar, a copy of herdr's, see below), the layout `layouts/personal.json`
@@ -297,8 +297,8 @@ by that run. Which files of the package git tracks is set in the root
   the leader's place block (the place the focus is in, for `Tab`), and
   `mods/board-tabs/` that part too. An icon is no module:
   `mods/board-button/board.svg` draws through its link. The board is
-  written as modules in `mods/board/src/` and built into its `main.js` by
-  `mise run herdr-board-build`; the header of `mods/board/build.mjs` says
+  written as modules in `mods/lasso/src/` and built into its `main.js` by
+  `mise run herdr-lasso-build`; the header of `mods/lasso/build.mjs` says
   how and why.
 - **The tab bar (`mods/board-tabs/`) is a copy of herdr's tabs mod.**
   herdr's marks the shown tab as shown also while the board layer shows the
@@ -315,7 +315,7 @@ by that run. Which files of the package git tracks is set in the root
   ~/.config/herdr-app/mods/tabs/main.js` in the copy's folder shows herdr's
   change; copy herdr's file over `upstream/main.js`, set `cloned_from`'s
   version to herdr's, make the same change in `main.js` and run `mise run
-  herdr-board-test`, whose test lists the lines in which `main.js` differs
+  herdr-lasso-test`, whose test lists the lines in which `main.js` differs
   from `upstream/main.js` beside its two marked blocks, so it fails where a
   board line no longer fits. The notice is gone at the next start.
 - **herdr's `run` answers ok for a command it does not know,** so a mod
@@ -357,7 +357,7 @@ by that run. Which files of the package git tracks is set in the root
   repo) tests what the leader binds and what Tab, shift-Tab and Esc then
   do, in the leader and on their way to tmux, and what focus-history
   records for Tab. It needs node.
-- **The board (`mods/board/`) shows my own work.** In the personal layout it is
+- **The board (`mods/lasso/`) shows my own work.** In the personal layout it is
   a layer of the work area, not a tab: a stack in the layout with the shown
   tab's content and a board block whose props say `layer`. The board button left
   of the tabs (a press of any mouse button) and the leader's `b` show the board
@@ -367,7 +367,7 @@ by that run. Which files of the package git tracks is set in the root
   under it too, and from there it shows the board again.
   Whenever the board comes to show, there or in a Board tab, it takes the
   keyboard where the one rule for it says (the comment above `takeKeyboard` in
-  `mods/board/src/main.js`); to show the layer's board, the button and `b` also
+  `mods/lasso/src/main.js`); to show the layer's board, the button and `b` also
   send it the board's focus command, which herdr hands only to a copy that
   shows. The tab's content comes back,
   with the keyboard, on a second press of the button or `b`, on `Esc` when the
@@ -386,7 +386,7 @@ by that run. Which files of the package git tracks is set in the root
   layer is missing. A Board tab left open from before is best closed there: when
   the layer hides the board, that tab's board may take the keyboard if its tab
   is the shown one. A top bar switches between contexts ("Kontext"), as
-  `mods/board/views.json` sets them: one per GitHub owner (a user or an
+  `mods/lasso/views.json` sets them: one per GitHub owner (a user or an
   organisation) and one per Azure project, grouped by source, the source's name
   once before its contexts. Beside them stand the shown context's tabs, its PR
   tab last: on Azure each of my teams, with a switch between its Sprint and its
@@ -423,8 +423,8 @@ by that run. Which files of the package git tracks is set in the root
   row, those from other sprints too. It holds the work items of the sprint in
   the team's area paths ("Bereichspfad"), and its tasks are the work items of
   the types the taskboard's columns map. What it reads per refresh, the header
-  of `mods/board/src/main.js` says, and makeAzure (in
-  `mods/board/src/sources/azure/index.js`) what it keeps; `r` reads the team's
+  of `mods/lasso/src/main.js` says, and makeAzure (in
+  `mods/lasso/src/sources/azure/index.js`) what it keeps; `r` reads the team's
   sprint, area paths, columns, backlog configuration and settings again. The
   command menu's "Sprint wählen…", or a click on the sprint's name above the
   stories, opens a picker of the team's sprints, past, current and future, in
@@ -486,12 +486,12 @@ by that run. Which files of the package git tracks is set in the root
   opens on their context and tab, once. A count in a tab, a column or a list
   section that the filter or "nur meine" thins says so ("1/4"); a tab's count
   leaves the cards of hidden columns out. The code holds nothing of mine; the
-  header of `mods/board/src/main.js` describes the file's fields. In a
+  header of `mods/lasso/src/main.js` describes the file's fields. In a
   `views.json` from before the contexts, with `sources.github.views` or an entry
   of `sources.azure.contexts` with `team` or `prs`, their old part is not read:
   the board says where its views and teams go now.
   `views.json` is the base; each machine's own settings lie over it in
-  `~/.config/herdr-app/board/settings.json`, outside the dotfiles: no stow
+  `~/.config/herdr-app/lasso/settings.json`, outside the dotfiles: no stow
   package has a `board/` there, `.stow-local-ignore` keeps every
   `settings.json` of the package unlinked, and herdr reloads nothing when
   it changes (it watches only `mods/`, `layouts/`, `themes/` and its own
@@ -613,7 +613,7 @@ by that run. Which files of the package git tracks is set in the root
   limit. An Azure context holds its teams, each with its Sprint and Backlog as
   switches, and its PR tab as it comes with the project. Adding a project, a
   team or a context is to come. Reading costs what the header of
-  `mods/board/src/main.js` says under "Calls"; a render reads nothing.
+  `mods/lasso/src/main.js` says under "Calls"; a render reads nothing.
   Each view keeps its last good read in herdr's localStorage (about 217 kB for a
   board of 300 cards; a table keeps its rows packed, each value that rows share
   once, so 1000 rows with a value of their own in every field take about 731 kB;
@@ -689,12 +689,12 @@ by that run. Which files of the package git tracks is set in the root
   (z)", a Sprint's story fold is named only in the command menu, and an Issues
   tab's group fold there and, on a folded group's row, as `Enter` "aufklappen".
   The keys of the board's actions, the hint line and the menu read one action
-  table, `mods/board/src/commands.js`, so each runs the same code. On a Sprint
+  table, `mods/lasso/src/commands.js`, so each runs the same code. On a Sprint
   `j/k` move within a column (the stories' or a taskboard column) and `h/l` stay
   in the row: they go to the row's item in the next column that has one, past
   empty cells, and move nothing where no column further on has one; `H/L` move a
   task to the next column its type has (az takes the request from a file under
-  `~/.cache/herdr-app/board/`). Like Azure's taskboard, a move across states
+  `~/.cache/herdr-app/lasso/`). Like Azure's taskboard, a move across states
   sets the state the column maps (as `s` does), and the column itself is sent
   where the task keeps its state or another column maps the new one too; a move
   that set a state reads the Sprint again, and where the state lands and the
@@ -785,7 +785,7 @@ by that run. Which files of the package git tracks is set in the root
   parent's title, the sub-issues done of all ("15/22", as a swimlane names
   them), the issue type as a chip and how many pull requests are linked; nothing
   for no value. Each field's head and cells are as wide as its kind takes
-  (`FIELD_W` in `mods/board/src/ui/shapes/table.js`), and a longer value is cut.
+  (`FIELD_W` in `mods/lasso/src/ui/shapes/table.js`), and a longer value is cut.
   Where the fields do not fit and the table has room beside the title, the title
   keeps its 200 pixels on the left and the other fields scroll sideways as one,
   their heads with them: `h/l` and the left and right arrows by a field, Shift
@@ -829,7 +829,7 @@ by that run. Which files of the package git tracks is set in the root
   every other card is an empty frame of the card's height until the column
   scrolls near it: at once by the wheel or a key, within a tenth of a second by
   the scrollbar's thumb, wherever the pointer is released
-  (`mods/board/src/ui/band.js`); a table and an Issues tab draw their rows
+  (`mods/lasso/src/ui/band.js`); a table and an Issues tab draw their rows
   so, the others as empty frames of their height until the list scrolls near
   them. herdr before 0.1.18
   tells a mod no scroll position; there every card and row draws whole. A click
@@ -840,7 +840,7 @@ by that run. Which files of the package git tracks is set in the root
   onto an empty column closes them too.
   The details take a third of the board's width, half of it beside a single
   column, but never less than 420 or more than 720 pixels (detailWidth in
-  `mods/board/src/ui/helpers.js` has the rule).
+  `mods/lasso/src/ui/helpers.js` has the rule).
   In each section of a GitHub PR tab the rows stand grouped by repo, each
   group where its first row would stand (so the rows that ask something of
   me still lead), under a repo row with the repo's name and how many of its
@@ -982,7 +982,7 @@ by that run. Which files of the package git tracks is set in the root
   request that asks my review again shows in "Zu prüfen", the first section that
   finds it. A `views.json` of my own without that search keeps working and shows
   no reviewed pull requests. Without the login gh runs as nothing is marked but
-  "ungelesen". The header of `mods/board/src/main.js` says how many of GitHub's
+  "ungelesen". The header of `mods/lasso/src/main.js` says how many of GitHub's
   points and REST requests an hour the list's requests cost.
   A card, on a GitHub board and on the Sprint's taskboard, shows one line per
   topic, each only where it has something, so a card without them stays as
@@ -1044,7 +1044,7 @@ by that run. Which files of the package git tracks is set in the root
   request in its foreground, with its colors at a low alpha under chips and
   heads, a selected card or row on a tint of the accent, so its chips stay
   readable, and a column a card is dragged over on the theme's `selected`.
-  `mods/board/src/ui/tones.js` holds the label and type colors, which theme
+  `mods/lasso/src/ui/tones.js` holds the label and type colors, which theme
   takes which colors, the selected background and how strong the tints are.
   The details of a GitHub issue show its description formatted, as GitHub
   does (its Markdown drawn by herdr's TextView: headings, lists, code, links,
@@ -1060,7 +1060,7 @@ by that run. Which files of the package git tracks is set in the root
   many GitHub sent without access. The details of an Azure work item, on
   the Sprint and on the Backlog, show the same: its description formatted
   from its HTML, keeping only plain formatting tags
-  (`mods/board/src/description.js` lists them and says why; any other tag
+  (`mods/lasso/src/description.js` lists them and says why; any other tag
   goes and its text stays, a `<pre>` shows as code that wraps), its parent
   ("ÜBERGEORDNET") and its children ("UNTERAUFGABEN", each with its state,
   a done one dimmed, and how many the query did not find; one query reads
@@ -1081,7 +1081,7 @@ by that run. Which files of the package git tracks is set in the root
   or the Issues tab's group there, the description on a view that folds nothing
   of its own (an Issues tab showing one repo alone among them). What reading
   them costs and what a refresh keeps of them, the header of
-  `mods/board/src/main.js` says; `r` reads them again while they are open.
+  `mods/lasso/src/main.js` says; `r` reads them again while they are open.
   While they show, or the details list a session (on any item), `Tab` moves
   the keyboard into the details panel and back (`Esc` gives it back too;
   elsewhere, and while the filter is typed, `Tab` stays herdr's): there
@@ -1135,7 +1135,7 @@ by that run. Which files of the package git tracks is set in the root
   first message grows with its text up to six lines and then scrolls
   (`PageUp`/`PageDown`, herdr's own keys there); shift-`Enter` breaks the line.
   The board binds `Enter` in the message's own key context (why: the comment
-  above `MESSAGE_KEYS` in `mods/board/src/ui/modals/start.js`); a load of
+  above `MESSAGE_KEYS` in `mods/lasso/src/ui/modals/start.js`); a load of
   `keys.json` drops that binding and the board's `Tab` and shift-`Tab`, so until
   the board binds its keys again those keys in the dialog's text fields are
   herdr's own (in the message they indent and outdent). The first `Enter` in the
@@ -1183,7 +1183,7 @@ by that run. Which files of the package git tracks is set in the root
   set; with no repo listed it starts nothing. In the start dialog and the create
   dialog `Tab` and shift-`Tab` move between the fields, from the message or
   title too: the board binds them in its own key context, as the leader does
-  (the comment above `BOARD_KEYS` in `mods/board/src/main.js`). The tab is named
+  (the comment above `BOARD_KEYS` in `mods/lasso/src/main.js`). The tab is named
   after the item (`romm-tender#2845 …`, `AB#456 …` for a work item), which is
   one way the board finds it again. The details' "SITZUNG" lists every session
   of the item, the sure ones (a dot in their agent's status color, and that
@@ -1217,7 +1217,7 @@ by that run. Which files of the package git tracks is set in the root
   process, and without `ps` that every file is taken unchecked), `ps`'s
   processes and those sessions' task lists (`tasks/session-<the id's first
   eight characters>/`) with sh, off the draw (when, and what it costs: the
-  header of `mods/board/src/main.js`); a draw looks each card up in an index
+  header of `mods/lasso/src/main.js`); a draw looks each card up in an index
   it makes once. A file it cannot read, or not in the shape Claude Code
   writes, is left out, as is the rest of an output herdr cut short, and
   "SITZUNG" says so. A status change shows at once
@@ -1244,7 +1244,7 @@ by that run. Which files of the package git tracks is set in the root
   refused, as a status change does; one without a clear answer refreshes the
   view and then says who has the item. It runs gh and az by the path my shell
   gives, since herdr's own PATH lacks Homebrew and mise. `mise run
-  herdr-board-test` (without mise, `node --test tests/herdr-app/board.test.mjs`
+  herdr-lasso-test` (without mise, `node --test tests/herdr-app/lasso.test.mjs`
   from the repo) tests that `main.js` is built from its sources, its data
   functions and a few of its key paths against sample answers of gh, GitHub and
   az; the test file's header says which answers are recorded, which built by
@@ -1512,7 +1512,7 @@ Without mise, run `tests/memex-sync/scenarios.sh` and
 
 Four runners are described beside what they check: `mise run
 memex-sync-test` under "memex sync", in its "Tests" part, and `mise run
-herdr-app-check`, `mise run herdr-board-test` and `mise run
+herdr-app-check`, `mise run herdr-lasso-test` and `mise run
 herdr-leader-test` under "herdr app".
 
 `mise run install-dotfiles-test` (without mise,

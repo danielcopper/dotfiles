@@ -1,6 +1,6 @@
 // The board: one's own work from GitHub (issues and pull requests on a
 // Projects v2 board, open pull requests) and Azure DevOps, as
-// mods/board/views.json sets them, as the board layer of the layout
+// mods/lasso/views.json sets them, as the board layer of the layout
 // (props { layer: true }) or in a tab "Board". What it shows, where, its
 // keys and behaviour: README, "herdr app".
 //
@@ -225,7 +225,7 @@
 // setting.js: the settings page's setting, settingChoice and settingRepos)
 // and this one, the Board, which looks the shape up.
 // Their data logic is plain exported functions, tested with a few UI paths
-// by tests/herdr-app/board.test.mjs with node.
+// by tests/herdr-app/lasso.test.mjs with node.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
@@ -502,14 +502,14 @@ export default class Board extends View {
       this.takeKeyboard();
       cx.timer.after(300, () => this.guarded("Tastatur", () => this.takeKeyboard()));
     }
-    // herdr hands "focus" (board.focus, pane.go) only to a copy that shows;
+    // herdr hands "focus" (lasso.focus, pane.go) only to a copy that shows;
     // the check guards against one that arrives late, after a switch.
     cx.spawn(async (cx) => {
       for (;;) {
         const command = await nextCommand();
         this.guarded("Befehl", () => {
           if (command !== "focus") return;
-          // board.focus may show again a board that missed the release of an
+          // lasso.focus may show again a board that missed the release of an
           // older press.
           this.pressedOut = null;
           if (boardShown(this.isLayer())) this.takeKeyboard();
