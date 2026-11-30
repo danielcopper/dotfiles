@@ -1,21 +1,12 @@
-// Tests for the mods here that work with the board: the board button
-// (mods/board-button/), the tab bar (mods/board-tabs/), their place in
-// layouts/personal.json, and the copies of the board layer's blocks that the
-// leader, the button, focus-history and the tab bar each carry (README,
-// "herdr app"). The board itself, the lasso mod, lives in its own repo,
-// herdr-lasso; where a checkout of it can be read (HERDR_LASSO_DIR, by
-// default ~/Repos/herdr-lasso), its layer block's code is compared too. Run
-// with `mise run herdr-board-test`, or from the repo root with `node --test
-// tests/herdr-app/board.test.mjs`.
+// Tests for the herdr mods here that work with the board; README, "herdr
+// app", says what they cover and how to run them.
 //
 // The mods import "gpui-kit", "gpui-base" and "herdr", which only herdr
-// provides. A resolve/load hook hands node a stand-in for each that exports
-// every name the importing mod asks for: View as an empty class, everything
-// else as a function (with `.new` and any other member) that calls the fake
-// host a test puts in globalThis.__boardHost, and throws when there is none.
+// provides.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { homedir } from "node:os";
@@ -28,8 +19,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const modsDir = resolve(here, "../../herdr-app/.config/herdr-app/mods");
 const buttonDir = join(modsDir, "board-button");
 const tabsDir = join(modsDir, "board-tabs");
+const lassoSet = Boolean(process.env.HERDR_LASSO_DIR);
 const lassoDir = resolve(process.env.HERDR_LASSO_DIR || join(homedir(), "Repos/herdr-lasso"));
 const lassoLayer = join(lassoDir, "src/ui/layer.js");
+// Asked outside node: under its permission model node cannot tell a missing path from one it may not read.
+const lassoThere = spawnSync("test", ["-d", lassoDir]).status === 0;
 const STUBBED = new Set(["gpui-kit", "gpui-base", "herdr"]);
 const realHome = process.env.HOME;
 
@@ -93,9 +87,11 @@ registerHooks({
 // mise run herdr-board-test sets BOARD_TEST_PERMISSION; then node must run
 // under its permission model, and this test fails rather than skips.
 const underTask = Boolean(process.env.BOARD_TEST_PERMISSION);
-test("under mise run herdr-board-test reads stay in the repo and nothing is written", { skip: !underTask && !process.permission && "node runs without --permission" }, () => {
+test("under mise run herdr-board-test reads stay in the repo and the herdr-lasso checkout and nothing is written", { skip: !underTask && !process.permission && "node runs without --permission" }, () => {
   assert.ok(process.permission, "BOARD_TEST_PERMISSION is set but node runs without --permission");
   assert.equal(process.permission.has("fs.read", join(realHome, ".bashrc")), false);
+  assert.equal(process.permission.has("fs.read", join(dirname(lassoDir), "not-herdr-lasso")), false);
+  if (lassoThere) assert.equal(process.permission.has("fs.read", lassoLayer), true, lassoLayer);
   assert.equal(process.permission.has("fs.write", realHome), false);
   assert.equal(process.permission.has("fs.write", modsDir), false);
   assert.equal(process.permission.has("fs.read", join(buttonDir, "main.js")), true);
@@ -228,9 +224,11 @@ test("the leader and the board button hold the same board layer block, focus-his
   assert.equal(markedCopy(history, "place"), place, "focus-history's");
 });
 
-const lassoReadable = (!process.permission || process.permission.has("fs.read", lassoLayer)) && existsSync(lassoLayer);
-const lassoSkip = !lassoReadable && `no readable herdr-lasso checkout at ${lassoDir}`;
+const lassoSkip = !lassoSet && !lassoThere && `no herdr-lasso checkout at ${lassoDir}`;
 test("herdr-lasso's src/ui/layer.js holds the code of the board button's layer block and its layer shape", { skip: lassoSkip }, () => {
+  assert.ok(lassoThere, `HERDR_LASSO_DIR: no directory at ${lassoDir}`);
+  assert.ok(!process.permission || process.permission.has("fs.read", lassoLayer), `not readable under --permission: ${lassoLayer}`);
+  assert.ok(existsSync(lassoLayer), `the herdr-lasso checkout has no ${lassoLayer}`);
   const button = join(buttonDir, "main.js");
   for (const block of ["layer", "layer shape"]) {
     const code = codeOf(markedCopy(button, block));
@@ -464,7 +462,6 @@ function tabsHost() {
   return host;
 }
 
-// The shown space has the tabs t1 and t2, t2 the shown one.
 async function tabBar({ Tabs, tree = () => null, host = tabsHost() } = {}) {
   Tabs ??= await tabsModule();
   host.layout = () => tree();

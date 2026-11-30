@@ -2,11 +2,10 @@
 # Global mise task: run the tests of the herdr mods that work with the board
 # (board-button, board-tabs and the board layer copies) from the dotfiles repo
 # with node's test runner; README, "herdr app", says what they cover. They
-# run under node's permission model: reads only in the repo and in a
-# herdr-lasso checkout (HERDR_LASSO_DIR, by default ~/Repos/herdr-lasso) where
-# one exists, no writes. Child processes are allowed (the runner starts each
-# test file as one, under the same limits). BOARD_TEST_PERMISSION tells the
-# tests they must run under those limits.
+# run under node's permission model: reads only in the repo and in the
+# herdr-lasso checkout, no writes. Child processes are allowed (the runner
+# starts each test file as one, under the same limits). BOARD_TEST_PERMISSION
+# tells the tests they must run under those limits.
 #
 # Usage: mise run herdr-board-test [node --test option...]
 #   e.g. --test-name-pattern=UI
@@ -15,13 +14,15 @@ set -euo pipefail
 dotfiles="${DOTFILES_DIR:-$HOME/dotfiles}"
 test="$dotfiles/tests/herdr-app/board.test.mjs"
 [ -f "$test" ] || { echo "herdr-board-test: no such file: $test" >&2; exit 1; }
-export HERDR_LASSO_DIR="${HERDR_LASSO_DIR:-$HOME/Repos/herdr-lasso}"
-lasso=()
-[ -d "$HERDR_LASSO_DIR" ] && lasso=(--allow-fs-read="$HERDR_LASSO_DIR")
+if [ -n "${HERDR_LASSO_DIR:-}" ]; then
+  [[ $HERDR_LASSO_DIR == /* ]] || HERDR_LASSO_DIR="${MISE_ORIGINAL_CWD:-$PWD}/$HERDR_LASSO_DIR"
+  export HERDR_LASSO_DIR
+fi
+lasso="${HERDR_LASSO_DIR:-$HOME/Repos/herdr-lasso}"
 
 # From the repo and by a relative path: the test runner looks an absolute
 # path up from /, which the permission model does not let it read.
 cd "$dotfiles"
 export BOARD_TEST_PERMISSION=1
-exec env -u TMUX -u TMUX_PANE -u HC_TERMINAL_ID node --permission --allow-fs-read="$dotfiles" "${lasso[@]}" --allow-child-process \
-  --test "$@" tests/herdr-app/board.test.mjs
+exec env -u TMUX -u TMUX_PANE -u HC_TERMINAL_ID node --permission --allow-fs-read="$dotfiles" --allow-fs-read="$lasso" \
+  --allow-child-process --test "$@" tests/herdr-app/board.test.mjs
