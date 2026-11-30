@@ -34,7 +34,8 @@ lead offers the user a Fable-model reviewer and starts it only on their yes.
 The first review is no fix round, nor is the single pass after the cap. Fix round N is the review after the
 implementer's N-th fix dispatch; a change gets at most five. A fix round reviews only the delta,
 `git diff <last-reviewed> HEAD`, also across an autosquash; after a rebase onto a moved base the lead agrees the range
-with the user first (`git range-diff`). Every agent starts fresh.
+with the user first (`git range-diff`). Every agent starts fresh. A fix round whose delta changes only docs written for
+humans or only comments gets `prose-reviewer` alone, and it gives the verdict on every finding to judge.
 
 The **findings to judge** are those the fix-round task sent to the implementer, plus earlier ones a verdict left not or
 partially addressed — not those waiting on the user's list.
@@ -50,8 +51,9 @@ Rounds 1 and 2:
 
 From round 3 each prompt says **verify only**: an agent gives a verdict on the findings to judge that are its own to
 verify and reports Critical or Important breakage in the lines the fix wrote; anything else it notices goes under
-`### Noticed` and is routed like any finding. `reviewer` always runs and verifies every finding `architecture-reviewer`
-and `prose-reviewer` did not raise; those two run only for their own findings; specialists do not run.
+`### Noticed` and is routed like any finding when it scores 50 or more; one below 50 stays in the saved review file.
+`reviewer` always runs and verifies every finding `architecture-reviewer` and `prose-reviewer` did not raise; those two
+run only for their own findings; specialists do not run.
 
 When a fix round's findings are mostly new cases rather than defects in what the change set out to do, the lead stops
 the loop early: every open finding goes on the user's list with the lead's recommendation, as after round 5.
