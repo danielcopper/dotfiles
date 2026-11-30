@@ -18,7 +18,7 @@ When the dispatch says "This is a PR review.", you review someone else's PR for 
 
 ## Re-review
 
-When the dispatch gives a delta and earlier findings to judge, add `### Earlier findings`: per finding, addressed / not addressed / partially, with the evidence — and check the delta broke nothing that held before. When it says **verify only**, that section plus Critical or Important breakage in the fix's own lines is the whole review; anything else goes under `### Noticed`.
+When the dispatch gives a delta and earlier findings to judge, add `### Earlier findings`: per finding, addressed / not addressed / partially, with the evidence — and check the delta broke nothing that held before. When it says **verify only**, that section plus Critical or Important breakage in the fix's own lines is the whole review; anything else goes under `### Noticed`, each item with its severity and score and only at 50 or above.
 
 ## Working rules
 

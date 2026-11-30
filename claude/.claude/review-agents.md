@@ -25,17 +25,18 @@ and start every agent whose trigger hits, in parallel in one message. The table 
 | `type-reviewer` | types added or their shapes changed | invariants stated, constructed, encapsulated and enforced; swappable parameters, overloaded empty values |
 | `security-reviewer` | the diff touches a shell or subprocess call, a delete, move or write on a path derived at runtime, an outbound URL, tokens or credentials, deserialising outside data, or model output used as input | exploitable paths from an untrusted source to a sink |
 
-The last four rows are the **specialists**. Exception: a single-file edit the lead writes itself that changes only docs written for humans or only comments gets
-`prose-reviewer` alone; an edit to an instruction file gets the table. For an unusually complex or critical change, the
-lead offers the user a Fable-model reviewer and starts it only on their yes.
+The last four rows are the **specialists**. Exception: a single-file edit the lead writes itself, or a fix round's
+delta, that changes only docs written for humans or only comments gets `prose-reviewer` alone, which in a fix round
+gives the verdict on every finding to judge; an edit to an instruction file gets the table. For an unusually complex or
+critical change, the lead offers the user a Fable-model reviewer and starts it only on their yes.
 
 ## Fix rounds
 
 The first review is no fix round, nor is the single pass after the cap. Fix round N is the review after the
 implementer's N-th fix dispatch; a change gets at most five. A fix round reviews only the delta,
 `git diff <last-reviewed> HEAD`, also across an autosquash; after a rebase onto a moved base the lead agrees the range
-with the user first (`git range-diff`). Every agent starts fresh. A fix round whose delta changes only docs written for
-humans or only comments gets `prose-reviewer` alone, and it gives the verdict on every finding to judge.
+with the user first (`git range-diff`). Every agent starts fresh. Who runs in a round below holds unless the exception
+in "Which agents run" covers the delta.
 
 The **findings to judge** are those the fix-round task sent to the implementer, plus earlier ones a verdict left not or
 partially addressed — not those waiting on the user's list.
@@ -51,7 +52,7 @@ Rounds 1 and 2:
 
 From round 3 each prompt says **verify only**: an agent gives a verdict on the findings to judge that are its own to
 verify and reports Critical or Important breakage in the lines the fix wrote; anything else it notices goes under
-`### Noticed` and is routed like any finding when it scores 50 or more; one below 50 stays in the saved review file.
+`### Noticed` and is routed like any finding.
 `reviewer` always runs and verifies every finding `architecture-reviewer` and `prose-reviewer` did not raise; those two
 run only for their own findings; specialists do not run.
 
