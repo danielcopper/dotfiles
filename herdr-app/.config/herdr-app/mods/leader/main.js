@@ -24,7 +24,7 @@ const PANEL_BODY = "panel-body";
 const PANEL_PX = 368;
 
 // ---- place: the same in leader/main.js and focus-history/main.js ----
-// (a mod here is one main.js: README, "herdr app"; lasso.test.mjs checks
+// (a mod here is one main.js: README, "herdr app"; board.test.mjs checks
 // that both copies match.)
 // The place the focus is in, as focus-history records it for the leader's
 // Tab: the board layer's board child (its id in the layout) while the layer
@@ -324,12 +324,12 @@ function openFilePopup(mode) {
   openOverlay({ mod: "file-popup", kind: "popup", at: "top", offset: 40, width: 720, height: 0.8, props: { mode } });
 }
 
-// ---- layer: the same in leader/main.js, board-button/main.js and lasso/src/ui/layer.js ----
-// (a mod here is one main.js: README, "herdr app"; lasso.test.mjs checks
+// ---- layer: the same in leader/main.js and board-button/main.js, its code in herdr-lasso's src/ui/layer.js ----
+// (a mod here is one main.js: README, "herdr app"; board.test.mjs checks
 // that the copies match.) Its layer shape is in focus-history/main.js and
 // board-tabs/main.js too.
 
-// ---- layer shape: the same in leader/main.js, board-button/main.js, board-tabs/main.js, focus-history/main.js and lasso/src/ui/layer.js ----
+// ---- layer shape: the same in leader/main.js, board-button/main.js, board-tabs/main.js and focus-history/main.js, its code in herdr-lasso's src/ui/layer.js ----
 // The board layer (README, "herdr app") is a stack in the layout with a
 // block that shows the lasso mod with props { layer: true } and a block
 // that shows the shown tab. It is found by that shape, so its ids live in
@@ -390,7 +390,7 @@ function leaveLayer(options) {
 // ---- end layer ----
 
 // ---- board: the same in leader/main.js and board-button/main.js ----
-// (a mod here is one main.js: README, "herdr app"; lasso.test.mjs checks
+// (a mod here is one main.js: README, "herdr app"; board.test.mjs checks
 // that both copies match.)
 
 // Shows the board layer's board, or the tab's content again when it shows

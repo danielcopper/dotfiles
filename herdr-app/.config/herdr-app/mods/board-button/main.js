@@ -6,12 +6,12 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { focused, layout, notify, panes, run, shared, theme } from "herdr";
 
-// ---- layer: the same in leader/main.js, board-button/main.js and lasso/src/ui/layer.js ----
-// (a mod here is one main.js: README, "herdr app"; lasso.test.mjs checks
+// ---- layer: the same in leader/main.js and board-button/main.js, its code in herdr-lasso's src/ui/layer.js ----
+// (a mod here is one main.js: README, "herdr app"; board.test.mjs checks
 // that the copies match.) Its layer shape is in focus-history/main.js and
 // board-tabs/main.js too.
 
-// ---- layer shape: the same in leader/main.js, board-button/main.js, board-tabs/main.js, focus-history/main.js and lasso/src/ui/layer.js ----
+// ---- layer shape: the same in leader/main.js, board-button/main.js, board-tabs/main.js and focus-history/main.js, its code in herdr-lasso's src/ui/layer.js ----
 // The board layer (README, "herdr app") is a stack in the layout with a
 // block that shows the lasso mod with props { layer: true } and a block
 // that shows the shown tab. It is found by that shape, so its ids live in
@@ -72,7 +72,7 @@ function leaveLayer(options) {
 // ---- end layer ----
 
 // ---- board: the same in leader/main.js and board-button/main.js ----
-// (a mod here is one main.js: README, "herdr app"; lasso.test.mjs checks
+// (a mod here is one main.js: README, "herdr app"; board.test.mjs checks
 // that both copies match.)
 
 // Shows the board layer's board, or the tab's content again when it shows
@@ -125,7 +125,7 @@ function openBoard() {
 // A press on the button, whichever mouse button: it switches at once, on
 // the press. It starts no window drag, and a failure says so in a toast.
 // On a herdr before 0.1.18 the shown board leaves on any press outside it,
-// this one too (mods/lasso/, leaveOnPress); a switch on the release would
+// this one too (herdr-lasso's leaveOnPress); a switch on the release would
 // undo that.
 function press(_e, cx) {
   cx.stop_propagation();

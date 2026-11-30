@@ -18,7 +18,6 @@
 !/herdr-app/.config/herdr-app/mods/leader/
 !/herdr-app/.config/herdr-app/mods/focus-history/
 !/herdr-app/.config/herdr-app/mods/file-popup/
-!/herdr-app/.config/herdr-app/mods/lasso/
 !/herdr-app/.config/herdr-app/mods/board-button/
 !/herdr-app/.config/herdr-app/mods/board-tabs/
 # herdr-app check writes its types into a mod's subfolders too.

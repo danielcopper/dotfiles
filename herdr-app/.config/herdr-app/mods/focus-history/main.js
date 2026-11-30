@@ -38,7 +38,7 @@ import { focused, shared, setShared, run, nextCommand, checking, layout } from "
 const LEADER_STALE_MS = 10000;
 
 // ---- place: the same in leader/main.js and focus-history/main.js ----
-// (a mod here is one main.js: README, "herdr app"; lasso.test.mjs checks
+// (a mod here is one main.js: README, "herdr app"; board.test.mjs checks
 // that both copies match.)
 // The place the focus is in, as focus-history records it for the leader's
 // Tab: the board layer's board child (its id in the layout) while the layer
@@ -50,9 +50,9 @@ function place(layer) {
 // ---- end place ----
 
 // The board layer's shape, a part of the leader's layer block (a mod here
-// is one main.js: README, "herdr app"; lasso.test.mjs checks that the
+// is one main.js: README, "herdr app"; board.test.mjs checks that the
 // copies match).
-// ---- layer shape: the same in leader/main.js, board-button/main.js, board-tabs/main.js, focus-history/main.js and lasso/src/ui/layer.js ----
+// ---- layer shape: the same in leader/main.js, board-button/main.js, board-tabs/main.js and focus-history/main.js, its code in herdr-lasso's src/ui/layer.js ----
 // The board layer (README, "herdr app") is a stack in the layout with a
 // block that shows the lasso mod with props { layer: true } and a block
 // that shows the shown tab. It is found by that shape, so its ids live in
