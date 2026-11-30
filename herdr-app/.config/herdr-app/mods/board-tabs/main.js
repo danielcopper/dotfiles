@@ -47,9 +47,6 @@ function findNode(node, test) {
   return null;
 }
 
-// The board layer of a layout tree as { stack, board, tab, shown }: the
-// stack's id, its board child's and its tab child's, and whether it shows
-// the board; null for a layout without one.
 function boardLayer(root) {
   const isBoard = (n) => n.content?.mod === "lasso" && n.content.props?.layer === true;
   const isTab = (n) => n.content?.tab === "active";

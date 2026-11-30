@@ -40,18 +40,12 @@ const LEADER_STALE_MS = 10000;
 // ---- place: the same in leader/main.js and focus-history/main.js ----
 // (a mod here is one main.js: README, "herdr app"; board.test.mjs checks
 // that both copies match.)
-// The place the focus is in, as focus-history records it for the leader's
-// Tab: the board layer's board child (its id in the layout) while the layer
-// `layer` shows the board, else the focused pane; null for a focused layout
-// terminal block, which has no pane.
+// A focused layout terminal block has no pane, so its place is null.
 function place(layer) {
   return layer?.shown ? layer.board : (focused()?.pane ?? null);
 }
 // ---- end place ----
 
-// The board layer's shape, a part of the leader's layer block (a mod here
-// is one main.js: README, "herdr app"; board.test.mjs checks that the
-// copies match).
 // ---- layer shape: the same in leader/main.js, board-button/main.js, board-tabs/main.js and focus-history/main.js, its code in herdr-lasso's src/ui/layer.js ----
 // The board layer (README, "herdr app") is a stack in the layout with a
 // block that shows the lasso mod with props { layer: true } and a block
@@ -68,9 +62,6 @@ function findNode(node, test) {
   return null;
 }
 
-// The board layer of a layout tree as { stack, board, tab, shown }: the
-// stack's id, its board child's and its tab child's, and whether it shows
-// the board; null for a layout without one.
 function boardLayer(root) {
   const isBoard = (n) => n.content?.mod === "lasso" && n.content.props?.layer === true;
   const isTab = (n) => n.content?.tab === "active";

@@ -26,10 +26,7 @@ const PANEL_PX = 368;
 // ---- place: the same in leader/main.js and focus-history/main.js ----
 // (a mod here is one main.js: README, "herdr app"; board.test.mjs checks
 // that both copies match.)
-// The place the focus is in, as focus-history records it for the leader's
-// Tab: the board layer's board child (its id in the layout) while the layer
-// `layer` shows the board, else the focused pane; null for a focused layout
-// terminal block, which has no pane.
+// A focused layout terminal block has no pane, so its place is null.
 function place(layer) {
   return layer?.shown ? layer.board : (focused()?.pane ?? null);
 }
@@ -326,8 +323,7 @@ function openFilePopup(mode) {
 
 // ---- layer: the same in leader/main.js and board-button/main.js, its code in herdr-lasso's src/ui/layer.js ----
 // (a mod here is one main.js: README, "herdr app"; board.test.mjs checks
-// that the copies match.) Its layer shape is in focus-history/main.js and
-// board-tabs/main.js too.
+// that the copies match.)
 
 // ---- layer shape: the same in leader/main.js, board-button/main.js, board-tabs/main.js and focus-history/main.js, its code in herdr-lasso's src/ui/layer.js ----
 // The board layer (README, "herdr app") is a stack in the layout with a
@@ -345,9 +341,6 @@ function findNode(node, test) {
   return null;
 }
 
-// The board layer of a layout tree as { stack, board, tab, shown }: the
-// stack's id, its board child's and its tab child's, and whether it shows
-// the board; null for a layout without one.
 function boardLayer(root) {
   const isBoard = (n) => n.content?.mod === "lasso" && n.content.props?.layer === true;
   const isTab = (n) => n.content?.tab === "active";
@@ -358,10 +351,7 @@ function boardLayer(root) {
 }
 // ---- end layer shape ----
 
-// Shows the shown tab's content in place of the board. With `keyboard`, it
-// also gives the keyboard to the focused pane, or the focused terminal
-// outside a pane, since layout.select leaves the keyboard where it was.
-// Each failure says what failed.
+// layout.select leaves the keyboard where it was.
 function showTab(layer, { keyboard = true } = {}) {
   try {
     run("layout.select", { stack: layer.stack, child: layer.tab });
@@ -381,8 +371,6 @@ function showTab(layer, { keyboard = true } = {}) {
   }
 }
 
-// Shows the tab's content again where the layout's board layer shows the
-// board (showTab).
 function leaveLayer(options) {
   const layer = boardLayer(layout());
   if (layer?.shown) showTab(layer, options);
@@ -393,9 +381,6 @@ function leaveLayer(options) {
 // (a mod here is one main.js: README, "herdr app"; board.test.mjs checks
 // that both copies match.)
 
-// Shows the board layer's board, or the tab's content again when it shows
-// the board. The personal layout without a board layer says so; another
-// layout shows the board's tab instead (openBoard).
 function toggleBoard() {
   const layer = boardLayer(layout());
   if (layer?.shown) return leaveLayer();
@@ -407,9 +392,6 @@ function toggleBoard() {
   openBoard();
 }
 
-// Shows the board in place of the tab's content and gives it the keyboard
-// (its "focus" command), since layout.select leaves the keyboard where it
-// was. Each failure says what failed.
 function showBoard(layer) {
   try {
     run("layout.select", { stack: layer.stack, child: layer.board });
