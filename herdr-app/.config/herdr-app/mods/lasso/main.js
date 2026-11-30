@@ -1,12 +1,14 @@
 // Built from src/ by `mise run herdr-lasso-build`; edit the modules there, not this file.
 
 // The board: one's own work from GitHub (issues and pull requests on a
-// Projects v2 board, open pull requests) and Azure DevOps, as
-// mods/lasso/views.json sets them, as the board layer of the layout
-// (props { layer: true }) or in a tab "Board". What it shows, where, its
-// keys and behaviour: README, "herdr app".
+// Projects v2 board, open pull requests) and Azure DevOps, as its settings
+// file sets them (~/.config/herdr-app/lasso/settings.json, this machine's
+// alone: settings.js), as the board layer of the layout (props { layer:
+// true }) or in a tab "Board". What it shows, where, its keys and
+// behaviour: README, "herdr app". Without the file the board says how to
+// begin it (noFileLines).
 //
-// views.json:
+// The settings file:
 // - refreshMinutes (3), see Calls below.
 // - language ("de"): the board's language, one of LANGUAGES (config.js).
 // - sources: what the board shows, in contexts by source; the top bar
@@ -54,14 +56,14 @@
 // - repos: { "<owner>/<repo>": { any start field, checkout? } }.
 //   startSettings says which start applies; checkout is the repo's folder
 //   (~ is that machine's home), in place of those of its key in repoFolders.
-// In an older views.json, with its views at the top or its sources without
-// contexts (sources.github.views, an Azure context with team or prs), the
-// old part is not read: the board says where its views and teams go now.
+// In a file of an older form, with its views at the top or its sources
+// without contexts (sources.github.views, an Azure context with team or
+// prs), the old part is not read: the board says where its views and teams
+// go now.
 //
-// This machine's settings (settings.js; README, "herdr app") lie over
-// views.json and are read with it. Hidden columns are a view's hide (a
-// project's view's, under its project's views), views.json's or this
-// machine's settings'; hiding or showing one writes it into the settings.
+// The settings page and the board write the file (settings.js; README,
+// "herdr app"). Hidden columns are a view's hide (a project's view's, under
+// its project's views); hiding or showing one writes it into the file.
 // They are left out of the query and of the board. A PR
 // tab's repos turned off (hideRepos) are written the same way; their pull
 // requests are read and not shown. An Issues tab's are written so too, and
@@ -168,27 +170,29 @@
 // shown again tried longer than refreshMinutes ago (not while a read of it
 // runs: that one shows), and every refreshMinutes while it shows; a GitHub
 // PR tab also whenever another one refreshes (they share one read). Besides,
-// after each read of views.json (the start, `r`), while the board shows, the
-// prefetch reads each other view with a loader once, as its tab would
-// (prefetchOrder: one at a time, none tried within refreshMinutes, none whose
-// own last read since it found its source unavailable), so a start or an `r`
-// costs each other view's refresh at most once; it waits while any read runs,
-// a write is under way or a dialog is busy. After that a view not shown reads
-// nothing but the PR tabs' shared refresh above. The Azure calls of a load
-// that need nothing of each other run side by side: the Sprint's settings
-// (iteration, area paths, columns, types, backlog configuration) and who az
-// is; its taskboard once the iteration came, its query once the area paths
-// and the configuration came too, its parents' query and the team's settings
-// once all that came; the Backlog's settings (levels, configuration, team
-// settings, area paths), the types' colors and who az is; its ids once the
-// levels came, the query for their fields once the configuration came too.
+// after each read of the settings file (the start, `r`), while the board
+// shows, the prefetch reads each other view with a loader once, as its tab
+// would (prefetchOrder: one at a time, none tried within refreshMinutes,
+// none whose own last read since it found its source unavailable), so a
+// start or an `r` costs each other view's refresh at most once; it waits
+// while any read runs, a write is under way or a dialog is busy. After that
+// a view not shown reads nothing but the PR tabs' shared refresh above. The
+// Azure calls of a load that need nothing of each other run side by side:
+// the Sprint's settings (iteration, area paths, columns, types, backlog
+// configuration) and who az is; its taskboard once the iteration came, its
+// query once the area paths and the configuration came too, its parents'
+// query and the team's settings once all that came; the Backlog's settings
+// (levels, configuration, team settings, area paths), the types' colors and
+// who az is; its ids once the levels came, the query for their fields once
+// the configuration came too.
 // What a view drew last, as read, is saved (loading.js) and drawn after a
 // restart with its age until its read replaces it.
 //
 // The modules in src/, built into main.js by build.mjs (its header says how
-// and why): shared.js, config.js (views.json), settings.js (this machine's
-// settings over it), contexts.js (the top bar's contexts, tabs and their
-// views), kinds/index.js (view kinds),
+// and why): shared.js, config.js (the settings file read), settings.js (the
+// settings file: where it lies and how it is written), old-files.js (the
+// file made once from the two the board read before), contexts.js (the top
+// bar's contexts, tabs and their views), kinds/index.js (view kinds),
 // kinds/board.js (a board's columns and cards), kinds/list.js (a PR or
 // Issues tab's repos: whose they are, those turned off, its rows grouped by
 // repo, its repo switches),
@@ -240,8 +244,6 @@ import { appHome, checking, exec, focused, home, knownAgents, layout, machines, 
 // item's key, type and order, and labels for times.
 
 export const MOD = "lasso";
-// The config's base name; the extension is added where the path is built.
-export const CONFIG_NAME = "views";
 
 export class BoardError extends Error {
   // unavailable: az is missing, not signed in or without its extension.
@@ -379,10 +381,10 @@ export const NOTIFIED = "ungelesen";
 // ansi11).
 export const COPPER_HUES = { red: "ansi1", green: "ansi2", yellow: "ansi3", blue: "ansi4", violet: "ansi5", teal: "ansi6", orange: "ansi11" };
 
-// The tones a PR list's section may take (views.json, a section's "tone"):
-// copper's hues but orange, the mark's (ui/tones.js, markColor); and the
-// order in which sections without one take them, by their place, past the
-// ones other sections set (config.js).
+// The tones a PR list's section may take (the settings file, a section's
+// "tone"): copper's hues but orange, the mark's (ui/tones.js, markColor);
+// and the order in which sections without one take them, by their place,
+// past the ones other sections set (config.js).
 export const SECTION_TONES = Object.fromEntries(Object.entries(COPPER_HUES).filter(([name]) => name !== "orange"));
 export const SECTION_TONE_ORDER = ["blue", "violet", "teal", "green", "yellow", "red"];
 
@@ -480,8 +482,8 @@ export function ageLabel(iso, now) {
 // its entry in TEAM_VIEWS (config.js); for a new kind of tab, its entry in
 // TAB_KINDS (contexts.js), and on GitHub its builder in GITHUB_TABS
 // (contexts.js) and its entry kind in ENTRY_KINDS (config.js), which what
-// views.json says of a GitHub tab follows; and for a new way to draw, a
-// shape. A GitHub project's views take their layout from GitHub.
+// the settings file says of a GitHub tab follows; and for a new way to draw,
+// a shape. A GitHub project's views take their layout from GitHub.
 
 // A view's kind: the key of KINDS.
 export const viewKind = (v) => `${v.source} ${v.layout}`;
@@ -507,23 +509,22 @@ export const kindOf = (view) => KINDS[viewKind(view)] ?? null;
 
 // ==== src/settings.js ====
 
-// This machine's settings over views.json; where they lie, how they merge
-// and how they are written: README, "herdr app". A path names keys from the
-// top, an entry of a list by its name: the value of the key `nameKeyAt(path
-// of the list)` names (config.js; null: settings set the list only as a
-// whole), which each function that walks a path takes.
+// The settings file: where it lies, how a path names a value in it and how
+// it is written: README, "herdr app". A path names keys from the top, an
+// entry of a list by its name: the value of the key `nameKeyAt(path of the
+// list)` names (config.js; null: the list changes only as a whole), which
+// each function that walks a path takes.
 
 export const SETTINGS_FILE = `${MOD}/settings.json`;
 export const settingsFileIn = (appHome) => `${appHome}/${SETTINGS_FILE}`;
-
-export const ORIGIN = { machine: "dieser Rechner", base: `${CONFIG_NAME}.json`, builtin: "Standard" };
+// herdr loads the built main.js; src/ is not stowed.
+export const FORM_HEADER_FILE = `~/.config/herdr-app/mods/${MOD}/main.js`;
 
 export const pathText = (path) => `„${path.join(".")}“`;
-const pathKey = (path) => JSON.stringify(path);
 // A name is a text, or a number (a project's), which a path names as its
 // digits.
-const hasName = (entry, key) => isObject(entry) && (isText(entry[key]) || Number.isInteger(entry[key]));
-const sameName = (own, name) => String(own) === String(name);
+export const hasName = (entry, key) => isObject(entry) && (isText(entry[key]) || Number.isInteger(entry[key]));
+export const sameName = (own, name) => String(own) === String(name);
 
 export const entryByName = (list, name, key) => list.find((e) => hasName(e, key) && sameName(e[key], name));
 
@@ -554,65 +555,12 @@ export function readSettings(text, name) {
   return isObject(raw) ? { settings: raw, errors: [] } : { settings: null, errors: [`${name}: Oben muss ein Objekt stehen`] };
 }
 
-function mergeAt(base, over, path, out) {
-  if (!isObject(over)) {
-    out.set.set(pathKey(path), over);
-    for (let i = 1; i < path.length; i++) out.below.add(pathKey(path.slice(0, i)));
-    return over;
-  }
-  if (!Array.isArray(base)) {
-    const merged = isObject(base) ? { ...base } : {};
-    for (const [key, value] of Object.entries(over)) merged[key] = mergeAt(merged[key], value, [...path, key], out);
-    return merged;
-  }
-  const nameKey = out.nameKeyAt(path);
-  if (nameKey === null) {
-    out.errors.push(`${pathText(path)} lässt sich hier nur als ganze Liste setzen`);
-    return base;
-  }
-  if (!base.some((e) => hasName(e, nameKey))) {
-    out.errors.push(`${pathText(path)} hat in ${ORIGIN.base} keinen Eintrag mit eigenem Namen („${nameKey}“): hier nur als ganze Liste`);
-    return base;
-  }
-  const merged = [...base];
-  for (const [name, value] of Object.entries(over)) {
-    const at = base.indexOf(entryByName(base, name, nameKey));
-    if (at < 0) {
-      out.errors.push(`${pathText([...path, name])}: einen Eintrag mit „${nameKey}“ „${name}“ gibt es in ${ORIGIN.base} nicht`);
-      continue;
-    }
-    let own = value;
-    if (isObject(value) && Object.hasOwn(value, nameKey) && !sameName(value[nameKey], name)) {
-      out.errors.push(`${pathText([...path, name, nameKey])}: der Name des Eintrags ändert sich nur in ${ORIGIN.base}`);
-      own = Object.fromEntries(Object.entries(value).filter(([key]) => key !== nameKey));
-    }
-    merged[at] = mergeAt(base[at], own, [...path, name], out);
-  }
-  return merged;
-}
-
-// → { merged, errors, origin }: origin(path) is one of ORIGIN, never this
-// machine's where the merge refused what it set.
-export function mergeSettings(base, over, nameKeyAt) {
-  const out = { errors: [], set: new Map(), below: new Set(), nameKeyAt };
-  const merged = mergeAt(base, over, [], out);
-  const origin = (path) => {
-    for (let i = 1; i <= path.length; i++) {
-      const key = pathKey(path.slice(0, i));
-      if (out.set.has(key)) return valueAt(out.set.get(key), path.slice(i), (rest) => nameKeyAt([...path.slice(0, i), ...rest])) === undefined ? ORIGIN.builtin : ORIGIN.machine;
-    }
-    if (out.below.has(pathKey(path))) return ORIGIN.machine;
-    return valueAt(base, path, nameKeyAt) === undefined ? ORIGIN.builtin : ORIGIN.base;
-  };
-  return { merged, errors: out.errors, origin };
-}
-
 const copied = (value) =>
   Array.isArray(value) ? value.map(copied) : isObject(value) ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, copied(v)])) : value;
 
 // An undefined `value` resets: it takes the value out, and the objects that
-// leaves empty.
-export function withSetting(settings, path, value, nameKeyAt) {
+// leaves empty. `where`: the file as an error names it after „in“.
+export function withSetting(settings, path, value, where, nameKeyAt) {
   const top = copied(settings);
   const parents = [top];
   for (const [i, key] of path.slice(0, -1).entries()) {
@@ -620,15 +568,15 @@ export function withSetting(settings, path, value, nameKeyAt) {
     let next = child(node, key, path.slice(0, i), nameKeyAt);
     if (next === undefined || (!isObject(next) && !Array.isArray(next))) {
       if (value === undefined) return top;
-      if (next !== undefined) throw new BoardError(`${pathText(path)}: ${pathText(path.slice(0, i + 1))} ist auf diesem Rechner ein Wert, kein Objekt`);
-      if (Array.isArray(node)) throw new BoardError(`${pathText(path)}: in der Liste dieses Rechners gibt es keinen Eintrag „${key}“`);
+      if (next !== undefined) throw new BoardError(`${pathText(path)}: ${pathText(path.slice(0, i + 1))} ist in ${where} ein Wert, kein Objekt`);
+      if (Array.isArray(node)) throw new BoardError(`${pathText(path)}: die Liste in ${where} hat keinen Eintrag „${key}“`);
       next = node[key] = {};
     }
     parents.push(next);
   }
   const node = parents.at(-1);
   const last = path.at(-1);
-  if (Array.isArray(node)) throw new BoardError(`${pathText(path)}: ein Eintrag einer Liste dieses Rechners ändert sich nur in seinen Werten oder mit der ganzen Liste`);
+  if (Array.isArray(node)) throw new BoardError(`${pathText(path)}: ein Eintrag einer Liste ändert sich nur in seinen Werten oder mit der ganzen Liste`);
   if (value !== undefined) {
     node[last] = value;
     return top;
@@ -647,17 +595,20 @@ export function withSetting(settings, path, value, nameKeyAt) {
 export const staleRefusal = (e) => /^The file changed (outside Herdr|while saving)\./.test(String(e?.message ?? e));
 export const CHANGED_SINCE = "die Datei hat sich inzwischen geändert";
 export const CHANGED_MEANWHILE = `${CHANGED_SINCE}; bitte die Änderung noch einmal machen`;
+export const FILE_GONE = "die Datei gibt es nicht mehr";
 
 export const settingsText = (settings) => `${JSON.stringify(settings, null, 2)}\n`;
 
 // The file's text (null: there is none) after `changes`, [path, value] each:
-// { text } (null: still none) or { error }.
-export function settingsAfter(text, changes, name, nameKeyAt) {
+// { text } (as it was where its values stay the same) or { error }, which
+// names the file `name`, or `where` after „in“.
+export function settingsAfter(text, changes, name, nameKeyAt, where = name) {
   const { settings, errors } = readSettings(text, name);
   if (!settings) return { error: errors[0] };
   try {
-    const next = changes.reduce((s, [path, value]) => withSetting(s, path, value, nameKeyAt), settings);
-    return { text: text === null && !Object.keys(next).length ? null : settingsText(next) };
+    const next = changes.reduce((s, [path, value]) => withSetting(s, path, value, where, nameKeyAt), settings);
+    if (JSON.stringify(next) === JSON.stringify(settings)) return { text };
+    return { text: settingsText(next) };
   } catch (e) {
     if (!(e instanceof BoardError)) throw e;
     return { error: e.message };
@@ -673,8 +624,8 @@ export function sameAtPaths(then, now, changes, name, nameKeyAt) {
 
 // ==== src/config.js ====
 
-// views.json: reading it with this machine's settings over it, what is
-// wrong with them, and the start settings for an item.
+// The settings file (settings.js): reading it, what is wrong with it, and
+// the start settings for an item.
 
 export const START_DEFAULTS = { agent: null, machine: null, message: "", review: "" };
 const START_KEYS = Object.keys(START_DEFAULTS);
@@ -685,7 +636,7 @@ const GONE = "gibt es nicht mehr: der Start öffnet eine Sitzung im Ordner des R
 const GONE_START = ["branch", "worktree", "base"];
 const GONE_OPEN = "gibt es nicht mehr: „Öffnen in“ im Startdialog wählt den Space";
 const GONE_STATUS = "„startColumn“ gibt es nicht mehr: den Status setzt der Agent selbst";
-const REPO_FOLDERS_PLACE = "die Repo-Ordner stehen jetzt oben in views.json unter „repoFolders“, für alle Quellen";
+const REPO_FOLDERS_PLACE = `die Repo-Ordner stehen jetzt oben in ${SETTINGS_FILE} unter „repoFolders“, für alle Quellen`;
 const GONE_CHECKOUT = "gibt es nicht mehr: ein Repo startet in seinem Ordner unter „repoFolders“ oder in dem, den „repos.<Besitzer/Repo>.checkout“ setzt";
 const staleText = (where) => `solange es dasteht, gilt „${where}“ nicht`;
 const STALE_START = staleText("start");
@@ -698,19 +649,17 @@ const TOP_KEYS = ["refreshMinutes", "language", "start", "repoFolders", "repos",
 export const LANGUAGES = [{ id: "de", name: "Deutsch" }];
 const LANGUAGE_DEFAULT = LANGUAGES[0].id;
 const LANGUAGE_TEXT = `„language“ ist ${LANGUAGES.map((l) => `"${l.id}" (${l.name})`).join(" oder ")}; Englisch folgt später`;
-// What an old views.json, with its views at the top, is told.
-const OLD_SHAPE = "views.json hat noch die alte Form: die Einträge von „views“ stehen jetzt unter „sources“, die von GitHub in " +
-  "„sources.github.contexts“, die von Azure in „sources.azure“ mit „org“ und „contexts“ (Kopf von mods/lasso/src/main.js)";
-// What a views.json from before the contexts is told.
-const BEFORE_CONTEXTS = "views.json hat noch die Form vor den Kontexten: die Einträge von „sources.github.views“ stehen jetzt je Besitzer in " +
+// What a file of the old form, with its views at the top, is told.
+const OLD_SHAPE = `${SETTINGS_FILE} hat noch die alte Form: die Einträge von „views“ stehen jetzt unter „sources“, die von GitHub in ` +
+  `„sources.github.contexts“, die von Azure in „sources.azure“ mit „org“ und „contexts“ (Kopf von ${FORM_HEADER_FILE})`;
+// What a file from before the contexts is told.
+const BEFORE_CONTEXTS = `${SETTINGS_FILE} hat noch die Form vor den Kontexten: die Einträge von „sources.github.views“ stehen jetzt je Besitzer in ` +
   "„sources.github.contexts“ ({ \"owner\", \"projects\": [die Projects als { \"number\" }, ihre Ansichten von GitHub], " +
   "\"prs\": der PR-Tab, ohne „source“, „layout“, „sections“ und „limit“, die für alle PR-Tabs in „sources.github.prs“ stehen }), " +
   "die Azure-Teams je Projekt in „sources.azure.contexts“ ({ \"project\", \"teams\": [{ \"team\", \"views\" }] }; den PR-Tab hat jedes Projekt von selbst) " +
-  "(Kopf von mods/lasso/src/main.js)";
+  `(Kopf von ${FORM_HEADER_FILE})`;
 
-// inMachineFile: what settingsAlone says of the whole file stands in place
-// of what a blank checkout leaves out.
-function startProblems(start, where, { keys = START_KEYS, stale = STALE_START, inMachineFile = false } = {}) {
+function startProblems(start, where, { keys = START_KEYS, stale = STALE_START } = {}) {
   if (start === undefined) return [];
   if (!isObject(start)) return [`„${where}“ muss ein Objekt sein`];
   const out = [];
@@ -720,7 +669,7 @@ function startProblems(start, where, { keys = START_KEYS, stale = STALE_START, i
     else if (key === "checkout" && !keys.includes(key)) out.push(`„${where}.checkout“ ${GONE_CHECKOUT}; ${stale}`);
     else if (!keys.includes(key)) out.push(`„${where}.${key}“ gibt es nicht`);
     else if (value !== null && typeof value !== "string") out.push(`„${where}.${key}“ muss Text sein`);
-    else if (key === "checkout" && value !== null && !isText(value)) out.push(`„${where}.checkout“ ${BLANK_CHECKOUT}${inMachineFile ? "" : `; ${staleText(where)}`}`);
+    else if (key === "checkout" && value !== null && !isText(value)) out.push(`„${where}.checkout“ ${BLANK_CHECKOUT}; ${staleText(where)}`);
   }
   return out;
 }
@@ -747,7 +696,7 @@ const limitProblems = (limit, most, at = "„limit“") =>
 
 // What a PR tab's „sections“ or „limit“ is told: the PR tabs of all
 // contexts share them.
-const SHARED_PRS = "steht jetzt in „sources.github.prs“, für die PR-Tabs aller Kontexte gleich (Kopf von mods/lasso/src/main.js)";
+const SHARED_PRS = `steht jetzt in „sources.github.prs“, für die PR-Tabs aller Kontexte gleich (Kopf von ${FORM_HEADER_FILE})`;
 const SHARED_PRS_KEYS = ["sections", "limit"];
 const PRS_LIMIT = 50;
 
@@ -773,7 +722,7 @@ const switchOrderOk = (v) =>
 
 const projectBefore = (keys) =>
   `${keys.map((k) => `„${k}“`).join(", ")} ${keys.length > 1 ? "stammen" : "stammt"} aus der Form vor den Ansichten von GitHub: ein Project ist jetzt ${PROJECT_SHAPE}; ` +
-  "Name, Ansichten, Filter, Spalten und Priorität kommen von GitHub (Kopf von mods/lasso/src/main.js)";
+  `Name, Ansichten, Filter, Spalten und Priorität kommen von GitHub (Kopf von ${FORM_HEADER_FILE})`;
 
 // A project's per-view keys: { "<view number>": { hide } }, its hidden
 // board columns, which GitHub's API does not give.
@@ -1008,8 +957,8 @@ function contextProblems(a, list, keys, nameKey, missing) {
   return out;
 }
 
-// The views a team tab may show, in the order of its switch: the id
-// views.json names, and the name the switch shows.
+// The views a team tab may show, in the order of its switch: the id the
+// file names, and the name the switch shows.
 export const TEAM_VIEWS = [
   { id: "sprint", name: "Sprint" },
   { id: "backlog", name: "Backlog" },
@@ -1059,7 +1008,7 @@ export const teamsProblems = (teams, where) => readTeams(teams, where).errors;
 const azureWhere = (a, i) => `Azure-Kontext ${i + 1}${isText(a?.project) ? ` („${a.project}“)` : ""}`;
 
 // The place readAzure names for the context of `project` in `azure`
-// (sources.azure as views.json and this machine's file give it).
+// (sources.azure as the file gives it).
 export function azureContextWhere(azure, project) {
   const list = azureContextList(azure);
   const i = list.findIndex((c) => isObject(c) && c.project === project);
@@ -1117,84 +1066,23 @@ function readAzure(raw) {
   return { azure: org && contexts.length ? { org, contexts } : null, errors };
 }
 
-// views.json as text (null: there is none) and this machine's settings as
-// read (`settingsRead`: { name, text }, text null for no file, or { name,
-// error }) → { config, errors, settings, origin, base, merged, refused?,
-// moving? }: config is { refreshMinutes, language, start, repoFolders,
-// repos, azure: { org, contexts } or null, github: { contexts } or null },
-// settings those applied (null: none), origin mergeSettings's, base
-// views.json as read, merged that with the settings applied over it (both
-// null where views.json is missing or no JSON), refused why the settings do
-// not apply (where readSettings read them, without the file's name),
-// moving settingsForContexts's move where the settings can move. A context
-// or a tab with problems is left out and each problem is listed; config is
-// null only when nothing usable is left.
-export function readConfig(text, settingsRead = null) {
-  const none = (error) => ({ config: null, errors: [error], settings: null, origin: mergeSettings(null, {}, nameKeyAt).origin, merged: null, base: null });
-  if (text === null || text === undefined) return none(`${CONFIG_NAME}.json fehlt im Ordner der Mod`);
-  let raw;
-  try {
-    raw = JSON.parse(text);
-  } catch (e) {
-    return none(`${CONFIG_NAME}.json ist kein gültiges JSON: ${e.message}`);
-  }
-  const alone = { ...validateConfig(raw), settings: null, origin: mergeSettings(raw, {}, nameKeyAt).origin, merged: raw, base: raw };
-  if (!settingsRead) return alone;
-  const { name } = settingsRead;
-  const named = (errors) => errors.map((e) => `${name}: ${e}`);
-  const unused = (errors, refused = errors) => ({ ...alone, errors: [...alone.errors, ...errors, settingsAlone(name)], refused });
-  if (settingsRead.error !== undefined) return unused([`${name} ließ sich nicht lesen: ${settingsRead.error}`]);
-  const { settings, errors } = readSettings(settingsRead.text, name);
-  if (!settings) return unused(errors);
-  const moving = settingsForContexts(raw, settings);
-  if (moving?.problems) return unused(named(moving.problems), moving.problems);
-  const notMoved = (subject) => `${subject} hat noch die Form vor den Kontexten und ist nicht umgestellt; ${MOVE_AGAIN}`;
-  if (moving) return { ...unused([notMoved(name)], [notMoved("die Datei")]), moving };
-  const { settings: applied, errors: before } = withoutProjectsBefore(settings);
-  const { merged, errors: unmatched, origin } = mergeSettings(raw, applied, nameKeyAt);
-  const read = validateConfig(merged, origin);
-  const added = read.errors.filter((e) => !alone.errors.includes(e));
-  const problems = [...before, ...unmatched, ...added];
-  if (added.length) return unused(named(problems), problems);
-  return { ...read, errors: [...read.errors, ...named([...before, ...unmatched])], settings: applied, origin, merged, base: raw };
+// The file as text (null: there is none), `name` as its errors call it →
+// { config, errors, raw, missing }: config is { refreshMinutes, language,
+// start, repoFolders, repos, azure: { org, contexts } or null, github: {
+// contexts } or null }, raw the file as read (null where it is missing or
+// no JSON object), missing whether there is no file. A context or a tab
+// with problems is left out and each problem is listed; config is null only
+// when nothing usable is left.
+export function readConfig(text, name = SETTINGS_FILE) {
+  const missing = text === null || text === undefined;
+  const { settings: raw, errors } = readSettings(missing ? null : text, name);
+  if (missing || !raw) return { config: null, errors, raw: null, missing };
+  return { ...validateConfig(raw), raw, missing };
 }
 
-// This machine's settings of a project in the form before its views came
-// from GitHub: an entry named by its id, or one by its number with keys of
-// that form. Each is named and left out of what applies; it stays in the
-// file. Lists set whole are left to the check of views.json.
-const VIEW_HIDE_PATH = "„sources.github.contexts.<owner>.projects.<Nummer>.views.<Nummer der Ansicht>.hide“";
-const BEFORE_VIEWS = `gilt nicht, aus der Form vor den Ansichten von GitHub: ein Project heißt jetzt nach seiner Nummer, die ausgeblendeten Spalten stehen je Ansicht in ${VIEW_HIDE_PATH}; bitte von Hand übertragen`;
-// What a GitHub view's settings from before the contexts are told where no
-// PR tab has their id.
-const PROJECT_NO_ID = `ein Project hat keine „id“ mehr, seine ausgeblendeten Spalten stehen je Ansicht in ${VIEW_HIDE_PATH}; bitte von Hand übertragen`;
-function withoutProjectsBefore(settings) {
-  const contexts = settings.sources?.github?.contexts;
-  if (!isObject(contexts)) return { settings, errors: [] };
-  const errors = [];
-  let next = settings;
-  for (const [owner, context] of Object.entries(contexts)) {
-    const projects = isObject(context) ? context.projects : undefined;
-    if (!isObject(projects)) continue;
-    const at = [...GITHUB_CONTEXTS, owner, "projects"];
-    for (const [name, project] of Object.entries(projects)) {
-      const keys = VIEW_NUMBER.test(name) ? (isObject(project) ? PROJECT_BEFORE.filter((k) => Object.hasOwn(project, k)) : []).map((k) => [name, k]) : [[name]];
-      for (const path of keys) {
-        errors.push(`${pathText([...at, ...path])} ${BEFORE_VIEWS}`);
-        next = withSetting(next, [...at, ...path], undefined, () => null);
-      }
-    }
-  }
-  return { settings: next, errors };
-}
-
-export const MOVE_AGAIN = "das nächste Lesen (r) versucht es noch einmal";
-
-export const settingsAlone = (subject) => `${subject} gilt nicht: das Board zeigt ${CONFIG_NAME}.json allein`;
-
-export function validateConfig(raw, origin = null) {
+export function validateConfig(raw) {
   if (!isObject(raw)) return { config: null, errors: ["Oben muss ein Objekt stehen"] };
-  // Views at the top are views.json's old form, also beside sources.
+  // Views at the top are the old form, also beside sources.
   const old = raw.views !== undefined;
   const errors = old ? [OLD_SHAPE] : [];
   errors.push(...Object.keys(raw).filter((k) => !TOP_KEYS.includes(k) && k !== "views").map((k) => `„${k}“ gibt es nicht`));
@@ -1216,8 +1104,7 @@ export function validateConfig(raw, origin = null) {
   const repos = {};
   if (raw.repos !== undefined && !isObject(raw.repos)) errors.push("„repos“ muss ein Objekt sein");
   for (const [name, entry] of Object.entries(isObject(raw.repos) ? raw.repos : {})) {
-    const inMachineFile = origin?.(["repos", name, "checkout"]) === ORIGIN.machine;
-    const problems = startProblems(entry, `repos.${name}`, { keys: REPO_KEYS, inMachineFile });
+    const problems = startProblems(entry, `repos.${name}`, { keys: REPO_KEYS });
     if (problems.length) errors.push(...problems);
     else repos[name] = entry;
   }
@@ -1247,88 +1134,7 @@ export function validateConfig(raw, origin = null) {
 export const hidePath = (view) => [...view.settingsPath, "hide"];
 export const repoHidePath = (view) => [...view.settingsPath, "hideRepos"];
 
-const viewPath = (...id) => ["sources", "github", "views", ...id];
-const SHARED_PRS_PATH = ["sources", "github", "prs"];
-
-// The keys of a GitHub PR view of the form before the contexts that its tab
-// holds as they were (value), those that are the PR tabs' together now
-// (shared: its sections and limit), and those it says through its context:
-// its source and its layout.
-function tabSettings(value, owner) {
-  if (!isObject(value)) return { problem: "ist kein Objekt" };
-  const kind = ENTRY_KINDS.prs;
-  const out = {};
-  const shared = {};
-  for (const [key, v] of Object.entries(value)) {
-    if ((key === "source" && v === "github") || (key === "layout" && v === "list")) continue;
-    if (SHARED_PRS_KEYS.includes(key)) shared[key] = v;
-    else if (COMMON_KEYS.includes(key) || kind.keys.includes(key)) out[key] = v;
-    else return { problem: `„${key}“ hat im Kontext ${owner} keinen Platz` };
-  }
-  return { value: out, shared };
-}
-
-function partsBeforeContexts(settings) {
-  const sources = isObject(settings) && isObject(settings.sources) ? settings.sources : {};
-  return { sources, views: isObject(sources.github) ? sources.github.views : undefined, teams: isObject(sources.azure) && holdsBeforeContexts(sources.azure.contexts) };
-}
-
-export function settingsBeforeContexts(settings) {
-  const { views, teams } = partsBeforeContexts(settings);
-  return views !== undefined || teams;
-}
-
-// → null, { problems }, or { settings, moved: [[from, to]] }. Where any
-// value has no place in the contexts, two differ for one place, or
-// views.json has problems, nothing moves.
-export function settingsForContexts(raw, settings) {
-  if (!settingsBeforeContexts(settings)) return null;
-  const { sources, views, teams } = partsBeforeContexts(settings);
-  const { config, errors } = validateConfig(raw);
-  if (errors.length) return { problems: [`noch in der Form vor den Kontexten; erst ${CONFIG_NAME}.json berichtigen, dann werden die Einstellungen umgestellt`] };
-  const cannot = (path, why) => `${pathText(path)} lässt sich nicht auf die Kontexte umstellen: ${why}`;
-  const problems = [];
-  if (teams) problems.push(cannot(AZURE_CONTEXTS, "die Teams stehen jetzt je Projekt in „sources.azure.contexts“ ({ \"project\", \"teams\" }); bitte von Hand übertragen"));
-  if (views !== undefined && !isObject(views)) problems.push(cannot(viewPath(), "hier eine ganze Liste; bitte von Hand nach „sources.github.contexts“ übertragen"));
-  if (sources.github?.contexts !== undefined && !isObject(sources.github.contexts)) problems.push(cannot(GITHUB_CONTEXTS, "hier eine ganze Liste"));
-  // Only a PR tab's id stands in views.json, so only a PR tab takes a view's settings.
-  const tabs = new Map((config.github?.contexts ?? []).flatMap((c) => c.tabs.filter((t) => t.entryKind === "prs").map((t) => [t.id, { entry: t, owner: c.owner }])));
-  let next = isObject(views) ? withSetting(settings, viewPath(), undefined, nameKeyAt) : settings;
-  const moved = [];
-  for (const [id, value] of Object.entries(isObject(views) ? views : {})) {
-    const from = viewPath(id);
-    const tab = tabs.get(id);
-    if (!tab) {
-      problems.push(cannot(from, `${CONFIG_NAME}.json hat keinen PR-Tab mit „id“ „${id}“; ${PROJECT_NO_ID}`));
-      continue;
-    }
-    const kept = tabSettings(value, tab.owner);
-    if (kept.problem) {
-      problems.push(cannot(from, kept.problem));
-      continue;
-    }
-    const moves = Object.entries(kept.shared).map(([key, v]) => ({ at: [...from, key], to: [...SHARED_PRS_PATH, key], v, shared: true }));
-    if (Object.keys(kept.value).length || !moves.length) moves.unshift({ at: from, to: tab.entry.settingsPath, v: kept.value, shared: false });
-    for (const { at, to, v, shared } of moves) {
-      const there = valueAt(next, to, nameKeyAt);
-      if (there !== undefined && !(shared && JSON.stringify(there) === JSON.stringify(v))) {
-        problems.push(cannot(at, `${pathText(to)} steht hier schon${shared ? " anders" : ""}`));
-      } else if (there !== undefined) moved.push([at, to]);
-      else if (!problems.length) {
-        try {
-          next = withSetting(next, to, v, nameKeyAt);
-          moved.push([at, to]);
-        } catch (e) {
-          if (!(e instanceof BoardError)) throw e;
-          problems.push(cannot(at, e.message));
-        }
-      }
-    }
-  }
-  return problems.length ? { problems } : { settings: next, moved };
-}
-
-// The start for an item: the defaults, then views.json's start, then the
+// The start for an item: the defaults, then the file's start, then the
 // view's start, then the repo's entry in repos; a later one wins. Where a
 // repo lies is the start dialog's (repoExceptions).
 export function startSettings(config, view, repo) {
@@ -1610,22 +1416,36 @@ export function storedHiddenList(view, stored) {
 }
 
 // `entryOf(view)`: what the store holds for the view, undefined for nothing.
-// → { moves: [{ view, list }], drop: [view] }: an entry is dropped where it
-// is no stored hide, its view no board or one without settings of its own
-// (settingsPath null), this machine sets the view's hide already, or it
-// changes nothing.
-export function storedHiddenMoves(views, entryOf, originAt) {
+// → { moves: [{ view, list }], drop: [view], overruled: [view] }: an entry is
+// dropped where it is no stored hide, its view no board or one without
+// settings of its own (settingsPath null), the file sets the view's hide
+// already (overruled where the entry would have changed it), or it changes
+// nothing.
+export function storedHiddenMoves(views, entryOf, isSet) {
   const moves = [];
   const drop = [];
+  const overruled = [];
   for (const view of views) {
     const entry = entryOf(view);
     if (entry === undefined) continue;
     const stored = readStoredHidden(entry);
-    const list = stored && view.layout === "board" && view.settingsPath && originAt(hidePath(view)) !== ORIGIN.machine ? storedHiddenList(view, stored) : null;
-    if (list && !sameNames(list, view.hide)) moves.push({ view, list });
-    else drop.push(view);
+    const list = stored && view.layout === "board" && view.settingsPath ? storedHiddenList(view, stored) : null;
+    const changes = list !== null && !sameNames(list, view.hide);
+    if (changes && !isSet(hidePath(view))) {
+      moves.push({ view, list });
+      continue;
+    }
+    drop.push(view);
+    if (changes) overruled.push(view);
   }
-  return { moves, drop };
+  return { moves, drop, overruled };
+}
+
+// What the board says of the stored hides the file overrules (`name`: the
+// file as the board names it).
+export function overruledHidden(views, name) {
+  const named = views.map((v) => `„${v.name}“`).join(", ");
+  return `Die früher gespeicherten ausgeblendeten Spalten der ${views.length === 1 ? "Ansicht" : "Ansichten"} ${named} sind verworfen: ${name} setzt sie schon`;
 }
 
 export function sameNames(a, b) {
@@ -2028,7 +1848,7 @@ export function orderedViews(views, order) {
   return [...named, ...views.filter((v) => !named.includes(v))];
 }
 
-// A project's tab, its views.json entry as `entry`: named as GitHub names
+// A project's tab, its settings file entry as `entry`: named as GitHub names
 // the project, its views GitHub's (their numbers, in its switch's order)
 // once the board knows them.
 function projectTab(entry, known) {
@@ -2045,7 +1865,8 @@ const issuesTab = (entry) => ({ id: entry.id, source: "github", kind: "issues", 
 const GITHUB_TABS = { project: projectTab, issues: issuesTab, prs: githubPrsTab };
 const githubTab = (entry, known) => GITHUB_TABS[entry.entryKind](entry, known);
 
-// The sources in the switch's order, each with its contexts in views.json's.
+// The sources in the switch's order, each with its contexts in the settings
+// file's.
 export const SOURCES = [
   {
     id: "github",
@@ -2063,7 +1884,7 @@ export const sourceName = (id) => SOURCES.find((s) => s.id === id)?.name;
 
 // The contexts of a config, in the switch's order: { id, source, name,
 // tabs }, a tab { id, source, kind (one of TAB_KINDS), name, … } (a team's
-// fields, an Azure project's, a GitHub project's views.json entry as
+// fields, an Azure project's, a GitHub project's settings file entry as
 // `entry` with what the board knows of it, `known`, as `meta`, an Issues
 // tab's entry as `entry`, or the GitHub PR view as `view`).
 export const contextsOf = (config, known = NO_PROJECTS) => SOURCES.flatMap((s) => s.contexts(config, known).map((c) => ({ ...c, source: s.id })));
@@ -2093,7 +1914,8 @@ export const shownIndex = (list, shown) => list.findIndex((x) => x.id === shown?
 export const tabViewAfter = (tab, shown) => tab.views[stepIndex(tab.views.length, tab.views.indexOf(shown), 1)];
 
 // The entry of `list` whose id is `id`, else the first; null in an empty
-// list. A remembered choice that views.json no longer has falls back so.
+// list. A remembered choice that the settings file no longer has falls back
+// so.
 export const pick = (list, id) => list.find((x) => x.id === id) ?? list[0] ?? null;
 
 // The view a team's or a project's tab shows: the remembered one where it
@@ -2127,7 +1949,7 @@ export function projectView(tab, shown, wanted = null) {
 // the store keeps the one it shows (storeKey, tabViewKey) and a view's name
 // (viewName: an Azure team's, an Issues tab's, a project's as GitHub names
 // it); and the view it shows (viewOf, of its view `viewId` where it has
-// views): a GitHub PR view as views.json has it ("view"), a project's
+// views): a GitHub PR view as the settings file has it ("view"), a project's
 // (projectView), an Issues tab's { id, source: "github", layout: "issues",
 // issueState ("open" or "closed"), name, tab, owner, limit, hideRepos,
 // start, hide, settingsPath (its tab's), owners }, an Azure one { id,
@@ -2169,8 +1991,8 @@ export const viewsOf = (config, known = NO_PROJECTS) => contextsOf(config, known
 // The first context of `source`, which a source alone names.
 export const firstContextOf = (contexts, source) => contexts.find((c) => c.source === source) ?? null;
 
-// While `complete` is false (views.json has problems), a key that names no
-// context stays, and so does a source whose tab names none.
+// While `complete` is false (the settings file has problems), a key that
+// names no context stays, and so does a source whose tab names none.
 export function shownContextMoves(contexts, get, complete) {
   const set = [];
   const gone = new Set();
@@ -2254,8 +2076,8 @@ export const SHELL_END = "<</board-shell>>";
 
 // Prints the shell it asks and the person's own (tab apart, between the
 // shell markers), then the path of the program named in $1 (a name of this
-// file's own, never one from views.json) as that shell's PATH finds it,
-// between the path markers; "login" in $2 starts that shell as a login
+// file's own, never one from the settings file) as that shell's PATH finds
+// it, between the path markers; "login" in $2 starts that shell as a login
 // shell too. The person's shell is $SHELL, else (unset or empty) the
 // account's; sh, bash, zsh, dash, ksh and fish run as themselves, any other
 // (or none) as /bin/sh with the same flags. A plain sh in that shell looks
@@ -2673,9 +2495,9 @@ const NO_GIT = 127;
 // upstream (remoteRepo, whose source a GitHub or Azure key has; upstream:
 // true where the key is the upstream's alone), or by its folder's name
 // where neither has one; folder where it is on that machine, written that
-// folder as views.json writes its repo folder. remotesUnread: [{ written,
-// status }] for each repo whose remotes git did not read, with git's exit
-// status; gitMissing where that is NO_GIT for every repo found;
+// folder as the settings file writes its repo folder. remotesUnread: [{
+// written, status }] for each repo whose remotes git did not read, with
+// git's exit status; gitMissing where that is NO_GIT for every repo found;
 // withLineBreak the repos left out for a line break in their path, as
 // written.
 export function parseRepos(stdout, folders) {
@@ -4614,7 +4436,7 @@ export function makeAzure(paths) {
 // ==== src/kinds/list.js ====
 
 // A GitHub PR or Issues tab's repos: whose they are (repoOwnership), the
-// ones this machine turns off (hideRepos, whose rows do not show), rows
+// ones the settings file turns off (hideRepos, whose rows do not show), rows
 // grouped by repo, and the switches of the repo menu.
 
 // Whose the repo `repo` ("owner/repo") is, for a tab of the context whose
@@ -4926,7 +4748,7 @@ export function parseGithubProject(json, view, errors = []) {
   const project = ownerNode.projectV2;
   if (!project) {
     const e = errorAt(errors, PROJECT_PATH);
-    if (e?.type === "NOT_FOUND") throw new BoardError(`Projekt ${number} von ${owner} nicht gefunden – „number“ in ${CONFIG_NAME}.json prüfen`);
+    if (e?.type === "NOT_FOUND") throw new BoardError(`Projekt ${number} von ${owner} nicht gefunden – „number“ in ${SETTINGS_FILE} prüfen`);
     throw new BoardError(e ? `Projekt ${number} von ${owner}: ${why(e)}` : `Projekt ${number} von ${owner} nicht gefunden oder kein Zugriff`);
   }
   for (const part of ["fields", "views"]) {
@@ -6675,9 +6497,9 @@ export const layers = { boardLayer, showTab, leaveLayer };
 // (paletteOf); how strong the tints are on a theme without copper's colors;
 // and tint, which the rest of the board tints with too.
 // Which theme name a status or a state has, its source says (GITHUB_COLORS,
-// CATEGORY_COLORS), and a PR list section's, views.json (SECTION_TONES in
-// shared.js); the selected look, border and background, is selectedLook in
-// helpers.js.
+// CATEGORY_COLORS), and a PR list section's, the settings file
+// (SECTION_TONES in shared.js); the selected look, border and background, is
+// selectedLook in helpers.js.
 //
 // Two paths, chosen once per theme (copperColors), never per color: a theme
 // that carries copper's colors for mods (themes/copper-*.json, from
@@ -7011,9 +6833,9 @@ export function typeTone(t, item) {
 
 // Which tones and tints these helpers take: tones.js.
 
-// What lasts across reloads beside this machine's settings (settings.js):
-// the shown context ("context"), each context's tab ("tab:<context>"),
-// each team's view ("teamView:<tab>"), each GitHub project's view
+// What lasts across reloads beside the settings file (settings.js): the
+// shown context ("context"), each context's tab ("tab:<context>"), each
+// team's view ("teamView:<tab>"), each GitHub project's view
 // ("projectView:<tab>") and what the board knows of the project
 // ("project:<tab>", Board.learnProject), each Issues tab's view
 // ("issuesView:<tab>"), each of its views' solo repo ("soloRepo:<view>")
@@ -7600,8 +7422,8 @@ export const repoMenuRow = (t, r, name, between = []) => [
 export const limitNote = (t, data, text) =>
   (data.limited && !data.partial ? div().px(16).py(8).text_size(12).text_color(toneColor(t, NOTE_TONES.warning)).child(text) : null);
 
-// A repo turned off or on in the settings of the view as views.json has it
-// now (a shape's toggleRepo).
+// A repo turned off or on in the settings of the view as the settings file
+// has it now (a shape's toggleRepo).
 export function toggleRepoSetting(b, view, repo, cx) {
   const now = b.viewById(view.id) ?? view;
   b.changeSetting(repoHidePath(now), toggledRepos(now.hideRepos, repo), cx);
@@ -8815,28 +8637,28 @@ export const listShield = (b) =>
 
 // ==== src/ui/settings/knobs.js ====
 
-// What the settings page's topics build their rows from (ui/settings/index.js):
-// rows, the writes, edits and choices of a knob, rows of switches, and the
-// small values they draw. A knob: { id, name, d (the dim lead before its
-// name: its place in its list, or a found row's platform or host), key (the
-// key it sets, as shown), path (its setting's: its origin, and what u
-// resets; none for one without), origin (shown in place of path's),
-// value(t, mono), mono (its value at 12 px, as a mono text is), warn, was
-// (a dim line; with wasMarked only while marked, editWas in its place while
-// edited), loading, top, stripe (a PR section's tone), go (Enter opens a
-// list), nav (false: it takes no keys), after(b, cx) (what follows a write
-// of its: a scan), add (its own add, its list under the field `field`),
-// blockAdd (its block's add: block), enter and remove ({ name, hint?,
-// run(b, cx) }), move ({ can(by), run(b, by, cx), which gives write's {
-// started, done }, and to(by), its row's id after the move where that is
-// not its own }) }, and the keys of a choice (choiceParts: side { hint,
-// step(b, by, cx) }, space, enter and field, its list's; a PR section takes
-// its side alone) or of a row of switches (switchKnob: side { hint, count
-// }, along which ← → move, space and enter, which turn the one they are
-// on, and extra(t, b, marked), the switches under the value).
+// What the settings page's topics build their rows from
+// (ui/settings/index.js): rows, the writes, edits and choices of a knob,
+// rows of switches, and the small values they draw. A knob: { id, name, d
+// (the dim lead before its name: its place in its list, or a found row's
+// platform or host), key (the key it sets, as shown), path (its setting's:
+// whether the file sets it, and what u resets to the default; none for one
+// without, and for an entry of a list, which x takes out), origin (shown in
+// place of path's), value(t, mono), mono (its value at 12 px, as a mono text
+// is), warn, was (a dim line; with wasMarked only while marked or edited),
+// loading, top, stripe (a PR section's tone), go (Enter opens a list), nav
+// (false: it takes no keys), after(b, cx) (what follows a write of its: a
+// scan), add (its own add, its list under the field `field`), blockAdd (its
+// block's add: block), enter and remove ({ name, hint?, run(b, cx) }), move
+// ({ can(by), run(b, by, cx), which gives write's { started, done }, and
+// to(by), its row's id after the move where that is not its own }) }, and
+// the keys of a choice (choiceParts: side { hint, step(b, by, cx) }, space,
+// enter and field, its list's; a PR section takes its side alone) or of a
+// row of switches (switchKnob: side { hint, count }, along which ← → move,
+// space and enter, which turn the one they are on, and extra(t, b, marked),
+// the switches under the value).
 
 export const LATER = "folgt";
-export const WHOLE = "eine Änderung schreibt die ganze Liste in die Datei dieses Rechners";
 export const goneFromList = (name) => `„${name}“ steht nicht mehr so in der Liste; Esc verwirft die Änderung`;
 
 export const settingsOf = (b) => b.settingsPage;
@@ -8867,17 +8689,10 @@ export function markRow(b, id, side = null) {
 
 // ---- values and where they come from ----
 
-export const baseAt = (b, path) => valueAt(b.configState.base, path, nameKeyAt);
-export const mergedAt = (b, path) => valueAt(b.configState.merged, path, nameKeyAt);
+// Where a knob's value comes from, as its row shows it.
+export const ORIGIN = { file: "in der Datei", builtin: "Standard" };
 
-export const originOf = (b, knob) => (knob.origin !== undefined ? knob.origin : knob.path ? b.origin(knob.path) : "");
-
-// What a knob set on this machine says of views.json's value (`base`, as
-// shown; null for none) in place of its own words `own`.
-export function machineWas(b, knob, base, own) {
-  if (originOf(b, knob) !== ORIGIN.machine) return own;
-  return base === null ? "views.json: keiner · u setzt auf den Standard zurück" : `views.json: ${base} · u setzt auf ${base} zurück`;
-}
+export const originOf = (b, knob) => (knob.origin !== undefined ? knob.origin : knob.path ? (b.isSet(knob.path) ? ORIGIN.file : ORIGIN.builtin) : "");
 
 export const mono12 = (mono, text, color) => div().font_family(mono).text_size(12).text_color(color).child(text);
 export const muted = (t, text) => div().text_color(t.muted).child(text);
@@ -8893,13 +8708,12 @@ export function refuse(b, id, texts, cx) {
   return NOT_STARTED;
 }
 
-// Writes `changes` at once where views.json and this machine's file take
-// them (`checked`: Board.settingsChecked's, strict). Where they would not
-// apply, or the file cannot hold them (it is no JSON object, or holds a
-// value or a list where they need an object), the row `id` says why; where
-// the file is unread or does not apply, the banner does (changeSettings);
-// either way nothing is written. after(b, cx) once the file has them. →
-// changeSettings's { started, done }.
+// Writes `changes` at once where the file takes them (`checked`:
+// Board.settingsChecked's, strict). Where they would give it a problem, or
+// the file cannot hold them (it is no JSON object, or holds a value or a
+// list where they need an object), the row `id` says why; where the file is
+// unread, the banner does (changeSettings); either way nothing is written.
+// after(b, cx) once the file has them. → changeSettings's { started, done }.
 export function write(b, id, changes, cx, after = null, checked = b.settingsChecked(changes, true)) {
   if (checked.refused) return refuse(b, id, checked.refused, cx);
   const state = settingsOf(b);
@@ -8926,12 +8740,12 @@ export function movedIn(list, at, by) {
 export const withoutAt = (list, at) => list.filter((_, i) => i !== at);
 export const replacedAt = (list, at, value) => list.map((v, i) => (i === at ? value : v));
 
-// A list written whole, as views.json and this machine's file give it now:
+// A list written whole, as the file gives it now:
 // the change change(list) makes of it ({ changes }; null for none), where
 // config.js takes the list as it stands (problems(value) names nothing; a
 // list not there is empty), else { refused: config.js's words }.
 export function wholeListChange(b, path, problems, change) {
-  const value = mergedAt(b, path);
+  const value = b.fileValue(path);
   const refused = problems(value);
   if (refused.length) return { refused };
   const next = change(value ?? []);
@@ -8945,7 +8759,7 @@ export function writeWholeList(b, id, path, problems, change, cx, after = null) 
 }
 
 export function resetKnob(b, knob, cx) {
-  if (b.origin(knob.path) !== ORIGIN.machine) return b.say(`„${knob.name}“ steht nicht in der Datei dieses Rechners`, "info", cx);
+  if (!b.isSet(knob.path)) return b.say(`„${knob.name}“ steht nicht in ${b.settingsName()}`, "info", cx);
   write(b, knob.id, [[knob.path, undefined]], cx, knob.after ?? null);
 }
 
@@ -9099,21 +8913,21 @@ export function azureRows(b, topic) {
   const org = orgName(b.config.azure.org);
   const at = b.contexts().findIndex((c) => c.id === context.id) + 1;
   const path = ["sources", "azure", "contexts", project, "teams"];
-  const listed = mergedAt(b, path);
-  const where = azureContextWhere(b.configState.merged?.sources?.azure, project);
+  const listed = b.fileValue(path);
+  const where = azureContextWhere(b.fileValue(["sources", "azure"]), project);
   const change = (b, id, edit, cx) => writeWholeList(b, id, path, (teams) => teamsProblems(teams, where), edit, cx);
   const placeIn = (list, team) => list.findIndex((r) => isObject(r) && r.team === team);
   const teams = context.tabs.filter((t) => t.kind === "team");
   const knobs = teams.map((tab, i) => {
     const place = Array.isArray(listed) ? placeIn(listed, tab.team) : -1;
-    const knob = { id: `team-${tab.id}`, name: tab.team, d: i + 1, key: "views", path, top: true };
+    const knob = { id: `team-${tab.id}`, name: tab.team, d: i + 1, key: "views", top: true };
     const items = TEAM_VIEWS.map((v) => ({ name: v.name, on: tab.views.includes(v.id), id: v.id }));
     switchKnob(knob, items, { hint: "Ansicht", name: "Ansicht ein/aus" }, (b, s, cx) => change(b, knob.id, (list) => {
       const p = placeIn(list, tab.team);
       const views = TEAM_VIEWS.map((v) => v.id).filter((id) => (id === s.id ? !s.on : tab.views.includes(id)));
       return p < 0 ? null : replacedAt(list, p, { ...list[p], views });
     }, cx));
-    knob.was = `Leertaste schaltet die Ansicht unter ← → · dieser Rechner setzt die Teams nur als ganze Liste: eine Änderung schreibt alle Teams von ${project}`;
+    knob.was = "Leertaste schaltet die Ansicht unter ← →";
     knob.remove = { name: "Team entfernen", run: (b, cx) => change(b, knob.id, (list) => (placeIn(list, tab.team) < 0 ? null : withoutAt(list, placeIn(list, tab.team))), cx) };
     knob.move = {
       can: (by) => place >= 0 && Boolean(movedIn(listed, place, by)),
@@ -9143,11 +8957,11 @@ export const generalNote = (b) => `alle ${b.config.refreshMinutes} min · ${lang
 
 export function generalRows(b) {
   const c = b.config;
-  const refresh = { id: "refreshMinutes", name: "Neu laden alle", key: "refreshMinutes", path: ["refreshMinutes"], value: () => `${c.refreshMinutes} min` };
-  const base = baseAt(b, refresh.path);
-  refresh.was = machineWas(b, refresh, base === undefined ? null : `${base} min`, "eine gezeigte Ansicht liest so oft neu, und eine, die man wieder zeigt, wenn ihr letztes Lesen länger her ist");
+  const refresh = {
+    id: "refreshMinutes", name: "Neu laden alle", key: "refreshMinutes", path: ["refreshMinutes"], value: () => `${c.refreshMinutes} min`,
+    was: "eine gezeigte Ansicht liest so oft neu, und eine, die man wieder zeigt, wenn ihr letztes Lesen länger her ist",
+  };
   refresh.enter = textEdit(refresh, refresh.path, { value: String(c.refreshMinutes), number: true, unit: "Minuten", width: 120 });
-  if (originOf(b, refresh) === ORIGIN.machine) refresh.editWas = `gilt: ${c.refreshMinutes} min (${ORIGIN.machine}) · ${refresh.was}`;
   const language = { id: "language", name: "Sprache", key: "language", path: ["language"], was: "die Sprache des Boards: Tabs, Hinweise, Meldungen · Englisch folgt später" };
   Object.assign(language, choiceParts(language, {
     field: "setting-language",
@@ -9159,11 +8973,11 @@ export function generalRows(b) {
   language.value = (t) => choiceField(b, t, language, languageName(c.language), null, 200);
   const rows = block(title("ALLGEMEIN"), [knobRow(refresh), knobRow(language)]);
   const platforms = [];
-  if (c.azure || isObject(b.configState.merged?.sources?.azure)) {
+  if (c.azure || isObject(b.fileValue(["sources", "azure"]))) {
     const path = ["sources", "azure", "org"];
-    const org = { id: "org", name: "Azure-Organisation", key: path.join("."), path, mono: true, value: (t, mono) => mono12(mono, String(mergedAt(b, path) ?? ""), t.foreground) };
-    org.was = machineWas(b, org, baseAt(b, path) ?? null, "für alle Azure-Kontexte; ihre Projekte liest „Kontext hinzufügen“");
-    org.enter = textEdit(org, path, { value: String(mergedAt(b, path) ?? ""), placeholder: "https://dev.azure.com/<Organisation>" });
+    const org = { id: "org", name: "Azure-Organisation", key: path.join("."), path, mono: true, value: (t, mono) => mono12(mono, String(b.fileValue(path) ?? ""), t.foreground) };
+    org.was = "für alle Azure-Kontexte; ihre Projekte liest „Kontext hinzufügen“";
+    org.enter = textEdit(org, path, { value: String(b.fileValue(path) ?? ""), placeholder: "https://dev.azure.com/<Organisation>" });
     platforms.push(knobRow(org));
   }
   if (c.github) {
@@ -9180,7 +8994,7 @@ export function generalRows(b) {
 // views, its Issues tab, its PR tab and the PR sections all GitHub PR tabs
 // share.
 
-// The PR sections the page offers to add, each as views.json writes one
+// The PR sections the page offers to add, each as the file writes one
 // (OWN_SEARCH: one written by hand).
 export const PRESETS = [
   { name: "Alle offenen", query: "is:pr is:open archived:false" },
@@ -9250,9 +9064,7 @@ function viewKnob(b, tab, view, meta, i, own) {
     const hidden = view.hide.join(", ");
     knob.was = !b.views[view.id]?.data?.columns
       ? "die Spalten zeigt das Board, sobald es die Ansicht gelesen hat"
-      : originOf(b, knob) === ORIGIN.machine
-        ? `${hidden ? `${hidden} ausgeblendet` : "keine ausgeblendet"} auf diesem Rechner · views.json: ${(baseAt(b, path) ?? []).join(", ") || "keine"} · u setzt zurück`
-        : hidden ? `${hidden} ausgeblendet` : "keine ausgeblendet";
+      : hidden ? `${hidden} ausgeblendet` : "keine ausgeblendet";
   } else {
     knob.origin = "";
     knob.was = meta.layout === "roadmap" ? "zeigt das Board als Tabelle: GitHubs API nennt keine Daten einer Roadmap" : "eine Tabelle blendet keine Spalten aus";
@@ -9337,13 +9149,10 @@ function prsTabRows(b, tab, owner) {
 
 function sectionRows(b, prsTab) {
   const change = (b, id, edit, cx) => writeWholeList(b, id, SECTIONS_PATH, sharedSectionsProblems, edit, cx);
-  const origin = b.origin(SECTIONS_PATH);
   const knobs = prsTab.view.sections.map((s, i) => {
     // By its place: two sections may share a name.
-    const knob = { id: `section-${i}`, name: s.name, d: i + 1, key: "name · query · tone", path: SECTIONS_PATH, mono: true, stripe: SECTION_TONES[s.tone] };
+    const knob = { id: `section-${i}`, name: s.name, d: i + 1, key: "name · query · tone", mono: true, stripe: SECTION_TONES[s.tone] };
     knob.value = (t, mono) => h_flex().gap(6).items_center().child(mono12(mono, s.query, t.foreground)).child(toneChip(t, s.tone, SECTION_TONES[s.tone]));
-    knob.was = origin === ORIGIN.machine ? "u setzt alle Abschnitte auf views.json zurück" : WHOLE;
-    knob.wasMarked = true;
     knob.enter = {
       name: "Ändern…",
       hint: "ändern",
@@ -9463,7 +9272,7 @@ export function scanFolders(b, cx) {
 
 const rescan = (b, cx) => settingsOf(b) && scanFolders(b, cx);
 
-// The folder a repo found by a scan (parseRepos) lies in, as views.json
+// The folder a repo found by a scan (parseRepos) lies in, as the file
 // writes it.
 const folderHolding = (written) => written.slice(0, written.lastIndexOf("/"));
 
@@ -9524,14 +9333,14 @@ function folderKnobs(b) {
   const count = ready && JSON.stringify(scan.folders) === JSON.stringify(shown) ? foundIn(scan.found.repos, shown) : null;
   const change = (b, id, edit, cx) => writeWholeList(b, id, FOLDERS, repoFoldersProblems, edit, cx, rescan);
   return shown.map((folder, i) => {
-    const knob = { id: `folder:${folder}`, name: folder, path: FOLDERS, after: rescan };
+    const knob = { id: `folder:${folder}`, name: folder, after: rescan };
     const missing = ready && scan.found.missing.includes(folder);
     const unreadable = ready && scan.found.unreadable.includes(folder);
     knob.warn = missing ? [missingNote(folder, null)] : unreadable ? [unreadableNote(folder, null)] : [];
     knob.loading = scan?.state === "loading";
     const n = count?.get(folder);
     knob.value = (t) => (missing || unreadable || !count ? div() : muted(t, `${n} ${n === 1 ? "Git-Repo" : "Git-Repos"}`));
-    knob.was = originOf(b, knob) === ORIGIN.machine ? "x nimmt ihn heraus · u setzt die Liste auf views.json zurück" : `x nimmt ihn für diesen Rechner heraus; ${WHOLE}`;
+    knob.was = "x nimmt ihn heraus";
     knob.wasMarked = true;
     knob.enter = {
       name: "Ändern…",
@@ -9560,16 +9369,14 @@ function addFolder() {
   return add;
 }
 
-// The repos with a folder of their own, and those this machine takes one
-// from (null), which u gives back.
+// The repos with a folder of their own.
 function exceptionRows(b) {
-  const own = (key, entry) => isText(entry.checkout) || (entry.checkout === null && b.origin(["repos", key, "checkout"]) === ORIGIN.machine);
-  return Object.entries(b.config.repos).filter(([key, entry]) => own(key, entry)).map(([key, entry]) => {
+  return repoExceptions(b.config).map(([key, entry]) => {
     const path = ["repos", key, "checkout"];
     const knob = { id: `exception-${key}`, name: key, key: "checkout", path, mono: true };
-    knob.value = (t, mono) => (entry.checkout === null ? muted(t, "auf diesem Rechner keine") : mono12(mono, entry.checkout, t.foreground));
-    knob.enter = textEdit(knob, path, { value: entry.checkout ?? "" });
-    knob.remove = { name: "Ausnahme entfernen", run: (b, cx) => write(b, knob.id, [[path, baseAt(b, path) === undefined ? undefined : null]], cx) };
+    knob.value = (t, mono) => mono12(mono, entry.checkout, t.foreground);
+    knob.enter = textEdit(knob, path, { value: entry.checkout });
+    knob.remove = { name: "Ausnahme entfernen", run: (b, cx) => write(b, knob.id, [[path, undefined]], cx) };
     return knobRow(knob);
   });
 }
@@ -10186,7 +9993,7 @@ const SETTINGS_ACTIONS = [
   knobAction("settings-remove", "x", "remove", 63, "Entfernen", "entfernen"),
   {
     id: "settings-reset", group: "settings", screen: "settings", key: "u", menu: 64, name: "Zurücksetzen",
-    when: (c) => onSettings(c) && Boolean(c.knob?.path) && c.b.origin(c.knob.path) === ORIGIN.machine,
+    when: (c) => onSettings(c) && Boolean(c.knob?.path) && c.b.isSet(c.knob.path),
     takes: (c) => onSettings(c) && Boolean(c.knob?.path),
     run: (b, c, cx) => resetKnob(b, c.knob, cx),
     hint: (c) => (c.knob?.path ? "zurücksetzen" : null),
@@ -10421,8 +10228,8 @@ export const ACTIONS = [
 // aimed at when the menu opened (Board.runAction), Esc closes; its window
 // shows MENU_ROWS rows (helpers.js: openFilterMenu, filterMenuKey,
 // menuWindow). `:` opens it (Board.openCommands) as b.modal = { kind:
-// "commands", view (the view it opened on, so that a reload of views.json
-// that drops it, or makes it another kind, closes it), entries (the
+// "commands", view (the view it opened on, so that a reload of the settings
+// file that drops it, or makes it another kind, closes it), entries (the
 // actions as it opened), and openFilterMenu's fields }; its first row is
 // marked, -1 where the filter leaves none.
 
@@ -10952,9 +10759,9 @@ function reposNotes(m) {
   if (gitMissing) notes.push(gitMissingNote(on));
   else if (remotesUnread.length) notes.push(remotesNote(remotesUnread, on));
   if (!folders.length) {
-    notes.push(`Kein Repo-Ordner gesetzt: in ${CONFIG_NAME}.json oben „repoFolders“ eintragen, für alle Quellen, etwa "repoFolders": ["~/Repos"]`);
+    notes.push(`Kein Repo-Ordner gesetzt: in ${SETTINGS_FILE} oben „repoFolders“ eintragen, für alle Quellen, etwa "repoFolders": ["~/Repos"]`);
   } else if (!list.length) {
-    notes.push(`In ${folders.join(", ")} liegt ${onMachine(on)} kein Git-Repo; die Ordner stehen unter „repoFolders“ in ${CONFIG_NAME}.json oder in den Einstellungen dieses Rechners`);
+    notes.push(`In ${folders.join(", ")} liegt ${onMachine(on)} kein Git-Repo; die Ordner stehen unter „repoFolders“ in ${SETTINGS_FILE}`);
   }
   if (sameKey) notes.push(sameKeyNote(sameKey, on));
   if (lost) notes.push(`„${lost}“ liegt ${onMachine(on)} in keinem Repo-Ordner; bitte ein Repo wählen`);
@@ -11202,7 +11009,7 @@ async function ownFolder(b, m, repo, on) {
   const gone = (code) => {
     if (code !== NO_FOLDER) return null;
     const path = ["repos", repo.key, "checkout"];
-    return `Den Ordner ${repo.written} aus ${pathText(path)} (${b.origin(path)}) gibt es ${onMachine(on)} nicht; das Repo dort klonen oder den Ordner ändern`;
+    return `Den Ordner ${repo.written} aus ${pathText(path)} gibt es ${onMachine(on)} nicht; das Repo dort klonen oder den Ordner ändern`;
   };
   const folder = lastLine(await shRun(checkoutArgs(repo.written), on, m.view, "checkout", gone));
   if (!folder) throw new BoardError("Checkout-Ordner nicht gelesen");
@@ -11709,8 +11516,8 @@ export const statusModal = {
 // (Board.takeKeyboard), and hint, what the board's hint line says while it
 // is open in place of the board's keys (a text, or hint(b): a text or the
 // keys and what they do, [key, text] each); ofSettingsPage, a dialog of the
-// settings page, which closes as the page goes with an invalid views.json.
-// A new dialog is a module here and its entry in MODALS.
+// settings page, which closes as the page goes with an invalid settings
+// file. A new dialog is a module here and its entry in MODALS.
 
 export const MODALS = { start: startModal, status: statusModal, columns: columnsModal, create: createModal, assign: assignModal, commands: commandsModal, sprints: sprintsModal, sessions: sessionsModal, repos: reposModal, solo: soloModal, setting: settingModal, settingChoice: settingChoiceModal, settingRepos: settingReposModal };
 
@@ -13981,8 +13788,7 @@ const NAV_W = 220;
 
 function originChip(t, origin) {
   if (!origin) return div();
-  if (origin === ORIGIN.machine) return toneChip(t, origin, "ansi6").flex_none();
-  if (origin === ORIGIN.base) return toneChip(t, origin, "muted").flex_none();
+  if (origin === ORIGIN.file) return toneChip(t, origin, "ansi6").flex_none();
   return div().text_size(11).text_color(t.dim).child(origin);
 }
 
@@ -14062,7 +13868,7 @@ function refusals(b, id) {
 function knobLine(b, t, mono, knob, marked) {
   const m = b.modal;
   const editing = m?.kind === "setting" && m.row === knob.id && m.topic === settingsOf(b).topic;
-  const was = editing ? knob.editWas ?? knob.was : knob.wasMarked && !marked ? null : knob.was;
+  const was = editing ? knob.was : knob.wasMarked && !marked ? null : knob.was;
   const value = editing ? editor(t, m) : knob.value(t, mono);
   return h_flex()
     .id(`knob-${knob.id}`)
@@ -14130,13 +13936,77 @@ export function drawSettingsPage(b, t, mono) {
   const top = v_flex().id("top-bar").flex_none().border_b(1).border_color(t.border).child(
     h_flex().px(16).py(8).gap(12).items_center()
       .child(div().flex_none().text_size(15).font_semibold().child("Einstellungen"))
-      .child(div().flex_none().text_size(12).text_color(t.muted).child(`${CONFIG_NAME}.json, darüber dieser Rechner: ${b.settingsName()}`)),
+      .child(div().flex_none().text_size(12).text_color(t.muted).child(b.settingsName())),
   );
   const pane = v_flex().id("settings-pane").flex_1().min_w(0).min_h(0).overflow_y_scrollbar().track_scroll(b.settingsScroll)
     .children(rows.map((r) => rowElement(b, t, mono, r, r === marked)))
     .child(div().h(12));
   const body = h_flex().id("settings").flex_1().min_h(0).items_stretch().child(topicNav(b, t, settingsTopics(b), topic)).child(pane);
   return { top, body };
+}
+
+// ==== src/old-files.js ====
+
+// The settings file made once from the two files the board read before it:
+// views.json, and this machine's settings.json over it, merged as the board
+// merged them (a value overrides, an object merges key by key, a list
+// replaces the list whole, an object at a list names its entries by their
+// name: nameKeyAt). Called by hand from node; nothing in the board uses it.
+
+// Built, as herdr-app-check takes a quoted word.word for a command.
+const [OLD_BASE, OLD_OVER] = ["views", "settings"].map((name) => `${name}.json`);
+
+function mergeAt(base, over, path, errors) {
+  if (!isObject(over)) return over;
+  if (!Array.isArray(base)) {
+    const merged = isObject(base) ? { ...base } : {};
+    for (const [key, value] of Object.entries(over)) merged[key] = mergeAt(merged[key], value, [...path, key], errors);
+    return merged;
+  }
+  const nameKey = nameKeyAt(path);
+  if (nameKey === null) {
+    errors.push(`${pathText(path)} lässt sich hier nur als ganze Liste setzen`);
+    return base;
+  }
+  if (!base.some((e) => hasName(e, nameKey))) {
+    errors.push(`${pathText(path)} hat in ${OLD_BASE} keinen Eintrag mit eigenem Namen („${nameKey}“): hier nur als ganze Liste`);
+    return base;
+  }
+  const merged = [...base];
+  for (const [name, value] of Object.entries(over)) {
+    const at = base.indexOf(entryByName(base, name, nameKey));
+    if (at < 0) {
+      errors.push(`${pathText([...path, name])}: einen Eintrag mit „${nameKey}“ „${name}“ gibt es in ${OLD_BASE} nicht`);
+      continue;
+    }
+    let own = value;
+    if (isObject(value) && Object.hasOwn(value, nameKey) && !sameName(value[nameKey], name)) {
+      errors.push(`${pathText([...path, name, nameKey])}: der Name des Eintrags ändert sich nur in ${OLD_BASE}`);
+      own = Object.fromEntries(Object.entries(value).filter(([key]) => key !== nameKey));
+    }
+    merged[at] = mergeAt(base[at], own, [...path, name], errors);
+  }
+  return merged;
+}
+
+// views.json as read and the old settings.json over it → { merged, errors
+// (what the merge left out) }.
+export function oldFilesMerged(base, over) {
+  const errors = [];
+  return { merged: mergeAt(base, over, [], errors), errors };
+}
+
+// views.json's text and the old settings.json's (null: there was none) →
+// { text (the new settings file's; null where either file cannot be read or
+// holds no object), errors (what the merge left out, then what config.js
+// finds wrong in the result; none: the text holds all of both) }.
+export function oldFilesToSettings(viewsText, oldSettingsText) {
+  if (viewsText === null || viewsText === undefined) return { text: null, errors: [`${OLD_BASE} fehlt`] };
+  const base = readSettings(viewsText, OLD_BASE);
+  const over = readSettings(oldSettingsText, OLD_OVER);
+  if (!base.settings || !over.settings) return { text: null, errors: [...base.errors, ...over.errors] };
+  const { merged, errors } = oldFilesMerged(base.settings, over.settings);
+  return { text: settingsText(merged), errors: [...errors, ...validateConfig(merged).errors] };
 }
 
 // ==== src/main.js ====
@@ -14211,6 +14081,14 @@ export function jumpKey(k, ch, mod, g) {
   return g ? "top" : "pending";
 }
 
+// What the board says while there is no settings file: where it goes and
+// how to begin it (`file` as the board names it).
+export const noFileLines = (file) => [
+  `Noch keine Einstellungen: ${file} gibt es nicht.`,
+  `Zum Beginn dort die Kontexte von Hand eintragen, wenigstens einen: einen GitHub-Besitzer mit seinem PR-Tab und den PR-Abschnitten oder ein Azure-Projekt mit seiner Organisation; die Form steht im Kopf von ${FORM_HEADER_FILE}.`,
+  "Dann r drücken: das Board liest die Datei. Projekte, Teams und weitere Kontexte kommen noch von Hand hinein, alles andere schreibt die Einstellungsseite (e).",
+];
+
 export default class Board extends View {
   init(initProps, cx) {
     this.initProps = initProps;
@@ -14226,15 +14104,14 @@ export default class Board extends View {
     this.handle = cx.focus_handle();
     this.config = null;
     this.configErrors = [];
-    // views.json's text; this machine's settings file as last read ({ text }
-    // or { error }), as the board's latest change makes it ({ text, outcome
-    // }; outcome: that change's write while it is queued, { refused }), or
-    // as read again after a refused write a change was made over (as read,
-    // with the latest such change's outcome, as its landing decides, and
-    // carriedRefusal, the first such refusal's words); what readConfig
-    // applied of it and its move of them; and the view kinds of the last
-    // valid config.
-    this.configState = { text: null, settingsRead: null, settings: null, origin: () => ORIGIN.builtin, merged: null, base: null, moving: null, kinds: null };
+    // The settings file as last read ({ text } or { error }), as the
+    // board's latest change makes it ({ text, outcome }; outcome: that
+    // change's write while it is queued, { refused }), or as read again after
+    // a refused write a change was made over (as read, with the latest such
+    // change's outcome, as its landing decides, and carriedRefusal, the first
+    // such refusal's words); readConfig's raw and missing of it; and the view
+    // kinds of the last valid config.
+    this.configState = { settingsRead: null, raw: null, missing: false, kinds: null };
     this.settingsWrites = Promise.resolve();
     this.views = {}; // per view id, see state()
     this.prefetchWaits = false;
@@ -14402,9 +14279,9 @@ export default class Board extends View {
   // read drew over it so far), restored (the saved state was looked for),
   // unsaved (why the store did not take its last read: UNSAVED; null where
   // it did), progress ({ page, pages }), unavailable (the last read since
-  // views.json was read found its source unavailable), readFor (the view as
-  // the read under way, or the last, reads it) and soloRepo (the repo an
-  // Issues tab's view shows alone, null for all; soloKey).
+  // the settings file was read found its source unavailable), readFor (the
+  // view as the read under way, or the last, reads it) and soloRepo (the
+  // repo an Issues tab's view shows alone, null for all; soloKey).
   state(id) {
     this.views[id] ??= {
       data: null, error: null, loading: false, again: false, at: 0, tried: 0, warnings: [], moves: [], pending: {}, unclear: [],
@@ -14485,7 +14362,7 @@ export default class Board extends View {
     return this.contexts().flatMap((c) => c.tabs).find((t) => t.id === id) ?? null;
   }
 
-  // The context the top bar shows (null without a valid views.json), its
+  // The context the top bar shows (null without a valid settings file), its
   // tabs and the shown one.
   context() {
     return pick(this.contexts(), this.contextId);
@@ -14555,11 +14432,17 @@ export default class Board extends View {
     return own && file.startsWith(`${own}/`) ? `~${file.slice(own.length)}` : file;
   }
 
-  // True when the config has views.
+  // True when the config has views. A file that cannot be read keeps the
+  // config read before.
   takeConfig() {
     const c = this.configState;
-    const read = c.settingsRead && { name: this.settingsName(), ...c.settingsRead };
-    ({ config: this.config, errors: this.configErrors, settings: c.settings, origin: c.origin, merged: c.merged, base: c.base, moving: c.moving = null } = readConfig(c.text, read));
+    const read = c.settingsRead;
+    if ("error" in read) {
+      this.configErrors = [`${this.settingsName()} ließ sich nicht lesen: ${read.error}`];
+      c.missing = false;
+      return Boolean(this.config);
+    }
+    ({ config: this.config, errors: this.configErrors, raw: c.raw, missing: c.missing } = readConfig(read.text, this.settingsName()));
     if (!this.config) {
       this.settingsPage = null;
       if (this.modal && MODALS[this.modal.kind].ofSettingsPage) {
@@ -14606,20 +14489,6 @@ export default class Board extends View {
     this.contextId = store.get("context") ?? firstContextOf(contexts, store.get("source"))?.id ?? null;
   }
 
-  // `built`: the file's text the move was made over. A file that holds
-  // nothing of the form before the contexts any more was moved meanwhile.
-  moveSettings(move, built, cx) {
-    const name = this.settingsName();
-    const moved = move.moved.length ? move.moved.map(([from, to]) => `${pathText(from)} → ${pathText(to)}`).join(", ") : `das leere ${pathText(["sources", "github", "views"])} entfernt`;
-    const step = (fresh) => {
-      if (fresh === built) return { text: settingsText(move.settings) };
-      const { settings } = readSettings(fresh, name);
-      return settings && !settingsBeforeContexts(settings) ? { text: fresh } : { why: CHANGED_SINCE };
-    };
-    const words = { refused: (why) => `${name} nicht auf die Kontexte umgestellt: ${why}; ${MOVE_AGAIN}`, stale: CHANGED_SINCE, done: `${name} auf die Kontexte umgestellt: ${moved}` };
-    return this.queueSettingsWrite((cx) => this.writeSettingsFile(step, words, cx), cx);
-  }
-
   async readSettingsFile() {
     this.configState.settingsRead = await readTextFile(this.settingsFile()).then(
       (text) => ({ text }),
@@ -14627,8 +14496,12 @@ export default class Board extends View {
     );
   }
 
-  origin(path) {
-    return this.configState.origin(path);
+  fileValue(path) {
+    return valueAt(this.configState.raw, path, nameKeyAt);
+  }
+
+  isSet(path) {
+    return this.fileValue(path) !== undefined;
   }
 
   // `before`: { id, columns }, the shown columns of a view whose selection
@@ -14641,7 +14514,6 @@ export default class Board extends View {
       this.say(`Nicht geändert: ${checked.why ?? checked.refused.join("; ")}`, "error", cx);
       return NOT_STARTED;
     }
-    const name = this.settingsName();
     const c = this.configState;
     const read = c.settingsRead;
     const outcome = { refused: null };
@@ -14649,8 +14521,7 @@ export default class Board extends View {
     this.takeConfig();
     this.followSettings(cx, before);
     cx.notify();
-    const words = { refused: (why) => `${name} nicht gespeichert: ${why}`, stale: CHANGED_MEANWHILE };
-    const done = this.queueSettingsWrite((cx) => this.writeSettingsFile(this.changeStep(changes, read.text), words, cx, { outcome, prior: read.outcome ?? null }), cx);
+    const done = this.queueSettingsWrite((cx) => this.writeSettingsFile(changes, read.text, cx, outcome, read.outcome ?? null), cx);
     return { started: true, done };
   }
 
@@ -14658,11 +14529,11 @@ export default class Board extends View {
     return this.changeSettings([[path, value]], cx, before).done;
   }
 
-  // This machine's file with `changes` ({ text }), or why it cannot have
-  // them ({ why }, which changeSettings says in the banner); `strict`, as
-  // the settings page writes, also refuses changes views.json and the file
-  // read with them would not apply, and a file that cannot take them: {
-  // refused }, readConfig's refused or settingsAfter's error.
+  // The file with `changes` ({ text }), or why it cannot have them ({ why },
+  // which changeSettings says in the banner); `strict`, as the settings page
+  // writes, also refuses changes that give the file a problem it does not
+  // have now, and a file that cannot take them: { refused }, those problems
+  // or settingsAfter's error.
   settingsChecked(changes, strict = false) {
     const name = this.settingsName();
     const c = this.configState;
@@ -14671,22 +14542,9 @@ export default class Board extends View {
     if ("error" in read) return { why: `${name} ließ sich nicht lesen: ${read.error}` };
     const after = settingsAfter(read.text, changes, name, nameKeyAt);
     if (after.error) return strict ? { refused: [after.error] } : { why: after.error };
-    if (!c.settings) return { why: settingsAlone(name) };
     if (!strict) return { text: after.text };
-    const r = readConfig(c.text, { name, text: after.text });
-    return r.settings ? { text: after.text } : { refused: r.refused };
-  }
-
-  // `built`: the file's text the changes were made over.
-  changeStep(changes, built) {
-    const name = this.settingsName();
-    return (fresh) => {
-      const after = settingsAfter(fresh, changes, name, nameKeyAt);
-      if (after.error) return { why: after.error };
-      if (!readConfig(this.configState.text, { name, text: fresh }).settings) return { why: settingsAlone("die Datei") };
-      if (!sameAtPaths(built, fresh, changes, name, nameKeyAt)) return { why: CHANGED_MEANWHILE };
-      return { text: after.text };
-    };
+    const added = readConfig(after.text, name).errors.filter((e) => !this.configErrors.includes(e));
+    return added.length ? { refused: added } : { text: after.text };
   }
 
   queueSettingsWrite(write, cx) {
@@ -14706,23 +14564,25 @@ export default class Board extends View {
     return done;
   }
 
-  // The one writer of this machine's settings file; step(fresh) gives { text }
-  // or { why }. `outcome`: the write of a change ({ refused: the banner's
-  // words, once refused }), `prior` that of the change it was made over:
-  // where that one was refused, this one's own refusal says that cause. A
-  // write that lands takes the file's text for the board only where no
-  // change was made over it since; where one was, the page's dialogs whose
-  // rows are gone close as that one lands, after the words of the first
-  // refusal that left them open, or as it is refused, after its own. A
-  // change made while a refused write reads the file again is the
+  // The one writer of the settings file: `changes` over what it holds now,
+  // refused where it is gone; `built`: the text they were made over, whose
+  // values at their paths the file must still hold. `outcome`: the write of a
+  // change ({ refused: the banner's words, once refused }), `prior` that of
+  // the change it was made over: where that one was refused, this one's own
+  // refusal says that cause. A write that lands takes the file's text for the
+  // board only where no change was made over it since; where one was, the
+  // page's dialogs whose rows are gone close as that one lands, after the
+  // words of the first refusal that left them open, or as it is refused, after
+  // its own. A change made while a refused write reads the file again is the
   // exception: that read replaces it.
-  async writeSettingsFile(step, words, cx, { outcome = null, prior = null } = {}) {
+  async writeSettingsFile(changes, built, cx, outcome, prior) {
     const file = this.settingsFile();
+    const name = this.settingsName();
     const c = this.configState;
     const laterChange = () => Boolean(c.settingsRead?.outcome) && c.settingsRead.outcome !== outcome;
     const refused = async (why) => {
-      const said = prior?.refused ?? words.refused(why);
-      if (outcome) outcome.refused = said;
+      const said = prior?.refused ?? `${name} nicht gespeichert: ${why}`;
+      outcome.refused = said;
       this.say(said, "error", cx);
       const keepDialogs = laterChange();
       const latest = c.settingsRead?.outcome;
@@ -14740,14 +14600,15 @@ export default class Board extends View {
     } catch (e) {
       return refused(`ließ sich nicht lesen: ${firstLine(e?.message ?? e)}`);
     }
-    const next = step(fresh);
-    if (next.why) return refused(next.why);
-    const writes = next.text !== fresh;
-    if (writes) {
+    if (fresh === null) return refused(FILE_GONE);
+    const next = settingsAfter(fresh, changes, name, nameKeyAt, "der Datei");
+    if (next.error) return refused(next.error);
+    if (!sameAtPaths(built, fresh, changes, name, nameKeyAt)) return refused(CHANGED_MEANWHILE);
+    if (next.text !== fresh) {
       try {
         await writeTextFile(file, next.text, fresh);
       } catch (e) {
-        return refused(staleRefusal(e) ? words.stale : firstLine(e?.message ?? e));
+        return refused(staleRefusal(e) ? CHANGED_MEANWHILE : firstLine(e?.message ?? e));
       }
     }
     if (!laterChange()) {
@@ -14756,7 +14617,6 @@ export default class Board extends View {
       this.takeConfig();
       this.followSettings(cx, null, { refusal });
     }
-    if (writes && words.done) this.say(words.done, "info", cx);
     cx.notify();
     return true;
   }
@@ -14788,43 +14648,32 @@ export default class Board extends View {
     followSettingsPage(this, cx, page);
   }
 
-  // Settings that do not apply keep the stored entries for a later read.
+  // A file that cannot be read keeps the stored entries for a later read.
   moveStoredHidden(cx) {
-    if (!this.configState.settings) return;
+    if ("error" in this.configState.settingsRead) return;
     const entryOf = (view) => (store.text(hiddenKey(view.id)) === null ? undefined : store.get(hiddenKey(view.id)));
-    const { moves, drop } = storedHiddenMoves(this.viewsNow().filter((v) => v.source === "github"), entryOf, (path) => this.origin(path));
+    const { moves, drop, overruled } = storedHiddenMoves(this.viewsNow().filter((v) => v.source === "github"), entryOf, (path) => this.isSet(path));
     for (const view of drop) store.remove(hiddenKey(view.id));
+    if (overruled.length) this.say(overruledHidden(overruled, this.settingsName()), "info", cx);
     if (!moves.length) return;
     this.changeSettings(moves.map((m) => [hidePath(m.view), m.list]), cx).done.then((done) => {
       if (done) for (const m of moves) store.remove(hiddenKey(m.view.id));
     });
   }
 
-  // Reads views.json and this machine's settings again and refreshes the
-  // shown view; see Calls in the header.
+  // Reads the settings file again and refreshes the shown view; see Calls in
+  // the header.
   reload(cx) {
     cx.spawn(async (cx) => {
-      const [text] = await Promise.all([
-        readTextFile(`${appHome()}/mods/${MOD}/${CONFIG_NAME}.json`).catch((e) => {
-          this.configErrors = [`${CONFIG_NAME}.json ließ sich nicht lesen: ${firstLine(e?.message ?? e)}`];
-          return undefined;
-        }),
-        this.readSettingsFile(),
-      ]);
-      if (text !== undefined) this.configState.text = text;
-      let valid = text === undefined ? Boolean(this.config) : this.takeConfig();
-      const { moving, settingsRead } = this.configState;
-      if (text !== undefined && moving) {
-        await this.moveSettings(moving, settingsRead.text, cx);
-        valid = Boolean(this.config);
-      }
+      await this.readSettingsFile();
+      const valid = this.takeConfig();
       followSettingsPage(this, cx);
       this.paths.reset();
       for (const st of Object.values(this.views)) st.unavailable = false;
       cx.notify();
       if (!valid) return;
       const kinds = this.configState.kinds;
-      // A problem in views.json or in this machine's settings leaves views out.
+      // A problem in the file leaves views out.
       if (!this.configErrors.length) {
         const tabs = new Set(this.contexts().flatMap((c) => c.tabs).map((t) => t.id));
         for (const k of [...goneSaved(store.keys(), new Set(kinds.keys())), ...goneProjects(store.keys(), tabs)]) store.remove(k);
@@ -16091,7 +15940,7 @@ export default class Board extends View {
   // give way on a small screen: the context switch and the shown context's
   // tabs; then a tab's view switch (where it has more than one), an Issues
   // tab's field „Repo:“, "nur meine", the filter, the read under way, the age
-  // of the data drawn and refresh. Without a valid views.json the first row
+  // of the data drawn and refresh. Without a valid settings file the first row
   // holds only the board's name.
   toolbar(t, view, st) {
     const { reading, age, unsaved } = readLabels(st, Date.now());
@@ -16250,7 +16099,8 @@ export default class Board extends View {
     const box = v_flex().flex_1().min_w(0).min_h(0);
     const message = (text) => box.child(div().p(20).text_color(t.muted).child(text));
     const loading = () => box.child(h_flex().id("loading").p(20).gap(8).text_color(t.muted).child(spinner(14)).child("Lädt …"));
-    if (!this.config) return this.configErrors.length ? message(`Keine gültige Ansicht in ${CONFIG_NAME}.json`) : loading();
+    if (!this.config && this.configState.missing) return box.child(v_flex().p(20).gap(8).text_color(t.muted).children(noFileLines(this.settingsName()).map((l) => div().child(l))));
+    if (!this.config) return this.configErrors.length ? message(`Keine gültige Ansicht in ${this.settingsName()}`) : loading();
     if (!view) return message("Keine Ansicht verfügbar");
     const shape = this.shape(view);
     const errorLine = (text) => div().px(16).pt(14).text_color(toneColor(t, NOTE_TONES.error)).child(text);

@@ -54,8 +54,8 @@ export const SHELL_END = "<</board-shell>>";
 
 // Prints the shell it asks and the person's own (tab apart, between the
 // shell markers), then the path of the program named in $1 (a name of this
-// file's own, never one from views.json) as that shell's PATH finds it,
-// between the path markers; "login" in $2 starts that shell as a login
+// file's own, never one from the settings file) as that shell's PATH finds
+// it, between the path markers; "login" in $2 starts that shell as a login
 // shell too. The person's shell is $SHELL, else (unset or empty) the
 // account's; sh, bash, zsh, dash, ksh and fish run as themselves, any other
 // (or none) as /bin/sh with the same flags. A plain sh in that shell looks

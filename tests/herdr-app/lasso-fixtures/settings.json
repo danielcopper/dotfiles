@@ -5,12 +5,12 @@
     "message": "/implement {number}",
     "review": "/pr-review {number}"
   },
-  "repoFolders": ["~/Repos", "~/Projects/VC", "~/Projects/Captano"],
+  "repoFolders": ["~/Repos", "~/Projects/First", "~/Projects/Second"],
   "sources": {
     "github": {
       "contexts": [
         {
-          "owner": "danielcopper",
+          "owner": "sample-user",
           "projects": [{ "number": 2 }],
           "issues": { "id": "issues" },
           "prs": { "id": "prs", "name": "PRs" }
@@ -25,10 +25,10 @@
       }
     },
     "azure": {
-      "org": "https://dev.azure.com/l-p-a",
+      "org": "https://dev.azure.com/example-org",
       "contexts": [
-        { "project": "VC", "teams": [{ "team": "VC Core Team", "views": ["sprint", "backlog"] }] },
-        { "project": "LPA Captano", "teams": [{ "team": "LPA Captano Team", "views": ["sprint", "backlog"] }] }
+        { "project": "First Project", "teams": [{ "team": "First Team", "views": ["sprint", "backlog"] }] },
+        { "project": "Second Project", "teams": [{ "team": "Second Team", "views": ["sprint", "backlog"] }] }
       ]
     }
   }

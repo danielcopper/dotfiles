@@ -5,8 +5,6 @@
 
 
 export const MOD = "lasso";
-// The config's base name; the extension is added where the path is built.
-export const CONFIG_NAME = "views";
 
 export class BoardError extends Error {
   // unavailable: az is missing, not signed in or without its extension.
@@ -144,10 +142,10 @@ export const NOTIFIED = "ungelesen";
 // ansi11).
 export const COPPER_HUES = { red: "ansi1", green: "ansi2", yellow: "ansi3", blue: "ansi4", violet: "ansi5", teal: "ansi6", orange: "ansi11" };
 
-// The tones a PR list's section may take (views.json, a section's "tone"):
-// copper's hues but orange, the mark's (ui/tones.js, markColor); and the
-// order in which sections without one take them, by their place, past the
-// ones other sections set (config.js).
+// The tones a PR list's section may take (the settings file, a section's
+// "tone"): copper's hues but orange, the mark's (ui/tones.js, markColor);
+// and the order in which sections without one take them, by their place,
+// past the ones other sections set (config.js).
 export const SECTION_TONES = Object.fromEntries(Object.entries(COPPER_HUES).filter(([name]) => name !== "orange"));
 export const SECTION_TONE_ORDER = ["blue", "violet", "teal", "green", "yellow", "red"];
 

@@ -47,7 +47,6 @@
 // ui/settings/index.js) }.
 
 import { cardType, itemLabel } from "./shared.js";
-import { ORIGIN } from "./settings.js";
 import { hasViewSwitch, shownIndex, tabViewAfter, tabViewName, viewSwitchHint } from "./contexts.js";
 import { lineIndex } from "./related.js";
 import { placed, secondEnter } from "./sessions.js";
@@ -325,7 +324,7 @@ const SETTINGS_ACTIONS = [
   knobAction("settings-remove", "x", "remove", 63, "Entfernen", "entfernen"),
   {
     id: "settings-reset", group: "settings", screen: "settings", key: "u", menu: 64, name: "Zurücksetzen",
-    when: (c) => onSettings(c) && Boolean(c.knob?.path) && c.b.origin(c.knob.path) === ORIGIN.machine,
+    when: (c) => onSettings(c) && Boolean(c.knob?.path) && c.b.isSet(c.knob.path),
     takes: (c) => onSettings(c) && Boolean(c.knob?.path),
     run: (b, c, cx) => resetKnob(b, c.knob, cx),
     hint: (c) => (c.knob?.path ? "zurücksetzen" : null),

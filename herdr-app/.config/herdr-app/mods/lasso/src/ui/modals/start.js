@@ -6,9 +6,9 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState, Textarea, TextareaState } from "gpui-base";
 import { machines, notify, run, spaces } from "herdr";
-import { BoardError, CONFIG_NAME, boardLog, itemLabel, lastLine, repoShortName, report } from "../../shared.js";
+import { BoardError, boardLog, itemLabel, lastLine, repoShortName, report } from "../../shared.js";
 import { repoExceptions, startSettings } from "../../config.js";
-import { pathText } from "../../settings.js";
+import { SETTINGS_FILE, pathText } from "../../settings.js";
 import {
   NO_FOLDER, azureRepoKey, checkoutArgs, preselectedSpace, renderTemplate, reposOfKey, reposScan, sameKeyGroups, sessionName, shRun, spacesOn, startCommand,
   templateVars, withExceptions,
@@ -128,9 +128,9 @@ function reposNotes(m) {
   if (gitMissing) notes.push(gitMissingNote(on));
   else if (remotesUnread.length) notes.push(remotesNote(remotesUnread, on));
   if (!folders.length) {
-    notes.push(`Kein Repo-Ordner gesetzt: in ${CONFIG_NAME}.json oben „repoFolders“ eintragen, für alle Quellen, etwa "repoFolders": ["~/Repos"]`);
+    notes.push(`Kein Repo-Ordner gesetzt: in ${SETTINGS_FILE} oben „repoFolders“ eintragen, für alle Quellen, etwa "repoFolders": ["~/Repos"]`);
   } else if (!list.length) {
-    notes.push(`In ${folders.join(", ")} liegt ${onMachine(on)} kein Git-Repo; die Ordner stehen unter „repoFolders“ in ${CONFIG_NAME}.json oder in den Einstellungen dieses Rechners`);
+    notes.push(`In ${folders.join(", ")} liegt ${onMachine(on)} kein Git-Repo; die Ordner stehen unter „repoFolders“ in ${SETTINGS_FILE}`);
   }
   if (sameKey) notes.push(sameKeyNote(sameKey, on));
   if (lost) notes.push(`„${lost}“ liegt ${onMachine(on)} in keinem Repo-Ordner; bitte ein Repo wählen`);
@@ -378,7 +378,7 @@ async function ownFolder(b, m, repo, on) {
   const gone = (code) => {
     if (code !== NO_FOLDER) return null;
     const path = ["repos", repo.key, "checkout"];
-    return `Den Ordner ${repo.written} aus ${pathText(path)} (${b.origin(path)}) gibt es ${onMachine(on)} nicht; das Repo dort klonen oder den Ordner ändern`;
+    return `Den Ordner ${repo.written} aus ${pathText(path)} gibt es ${onMachine(on)} nicht; das Repo dort klonen oder den Ordner ändern`;
   };
   const folder = lastLine(await shRun(checkoutArgs(repo.written), on, m.view, "checkout", gone));
   if (!folder) throw new BoardError("Checkout-Ordner nicht gelesen");

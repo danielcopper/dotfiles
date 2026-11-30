@@ -11,9 +11,9 @@ import { stateColor } from "../kinds/states.js";
 import { repoHidePath } from "../config.js";
 import { toggledRepos } from "../kinds/list.js";
 
-// What lasts across reloads beside this machine's settings (settings.js):
-// the shown context ("context"), each context's tab ("tab:<context>"),
-// each team's view ("teamView:<tab>"), each GitHub project's view
+// What lasts across reloads beside the settings file (settings.js): the
+// shown context ("context"), each context's tab ("tab:<context>"), each
+// team's view ("teamView:<tab>"), each GitHub project's view
 // ("projectView:<tab>") and what the board knows of the project
 // ("project:<tab>", Board.learnProject), each Issues tab's view
 // ("issuesView:<tab>"), each of its views' solo repo ("soloRepo:<view>")
@@ -600,8 +600,8 @@ export const repoMenuRow = (t, r, name, between = []) => [
 export const limitNote = (t, data, text) =>
   (data.limited && !data.partial ? div().px(16).py(8).text_size(12).text_color(toneColor(t, NOTE_TONES.warning)).child(text) : null);
 
-// A repo turned off or on in the settings of the view as views.json has it
-// now (a shape's toggleRepo).
+// A repo turned off or on in the settings of the view as the settings file
+// has it now (a shape's toggleRepo).
 export function toggleRepoSetting(b, view, repo, cx) {
   const now = b.viewById(view.id) ?? view;
   b.changeSetting(repoHidePath(now), toggledRepos(now.hideRepos, repo), cx);

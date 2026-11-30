@@ -3,13 +3,14 @@
 // what gh's answers and failures mean, and the source as the board uses it
 // (makeGithub).
 
-import { CONFIG_NAME, BoardError, DRAFT_REVIEW, NOTIFIED, PAGE, STATE_LOOKS, errorText, failure, firstLine, foldedName, isText, otherLook, personName, readMemo, repoShortName, SECTION_TONES } from "../shared.js";
+import { BoardError, DRAFT_REVIEW, NOTIFIED, PAGE, STATE_LOOKS, errorText, failure, firstLine, foldedName, isText, otherLook, personName, readMemo, repoShortName, SECTION_TONES } from "../shared.js";
 import { NO_LIVE } from "../loading.js";
 import { GH_TIMEOUT, call, what } from "../tools.js";
 import { repoOwnership } from "../kinds/list.js";
 import { GITHUB_COLORS, NO_VALUE, fromOf, groupsOf, orderEntry, readable, readByName, valueOf, viewOrder } from "../kinds/fields.js";
 import { kindOf } from "../kinds/index.js";
 import { orderedViews } from "../contexts.js";
+import { SETTINGS_FILE } from "../settings.js";
 
 // A filter term on a project's field: GitHub's filters take the field's name
 // in lower case, spaces as dashes, and values in quotes (measured for
@@ -113,7 +114,7 @@ export function parseGithubProject(json, view, errors = []) {
   const project = ownerNode.projectV2;
   if (!project) {
     const e = errorAt(errors, PROJECT_PATH);
-    if (e?.type === "NOT_FOUND") throw new BoardError(`Projekt ${number} von ${owner} nicht gefunden – „number“ in ${CONFIG_NAME}.json prüfen`);
+    if (e?.type === "NOT_FOUND") throw new BoardError(`Projekt ${number} von ${owner} nicht gefunden – „number“ in ${SETTINGS_FILE} prüfen`);
     throw new BoardError(e ? `Projekt ${number} von ${owner}: ${why(e)}` : `Projekt ${number} von ${owner} nicht gefunden oder kein Zugriff`);
   }
   for (const part of ["fields", "views"]) {

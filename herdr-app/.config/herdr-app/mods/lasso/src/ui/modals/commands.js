@@ -8,8 +8,8 @@
 // aimed at when the menu opened (Board.runAction), Esc closes; its window
 // shows MENU_ROWS rows (helpers.js: openFilterMenu, filterMenuKey,
 // menuWindow). `:` opens it (Board.openCommands) as b.modal = { kind:
-// "commands", view (the view it opened on, so that a reload of views.json
-// that drops it, or makes it another kind, closes it), entries (the
+// "commands", view (the view it opened on, so that a reload of the settings
+// file that drops it, or makes it another kind, closes it), entries (the
 // actions as it opened), and openFilterMenu's fields }; its first row is
 // marked, -1 where the filter leaves none.
 

@@ -3,14 +3,12 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Input } from "gpui-base";
-import { CONFIG_NAME } from "../../shared.js";
-import { ORIGIN } from "../../settings.js";
 import { sourceName } from "../../contexts.js";
 import { fieldFrame, loadingLine, selectedLook, toneChip } from "../helpers.js";
 import { listPopup } from "../choices.js";
 import { NOTE_TONES, toneColor } from "../tones.js";
 import { orgName } from "./azure.js";
-import { LATER, originOf, settingsOf } from "./knobs.js";
+import { LATER, ORIGIN, originOf, settingsOf } from "./knobs.js";
 import { markKnob, markedIn, navRows, settingsTopics, showSettingsTopic, shownTopic, topicRows } from "./index.js";
 
 const LABEL_W = 200;
@@ -19,8 +17,7 @@ const NAV_W = 220;
 
 function originChip(t, origin) {
   if (!origin) return div();
-  if (origin === ORIGIN.machine) return toneChip(t, origin, "ansi6").flex_none();
-  if (origin === ORIGIN.base) return toneChip(t, origin, "muted").flex_none();
+  if (origin === ORIGIN.file) return toneChip(t, origin, "ansi6").flex_none();
   return div().text_size(11).text_color(t.dim).child(origin);
 }
 
@@ -100,7 +97,7 @@ function refusals(b, id) {
 function knobLine(b, t, mono, knob, marked) {
   const m = b.modal;
   const editing = m?.kind === "setting" && m.row === knob.id && m.topic === settingsOf(b).topic;
-  const was = editing ? knob.editWas ?? knob.was : knob.wasMarked && !marked ? null : knob.was;
+  const was = editing ? knob.was : knob.wasMarked && !marked ? null : knob.was;
   const value = editing ? editor(t, m) : knob.value(t, mono);
   return h_flex()
     .id(`knob-${knob.id}`)
@@ -168,7 +165,7 @@ export function drawSettingsPage(b, t, mono) {
   const top = v_flex().id("top-bar").flex_none().border_b(1).border_color(t.border).child(
     h_flex().px(16).py(8).gap(12).items_center()
       .child(div().flex_none().text_size(15).font_semibold().child("Einstellungen"))
-      .child(div().flex_none().text_size(12).text_color(t.muted).child(`${CONFIG_NAME}.json, darüber dieser Rechner: ${b.settingsName()}`)),
+      .child(div().flex_none().text_size(12).text_color(t.muted).child(b.settingsName())),
   );
   const pane = v_flex().id("settings-pane").flex_1().min_w(0).min_h(0).overflow_y_scrollbar().track_scroll(b.settingsScroll)
     .children(rows.map((r) => rowElement(b, t, mono, r, r === marked)))

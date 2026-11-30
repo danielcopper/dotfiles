@@ -6,8 +6,8 @@
 // its entry in TEAM_VIEWS (config.js); for a new kind of tab, its entry in
 // TAB_KINDS (contexts.js), and on GitHub its builder in GITHUB_TABS
 // (contexts.js) and its entry kind in ENTRY_KINDS (config.js), which what
-// views.json says of a GitHub tab follows; and for a new way to draw, a
-// shape. A GitHub project's views take their layout from GitHub.
+// the settings file says of a GitHub tab follows; and for a new way to draw,
+// a shape. A GitHub project's views take their layout from GitHub.
 
 // A view's kind: the key of KINDS.
 export const viewKind = (v) => `${v.source} ${v.layout}`;

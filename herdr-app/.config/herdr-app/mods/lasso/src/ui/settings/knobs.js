@@ -1,32 +1,30 @@
-// What the settings page's topics build their rows from (ui/settings/index.js):
-// rows, the writes, edits and choices of a knob, rows of switches, and the
-// small values they draw. A knob: { id, name, d (the dim lead before its
-// name: its place in its list, or a found row's platform or host), key (the
-// key it sets, as shown), path (its setting's: its origin, and what u
-// resets; none for one without), origin (shown in place of path's),
-// value(t, mono), mono (its value at 12 px, as a mono text is), warn, was
-// (a dim line; with wasMarked only while marked, editWas in its place while
-// edited), loading, top, stripe (a PR section's tone), go (Enter opens a
-// list), nav (false: it takes no keys), after(b, cx) (what follows a write
-// of its: a scan), add (its own add, its list under the field `field`),
-// blockAdd (its block's add: block), enter and remove ({ name, hint?,
-// run(b, cx) }), move ({ can(by), run(b, by, cx), which gives write's {
-// started, done }, and to(by), its row's id after the move where that is
-// not its own }) }, and the keys of a choice (choiceParts: side { hint,
-// step(b, by, cx) }, space, enter and field, its list's; a PR section takes
-// its side alone) or of a row of switches (switchKnob: side { hint, count
-// }, along which ← → move, space and enter, which turn the one they are
-// on, and extra(t, b, marked), the switches under the value).
+// What the settings page's topics build their rows from
+// (ui/settings/index.js): rows, the writes, edits and choices of a knob,
+// rows of switches, and the small values they draw. A knob: { id, name, d
+// (the dim lead before its name: its place in its list, or a found row's
+// platform or host), key (the key it sets, as shown), path (its setting's:
+// whether the file sets it, and what u resets to the default; none for one
+// without, and for an entry of a list, which x takes out), origin (shown in
+// place of path's), value(t, mono), mono (its value at 12 px, as a mono text
+// is), warn, was (a dim line; with wasMarked only while marked or edited),
+// loading, top, stripe (a PR section's tone), go (Enter opens a list), nav
+// (false: it takes no keys), after(b, cx) (what follows a write of its: a
+// scan), add (its own add, its list under the field `field`), blockAdd (its
+// block's add: block), enter and remove ({ name, hint?, run(b, cx) }), move
+// ({ can(by), run(b, by, cx), which gives write's { started, done }, and
+// to(by), its row's id after the move where that is not its own }) }, and
+// the keys of a choice (choiceParts: side { hint, step(b, by, cx) }, space,
+// enter and field, its list's; a PR section takes its side alone) or of a
+// row of switches (switchKnob: side { hint, count }, along which ← → move,
+// space and enter, which turn the one they are on, and extra(t, b, marked),
+// the switches under the value).
 
 import { div } from "gpui-kit";
 import { h_flex, InputState } from "gpui-base";
-import { nameKeyAt } from "../../config.js";
-import { ORIGIN, valueAt } from "../../settings.js";
 import { choiceTrigger, listPopup, openList, steppedEntry } from "../choices.js";
 import { fieldFrame, toggleSwitch, wireTextField } from "../helpers.js";
 
 export const LATER = "folgt";
-export const WHOLE = "eine Änderung schreibt die ganze Liste in die Datei dieses Rechners";
 export const goneFromList = (name) => `„${name}“ steht nicht mehr so in der Liste; Esc verwirft die Änderung`;
 
 export const settingsOf = (b) => b.settingsPage;
@@ -57,17 +55,10 @@ export function markRow(b, id, side = null) {
 
 // ---- values and where they come from ----
 
-export const baseAt = (b, path) => valueAt(b.configState.base, path, nameKeyAt);
-export const mergedAt = (b, path) => valueAt(b.configState.merged, path, nameKeyAt);
+// Where a knob's value comes from, as its row shows it.
+export const ORIGIN = { file: "in der Datei", builtin: "Standard" };
 
-export const originOf = (b, knob) => (knob.origin !== undefined ? knob.origin : knob.path ? b.origin(knob.path) : "");
-
-// What a knob set on this machine says of views.json's value (`base`, as
-// shown; null for none) in place of its own words `own`.
-export function machineWas(b, knob, base, own) {
-  if (originOf(b, knob) !== ORIGIN.machine) return own;
-  return base === null ? "views.json: keiner · u setzt auf den Standard zurück" : `views.json: ${base} · u setzt auf ${base} zurück`;
-}
+export const originOf = (b, knob) => (knob.origin !== undefined ? knob.origin : knob.path ? (b.isSet(knob.path) ? ORIGIN.file : ORIGIN.builtin) : "");
 
 export const mono12 = (mono, text, color) => div().font_family(mono).text_size(12).text_color(color).child(text);
 export const muted = (t, text) => div().text_color(t.muted).child(text);
@@ -83,13 +74,12 @@ export function refuse(b, id, texts, cx) {
   return NOT_STARTED;
 }
 
-// Writes `changes` at once where views.json and this machine's file take
-// them (`checked`: Board.settingsChecked's, strict). Where they would not
-// apply, or the file cannot hold them (it is no JSON object, or holds a
-// value or a list where they need an object), the row `id` says why; where
-// the file is unread or does not apply, the banner does (changeSettings);
-// either way nothing is written. after(b, cx) once the file has them. →
-// changeSettings's { started, done }.
+// Writes `changes` at once where the file takes them (`checked`:
+// Board.settingsChecked's, strict). Where they would give it a problem, or
+// the file cannot hold them (it is no JSON object, or holds a value or a
+// list where they need an object), the row `id` says why; where the file is
+// unread, the banner does (changeSettings); either way nothing is written.
+// after(b, cx) once the file has them. → changeSettings's { started, done }.
 export function write(b, id, changes, cx, after = null, checked = b.settingsChecked(changes, true)) {
   if (checked.refused) return refuse(b, id, checked.refused, cx);
   const state = settingsOf(b);
@@ -116,12 +106,12 @@ export function movedIn(list, at, by) {
 export const withoutAt = (list, at) => list.filter((_, i) => i !== at);
 export const replacedAt = (list, at, value) => list.map((v, i) => (i === at ? value : v));
 
-// A list written whole, as views.json and this machine's file give it now:
+// A list written whole, as the file gives it now:
 // the change change(list) makes of it ({ changes }; null for none), where
 // config.js takes the list as it stands (problems(value) names nothing; a
 // list not there is empty), else { refused: config.js's words }.
 export function wholeListChange(b, path, problems, change) {
-  const value = mergedAt(b, path);
+  const value = b.fileValue(path);
   const refused = problems(value);
   if (refused.length) return { refused };
   const next = change(value ?? []);
@@ -135,7 +125,7 @@ export function writeWholeList(b, id, path, problems, change, cx, after = null) 
 }
 
 export function resetKnob(b, knob, cx) {
-  if (b.origin(knob.path) !== ORIGIN.machine) return b.say(`„${knob.name}“ steht nicht in der Datei dieses Rechners`, "info", cx);
+  if (!b.isSet(knob.path)) return b.say(`„${knob.name}“ steht nicht in ${b.settingsName()}`, "info", cx);
   write(b, knob.id, [[knob.path, undefined]], cx, knob.after ?? null);
 }
 

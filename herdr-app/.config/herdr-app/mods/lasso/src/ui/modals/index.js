@@ -15,8 +15,8 @@
 // (Board.takeKeyboard), and hint, what the board's hint line says while it
 // is open in place of the board's keys (a text, or hint(b): a text or the
 // keys and what they do, [key, text] each); ofSettingsPage, a dialog of the
-// settings page, which closes as the page goes with an invalid views.json.
-// A new dialog is a module here and its entry in MODALS.
+// settings page, which closes as the page goes with an invalid settings
+// file. A new dialog is a module here and its entry in MODALS.
 
 import { assignModal } from "./assign.js";
 import { columnsModal } from "./columns.js";

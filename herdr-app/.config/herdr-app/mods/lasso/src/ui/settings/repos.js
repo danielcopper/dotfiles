@@ -6,12 +6,11 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { andJoined, foldedName, isText, repoShortName, report } from "../../shared.js";
 import { repoExceptions, repoFoldersProblems, trimFolder } from "../../config.js";
-import { ORIGIN } from "../../settings.js";
 import { SOURCES, sourceName } from "../../contexts.js";
 import { parseRepos, reposScan, sameKeyGroups, withExceptions } from "../../actions/start.js";
 import { LOADING, chip, gitMissingNote, missingNote, remotesNote, reposUnreadable, sameKeyNote, unreadableNote } from "../helpers.js";
 import {
-  WHOLE, baseAt, block, dropGoneDialog, goneFromList, knobRow, line, wholeListChange, mono12, movedIn, muted, openChoice, openEdit, originOf, refuse, replacedAt, settingsOf,
+  block, dropGoneDialog, goneFromList, knobRow, line, wholeListChange, mono12, movedIn, muted, openChoice, openEdit, refuse, replacedAt, settingsOf,
   textEdit, title, withoutAt, write, writeWholeList,
 } from "./knobs.js";
 
@@ -48,7 +47,7 @@ export function scanFolders(b, cx) {
 
 const rescan = (b, cx) => settingsOf(b) && scanFolders(b, cx);
 
-// The folder a repo found by a scan (parseRepos) lies in, as views.json
+// The folder a repo found by a scan (parseRepos) lies in, as the file
 // writes it.
 const folderHolding = (written) => written.slice(0, written.lastIndexOf("/"));
 
@@ -109,14 +108,14 @@ function folderKnobs(b) {
   const count = ready && JSON.stringify(scan.folders) === JSON.stringify(shown) ? foundIn(scan.found.repos, shown) : null;
   const change = (b, id, edit, cx) => writeWholeList(b, id, FOLDERS, repoFoldersProblems, edit, cx, rescan);
   return shown.map((folder, i) => {
-    const knob = { id: `folder:${folder}`, name: folder, path: FOLDERS, after: rescan };
+    const knob = { id: `folder:${folder}`, name: folder, after: rescan };
     const missing = ready && scan.found.missing.includes(folder);
     const unreadable = ready && scan.found.unreadable.includes(folder);
     knob.warn = missing ? [missingNote(folder, null)] : unreadable ? [unreadableNote(folder, null)] : [];
     knob.loading = scan?.state === "loading";
     const n = count?.get(folder);
     knob.value = (t) => (missing || unreadable || !count ? div() : muted(t, `${n} ${n === 1 ? "Git-Repo" : "Git-Repos"}`));
-    knob.was = originOf(b, knob) === ORIGIN.machine ? "x nimmt ihn heraus · u setzt die Liste auf views.json zurück" : `x nimmt ihn für diesen Rechner heraus; ${WHOLE}`;
+    knob.was = "x nimmt ihn heraus";
     knob.wasMarked = true;
     knob.enter = {
       name: "Ändern…",
@@ -145,16 +144,14 @@ function addFolder() {
   return add;
 }
 
-// The repos with a folder of their own, and those this machine takes one
-// from (null), which u gives back.
+// The repos with a folder of their own.
 function exceptionRows(b) {
-  const own = (key, entry) => isText(entry.checkout) || (entry.checkout === null && b.origin(["repos", key, "checkout"]) === ORIGIN.machine);
-  return Object.entries(b.config.repos).filter(([key, entry]) => own(key, entry)).map(([key, entry]) => {
+  return repoExceptions(b.config).map(([key, entry]) => {
     const path = ["repos", key, "checkout"];
     const knob = { id: `exception-${key}`, name: key, key: "checkout", path, mono: true };
-    knob.value = (t, mono) => (entry.checkout === null ? muted(t, "auf diesem Rechner keine") : mono12(mono, entry.checkout, t.foreground));
-    knob.enter = textEdit(knob, path, { value: entry.checkout ?? "" });
-    knob.remove = { name: "Ausnahme entfernen", run: (b, cx) => write(b, knob.id, [[path, baseAt(b, path) === undefined ? undefined : null]], cx) };
+    knob.value = (t, mono) => mono12(mono, entry.checkout, t.foreground);
+    knob.enter = textEdit(knob, path, { value: entry.checkout });
+    knob.remove = { name: "Ausnahme entfernen", run: (b, cx) => write(b, knob.id, [[path, undefined]], cx) };
     return knobRow(knob);
   });
 }

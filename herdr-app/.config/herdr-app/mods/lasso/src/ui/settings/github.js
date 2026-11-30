@@ -6,17 +6,16 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { SECTION_TONES, foldedName, repoShortName, report } from "../../shared.js";
 import { GITHUB_ORDER, hidePath, repoHidePath, sharedSectionsProblems } from "../../config.js";
-import { ORIGIN } from "../../settings.js";
 import { orderedViews, viewsOfTab } from "../../contexts.js";
 import { toggledHidden } from "../../kinds/board.js";
 import { hidesRepo, toggledRepos } from "../../kinds/list.js";
 import { chip, toneChip } from "../helpers.js";
 import {
-  LATER, WHOLE, baseAt, block, choiceField, choiceParts, goneFromList, knobRow, line, wholeListChange, mono12, movedIn, muted, openChoice, openEdit, originOf, refuse, replacedAt,
+  LATER, block, choiceField, choiceParts, goneFromList, knobRow, line, wholeListChange, mono12, movedIn, muted, openChoice, openEdit, refuse, replacedAt,
   settingsOf, switchKnob, textEdit, title, withoutAt, write, writeWholeList,
 } from "./knobs.js";
 
-// The PR sections the page offers to add, each as views.json writes one
+// The PR sections the page offers to add, each as the file writes one
 // (OWN_SEARCH: one written by hand).
 export const PRESETS = [
   { name: "Alle offenen", query: "is:pr is:open archived:false" },
@@ -86,9 +85,7 @@ function viewKnob(b, tab, view, meta, i, own) {
     const hidden = view.hide.join(", ");
     knob.was = !b.views[view.id]?.data?.columns
       ? "die Spalten zeigt das Board, sobald es die Ansicht gelesen hat"
-      : originOf(b, knob) === ORIGIN.machine
-        ? `${hidden ? `${hidden} ausgeblendet` : "keine ausgeblendet"} auf diesem Rechner · views.json: ${(baseAt(b, path) ?? []).join(", ") || "keine"} · u setzt zurück`
-        : hidden ? `${hidden} ausgeblendet` : "keine ausgeblendet";
+      : hidden ? `${hidden} ausgeblendet` : "keine ausgeblendet";
   } else {
     knob.origin = "";
     knob.was = meta.layout === "roadmap" ? "zeigt das Board als Tabelle: GitHubs API nennt keine Daten einer Roadmap" : "eine Tabelle blendet keine Spalten aus";
@@ -173,13 +170,10 @@ function prsTabRows(b, tab, owner) {
 
 function sectionRows(b, prsTab) {
   const change = (b, id, edit, cx) => writeWholeList(b, id, SECTIONS_PATH, sharedSectionsProblems, edit, cx);
-  const origin = b.origin(SECTIONS_PATH);
   const knobs = prsTab.view.sections.map((s, i) => {
     // By its place: two sections may share a name.
-    const knob = { id: `section-${i}`, name: s.name, d: i + 1, key: "name · query · tone", path: SECTIONS_PATH, mono: true, stripe: SECTION_TONES[s.tone] };
+    const knob = { id: `section-${i}`, name: s.name, d: i + 1, key: "name · query · tone", mono: true, stripe: SECTION_TONES[s.tone] };
     knob.value = (t, mono) => h_flex().gap(6).items_center().child(mono12(mono, s.query, t.foreground)).child(toneChip(t, s.tone, SECTION_TONES[s.tone]));
-    knob.was = origin === ORIGIN.machine ? "u setzt alle Abschnitte auf views.json zurück" : WHOLE;
-    knob.wasMarked = true;
     knob.enter = {
       name: "Ändern…",
       hint: "ändern",

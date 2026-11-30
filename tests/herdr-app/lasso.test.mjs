@@ -19,8 +19,8 @@
 // Fixtures in lasso-fixtures/:
 // - recorded from gh 2.96 and GitHub's GraphQL API, then reduced to six items
 //   and rewritten as sample data: github-board.json (the items of the
-//   query githubItemsArgs builds from the shipped views.json),
-//   github-not-found.json (a project number that does not exist),
+//   query githubItemsArgs built from the views.json the board then
+//   shipped), github-not-found.json (a project number that does not exist),
 //   gh-no-login.txt (gh's stderr without a login);
 // - built by hand in the shapes GitHub returns: github-board-cases.json (a
 //   pull request, a draft, an item without access, an item in an option that
@@ -56,13 +56,13 @@
 //   PullRequestReviewThread's isResolved and comments,
 //   PullRequestReviewComment's createdAt, publishedAt and replyTo), with
 //   made-up names, not recorded: github-list-attention.json (the
-//   shipped PR view's three searches, for sample-user: pull requests asking
-//   for its review, of it or of a team, its own, and ones it reviewed, one
-//   of them found by two searches; its reviews, as the list asks for them
-//   by its login, in each state the list asks for; each reason the list
-//   names, and rows that name none); and, the same way, each pull request's
-//   mergeable, reviews and review threads (none) and its head commit's oid
-//   in github-list.json;
+//   settings fixture's PR view's three searches, for sample-user: pull
+//   requests asking for its review, of it or of a team, its own, and ones
+//   it reviewed, one of them found by two searches; its reviews, as the
+//   list asks for them by its login, in each state the list asks for; each
+//   reason the list names, and rows that name none); and, the same way,
+//   each pull request's mergeable, reviews and review threads (none) and
+//   its head commit's oid in github-list.json;
 // - built the same way from github-list.json's pull requests, with
 //   made-up names, not recorded: github-list-contexts.json (the two searches
 //   of testConfig's PR view for sample-user: pull requests in its own repos,
@@ -132,7 +132,11 @@
 //   (show_pull_request, the vendored SDK's GitPullRequest and
 //   IdentityRefWithVote), with made-up names, not recorded:
 //   azure-pr-show.json (an active pull request, one approving reviewer and
-//   a team without a vote).
+//   a team without a vote);
+// - written by hand in the settings file's form, with made-up names:
+//   settings.json (a person's whole setup: two Azure projects with a team
+//   each, a GitHub owner with a project, its Issues tab, its PR tab and
+//   three PR sections in their tones, the start and repo folders).
 // The board fixtures (github-board*.json) hold a board's items alone, as
 // githubItemsArgs reads them; the Status options of the project each stands
 // in are the tests' (BOARD_OPTIONS and the others), and GitHub's answer for
@@ -229,10 +233,12 @@ board.default.prototype.render = function render(...args) {
 };
 const fixture = (name) => readFileSync(join(here, "lasso-fixtures", name), "utf8");
 const json = (name) => JSON.parse(fixture(name));
-const shippedConfig = () => readFileSync(join(modDir, "views.json"), "utf8");
-const shippedContext = (source) => board.contextsOf(board.readConfig(shippedConfig()).config).find((a) => a.source === source).id;
-function shippedOnPrs() {
-  const context = shippedContext("github");
+// A settings file of a person's whole setup, as lasso-fixtures/settings.json
+// gives it, its contexts by source and its PR tab as remembered.
+const settingsFixture = () => fixture("settings.json");
+const fixtureContext = (source) => board.contextsOf(board.readConfig(settingsFixture()).config).find((a) => a.source === source).id;
+function fixtureOnPrs() {
+  const context = fixtureContext("github");
   return { context, [`tab:${context}`]: "github:prs" };
 }
 
@@ -262,7 +268,7 @@ function sampleConfig() {
   return config;
 }
 
-// The PR sections of a views.json of the tests' own.
+// The PR sections of a settings file of the tests' own.
 const SHARED_PRS = { sections: [{ name: "S", query: "is:pr" }] };
 
 // The tabs of sampleConfig's and testConfig's projects, 7 and 8 of
@@ -522,70 +528,16 @@ test("the build script writes main.js only when the build succeeds", () => {
   }
 });
 
-// ---- views.json ----
+// ---- What the settings file holds ----
 
-test("the shipped views.json is valid: Azure projects, each with a team with Sprint and Backlog and its pull requests, and a GitHub owner with a project, its number alone, and its PR list", () => {
-  const { config, errors } = board.readConfig(shippedConfig());
-  assert.deepEqual(errors, []);
-  assert.match(config.azure.org, /^https:\/\/dev\.azure\.com\/[^/]+$/);
-  assert.ok(config.azure.contexts.length >= 2);
-  for (const context of config.azure.contexts) {
-    assert.deepEqual(context.tabs.map((c) => [c.kind, c.views ?? null, c.project]), [["team", ["sprint", "backlog"], context.project], ["prs", null, context.project]]);
-  }
-  assert.equal(config.github.contexts.length, 1);
-  assert.deepEqual(config.github.contexts[0].tabs.map((v) => [v.entryKind, v.name ?? null, v.source, v.layout ?? null]), [
-    ["project", null, "github", null],
-    ["issues", "Issues", "github", null],
-    ["prs", "PRs", "github", "list"],
-  ]);
-  const [mine, issues, prs] = config.github.contexts[0].tabs;
-  assert.deepEqual([issues.id, issues.hideRepos, JSON.parse(shippedConfig()).sources.github.contexts[0].issues], ["github:issues:issues", [], { id: "issues" }], "its Issues tab shows all its repos");
-  assert.equal(mine.owner, config.github.contexts[0].owner);
-  assert.deepEqual(JSON.parse(shippedConfig()).sources.github.contexts[0].projects, [{ number: mine.number }], "a project is its number alone: the rest comes from GitHub");
-  assert.match(prs.sections.map((s) => s.query).join(" "), /author:@me/);
-  assert.match(prs.sections.map((s) => s.query).join(" "), /review-requested:@me/);
-  const raw = JSON.parse(shippedConfig()).sources.github;
-  assert.deepEqual([raw.contexts[0].prs, raw.prs.sections.map((s) => s.name)], [{ id: "prs", name: "PRs" }, ["Zu prüfen", "Meine", "Geprüft"]],
-    "its PR tab keeps the id prs, the sections stand shared in sources.github.prs");
-});
-
-test("no person-specific value of views.json appears in main.js", () => {
-  const raw = JSON.parse(shippedConfig());
-  const values = new Set();
-  const add = (v) => typeof v === "string" && v.length > 3 && values.add(v);
-  for (const a of raw.sources.github.contexts) {
-    add(a.owner);
-    for (const p of a.projects) values.add(`number: ${p.number}`);
-  }
-  add(raw.sources.azure.org);
-  add(raw.sources.azure.org.split("/").pop());
-  for (const a of raw.sources.azure.contexts) {
-    add(a.project);
-    for (const t of a.teams) add(t.team);
-  }
-  for (const [repo, entry] of Object.entries(raw.repos ?? {})) {
-    add(repo);
-    add(repo.split("/")[0]);
-    Object.values(entry).forEach(add);
-  }
-  for (const key of ["message", "review", "machine"]) add(raw.start?.[key]);
-  const code = readFileSync(mainPath, "utf8");
-  assert.ok(values.size >= 7, "the config names the person's values");
-  for (const value of values) assert.ok(!code.includes(value), `main.js holds ${JSON.stringify(value)}`);
-  // The agent as a value of the code, alone or first in a string; Claude
-  // Code's folder (~/.claude), which the board reads, may stand in it.
-  const agent = raw.start.agent;
-  const statements = code.split("\n").filter((line) => !line.trim().startsWith("//")).join("\n");
-  for (const quote of ['"', "'", "`"]) {
-    for (const form of [`${quote}${agent}${quote}`, `${quote}${agent} `]) assert.ok(!statements.includes(form), `main.js holds ${form}`);
-  }
-});
-
-test("readConfig reports a missing file and invalid JSON", () => {
-  assert.match(board.readConfig(null).errors[0], /fehlt/);
+test("readConfig of no file gives no config and no error, the file missing; invalid JSON or no object at the top is an error naming the file", () => {
+  assert.deepEqual(board.readConfig(null), { config: null, errors: [], raw: null, missing: true });
   const bad = board.readConfig("{ views: [");
-  assert.equal(bad.config, null);
-  assert.match(bad.errors[0], /kein gültiges JSON/);
+  assert.deepEqual([bad.config, bad.raw, bad.missing], [null, null, false]);
+  assert.match(bad.errors[0], /^lasso\/settings\.json ist kein gültiges JSON: /);
+  assert.deepEqual(board.readConfig("[]", "~/s.json").errors, ["~/s.json: Oben muss ein Objekt stehen"], "named as the board names it");
+  const read = board.readConfig(testConfig());
+  assert.deepEqual([read.errors, read.missing, read.raw], [[], false, JSON.parse(testConfig())], "raw: the file as read");
 });
 
 test("validateConfig keeps the valid tabs of each GitHub context and names each problem of the others", () => {
@@ -643,8 +595,8 @@ test("validateConfig keeps the valid tabs of each GitHub context and names each 
     "GitHub-Kontext 1 („o“), Project 8 (5): „views“ ist ein Objekt mit den Nummern der Ansichten als Schlüsseln, etwa { \"1\": { \"hide\": [\"Done\"] } }",
     "GitHub-Kontext 1 („o“), Project 9 (6): „views.2.colour“ gibt es nicht",
     "GitHub-Kontext 1 („o“), Project 9 (6): „views.3“ muss ein Objekt sein",
-    "GitHub-Kontext 1 („o“), Project 10: „id“, „name“ stammen aus der Form vor den Ansichten von GitHub: ein Project ist jetzt { \"number\" }, dazu „limit“, „start“ und je Ansicht „views“: { \"<Nummer der Ansicht>\": { \"hide\": [...] } }; Name, Ansichten, Filter, Spalten und Priorität kommen von GitHub (Kopf von mods/lasso/src/main.js)",
-    "GitHub-Kontext 1 („o“), Project 11 (7): „field“ stammt aus der Form vor den Ansichten von GitHub: ein Project ist jetzt { \"number\" }, dazu „limit“, „start“ und je Ansicht „views“: { \"<Nummer der Ansicht>\": { \"hide\": [...] } }; Name, Ansichten, Filter, Spalten und Priorität kommen von GitHub (Kopf von mods/lasso/src/main.js)",
+    "GitHub-Kontext 1 („o“), Project 10: „id“, „name“ stammen aus der Form vor den Ansichten von GitHub: ein Project ist jetzt { \"number\" }, dazu „limit“, „start“ und je Ansicht „views“: { \"<Nummer der Ansicht>\": { \"hide\": [...] } }; Name, Ansichten, Filter, Spalten und Priorität kommen von GitHub (Kopf von ~/.config/herdr-app/mods/lasso/main.js)",
+    "GitHub-Kontext 1 („o“), Project 11 (7): „field“ stammt aus der Form vor den Ansichten von GitHub: ein Project ist jetzt { \"number\" }, dazu „limit“, „start“ und je Ansicht „views“: { \"<Nummer der Ansicht>\": { \"hide\": [...] } }; Name, Ansichten, Filter, Spalten und Priorität kommen von GitHub (Kopf von ~/.config/herdr-app/mods/lasso/main.js)",
     "GitHub-Kontext 1 („o“), Project 12: muss ein Objekt sein",
     "GitHub-Kontext 3 („q“), PR-Tab: „name“ muss Text sein",
     "GitHub-Kontext 4 („o“): „owner“ o gibt es schon",
@@ -666,7 +618,7 @@ test("a project entry with any key of the form before its views came from GitHub
     Object.keys(keys).map((key, i) => `GitHub-Kontext 1 („o“), Project ${i + 1} (${i + 1}): „${key}“ stammt …`));
 });
 
-test("a GitHub context's tabs as views.json gives them: a project of the context's owner by its number, with its limit, start and its views' hidden columns, its defaults filled in, then the PR list", () => {
+test("a GitHub context's tabs as the settings file gives them: a project of the context's owner by its number, with its limit, start and its views' hidden columns, its defaults filled in, then the PR list", () => {
   const { config } = board.validateConfig({ sources: { github: { prs: { ...SHARED_PRS, limit: 20 }, contexts: [{
     owner: "o",
     projects: [{ number: 3, limit: 200, start: { message: "m" }, views: { 2: { hide: ["Done"] } } }, { number: 4 }],
@@ -690,7 +642,7 @@ test("a GitHub context's tabs as views.json gives them: a project of the context
   assert.deepEqual(board.hidePath(p), ["sources", "github", "contexts", "o", "prs", "hide"]);
 });
 
-test("a PR tab's own hide and start in views.json stand on its view", () => {
+test("a PR tab's own hide and start in the settings file stand on its view", () => {
   const { config } = board.validateConfig({ sources: { github: { prs: SHARED_PRS, contexts: [{ owner: "o", prs: { id: "p", hide: ["S"], start: { message: "m" } } }] } } });
   const [p] = config.github.contexts[0].tabs;
   assert.deepEqual([p.hide, p.start], [["S"], { message: "m" }]);
@@ -749,7 +701,7 @@ test("validateConfig reads sources.azure: a context per project, a tab per team 
   ]);
 });
 
-test("the repo folders are views.json's top-level repoFolders, for every source, else none; a list of folders (text), each once, a trailing / aside", () => {
+test("the repo folders are the settings file's top-level repoFolders, for every source, else none; a list of folders (text), each once, a trailing / aside", () => {
   const read = (repoFolders) => board.validateConfig({ repoFolders, sources: { github: { contexts: [{ owner: "o", prs: { id: "prs" } }], prs: { sections: [{ name: "S", query: "is:pr" }] } } } });
   assert.deepEqual(read(undefined).config.repoFolders, []);
   assert.deepEqual(read(["~/work", "/srv/more"]).config.repoFolders, ["~/work", "/srv/more"]);
@@ -765,7 +717,7 @@ test("repoFolders under sources.azure or at a team is the form before the folder
   const { config, errors } = board.validateConfig({
     sources: { azure: { org: "https://dev.azure.com/o", repoFolders: ["~/work"], contexts: [{ project: "P", teams: [{ team: "T", repoFolders: ["~/t"] }, { team: "U" }] }] } },
   });
-  const place = "die Repo-Ordner stehen jetzt oben in views.json unter „repoFolders“, für alle Quellen";
+  const place = "die Repo-Ordner stehen jetzt oben in lasso/settings.json unter „repoFolders“, für alle Quellen";
   assert.deepEqual(errors, [
     `„sources.azure.repoFolders“ gibt es nicht mehr: ${place}; es gilt nicht, der Rest von „sources.azure“ schon`,
     `Azure-Kontext 1 („P“), Team 1 („T“): „repoFolders“ gibt es hier nicht mehr: ${place}; solange es dasteht, fehlt das Team`,
@@ -797,25 +749,25 @@ test("without a valid org or any context nothing of sources.azure is used, and t
   assert.deepEqual(board.validateConfig({ sources: { github: { contexts: [{ owner: "o", prs }], prs: SHARED_PRS, colour: 1 } } }).errors, ["„sources.github.colour“ gibt es nicht"]);
 });
 
-test("an old views.json with its views at the top is not read; the board says where they go now", () => {
+test("a settings file of the old form, with its views at the top, is not read; the board says where they go now", () => {
   const old = { refreshMinutes: 3, views: [{ id: "a", name: "A", source: "github", layout: "list", sections: [{ name: "A", query: "is:pr" }] }] };
   const { config, errors } = board.validateConfig(old);
   assert.equal(config, null);
   assert.equal(errors.length, 1);
-  assert.match(errors[0], /alte Form: die Einträge von „views“ stehen jetzt unter „sources“, die von GitHub in „sources\.github\.contexts“, die von Azure in „sources\.azure“ mit „org“ und „contexts“/);
+  assert.match(errors[0], /^lasso\/settings\.json hat noch die alte Form: die Einträge von „views“ stehen jetzt unter „sources“, die von GitHub in „sources\.github\.contexts“, die von Azure in „sources\.azure“ mit „org“ und „contexts“ \(Kopf von ~\/\.config\/herdr-app\/mods\/lasso\/main\.js\)$/);
   const beside = board.validateConfig({ ...old, sources: { azure: { org: "https://dev.azure.com/o", contexts: [{ project: "P" }] } } });
   assert.deepEqual(beside.errors, [errors[0]], "beside sources too, views gets the same message");
   assert.deepEqual(beside.config.azure.contexts.map((a) => a.project), ["P"]);
 });
 
-test("the old part of a views.json from before the contexts is not read, the rest is: the board says once where its views and teams go now", () => {
+test("the old part of a settings file from before the contexts is not read, the rest is: the board says once where its views and teams go now", () => {
   const github = { views: [{ id: "a", name: "A", layout: "list", sections: [{ name: "A", query: "is:pr" }] }] };
   const azure = { org: "https://dev.azure.com/o", contexts: [{ prs: { project: "P" } }] };
   const none = "„sources“ braucht mindestens einen Kontext: in „sources.github.contexts“ oder „sources.azure.contexts“";
   const before = board.validateConfig({ sources: { github, azure } });
   assert.equal(before.config, null, "no fallback to the old form");
   assert.equal(before.errors.length, 2);
-  assert.match(before.errors[0], /^views\.json hat noch die Form vor den Kontexten: die Einträge von „sources\.github\.views“ stehen jetzt je Besitzer in „sources\.github\.contexts“ \(\{ "owner", "projects": \[die Projects als \{ "number" \}, ihre Ansichten von GitHub\], "prs": der PR-Tab, ohne „source“, „layout“, „sections“ und „limit“, die für alle PR-Tabs in „sources\.github\.prs“ stehen \}\), die Azure-Teams je Projekt in „sources\.azure\.contexts“ \(\{ "project", "teams": \[\{ "team", "views" \}\] \}; den PR-Tab hat jedes Projekt von selbst\)/);
+  assert.match(before.errors[0], /^lasso\/settings\.json hat noch die Form vor den Kontexten: die Einträge von „sources\.github\.views“ stehen jetzt je Besitzer in „sources\.github\.contexts“ \(\{ "owner", "projects": \[die Projects als \{ "number" \}, ihre Ansichten von GitHub\], "prs": der PR-Tab, ohne „source“, „layout“, „sections“ und „limit“, die für alle PR-Tabs in „sources\.github\.prs“ stehen \}\), die Azure-Teams je Projekt in „sources\.azure\.contexts“ \(\{ "project", "teams": \[\{ "team", "views" \}\] \}; den PR-Tab hat jedes Projekt von selbst\) \(Kopf von ~\/\.config\/herdr-app\/mods\/lasso\/main\.js\)$/);
   assert.equal(before.errors[1], none);
   for (const sources of [{ github }, { azure }]) assert.deepEqual(board.validateConfig({ sources }).errors, [before.errors[0], none], Object.keys(sources)[0]);
   const beside = board.validateConfig({ sources: { github, azure: { org: azure.org, contexts: [{ project: "P" }] } } });
@@ -863,7 +815,7 @@ test("validateConfig without any usable tab gives no config", () => {
   ]);
 });
 
-test("tabs carry their names from views.json: a team's, a project's, or PRs; teams of one name in two projects are in two contexts", () => {
+test("tabs carry their names from the settings file: a team's, a project's, or PRs; teams of one name in two projects are in two contexts", () => {
   const { config } = board.validateConfig({ sources: { azure: { org: "https://dev.azure.com/o", contexts: [{ project: "P", teams: [{ team: "T" }, { team: "U" }] }, { project: "Q", teams: [{ team: "T" }] }] } } });
   assert.deepEqual(board.contextsOf(config).map((a) => [a.name, a.tabs.map((c) => c.name)]), [["P", ["T", "U", "PRs"]], ["Q", ["T", "PRs"]]]);
   assert.deepEqual(board.TEAM_VIEWS.map((v) => [v.id, board.teamViewName(v.id)]), [["sprint", "Sprint"], ["backlog", "Backlog"]]);
@@ -892,7 +844,7 @@ test("a repo's checkout is a folder: a blank one is an error and its entry is le
   assert.deepEqual(read("~/r").config.repos, { "o/r": { checkout: "~/r", machine: "m" } });
 });
 
-test("a checkout in views.json's start or a view's start is the form before the folders were the machine's: the error names the places it has now", () => {
+test("a checkout in the settings file's start or a view's start is the form before the folders were the machine's: the error names the places it has now", () => {
   const { config, errors } = board.validateConfig({
     start: { checkout: "~/src", message: "/work {number}" },
     repos: { "o/r": { checkout: "~/r" } },
@@ -905,58 +857,71 @@ test("a checkout in views.json's start or a view's start is the form before the 
   assert.deepEqual(config.repos, { "o/r": { checkout: "~/r" } });
 });
 
-// ---- This machine's settings ----
+// ---- The settings file ----
 
-const MACHINE_FILE = "/fake-home/lasso/settings.json";
+const SETTINGS_PATH = "/fake-home/lasso/settings.json";
 const PROJECTS = ["sources", "github", "contexts", "sample-user", "projects"];
 const MINE_HIDE = [...PROJECTS, "7", "views", "1", "hide"];
+// `base` (testConfig by default) with `changes` made in it, [path, value]
+// each as withSetting takes them: as an object, and as the file's text.
+const fileWith = (changes, base = testConfig()) => changes.reduce((file, [path, value]) => board.withSetting(file, path, value, SETTINGS_PATH, board.nameKeyAt), JSON.parse(base));
+const configWith = (changes, base = testConfig()) => JSON.stringify(fileWith(changes, base));
+// The value at `path` in the settings file as the fake host holds it now.
+const fileAt = (host, path) => board.valueAt(JSON.parse(host.config), path, board.nameKeyAt);
+// Settings over the old views.json, in the old file's shapes: an object at a
+// list names its entries by their name.
 const projectsHere = (projects) => ({ sources: { github: { contexts: { "sample-user": { projects } } } } });
 const mineHidden = (hide) => projectsHere({ 7: { views: { 1: { hide } } } });
-const prsNamed = (name) => ({ sources: { github: { contexts: { "sample-user": { prs: { name } } } } } });
-// This machine's settings for readConfig, named "settings.json": an object
-// as its JSON, a text as it stands, null for no file.
-const settingsRead = (settings) => ({ name: "settings.json", text: settings === null || typeof settings === "string" ? settings : JSON.stringify(settings) });
+// The old views.json and the old settings over it (an object as its JSON, a
+// text as it stands, null for no file) made into one file
+// (oldFilesToSettings), read as the board reads it, with the conversion's
+// own errors and text.
+function converted(views, old) {
+  const { text, errors } = board.oldFilesToSettings(views, old === null || typeof old === "string" ? old : JSON.stringify(old));
+  return { ...board.readConfig(text), errors, text };
+}
 // The hidden columns a read config gives view `view` of project `number`.
 const viewHide = (read, number, view = 1) => githubTabs(read.config).find((v) => v.number === number).views[view]?.hide ?? [];
-const ALONE = "settings.json gilt nicht: das Board zeigt views.json allein";
-const sampleView = (id, extra = {}) => ({ id, name: id, layout: "board", address: { owner: "o", number: 1, view: 1 }, ...extra });
 const sampleProject = (number, extra = {}) => ({ number, ...extra });
 const SAMPLE_PRS = { id: "prs" };
-// A views.json of one GitHub context, sample-user's, with these projects.
+// A settings file of one GitHub context, sample-user's, with these projects.
 const projectsConfig = (projects) => JSON.stringify({ sources: { github: { contexts: [{ owner: "sample-user", projects, prs: SAMPLE_PRS }], prs: SHARED_PRS } } });
 
-test("this machine's settings lie in herdr's app folder, in board/settings.json", () => {
+test("the settings file lies in herdr's app folder, in lasso/settings.json", () => {
+  assert.equal(board.SETTINGS_FILE, "lasso/settings.json");
   assert.equal(board.settingsFileIn("/x/herdr-app"), "/x/herdr-app/lasso/settings.json");
 });
 
-test("settings over views.json: a value overrides, an object merges key by key, a list replaces the views.json list whole", () => {
+test("the old files made into one: a value of the old settings overrides views.json's, an object merges key by key, a list replaces views.json's list whole; the text is the settings file's", () => {
   const over = { refreshMinutes: 5, start: { agent: "codex" }, sources: { azure: { contexts: [{ project: "Other" }] }, github: mineHidden(["Ready"]).sources.github } };
-  const read = board.readConfig(testConfig(), settingsRead(over));
+  const read = converted(testConfig(), over);
   assert.deepEqual(read.errors, []);
   assert.equal(read.config.refreshMinutes, 5);
   assert.deepEqual(read.config.start, { agent: "codex", message: "/work {number}", review: "/look {number}" });
   assert.deepEqual(read.config.azure.contexts.map((a) => a.project), ["Other"]);
   assert.equal(read.config.azure.org, "https://dev.azure.com/example-org", "beside the list, views.json's org stays");
   assert.deepEqual(viewHide(read, 7), ["Ready"], "the hide list replaced, not joined");
+  assert.equal(read.text, board.settingsText(read.raw), "as the board writes the file");
+  assert.deepEqual(converted(testConfig(), null), { ...board.readConfig(testConfig()), errors: [], text: board.settingsText(JSON.parse(testConfig())) }, "no old settings: views.json alone");
 });
 
-test("settings name a views.json list's entries by their name, a project by its number: an object there merges into the entry with that name, wherever views.json moves it; an array replaces the list", () => {
+test("the old files made into one: the old settings name a list's entries by their name, a project by its number: an object there merges into the entry with that name, wherever views.json has it; an array replaces the list", () => {
   const over = projectsHere({ 7: { views: { 1: { hide: ["Ready"] }, 2: { hide: ["Done"] } }, limit: 50 } });
-  const read = board.readConfig(testConfig(), settingsRead(over));
+  const read = converted(testConfig(), over);
   assert.deepEqual(read.errors, []);
   assert.deepEqual([viewHide(read, 7), viewHide(read, 7, 2)], [["Ready"], ["Done"]]);
   assert.equal(githubTabs(read.config)[0].limit, 50);
   assert.deepEqual(viewHide(read, 8), ["Done"], "the other projects keep views.json's");
   const reordered = JSON.parse(testConfig());
   ghContext(reordered).projects.reverse();
-  const moved = board.readConfig(JSON.stringify(reordered), settingsRead(over));
+  const moved = converted(JSON.stringify(reordered), over);
   assert.deepEqual(githubTabs(moved.config).map((v) => [v.id, v.views?.[1]?.hide ?? null]), [[OTHER_TAB, ["Done"]], [MINE_TAB, ["Ready"]], ["prs", null]]);
-  const whole = board.readConfig(testConfig(), settingsRead(projectsHere([sampleProject(9)])));
+  const whole = converted(testConfig(), projectsHere([sampleProject(9)]));
   assert.deepEqual(whole.errors, []);
   assert.deepEqual(githubTabs(whole.config).map((v) => v.id), ["github:project:sample-user/9", "prs"]);
 });
 
-test("settings name a context by its owner or its project, wherever views.json moves it; a project's tab by its number within its context", () => {
+test("the old files made into one: a context by its owner or its project, wherever views.json has it; a project's tab by its number within its context", () => {
   const two = JSON.parse(testConfig());
   two.sources.github.contexts.unshift({ owner: "other-org", projects: [sampleProject(1)], prs: { ...SAMPLE_PRS, id: "org-prs" } });
   two.sources.azure.contexts.push({ project: "Second", teams: [{ team: "Second Team", views: ["sprint", "backlog"] }] });
@@ -966,210 +931,136 @@ test("settings name a context by its owner or its project, wherever views.json m
       azure: { contexts: { Second: { teams: [{ team: "Second Team", views: ["backlog"] }] } } },
     },
   };
-  const read = board.readConfig(JSON.stringify(two), settingsRead(over));
+  const read = converted(JSON.stringify(two), over);
   assert.deepEqual(read.errors, []);
   assert.deepEqual(githubTabs(read.config).map((v) => [v.id, v.entryKind === "project" ? v.views[1]?.hide ?? null : v.name, v.limit]), [
     ["github:project:other-org/1", null, 20], ["org-prs", "PRs", 50], [MINE_TAB, ["Backlog", "Done"], 1000], [OTHER_TAB, [], 1000], ["prs", "Reviews", 50],
   ]);
   assert.deepEqual(read.config.azure.contexts.map((a) => [a.project, a.tabs.map((c) => c.views ?? null)]), [["Example Project", [["sprint", "backlog"], null]], ["Second", [["backlog"], null]]]);
-  assert.equal(read.origin(["sources", "github", "contexts", "sample-user", "prs", "name"]), "dieser Rechner");
-  assert.equal(read.origin(["sources", "github", "contexts", "other-org", "owner"]), "views.json");
-  assert.equal(read.origin(["sources", "azure", "contexts", "Second", "teams"]), "dieser Rechner");
-  const lists = [["sources", "github", "contexts"], ["sources", "azure", "contexts"], ["sources", "github", "contexts", "o", "projects"], ["sources", "azure", "contexts", "P", "teams"], ["sources", "github", "contexts", "o", "prs", "sections"], ["sources", "github", "views"], ["list"]];
-  assert.deepEqual(lists.map(board.nameKeyAt), ["owner", "project", "number", null, null, null, null], "any other list is set only as a whole");
-  const teams = ["sources", "azure", "contexts", "P", "teams"];
-  const unnamed = { sources: { azure: { contexts: [{ project: "P", teams: [{ null: "T", team: "T" }] }] } } };
-  assert.equal(board.valueAt(unnamed, [...teams, "T", "team"], board.nameKeyAt), undefined, "no entry of such a list is reached by a name");
-  assert.throws(() => board.withSetting(unnamed, [...teams, "T", "views"], ["backlog"], board.nameKeyAt), (e) => e instanceof board.BoardError && /keinen Eintrag „T“/.test(e.message));
-  const named = (list, over) => board.mergeSettings({ sources: { github: { contexts: list } } }, { sources: { github: { contexts: over } } }, board.nameKeyAt);
+  const named = (list, over) => board.oldFilesMerged({ sources: { github: { contexts: list } } }, { sources: { github: { contexts: over } } });
   assert.deepEqual(named([{ id: "c", owner: "b" }], { b: { x: 1 } }).merged.sources.github.contexts, [{ id: "c", owner: "b", x: 1 }], "a context by its owner");
   assert.deepEqual(named([{ id: "c", owner: "b" }], { c: { x: 1 } }).errors, ["„sources.github.contexts.c“: einen Eintrag mit „owner“ „c“ gibt es in views.json nicht"], "not by an id");
-  const projects = (list, over) => board.mergeSettings({ sources: { github: { contexts: [{ owner: "o", projects: list }] } } }, { sources: { github: { contexts: { o: { projects: over } } } } }, board.nameKeyAt);
+  const projects = (list, over) => board.oldFilesMerged({ sources: { github: { contexts: [{ owner: "o", projects: list }] } } }, { sources: { github: { contexts: { o: { projects: over } } } } });
   assert.deepEqual(projects([{ id: "b", number: 2 }], { b: { x: 1 } }).errors, ["„sources.github.contexts.o.projects.b“: einen Eintrag mit „number“ „b“ gibt es in views.json nicht"], "a project by its number only");
   assert.deepEqual(projects([{ id: "b", number: 2 }], { 2: { x: 1 } }).merged.sources.github.contexts[0].projects, [{ id: "b", number: 2, x: 1 }], "its number as its digits");
   assert.deepEqual(projects([{ number: 2 }], { "02": { x: 1 } }).errors, ["„sources.github.contexts.o.projects.02“: einen Eintrag mit „number“ „02“ gibt es in views.json nicht"], "no other way of writing it");
   assert.deepEqual(named([{ owner: true }, { owner: "b" }], { b: { x: 1 } }).merged.sources.github.contexts, [{ owner: true }, { owner: "b", x: 1 }], "a name that is neither a text nor a number names nothing");
 });
 
-test("a setting that changes an entry's own name is refused and named, the rest of the entry applies, and the entry keeps its path by the name views.json gives it", () => {
+test("a path names a list's entry by its name: the contexts by owner and project, a context's projects by number; any other list only as a whole", () => {
+  const lists = [["sources", "github", "contexts"], ["sources", "azure", "contexts"], ["sources", "github", "contexts", "o", "projects"], ["sources", "azure", "contexts", "P", "teams"], ["sources", "github", "contexts", "o", "prs", "sections"], ["sources", "github", "views"], ["list"]];
+  assert.deepEqual(lists.map(board.nameKeyAt), ["owner", "project", "number", null, null, null, null]);
+  const teams = ["sources", "azure", "contexts", "P", "teams"];
+  const unnamed = { sources: { azure: { contexts: [{ project: "P", teams: [{ null: "T", team: "T" }] }] } } };
+  assert.equal(board.valueAt(unnamed, [...teams, "T", "team"], board.nameKeyAt), undefined, "no entry of such a list is reached by a name");
+  assert.throws(() => board.withSetting(unnamed, [...teams, "T", "views"], ["backlog"], SETTINGS_PATH, board.nameKeyAt), (e) => e instanceof board.BoardError && e.message === `„sources.azure.contexts.P.teams.T.views“: die Liste in ${SETTINGS_PATH} hat keinen Eintrag „T“`);
+  assert.equal(board.valueAt(JSON.parse(testConfig()), MINE_HIDE, board.nameKeyAt)[0], "Backlog", "a project's view by the project's number");
+});
+
+test("the old files made into one: an old setting that changes an entry's own name is left out and named, the rest of the entry merges, and the entry keeps the name views.json gives it", () => {
   const context = ["sources", "github", "contexts", "sample-user"];
   const over = { sources: { github: { contexts: { "sample-user": { owner: "someone", prs: { name: "Reviews" }, projects: { 7: { number: 9, views: { 1: { hide: ["Ready"] } } }, 8: { number: 8, views: { 1: { hide: [] } } } } } } } } };
-  const read = board.readConfig(testConfig(), settingsRead(over));
+  const read = converted(testConfig(), over);
   assert.deepEqual(read.errors, [
-    "settings.json: „sources.github.contexts.sample-user.owner“: der Name des Eintrags ändert sich nur in views.json",
-    "settings.json: „sources.github.contexts.sample-user.projects.7.number“: der Name des Eintrags ändert sich nur in views.json",
+    "„sources.github.contexts.sample-user.owner“: der Name des Eintrags ändert sich nur in views.json",
+    "„sources.github.contexts.sample-user.projects.7.number“: der Name des Eintrags ändert sich nur in views.json",
   ]);
   assert.deepEqual(githubTabs(read.config).map((v) => [v.id, v.views?.[1]?.hide ?? v.name, v.settingsPath]), [
     [MINE_TAB, ["Ready"], [...context, "projects", "7"]], [OTHER_TAB, [], [...context, "projects", "8"]], ["prs", "Reviews", [...context, "prs"]],
   ], "its own name given again is no change");
-  assert.deepEqual([read.origin([...context, "owner"]), read.origin([...context, "projects", "7", "number"])], ["views.json", "views.json"]);
   assert.deepEqual(read.config.github.contexts.map((a) => a.owner), ["sample-user"]);
 });
 
-test("one name rule: among a list's entries with a name the first takes the name, in views.json and in the settings; entries without one leave the others reachable by theirs", () => {
+test("one name rule: among a list's entries with a name the first takes the name, in the file and in the old settings; entries without one leave the others reachable by theirs", () => {
   const over = mineHidden(["Todo", "Done"]);
   for (const [label, second] of [["an entry without a number", {}], ["a second entry with the number", sampleProject(7)]]) {
-    const read = board.readConfig(projectsConfig([sampleProject(7, { views: { 1: { hide: ["Todo"] } } }), second]), settingsRead(over));
-    assert.equal(read.errors.some((e) => e.startsWith("settings.json")), false, label);
+    const read = converted(projectsConfig([sampleProject(7, { views: { 1: { hide: ["Todo"] } } }), second]), over);
+    assert.equal(read.errors.some((e) => e.startsWith("„sources.github.contexts.sample-user.projects")), false, label);
     assert.deepEqual(viewHide(read, 7), ["Todo", "Done"], label);
-    assert.equal(read.origin(MINE_HIDE), "dieser Rechner", label);
   }
   const twice = board.readConfig(projectsConfig([sampleProject(7, { field: "Stage" }), sampleProject(7), sampleProject(8)]));
   assert.deepEqual(twice.errors.map((e) => e.replace(/ stammt aus .*/, " …")), ["GitHub-Kontext 1 („sample-user“), Project 1 (7): „field“ …", "GitHub-Kontext 1 („sample-user“), Project 2 (7): „number“ 7 gibt es schon"],
     "the first entry with the number takes it, valid or not");
   const byId = () => "id";
-  const { merged } = board.mergeSettings({ list: [{ id: "a" }, { id: "a" }] }, { list: { a: { x: 1 } } }, byId);
-  assert.deepEqual(merged, { list: [{ id: "a", x: 1 }, { id: "a" }] });
-  assert.deepEqual(board.withSetting({ list: [{ id: "a" }, { id: "a" }] }, ["list", "a", "x"], 1, byId), { list: [{ id: "a", x: 1 }, { id: "a" }] });
+  assert.deepEqual(board.withSetting({ list: [{ id: "a" }, { id: "a" }] }, ["list", "a", "x"], 1, SETTINGS_PATH, byId), { list: [{ id: "a", x: 1 }, { id: "a" }] });
+  assert.deepEqual(board.oldFilesMerged({ sources: { github: { contexts: [{ owner: "a" }, { owner: "a" }] } } }, { sources: { github: { contexts: { a: { x: 1 } } } } }).merged.sources.github.contexts, [{ owner: "a", x: 1 }, { owner: "a" }]);
 });
 
-test("a name views.json does not have, or an object for a list without names, is an error naming the settings file and the key; the rest applies", () => {
+test("the old files made into one: a name views.json does not have, or an object for a list without names, is named with the key and left out; the rest merges", () => {
   const github = { contexts: { "sample-user": { projects: { 99: { limit: 5 } } }, nobody: { prs: { name: "X" } } } };
-  const read = board.readConfig(testConfig(), settingsRead({ refreshMinutes: 7, sources: { github, azure: { contexts: { "Example Project": { teams: { x: {} } }, Gone: {} } } } }));
+  const read = converted(testConfig(), { refreshMinutes: 7, sources: { github, azure: { contexts: { "Example Project": { teams: { x: {} } }, Gone: {} } } } });
   assert.equal(read.config.refreshMinutes, 7);
   assert.deepEqual(read.errors, [
-    "settings.json: „sources.github.contexts.sample-user.projects.99“: einen Eintrag mit „number“ „99“ gibt es in views.json nicht",
-    "settings.json: „sources.github.contexts.nobody“: einen Eintrag mit „owner“ „nobody“ gibt es in views.json nicht",
-    "settings.json: „sources.azure.contexts.Example Project.teams“ lässt sich hier nur als ganze Liste setzen",
-    "settings.json: „sources.azure.contexts.Gone“: einen Eintrag mit „project“ „Gone“ gibt es in views.json nicht",
+    "„sources.github.contexts.sample-user.projects.99“: einen Eintrag mit „number“ „99“ gibt es in views.json nicht",
+    "„sources.github.contexts.nobody“: einen Eintrag mit „owner“ „nobody“ gibt es in views.json nicht",
+    "„sources.azure.contexts.Example Project.teams“ lässt sich hier nur als ganze Liste setzen",
+    "„sources.azure.contexts.Gone“: einen Eintrag mit „project“ „Gone“ gibt es in views.json nicht",
   ]);
   assert.equal(read.config.azure.contexts[0].tabs.length, 2, "views.json's teams stay");
-  const list = [{ name: "a" }];
-  assert.deepEqual(board.mergeSettings({ list }, { list: { a: { x: 1 } } }, board.nameKeyAt).merged, { list });
-  const nameless = board.mergeSettings({ sources: { github: { contexts: [{ id: "a" }] } } }, { sources: { github: { contexts: { a: {} } } } }, board.nameKeyAt);
+  const nameless = board.oldFilesMerged({ sources: { github: { contexts: [{ id: "a" }] } } }, { sources: { github: { contexts: { a: {} } } } });
   assert.deepEqual(nameless.errors, ["„sources.github.contexts“ hat in views.json keinen Eintrag mit eigenem Namen („owner“): hier nur als ganze Liste"], "the list's own name key");
 });
 
-test("settings that add a problem, or cannot be read, are not applied: each problem names the file in config.js's words, and the board says it shows views.json alone", () => {
-  const alone = board.readConfig(testConfig());
-  const read = board.readConfig(testConfig(), settingsRead({ refreshMinutes: 0, ...mineHidden("Done") }));
-  assert.deepEqual([read.config, read.settings], [alone.config, null]);
+test("the old files made into one: what the result has wrong follows what the merge left out, in config.js's words; a file that cannot be read gives no text and says why", () => {
+  const read = converted(testConfig(), { refreshMinutes: 0, ...projectsHere({ 99: { limit: 5 } }) });
   assert.deepEqual(read.errors, [
-    "settings.json: „refreshMinutes“ ist eine Zahl ab 1",
-    "settings.json: GitHub-Kontext 1 („sample-user“), Project 1 (7): „views.1.hide“ muss eine Liste von Texten sein",
-    ALONE,
+    "„sources.github.contexts.sample-user.projects.99“: einen Eintrag mit „number“ „99“ gibt es in views.json nicht",
+    "„refreshMinutes“ ist eine Zahl ab 1",
   ]);
-  const both = board.readConfig(testConfig(), settingsRead({ refreshMinutes: 0, ...projectsHere({ 99: { limit: 5 } }) }));
-  assert.deepEqual(both.errors, [
-    "settings.json: „sources.github.contexts.sample-user.projects.99“: einen Eintrag mit „number“ „99“ gibt es in views.json nicht",
-    "settings.json: „refreshMinutes“ ist eine Zahl ab 1",
-    ALONE,
-  ], "an unknown number is said beside the problem that keeps the file from applying");
-  for (const [text, error] of [["{ refresh", /^settings\.json ist kein gültiges JSON: /], ["[1]", /^settings\.json: Oben muss ein Objekt stehen$/]]) {
-    const bad = board.readConfig(testConfig(), settingsRead(text));
-    assert.deepEqual([bad.config, bad.settings], [alone.config, null]);
-    assert.match(bad.errors[0], error);
-    assert.deepEqual(bad.errors.slice(1), [ALONE]);
+  assert.deepEqual(JSON.parse(read.text).refreshMinutes, 0, "the text holds it all the same");
+  const before = converted(testConfig(), { sources: { github: { views: { prs: { name: "R" } } } } });
+  assert.match(before.errors[0], /^lasso\/settings\.json hat noch die Form vor den Kontexten: /, "old settings from before the contexts are named, not moved");
+  for (const [views, old, error] of [[null, null, "views.json fehlt"], ["{ x", null, /^views\.json ist kein gültiges JSON: /], [testConfig(), "[1]", "settings.json: Oben muss ein Objekt stehen"], [testConfig(), "{ x", /^settings\.json ist kein gültiges JSON: /]]) {
+    const { text, errors } = board.oldFilesToSettings(views, old);
+    assert.equal(text, null, String(views ?? "none"));
+    if (typeof error === "string") assert.deepEqual(errors, [error]);
+    else assert.match(errors[0], error);
   }
-  const unread = board.readConfig(testConfig(), { name: "settings.json", error: "Permission denied" });
-  assert.deepEqual([unread.config, unread.errors, unread.settings], [alone.config, ["settings.json ließ sich nicht lesen: Permission denied", ALONE], null]);
-  const none = board.readConfig(testConfig(), settingsRead(null));
-  assert.deepEqual([none.config, none.errors, none.settings], [alone.config, [], {}], "no file: views.json alone, nothing to say");
-  assert.deepEqual(board.readSettings("[1]", "f"), { settings: null, errors: ["f: Oben muss ein Objekt stehen"] });
-  const own = JSON.parse(testConfig());
-  ghContext(own).projects.push({ number: 0 });
-  const flawed = board.readConfig(JSON.stringify(own), settingsRead({ refreshMinutes: 5 }));
-  assert.equal(flawed.config.refreshMinutes, 5, "views.json's own problems leave the settings applied");
-  assert.deepEqual(flawed.errors, board.readConfig(JSON.stringify(own)).errors);
 });
 
-test("this machine's repo folders replace views.json's whole and a repo's folder of its own overrides its checkout there, each saying where it comes from", () => {
-  const base = repoConfig(["~/Repos", "~/work"]);
-  const here = board.readConfig(base, settingsRead({ repoFolders: ["~/src"], repos: { "sample-user/tender": { checkout: "~/src/tender-main" }, "sample-user/atlas": { checkout: "~/src/atlas" } } }));
-  assert.deepEqual([here.errors, here.config.repoFolders, board.repoExceptions(here.config)], [[], ["~/src"], [["sample-user/tender", { checkout: "~/src/tender-main" }], ["sample-user/atlas", { checkout: "~/src/atlas" }]]]);
-  assert.deepEqual([here.origin(["repoFolders"]), here.origin(["repos", "sample-user/tender", "checkout"]), here.origin(["repos", "sample-user/atlas", "checkout"])], ["dieser Rechner", "dieser Rechner", "dieser Rechner"]);
-  const shared = board.readConfig(base, settingsRead({}));
-  assert.deepEqual([shared.config.repoFolders, shared.origin(["repoFolders"]), shared.origin(["repos", "sample-user/tender", "checkout"])], [["~/Repos", "~/work"], "views.json", "views.json"]);
-  const none = board.readConfig(testConfig(), settingsRead({}));
-  assert.deepEqual([none.config.repoFolders, none.origin(["repoFolders"])], [[], "Standard"]);
-  const wrong = board.readConfig(base, settingsRead({ repoFolders: [] }));
-  assert.deepEqual([wrong.config.repoFolders, wrong.errors.at(-1)], [["~/Repos", "~/work"], ALONE], "a wrong list here leaves views.json's");
-});
-
-test("a blank checkout in this machine's settings leaves the whole file out, which says so in place of the entry; one in views.json still names its entry", () => {
-  const here = board.readConfig(testConfig(), settingsRead({ repos: { "o/r": { checkout: " " } } }));
-  assert.deepEqual([here.errors, here.settings], [["settings.json: „repos.o/r.checkout“ ist der Ordner des Repos (Text, nicht leer), etwa \"~/Repos/<Repo>\"", ALONE], null]);
-  const shared = board.readConfig(testConfig({ repos: { "o/r": { checkout: " " } } }), settingsRead({ refreshMinutes: 5 }));
-  assert.deepEqual([shared.errors, shared.settings], [["„repos.o/r.checkout“ ist der Ordner des Repos (Text, nicht leer), etwa \"~/Repos/<Repo>\"; solange es dasteht, gilt „repos.o/r“ nicht"], { refreshMinutes: 5 }]);
-});
-
-test("each value says where it comes from: this machine, views.json or the built-in default", () => {
-  const read = board.readConfig(testConfig(), settingsRead({ refreshMinutes: 5, sources: { github: mineHidden(["Ready"]).sources.github, azure: { contexts: [{ project: "P" }] } } }));
-  const origin = read.origin;
-  const projects = ["sources", "github", "contexts", "sample-user", "projects"];
-  assert.equal(origin(["refreshMinutes"]), "dieser Rechner");
-  assert.equal(origin(["start", "agent"]), "views.json");
-  assert.equal(origin(["start", "machine"]), "Standard");
-  assert.equal(origin(MINE_HIDE), "dieser Rechner");
-  assert.equal(origin([...projects, "7"]), "dieser Rechner", "an entry this machine sets a value of");
-  assert.equal(origin(["sources", "github", "contexts", "sample-user"]), "dieser Rechner", "a context this machine sets a value in");
-  assert.equal(origin([...projects, "7", "number"]), "views.json");
-  assert.equal(origin([...projects, "8", "views", "1", "hide"]), "views.json");
-  assert.equal(origin([...projects, "8", "limit"]), "Standard");
-  assert.equal(origin(["sources", "azure", "contexts"]), "dieser Rechner");
-  assert.equal(origin(["sources", "azure", "contexts", "0", "teams"]), "Standard", "a list's entry by its place names nothing");
-  assert.equal(origin(["sources", "azure", "org"]), "views.json");
-  const unused = board.readConfig(testConfig(), settingsRead({ refreshMinutes: 0 }));
-  assert.equal(unused.origin(["refreshMinutes"]), "views.json", "settings not applied set nothing");
-  const teams = ["sources", "azure", "contexts", "Example Project", "teams"];
-  const refused = board.readConfig(testConfig(), settingsRead({ refreshMinutes: 5, start: {}, sources: { ...projectsHere({ 99: { limit: 5 } }).sources, azure: { contexts: { "Example Project": { teams: { x: { views: [] } } } } } } }));
-  assert.equal(refused.origin(["refreshMinutes"]), "dieser Rechner");
-  assert.equal(refused.origin(["start"]), "views.json", "an empty object sets nothing");
-  for (const path of [projects, [...projects, "99", "limit"], teams, [...teams, "x", "views"]]) {
-    assert.notEqual(refused.origin(path), "dieser Rechner", `what the merge refused: ${path.join(".")}`);
-  }
-  const whole = board.readConfig(testConfig(), settingsRead(projectsHere([sampleProject(9, { limit: 5 })])));
-  assert.equal(whole.origin([...projects, "9", "limit"]), "dieser Rechner");
-  assert.equal(whole.origin([...projects, "9", "views"]), "Standard", "in a list set here, what its entry leaves out is the default");
-  assert.equal(whole.origin([...projects, "7", "views"]), "Standard", "nor does views.json's list count below it");
-  const listed = board.readConfig(testConfig(), settingsRead({ sources: { github: { contexts: [{ owner: "sample-user", prs: SAMPLE_PRS }] } } }));
-  assert.deepEqual(listed.errors, []);
-  assert.equal(listed.origin(["sources", "github", "contexts", "sample-user", "prs", "id"]), "dieser Rechner", "below a list of contexts set here, a context by its owner");
-  assert.equal(board.readConfig(null).origin(["refreshMinutes"]), "Standard");
-});
-
-test("a value set or reset by its path: a reset takes it out and the objects it leaves empty, so views.json's applies again", () => {
-  const set = board.withSetting({ refreshMinutes: 5 }, MINE_HIDE, ["Ready"], board.nameKeyAt);
+test("a value set or reset by its path: a reset takes it out and the objects it leaves empty", () => {
+  const set = board.withSetting({ refreshMinutes: 5 }, MINE_HIDE, ["Ready"], SETTINGS_PATH, board.nameKeyAt);
   assert.deepEqual(set, { refreshMinutes: 5, ...mineHidden(["Ready"]) });
-  assert.deepEqual(board.withSetting(set, MINE_HIDE, undefined, board.nameKeyAt), { refreshMinutes: 5 });
-  assert.deepEqual(board.withSetting({ refreshMinutes: 5 }, MINE_HIDE, undefined, board.nameKeyAt), { refreshMinutes: 5 }, "nothing there: unchanged");
+  assert.deepEqual(board.withSetting(set, MINE_HIDE, undefined, SETTINGS_PATH, board.nameKeyAt), { refreshMinutes: 5 });
+  assert.deepEqual(board.withSetting({ refreshMinutes: 5 }, MINE_HIDE, undefined, SETTINGS_PATH, board.nameKeyAt), { refreshMinutes: 5 }, "nothing there: unchanged");
   const listed = projectsHere([{ number: 7, views: { 1: { hide: [] } } }]);
   const gone = ["sources", "github", "contexts", "sample-user", "projects", "99", "limit"];
-  assert.deepEqual(board.withSetting(listed, MINE_HIDE, ["Done"], board.nameKeyAt), projectsHere([{ number: 7, views: { 1: { hide: ["Done"] } } }]), "into a list set here, by number");
-  assert.throws(() => board.withSetting(listed, gone, 5, board.nameKeyAt), /keinen Eintrag „99“/);
-  assert.deepEqual(board.withSetting(listed, gone, undefined, board.nameKeyAt), listed, "a reset of an entry not there changes nothing");
+  assert.deepEqual(board.withSetting(listed, MINE_HIDE, ["Done"], SETTINGS_PATH, board.nameKeyAt), projectsHere([{ number: 7, views: { 1: { hide: ["Done"] } } }]), "into a list, by number");
+  assert.throws(() => board.withSetting(listed, gone, 5, SETTINGS_PATH, board.nameKeyAt), /keinen Eintrag „99“/);
+  assert.deepEqual(board.withSetting(listed, gone, undefined, SETTINGS_PATH, board.nameKeyAt), listed, "a reset of an entry not there changes nothing");
   assert.deepEqual(listed.sources.github.contexts["sample-user"].projects[0].views[1].hide, [], "the settings given stay as they were");
   const contextsHere = { sources: { github: { contexts: [{ owner: "o", id: "x", prs: { name: "P" } }] } } };
-  assert.deepEqual(board.withSetting(contextsHere, ["sources", "github", "contexts", "o", "prs", "name"], "R", board.nameKeyAt).sources.github.contexts[0].prs, { name: "R" }, "into a list of contexts set here, by owner");
+  assert.deepEqual(board.withSetting(contextsHere, ["sources", "github", "contexts", "o", "prs", "name"], "R", SETTINGS_PATH, board.nameKeyAt).sources.github.contexts[0].prs, { name: "R" }, "into a list of contexts, by owner");
+  assert.deepEqual(board.withSetting(fileWith([]), MINE_HIDE, undefined, SETTINGS_PATH, board.nameKeyAt).sources.github.contexts[0].projects[0], { number: 7 }, "the objects it leaves empty go up to a list's entry, which stays");
   assert.equal(board.settingsText({ a: 1 }), '{\n  "a": 1\n}\n');
 });
 
-test("a path through a value this machine set: a reset leaves the settings as they are, a set is refused", () => {
+test("a path through a value the file sets: a reset leaves the file as it is, a set is refused", () => {
   const scalar = { refreshMinutes: 5, start: 3 };
-  assert.deepEqual(board.withSetting(scalar, ["start", "agent"], undefined, board.nameKeyAt), scalar);
-  assert.throws(() => board.withSetting(scalar, ["start", "agent"], "codex", board.nameKeyAt), (e) => e instanceof board.BoardError && e.message === "„start.agent“: „start“ ist auf diesem Rechner ein Wert, kein Objekt");
-  assert.deepEqual(board.settingsAfter(JSON.stringify(scalar), [[["start", "agent"], "codex"]], "f", board.nameKeyAt), { error: "„start.agent“: „start“ ist auf diesem Rechner ein Wert, kein Objekt" });
+  assert.deepEqual(board.withSetting(scalar, ["start", "agent"], undefined, SETTINGS_PATH, board.nameKeyAt), scalar);
+  assert.throws(() => board.withSetting(scalar, ["start", "agent"], "codex", SETTINGS_PATH, board.nameKeyAt), (e) => e instanceof board.BoardError && e.message === `„start.agent“: „start“ ist in ${SETTINGS_PATH} ein Wert, kein Objekt`);
+  assert.deepEqual(board.settingsAfter(JSON.stringify(scalar), [[["start", "agent"], "codex"]], "f", board.nameKeyAt), { error: "„start.agent“: „start“ ist in f ein Wert, kein Objekt" });
+  assert.deepEqual(board.settingsAfter(JSON.stringify(scalar), [[["start", "agent"], "codex"]], "f", board.nameKeyAt, "der Datei"), { error: "„start.agent“: „start“ ist in der Datei ein Wert, kein Objekt" });
+  assert.deepEqual(board.settingsAfter("[1]", [[["start", "agent"], "codex"]], "f", board.nameKeyAt, "der Datei"), { error: "f: Oben muss ein Objekt stehen" }, "a read's error names the file");
 });
 
-test("a path names a list's entry by its name only: a whole entry of a list set here is refused, an entry by its place is one no name matches", () => {
+test("a path names a list's entry by its name only: a whole entry of a list is refused, an entry by its place is one no name matches", () => {
   const listed = projectsHere([sampleProject(7)]);
   for (const value of [sampleProject(7, { limit: 5 }), undefined]) {
-    assert.throws(() => board.withSetting(listed, [...PROJECTS, "7"], value, board.nameKeyAt), (e) => e instanceof board.BoardError && /ändert sich nur in seinen Werten oder mit der ganzen Liste/.test(e.message), String(value));
-    assert.throws(() => board.withSetting(listed, [...PROJECTS, "0"], value, board.nameKeyAt), board.BoardError);
+    assert.throws(() => board.withSetting(listed, [...PROJECTS, "7"], value, SETTINGS_PATH, board.nameKeyAt), (e) => e instanceof board.BoardError && e.message === "„sources.github.contexts.sample-user.projects.7“: ein Eintrag einer Liste ändert sich nur in seinen Werten oder mit der ganzen Liste", String(value));
+    assert.throws(() => board.withSetting(listed, [...PROJECTS, "0"], value, SETTINGS_PATH, board.nameKeyAt), board.BoardError);
   }
-  assert.throws(() => board.withSetting(listed, [...PROJECTS, "0", "limit"], 5, board.nameKeyAt), (e) => e instanceof board.BoardError && /keinen Eintrag „0“/.test(e.message));
-  assert.deepEqual(board.withSetting(listed, [...PROJECTS, "0", "limit"], undefined, board.nameKeyAt), listed);
+  assert.throws(() => board.withSetting(listed, [...PROJECTS, "0", "limit"], 5, SETTINGS_PATH, board.nameKeyAt), (e) => e instanceof board.BoardError && /keinen Eintrag „0“/.test(e.message));
+  assert.deepEqual(board.withSetting(listed, [...PROJECTS, "0", "limit"], undefined, SETTINGS_PATH, board.nameKeyAt), listed);
 });
 
-test("a project's number names it in a path as its digits, in views.json's list and in one set here", () => {
-  const read = board.readConfig(testConfig(), settingsRead(projectsHere({ 8: { limit: 40 } })));
+test("a project's number names it in a path as its digits", () => {
+  const read = board.readConfig(configWith([[[...PROJECTS, "8", "limit"], 40]]));
   assert.equal(githubTabs(read.config)[1].limit, 40);
-  assert.equal(read.origin(["sources", "github", "contexts", "sample-user", "projects", "8", "limit"]), "dieser Rechner");
-  assert.equal(read.origin(["sources", "github", "contexts", "sample-user", "projects", "8", "number"]), "views.json");
   const listed = projectsHere([sampleProject(8)]);
-  assert.deepEqual(board.withSetting(listed, [...PROJECTS, "8", "limit"], 40, board.nameKeyAt).sources.github.contexts["sample-user"].projects[0].limit, 40, "in a list set here");
+  assert.deepEqual(board.withSetting(listed, [...PROJECTS, "8", "limit"], 40, SETTINGS_PATH, board.nameKeyAt).sources.github.contexts["sample-user"].projects[0].limit, 40);
   const other = projectsHere([sampleProject(7)]);
-  assert.throws(() => board.withSetting(other, [...PROJECTS, "8", "limit"], 4, board.nameKeyAt), (e) => e instanceof board.BoardError && e.message === "„sources.github.contexts.sample-user.projects.8.limit“: in der Liste dieses Rechners gibt es keinen Eintrag „8“");
+  assert.throws(() => board.withSetting(other, [...PROJECTS, "8", "limit"], 4, SETTINGS_PATH, board.nameKeyAt), (e) => e instanceof board.BoardError && e.message === `„sources.github.contexts.sample-user.projects.8.limit“: die Liste in ${SETTINGS_PATH} hat keinen Eintrag „8“`);
 });
 
 test("the file's text after changes: none stays none where nothing is set; a text that is no settings is refused", () => {
@@ -1191,145 +1082,9 @@ test("whether the file still holds at each changed path what the change was made
   assert.equal(board.sameAtPaths(then, JSON.stringify(projectsHere([{ number: 8 }])), [[MINE_HIDE, ["Done"]]], "f", board.nameKeyAt), false, "a path the file no longer resolves");
 });
 
-test("this machine's settings of a project in the form before its views came from GitHub (an entry by its id, or old keys of one by its number) are named, not applied, and stay in the file; the rest applies", () => {
-  const over = { refreshMinutes: 6, ...projectsHere({ mine: { hide: ["Done"] }, 7: { hide: ["Backlog"], filter: "x", views: { 1: { hide: ["Ready"] } } } }) };
-  const read = board.readConfig(testConfig(), settingsRead(over));
-  const said = "gilt nicht, aus der Form vor den Ansichten von GitHub: ein Project heißt jetzt nach seiner Nummer, die ausgeblendeten Spalten stehen je Ansicht in „sources.github.contexts.<owner>.projects.<Nummer>.views.<Nummer der Ansicht>.hide“; bitte von Hand übertragen";
-  assert.deepEqual(read.errors, [
-    `settings.json: „sources.github.contexts.sample-user.projects.7.filter“ ${said}`,
-    `settings.json: „sources.github.contexts.sample-user.projects.7.hide“ ${said}`,
-    `settings.json: „sources.github.contexts.sample-user.projects.mine“ ${said}`,
-  ]);
-  assert.deepEqual([read.config.refreshMinutes, viewHide(read, 7)], [6, ["Ready"]], "the rest of the file applies, the project's views too");
-  assert.equal(read.origin([...PROJECTS, "7", "hide"]), "Standard");
-  assert.deepEqual(read.settings, { refreshMinutes: 6, ...projectsHere({ 7: { views: { 1: { hide: ["Ready"] } } } }) }, "what applies");
-  const after = board.settingsAfter(JSON.stringify(over), [[["refreshMinutes"], 7]], "f", board.nameKeyAt);
-  assert.deepEqual(JSON.parse(after.text).sources, over.sources, "a change by the board keeps them in the file");
-});
-
-// ---- This machine's settings from before the contexts ----
-
-const OLD_PATH = (id) => ["sources", "github", "views", id];
-// What settings from before the contexts by an id no PR tab has are told.
-const NO_PR_TAB = (id) =>
-  `views.json hat keinen PR-Tab mit „id“ „${id}“; ein Project hat keine „id“ mehr, seine ausgeblendeten Spalten stehen je Ansicht in „sources.github.contexts.<owner>.projects.<Nummer>.views.<Nummer der Ansicht>.hide“; bitte von Hand übertragen`;
-const CONTEXT_PATH = (...rest) => ["sources", "github", "contexts", "sample-user", ...rest];
-const SHARED_PATH = (key) => ["sources", "github", "prs", key];
-
-test("settings from before the contexts move into them: a PR view's entry by id into its context's PR tab, its sections and limit into sources.github.prs, what the context says dropped; the rest stays; a board's entry has no tab to go to, a project's tab having no `id` in views.json", () => {
-  const sections = [{ name: "S", query: "is:pr" }];
-  const settings = {
-    refreshMinutes: 4,
-    sources: {
-      azure: { org: "https://dev.azure.com/x" },
-      github: { views: { prs: { source: "github", layout: "list", sections, limit: 10, name: "Reviews" } } },
-    },
-  };
-  const before = clone(settings);
-  assert.deepEqual(board.settingsForContexts(JSON.parse(testConfig()), settings), {
-    settings: {
-      refreshMinutes: 4,
-      sources: {
-        azure: { org: "https://dev.azure.com/x" },
-        github: { contexts: { "sample-user": { prs: { name: "Reviews" } } }, prs: { sections, limit: 10 } },
-      },
-    },
-    moved: [[OLD_PATH("prs"), CONTEXT_PATH("prs")], [[...OLD_PATH("prs"), "sections"], SHARED_PATH("sections")], [[...OLD_PATH("prs"), "limit"], SHARED_PATH("limit")]],
-  });
-  assert.deepEqual(settings, before, "the settings given stay as they were");
-  const beside = { sources: { github: { views: { prs: { name: "R" } }, contexts: { "sample-user": { projects: { 7: { limit: 5 } } } } } } };
-  assert.deepEqual(board.settingsForContexts(JSON.parse(testConfig()), beside).settings, { sources: { github: { contexts: { "sample-user": { projects: { 7: { limit: 5 } }, prs: { name: "R" } } } } } }, "beside what the contexts hold here already");
-  for (const none of [{}, { refreshMinutes: 4 }, mineHidden([]), { sources: { github: {} } }, { sources: "x" }, null]) assert.equal(board.settingsForContexts(JSON.parse(testConfig()), none), null, JSON.stringify(none));
-  assert.deepEqual(board.settingsForContexts(JSON.parse(testConfig()), { refreshMinutes: 4, sources: { github: { views: {} } } }), { settings: { refreshMinutes: 4 }, moved: [] }, "an empty entry goes, and what it leaves empty");
-  assert.deepEqual(board.settingsForContexts(JSON.parse(testConfig()), { sources: { github: { views: { mine: { layout: "board", limit: 30 } } } } }), {
-    problems: [`„${OLD_PATH("mine").join(".")}“ lässt sich nicht auf die Kontexte umstellen: ${NO_PR_TAB("mine")}`],
-  }, "a board's entry is named");
-});
-
-test("settings from before the contexts move the sections and limit of every list tab to one place, sources.github.prs: equal ones once, the tab's entry only where more is left; differing ones are named and nothing moves; the moved settings apply", () => {
-  const raw = twoContexts();
-  const sections = [{ name: "S", query: "is:pr" }];
-  const old = (prs, org) => ({ sources: { github: { views: { prs, ...(org && { "org-prs": org }) } } } });
-  assert.deepEqual(board.settingsForContexts(raw, old({ sections, limit: 20 }, { layout: "list", limit: 20, sections })), {
-    settings: { sources: { github: { prs: { sections, limit: 20 } } } },
-    moved: [
-      [[...OLD_PATH("prs"), "sections"], SHARED_PATH("sections")], [[...OLD_PATH("prs"), "limit"], SHARED_PATH("limit")],
-      [[...OLD_PATH("org-prs"), "limit"], SHARED_PATH("limit")], [[...OLD_PATH("org-prs"), "sections"], SHARED_PATH("sections")],
-    ],
-  }, "no empty tab entry is left");
-  const other = [{ name: "T", query: "is:pr author:@me" }];
-  const cannot = (path, why) => `„${path.join(".")}“ lässt sich nicht auf die Kontexte umstellen: ${why}`;
-  assert.deepEqual(board.settingsForContexts(raw, old({ sections, name: "R" }, { sections: other })), {
-    problems: [cannot([...OLD_PATH("org-prs"), "sections"], "„sources.github.prs.sections“ steht hier schon anders")],
-  });
-  assert.deepEqual(board.settingsForContexts(raw, { sources: { github: { views: { prs: { limit: 5 } }, prs: { limit: 9 } } } }), {
-    problems: [cannot([...OLD_PATH("prs"), "limit"], "„sources.github.prs.limit“ steht hier schon anders")],
-  }, "one the settings hold there already");
-  const move = board.settingsForContexts(raw, old({ sections: other, limit: 20, name: "R" }));
-  assert.equal(move.problems, undefined);
-  const read = board.readConfig(JSON.stringify(raw), settingsRead(move.settings));
-  assert.deepEqual(read.errors, []);
-  assert.notEqual(read.settings, null, "the moved settings apply");
-  assert.deepEqual(githubTabs(read.config).filter((v) => v.layout === "list").map((v) => [v.id, v.name, v.sections.map((x) => x.query), v.limit]), [
-    ["prs", "R", ["is:pr author:@me"], 20], ["org-prs", "PRs", ["is:pr author:@me"], 20],
-  ]);
-});
-
-test("settings from before the contexts move nothing while views.json has problems: its contexts are not yet what they will be", () => {
-  const prs = (id) => ({ id });
-  const unnamed = { sources: { github: { contexts: [{ projects: [], prs: prs("p") }, { owner: "o", prs: prs("q") }], prs: SHARED_PRS } } };
-  const twice = { sources: { github: { contexts: [{ owner: "o", projects: [sampleProject(1)], prs: prs("p") }, { owner: "o", prs: prs("z") }], prs: SHARED_PRS } } };
-  const refused = { problems: ["noch in der Form vor den Kontexten; erst views.json berichtigen, dann werden die Einstellungen umgestellt"] };
-  for (const [label, raw, id] of [["a context without owner", unnamed, "p"], ["a second context of one owner", twice, "z"]]) {
-    assert.deepEqual(board.settingsForContexts(raw, { sources: { github: { views: { [id]: { limit: 20 } } } } }), refused, label);
-    const read = board.readConfig(JSON.stringify(raw), settingsRead({ sources: { github: { views: { [id]: { limit: 20 } } } } }));
-    assert.deepEqual([read.settings, read.moving, read.errors.slice(-2)], [null, undefined, [`settings.json: ${refused.problems[0]}`, ALONE]], label);
-  }
-  const contexts = { sources: { azure: { contexts: [] }, github: { views: { p: {} } } } };
-  assert.deepEqual(board.settingsForContexts(unnamed, contexts), refused, "one problem, whatever else the settings hold");
-});
-
-test("settings from before the contexts with a value that has no place in them move nothing, and each such value is named", () => {
-  const base = JSON.parse(testConfig());
-  const cannot = (path, why) => `„${path.join(".")}“ lässt sich nicht auf die Kontexte umstellen: ${why}`;
-  const views = {
-    mine: { hide: ["Ready"] },
-    gone: { hide: [] },
-    prs: { colour: 1 },
-  };
-  const settings = { sources: { github: { views }, azure: { contexts: [{ prs: { project: "P" } }] } } };
-  assert.deepEqual(board.settingsForContexts(base, settings), { problems: [
-    cannot(["sources", "azure", "contexts"], 'die Teams stehen jetzt je Projekt in „sources.azure.contexts“ ({ "project", "teams" }); bitte von Hand übertragen'),
-    cannot(OLD_PATH("mine"), NO_PR_TAB("mine")),
-    cannot(OLD_PATH("gone"), NO_PR_TAB("gone")),
-    cannot(OLD_PATH("prs"), "„colour“ hat im Kontext sample-user keinen Platz"),
-  ] });
-  assert.deepEqual(board.settingsForContexts(base, { sources: { github: { views: { prs: { layout: "board" } } } } }), { problems: [cannot(OLD_PATH("prs"), "„layout“ hat im Kontext sample-user keinen Platz")] });
-  const azureNow = { sources: { azure: { contexts: { "Example Project": { teams: [{ team: "Example Team", views: ["backlog"] }] } } } } };
-  assert.equal(board.settingsForContexts(base, azureNow), null, "Azure contexts in the form with them move nothing");
-  assert.equal(board.settingsForContexts(base, { sources: { azure: { contexts: [{ project: "Example Project" }] } } }), null, "nor does a whole list of them");
-  assert.deepEqual(board.settingsForContexts(base, { sources: { azure: { contexts: [{ team: { project: "P", team: "T" } }] } } }).problems.length, 1, "an old team entry is named");
-  assert.deepEqual(board.settingsForContexts(base, { sources: { github: { views: [sampleView("mine")] } } }), { problems: [cannot(["sources", "github", "views"], "hier eine ganze Liste; bitte von Hand nach „sources.github.contexts“ übertragen")] });
-  assert.deepEqual(board.settingsForContexts(base, { sources: { github: { views: { prs: 5 } } } }), { problems: [cannot(OLD_PATH("prs"), "ist kein Objekt")] });
-  const twice = { sources: { github: { views: { prs: { name: "R" } }, contexts: { "sample-user": { prs: { name: "X" } } } } } };
-  assert.deepEqual(board.settingsForContexts(base, twice), { problems: [cannot(OLD_PATH("prs"), `„${CONTEXT_PATH("prs").join(".")}“ steht hier schon`)] });
-  assert.deepEqual(board.settingsForContexts(base, { sources: { github: { views: { prs: {} }, contexts: [] } } }), { problems: [cannot(["sources", "github", "contexts"], "hier eine ganze Liste")] });
-  const valueThere = { sources: { github: { views: { prs: { name: "R" } }, contexts: { "sample-user": 5 } } } };
-  assert.deepEqual(board.settingsForContexts(base, valueThere), { problems: [cannot(OLD_PATH("prs"), `„${CONTEXT_PATH("prs").join(".")}“: „sources.github.contexts.sample-user“ ist auf diesem Rechner ein Wert, kein Objekt`)] });
-});
-
-test("readConfig never applies settings from before the contexts: it names what cannot move, or that they are not moved yet, and shows views.json alone", () => {
-  const alone = board.readConfig(testConfig());
-  const pending = board.readConfig(testConfig(), settingsRead({ refreshMinutes: 9, sources: { github: { views: { prs: { name: "R" } } } } }));
-  assert.deepEqual([pending.config, pending.settings, pending.errors], [alone.config, null, ["settings.json hat noch die Form vor den Kontexten und ist nicht umgestellt; das nächste Lesen (r) versucht es noch einmal", ALONE]]);
-  assert.deepEqual(pending.moving, { settings: { refreshMinutes: 9, sources: { github: { contexts: { "sample-user": { prs: { name: "R" } } } } } }, moved: [[OLD_PATH("prs"), CONTEXT_PATH("prs")]] }, "with the move to write");
-  const stuck = board.readConfig(testConfig(), settingsRead({ sources: { github: { views: { gone: {} } } } }));
-  assert.deepEqual([stuck.config, stuck.errors, stuck.moving], [alone.config, [`settings.json: „sources.github.views.gone“ lässt sich nicht auf die Kontexte umstellen: ${NO_PR_TAB("gone")}`, ALONE], undefined]);
-});
-
 // ---- The top bar's contexts and tabs ----
 
-test("the contexts come grouped by source, GitHub first, each source's in views.json's order, each with its tabs in views.json's order and its PR tab last", () => {
+test("the contexts come grouped by source, GitHub first, each source's in the settings file's order, each with its tabs in the settings file's order and its PR tab last", () => {
   const config = sampleConfig();
   const contexts = board.contextsOf(config);
   assert.deepEqual(contexts.map((a) => [a.id, a.source, a.name]), [["github:sample-user", "github", "sample-user"], ["azure:Example Project", "azure", "Example Project"]]);
@@ -1363,14 +1118,14 @@ test("the source and the tabs a board kept before the contexts become the shown 
   assert.deepEqual(moves({ source: "azure" }), { set: [["context", "azure:Example Project"]], remove: ["source"] }, "the source's first context");
   assert.deepEqual(moves({ source: "azure", "tab:github": "github:prs" }), { set: [["tab:github:sample-user", "github:prs"], ["context", "azure:Example Project"]], remove: ["tab:github", "source"] }, "another source's tab names no context of this one");
   assert.deepEqual(moves({ source: "jira", "tab:azure": "azure:gone" }), { set: [], remove: ["tab:azure", "source"] }, "what names nothing goes");
-  assert.deepEqual(moves({ source: "jira", "tab:azure": "azure:gone", "tab:github": "github:prs" }, false), { set: [["tab:github:sample-user", "github:prs"]], remove: ["tab:github"] }, "unless views.json may have left it out");
+  assert.deepEqual(moves({ source: "jira", "tab:azure": "azure:gone", "tab:github": "github:prs" }, false), { set: [["tab:github:sample-user", "github:prs"]], remove: ["tab:github"] }, "unless the settings file may have left it out");
   assert.deepEqual(moves({ source: "github", context: "azure:Second", "tab:github": OTHER_TAB, "tab:github:sample-user": MINE_TAB }), { set: [], remove: ["tab:github", "source"] });
   assert.deepEqual(moves({ context: "azure:Second", "tab:azure:Second": "azure:prs:Second" }), { set: [], remove: [] });
   assert.deepEqual(moves({ source: "azure", "tab:azure": "github:prs" }), { set: [["tab:github:sample-user", "github:prs"], ["context", "azure:Example Project"]], remove: ["tab:azure", "source"] }, "a source's tab that names another source's context: the source's first");
-  assert.deepEqual(moves({ source: "azure", "tab:azure": "azure:team:Gone/Team" }, false), { set: [], remove: [] }, "while views.json may have left out the context of its tab, the source waits too");
+  assert.deepEqual(moves({ source: "azure", "tab:azure": "azure:team:Gone/Team" }, false), { set: [], remove: [] }, "while the settings file may have left out the context of its tab, the source waits too");
   assert.deepEqual(moves({ source: "azure", "tab:azure": "azure:team:Gone/Team" }), { set: [["context", "azure:Example Project"]], remove: ["tab:azure", "source"] });
   assert.deepEqual(moves({ source: "azure" }, false), { set: [["context", "azure:Example Project"]], remove: ["source"] }, "a source without a tab needs none");
-  assert.deepEqual(moves({ source: "azure", "tab:azure": "azure:prs:Second" }, false), { set: [["tab:azure:Second", "azure:prs:Second"], ["context", "azure:Second"]], remove: ["tab:azure", "source"] }, "a source whose tab names its context moves while views.json has problems too");
+  assert.deepEqual(moves({ source: "azure", "tab:azure": "azure:prs:Second" }, false), { set: [["tab:azure:Second", "azure:prs:Second"], ["context", "azure:Second"]], remove: ["tab:azure", "source"] }, "a source whose tab names its context moves while the settings file has problems too");
   assert.deepEqual(moves({ view: "prs", source: "azure", "tab:azure": "azure:team:Gone/Team" }, false), { set: [["tab:github:sample-user", "github:prs"]], remove: ["view"] }, "the old view goes beside a source stored for itself, even one that waits");
 });
 
@@ -1381,12 +1136,12 @@ test("the shown view a board kept before the top bar (\"view\", a GitHub view's 
   assert.deepEqual(moves({ view: "prs", source: "azure", "tab:github": MINE_TAB }), {
     set: [["tab:github:sample-user", MINE_TAB], ["context", AZURE_CONTEXT]], remove: ["tab:github", "source", "view"],
   }, "a source and a tab chosen since stay");
-  assert.deepEqual(moves({ view: "gone" }, false), { set: [], remove: [] }, "a view views.json may have left out waits");
+  assert.deepEqual(moves({ view: "gone" }, false), { set: [], remove: [] }, "a view the settings file may have left out waits");
   assert.deepEqual(moves({ view: "gone" }), { set: [["context", GITHUB_CONTEXT]], remove: ["view"] });
   assert.deepEqual(moves({ view: 5 }), { set: [], remove: [] });
 });
 
-test("a remembered choice falls back to the first one when views.json no longer has it", () => {
+test("a remembered choice falls back to the first one when the settings file no longer has it", () => {
   const list = [{ id: "a" }, { id: "b" }];
   assert.deepEqual([board.pick(list, "b"), board.pick(list, "gone"), board.pick(list, null), board.pick([], "a")], [list[1], list[0], list[0], null]);
   const team = { views: ["sprint", "backlog"] };
@@ -1423,7 +1178,7 @@ test("each tab shows one view, with an id and a kind; an Azure view's kind says 
   assert.equal(board.kindOf({ source: "jira", layout: "board" }), null);
 });
 
-test("a project's view carries what views.json gives its project (limit, start, this view's hidden columns) and its own settings path; the view that learns the views none", () => {
+test("a project's view carries what the settings file gives its project (limit, start, this view's hidden columns) and its own settings path; the view that learns the views none", () => {
   const raw = JSON.parse(testConfig({ start: {} }));
   Object.assign(ghProject(raw, 7), { limit: 300, start: { message: "P {number}" }, views: { 1: { hide: ["Done"] }, 2: { hide: ["Ready"] } } });
   const config = board.readConfig(JSON.stringify(raw)).config;
@@ -1456,6 +1211,16 @@ test("a stored hidden set of the view that learns a project's views, which has n
   assert.deepEqual(views.map((v) => v.id), [`${MINE_TAB}:first`, `${OTHER_TAB}:first`]);
   const { moves, drop } = board.storedHiddenMoves(views, () => ({ hide: ["Ready"], show: [] }), () => null);
   assert.deepEqual([moves, drop.map((v) => v.id)], [[], views.map((v) => v.id)]);
+});
+
+test("a stored hidden set of a view whose hide the file sets is dropped, and named where it would have changed the list", () => {
+  const view = githubView();
+  const entries = { a: { hide: ["Ready"], show: [] }, b: { hide: [], show: [] } };
+  const views = [{ ...view, id: "a" }, { ...view, id: "b" }];
+  const { moves, drop, overruled } = board.storedHiddenMoves(views, (v) => entries[v.id], () => true);
+  assert.deepEqual([moves, drop.map((v) => v.id), overruled.map((v) => v.id)], [[], ["a", "b"], ["a"]]);
+  assert.deepEqual(board.storedHiddenMoves(views, (v) => entries[v.id], () => false).overruled, [], "the file does not set it: none");
+  assert.equal(board.overruledHidden([{ name: "A" }, { name: "B" }], "f"), "Die früher gespeicherten ausgeblendeten Spalten der Ansichten „A“, „B“ sind verworfen: f setzt sie schon");
 });
 
 test("toggling gives the view's whole hide with the column added or taken out; a column that takes no drops gives none", () => {
@@ -1748,7 +1513,7 @@ test("a part missing from GitHub's answers is explained by the error at its path
   assert.throws(project({ repositoryOwner: null }), { message: "GitHub kennt „sample-user“ nicht" });
   assert.throws(project({ repositoryOwner: null }, [{ type: "FORBIDDEN", path: ["repositoryOwner"], message: "blocked" }]), { message: "GitHub: blocked" });
   const notFound = json("github-not-found.json");
-  assert.throws(() => board.parseGithubProject(notFound, view, notFound.errors), { message: "Projekt 7 von sample-user nicht gefunden – „number“ in views.json prüfen" });
+  assert.throws(() => board.parseGithubProject(notFound, view, notFound.errors), { message: "Projekt 7 von sample-user nicht gefunden – „number“ in lasso/settings.json prüfen" });
   const saml = "Resource protected by organization SAML enforcement. You must grant your OAuth token access to this organization.";
   assert.throws(project({ repositoryOwner: { projectV2: null } }, [{ type: "FORBIDDEN", path: ["repositoryOwner", "projectV2"], message: saml }]),
     { message: `Projekt 7 von sample-user: ${saml}` });
@@ -2309,11 +2074,11 @@ test("a section missing from GitHub's answer is an error, explained by the error
 
 // ---- PR list: whether the viewer has to act ----
 
-// The PR view of the shipped views.json, its three sections.
-const shippedListView = () => githubTabs(board.readConfig(shippedConfig()).config).find((v) => v.layout === "list");
-// github-list-attention.json as the shipped PR view reads it, and the rows
+// The PR view of the settings fixture, its three sections.
+const fixtureListView = () => githubTabs(board.readConfig(settingsFixture()).config).find((v) => v.layout === "list");
+// github-list-attention.json as the fixture's PR view reads it, and the rows
 // of its sections by number.
-const attentionList = (data = json("github-list-attention.json"), view = shippedListView(), errors = []) => board.parseGithubList(data, view, errors);
+const attentionList = (data = json("github-list-attention.json"), view = fixtureListView(), errors = []) => board.parseGithubList(data, view, errors);
 const attentionOf = (list) => list.sections.map((s) => s.rows.map((r) => [r.number, r.attention, r.waiting]));
 // The answer's pull request `number`, to change before it is read.
 const attentionPr = (data, number) => ["s0", "s1", "s2"].flatMap((s) => data.data[s].nodes).find((n) => n?.number === number);
@@ -2322,13 +2087,13 @@ const attentionPr = (data, number) => ["s0", "s1", "s2"].flatMap((s) => data.dat
 function reasonsWith(number, change, errors = []) {
   const data = json("github-list-attention.json");
   change(attentionPr(data, number), data);
-  const row = attentionList(data, shippedListView(), errors).sections.flatMap((s) => s.rows).find((r) => r.number === number);
+  const row = attentionList(data, fixtureListView(), errors).sections.flatMap((s) => s.rows).find((r) => r.number === number);
   return [row.attention, row.waiting, row.unread];
 }
 const UNREAD = board.UNREAD;
 
 test("the PR list reads what tells whether the viewer has to act: mergeable, the last 5 reviews of the login it is given, pending ones left out, with their state, text, time, author, commit and first 10 comments with what each replies to, the first 10 review threads with their last 10 comments' authors and times; without a login, anyone's reviews; a pull request a level down reads none of them, only the head commit's oid beside its checks", () => {
-  const args = board.githubListArgs(shippedListView(), "sample-user");
+  const args = board.githubListArgs(fixtureListView(), "sample-user");
   const doc = args.find((a) => a.startsWith("query=")).replace(/\s+/g, " ");
   assert.match(doc, /^query=query\(\$login: String, \$q0: String!, \$q1: String!, \$q2: String!\) \{ viewer \{ login \} /);
   assert.match(doc, / mergeable reviews\(last: 5, author: \$login, states: \[APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED\]\) \{ nodes \{ state body submittedAt author \{ login \} commit \{ oid \} comments\(first: 10\) \{ totalCount nodes \{ replyTo \{ id \} \} \} \} \} /);
@@ -2338,7 +2103,7 @@ test("the PR list reads what tells whether the viewer has to act: mergeable, the
   assert.equal((doc.match(/reviewThreads\(/g) ?? []).length, 3, "in each of the three searches");
   assert.equal((doc.match(/ reviews\(/g) ?? []).length, 3, "in each of the three searches");
   assert.deepEqual(args.slice(4, 6), ["-f", "login=sample-user"]);
-  assert.deepEqual(board.githubListArgs(shippedListView(), null).slice(4, 6), ["-f", `q0=${shippedListView().sections[0].query}`], "without a login, no variable for it");
+  assert.deepEqual(board.githubListArgs(fixtureListView(), null).slice(4, 6), ["-f", `q0=${fixtureListView().sections[0].query}`], "without a login, no variable for it");
   assert.deepEqual(board.githubViewerArgs(), ["api", "graphql", "-f", "query=query { viewer { login } }"]);
   const level = board.githubPullRequestArgs({ repo: "sample-user/tender", number: 1 })[3];
   assert.doesNotMatch(level, /mergeable| reviews\(|reviewThreads/);
@@ -2542,7 +2307,7 @@ test("what the list could not read whole on someone else's pull request is unrea
 test("reviews read for another login than the answer names are unread on someone else's pull request, also where that login gave none; one's own keep theirs, and the login the answer names or none reads them", () => {
   const data = json("github-list-attention.json");
   ["s0", "s1", "s2"].forEach((s) => data.data[s].nodes.forEach((pr) => (pr.reviews.nodes = [])));
-  const rows = (login) => board.parseGithubList(clone(data), shippedListView(), [], { login }).sections.flatMap((s) => s.rows);
+  const rows = (login) => board.parseGithubList(clone(data), fixtureListView(), [], { login }).sections.flatMap((s) => s.rows);
   const switched = rows("sample-other");
   assert.deepEqual(switched.filter((r) => r.author !== "sample-user").map((r) => [r.number, r.unread, r.waiting]).sort(([a], [b]) => a - b),
     [101, 102, 103, 104, 105, 106, 301, 302, 303].map((n) => [n, [UNREAD.reviews], false]));
@@ -2573,7 +2338,7 @@ test("on one's own pull request the viewer has to act on changes requested, thre
   const lostRow = (errors) => {
     const data = json("github-list-attention.json");
     noRollup(attentionPr(data, 201));
-    return attentionList(data, shippedListView(), errors).sections[1].rows.find((r) => r.number === 201).checks;
+    return attentionList(data, fixtureListView(), errors).sections[1].rows.find((r) => r.number === 201).checks;
   };
   assert.deepEqual([lostRow(lost).state, lostRow(lost).short, lostRow(lost).text], ["unread", "?", "Checks nicht gelesen"]);
   assert.deepEqual([lostRow([]).state, lostRow([]).short], ["none", "—"], "without an error: no checks");
@@ -2620,18 +2385,18 @@ test("without the viewer's login no row asks anything of anyone, only a row's er
   attentionPr(data, 303).reviewThreads.nodes.push({ isResolved: false, comments: { nodes: [{ author: null }, { author: { login: "sample-contributor" } }] } });
   attentionPr(data, 301).reviewThreads = null;
   const errors = [{ path: ["s2", "nodes", 0, "reviews"], message: "Reviews are hidden" }];
-  assert.deepEqual(attentionList(data, shippedListView(), errors).sections.map((s) => s.rows.map((r) => [r.number, r.attention.length, r.waiting, r.unread.length])), [
+  assert.deepEqual(attentionList(data, fixtureListView(), errors).sections.map((s) => s.rows.map((r) => [r.number, r.attention.length, r.waiting, r.unread.length])), [
     [[103, 0, false, 0], [101, 0, false, 0], [102, 0, false, 0], [104, 0, false, 0], [105, 0, false, 0], [106, 0, false, 0]],
     [[203, 0, false, 0], [201, 0, false, 0], [202, 0, false, 0]], [[301, 0, false, 1], [302, 0, false, 0], [303, 0, false, 0]],
   ], "301's error stays with its row; its missing threads tell nothing without the viewer");
-  assert.deepEqual(attentionList(data, shippedListView(), errors).warnings, [], "and is no warning");
+  assert.deepEqual(attentionList(data, fixtureListView(), errors).warnings, [], "and is no warning");
 });
 
 test("a pull request a search that asks for one's review found is asked for it, whichever section holds it; a duplicate's errors stay warnings", () => {
   const data = json("github-list-attention.json");
   const team = attentionPr(data, 105);
   // Geprüft first: 105 is found by it and, after it, by Zu prüfen.
-  const view = { ...shippedListView(), sections: [2, 0, 1].map((i) => shippedListView().sections[i]) };
+  const view = { ...fixtureListView(), sections: [2, 0, 1].map((i) => fixtureListView().sections[i]) };
   const answer = { data: { viewer: data.data.viewer, s0: { issueCount: 4, nodes: [team, ...data.data.s2.nodes.slice(0, 3)] }, s1: data.data.s0, s2: data.data.s1 } };
   const errors = [{ path: ["s1", "nodes", 4, "reviews"], message: "A duplicate's error" }];
   const list = board.parseGithubList(answer, view, errors);
@@ -2654,13 +2419,13 @@ test("a pull request GitHub sent as null for an error at its path is not read, w
     { path: ["s1", "edges", 1], message: "Not at a row" },
   ];
   attentionPr(data, 302).reviews = null;
-  const list = attentionList(data, shippedListView(), errors);
+  const list = attentionList(data, fixtureListView(), errors);
   const mine = list.sections[1];
   assert.deepEqual([mine.notRead, mine.skipped, mine.rows.map((r) => r.number)], [["Timeout on reviewThreads"], 1, [201, 202]]);
   assert.deepEqual(list.sections.map((s) => s.notRead.length), [0, 1, 0]);
   assert.deepEqual(list.sections[2].rows.find((r) => r.number === 302).unread, ["Reviews are hidden", UNREAD.reviews]);
   assert.deepEqual(list.warnings, ["Something else", "Not at a row"], "an error elsewhere in a search, beside an index, is no row's");
-  assert.deepEqual(board.SHAPES.prs.warnings(shippedListView(), list), ["1 Treffer in „Meine“ sind keine Pull Requests", "1 Treffer in „Meine“ nicht gelesen: Timeout on reviewThreads"]);
+  assert.deepEqual(board.SHAPES.prs.warnings(fixtureListView(), list), ["1 Treffer in „Meine“ sind keine Pull Requests", "1 Treffer in „Meine“ nicht gelesen: Timeout on reviewThreads"]);
 });
 
 test("a section's rows the viewer has to act on come first, each part in GitHub's order; a pull request two searches find stays in the first, so a review still asked for leaves it out of Geprüft", () => {
@@ -2674,14 +2439,7 @@ test("a section's rows the viewer has to act on come first, each part in GitHub'
   assert.deepEqual(attentionList(data).sections[0].rows.map((r) => r.number), [106, 105, 104, 102, 101, 103, 301], "rows to act on keep their order, and so do the others");
 });
 
-test("the shipped views.json's PR view searches what one is asked to review, one's own, and the open pull requests one reviewed and did not open, in blue, violet and teal", () => {
-  const view = shippedListView();
-  assert.deepEqual(view.sections.map((s) => [s.name, s.tone]), [["Zu prüfen", "blue"], ["Meine", "violet"], ["Geprüft", "teal"]]);
-  assert.match(view.sections[2].query, /^is:pr is:open archived:false reviewed-by:@me -author:@me$/);
-  assert.deepEqual(attentionList().sections.map((s) => s.color), ["ansi4", "ansi5", "ansi6"]);
-});
-
-test("a list section takes the tone views.json gives it, one of copper's hues but orange, else the next by its place of blue, violet, teal, green, yellow, red that no other section sets; any other tone, and any other key, is named as an error", () => {
+test("a list section takes the tone the settings file gives it, one of copper's hues but orange, else the next by its place of blue, violet, teal, green, yellow, red that no other section sets; any other tone, and any other key, is named as an error", () => {
   const list = (sections) => board.validateConfig({ sources: { github: { contexts: [{ owner: "o", prs: { id: "l", name: "L" } }], prs: { sections } } } });
   const s = (name, tone) => ({ name, query: "is:pr", ...(tone === undefined ? {} : { tone }) });
   const tones = (sections) => githubTabs(list(sections).config)[0].sections.map((x) => x.tone);
@@ -2696,7 +2454,7 @@ test("a list section takes the tone views.json gives it, one of copper's hues bu
   assert.deepEqual(Object.keys(board.SECTION_TONES), ["red", "green", "yellow", "blue", "violet", "teal"]);
   assert.deepEqual(board.SECTION_TONE_ORDER.map((n) => board.SECTION_TONES[n]), ["ansi4", "ansi5", "ansi6", "ansi2", "ansi3", "ansi1"]);
   assert.deepEqual(board.parseGithubList(json("github-list.json"), listView()).sections.map((x) => x.color), ["ansi4", "ansi5"], "the test views set none");
-  assert.deepEqual(board.parseGithubList(answer, { sections: [s("H")] }).sections.map((x) => x.color), ["muted"], "a view not read from views.json: muted");
+  assert.deepEqual(board.parseGithubList(answer, { sections: [s("H")] }).sections.map((x) => x.color), ["muted"], "a view not read from the settings file: muted");
   const bad = list([s("A", "Blue"), s("B", 4), s("C", "constructor"), s("D", "orange"), { ...s("E", "teal"), tones: "blue" }]);
   const why = '„tone“ ist "red", "green", "yellow", "blue", "violet" oder "teal"';
   assert.deepEqual(bad.errors.slice(0, 5), [
@@ -2719,7 +2477,7 @@ test("pull requests with more review threads than the list read are read again, 
   const data = json("github-list-attention.json");
   const node = cutThreads(data, 102, 12, [...resolvedThreads(11), waitingThread]);
   attentionPr(data, 302).reviewThreads.totalCount = attentionPr(data, 302).reviewThreads.nodes.length;
-  const view = shippedListView();
+  const view = fixtureListView();
   assert.deepEqual(board.moreThreadIds(data, view), [node.id], "102, in two sections: once");
   assert.deepEqual(board.moreThreadIds(json("github-list-attention.json"), view), [], "none with more");
   const unreadThreads = json("github-list-attention.json");
@@ -2736,7 +2494,7 @@ test("pull requests with more review threads than the list read are read again, 
 });
 
 test("the follow-up's threads carry their comments' times: a thread among them replied to before one's latest review asks nothing, one replied to or published after it does", () => {
-  const view = shippedListView();
+  const view = fixtureListView();
   const read = (at, published) => {
     const data = json("github-list-attention.json");
     const node = cutThreads(data, 102, 12, [...resolvedThreads(11), timedThread(["sample-user", "2026-11-19T09:00:00Z"], ["sample-contributor", at, published])]);
@@ -2753,7 +2511,7 @@ test("where the follow-up for more threads fails, or does not send a pull reques
     const data = json("github-list-attention.json");
     return { data, node: cutThreads(data, 102, 12, resolvedThreads(12)) };
   };
-  const view = shippedListView();
+  const view = fixtureListView();
   const at102 = ["s0", "nodes", 2, "reviewThreads"];
   const cases = [
     ["a failed call", (d, n) => board.addThreads(d, view, [n.id], null, [], "GitHub nicht erreichbar: x"), "GitHub nicht erreichbar: x"],
@@ -2819,11 +2577,11 @@ test("a pull request with an unread notification has „ungelesen“ as its firs
   nameless.data.viewer = null;
   assert.deepEqual(rows(board.parseGithubList(nameless, listView(), [], { notified: notified() })),
     [[[2820, ["ungelesen"]]], [[808, ["ungelesen"]], [1921, []], [77, []]]], "without the viewer, the other reasons go, not it");
-  const ready = attentionList(json("github-list-attention.json"), shippedListView()).sections[1].rows.find((r) => r.attention.includes("bereit zum Mergen"));
-  const both = board.parseGithubList(json("github-list-attention.json"), shippedListView(), [], { notified: notifiedOf("sample-user/tender", ready.number) });
+  const ready = attentionList(json("github-list-attention.json"), fixtureListView()).sections[1].rows.find((r) => r.attention.includes("bereit zum Mergen"));
+  const both = board.parseGithubList(json("github-list-attention.json"), fixtureListView(), [], { notified: notifiedOf("sample-user/tender", ready.number) });
   assert.deepEqual(both.sections[1].rows.find((r) => r.number === ready.number).attention, ["ungelesen", "bereit zum Mergen"], "beside the others");
   const waits = attentionList().sections.flatMap((s) => s.rows).find((r) => r.waiting);
-  const marked = board.parseGithubList(json("github-list-attention.json"), shippedListView(), [], { notified: notifiedOf("sample-user/tender", waits.number) })
+  const marked = board.parseGithubList(json("github-list-attention.json"), fixtureListView(), [], { notified: notifiedOf("sample-user/tender", waits.number) })
     .sections.flatMap((s) => s.rows).find((r) => r.number === waits.number);
   assert.deepEqual([marked.attention, marked.waiting], [["ungelesen"], false], "in place of waiting for its author");
 });
@@ -3605,7 +3363,7 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-// The UI tests' own views.json: on Azure a team and its project's pull
+// The UI tests' own settings file: on Azure a team and its project's pull
 // requests, and on GitHub two projects and the PR tab. hide: the hidden
 // columns of the first project's view 1; repos: more repos entries.
 function testConfig({ start = {}, hide = ["Backlog", "Done"], repos = {} } = {}) {
@@ -3866,21 +3624,23 @@ function fakeHost({
       calls.push({ tool, args, options, ...d });
       return d.promise;
     },
-    // views.json is `config`; any other file is in `files` (path → text, or
-    // the Error reading it throws), which writeTextFile writes as herdr's
-    // does: only where the file still holds `expected` (null: there is
-    // none). `failWrite` makes it fail.
+    // The settings file (SETTINGS_PATH) is `config`; any other file is in
+    // `files`; each a text, null for none, or the Error reading it throws.
+    // writeTextFile writes them as herdr's does: only where the file still
+    // holds `expected` (null: there is none). `failWrite` makes it fail.
     files: { ...files },
     failWrite,
     readTextFile: async (path) => {
-      if (path.endsWith("/views.json")) return host.config;
-      if (host.files[path] instanceof Error) throw host.files[path];
-      return host.files[path] ?? null;
+      const now = path === SETTINGS_PATH ? host.config : host.files[path];
+      if (now instanceof Error) throw now;
+      return now ?? null;
     },
     writeTextFile: async (path, text, expected) => {
       if (host.failWrite) throw host.failWrite;
-      if ((host.files[path] ?? null) !== expected) throw new Error(HERDR_STALE);
-      host.files[path] = text;
+      const own = path === SETTINGS_PATH;
+      if (((own ? host.config : host.files[path]) ?? null) !== expected) throw new Error(HERDR_STALE);
+      if (own) host.config = text;
+      else host.files[path] = text;
       return null;
     },
     appHome: () => "/fake-home",
@@ -4185,20 +3945,20 @@ const isBoardCall = (args) => args.some((a) => String(a).includes("projectV2(num
 const isRelatedCall = (args) => args.some((a) => String(a).includes("closedByPullRequestsReferences"));
 const confirmed = (id) => ok(JSON.stringify({ data: { updateProjectV2ItemFieldValue: { projectV2Item: { id } } } }));
 
-test("UI: on the shipped views.json, with nothing remembered, the board opens on GitHub, its first project's first view", async () => {
-  const { b, host } = await bootBoard({ config: shippedConfig(), stored: {} });
-  const shipped = JSON.parse(shippedConfig()).sources.github.contexts[0];
-  const tab = board.projectTabId(shipped.owner, shipped.projects[0].number);
+test("UI: on the settings fixture, with nothing remembered, the board opens on GitHub, its first project's first view", async () => {
+  const { b, host } = await bootBoard({ config: settingsFixture(), stored: {} });
+  const own = JSON.parse(settingsFixture()).sources.github.contexts[0];
+  const tab = board.projectTabId(own.owner, own.projects[0].number);
   assert.deepEqual([b.context().source, b.tab().id, b.view().id], ["github", tab, `${tab}:1`]);
-  assert.deepEqual([host.projectAsks, host.open("gh").length], [[shipped.projects[0].number], 1], "and loads it: its views, then its first view's items");
+  assert.deepEqual([host.projectAsks, host.open("gh").length], [[own.projects[0].number], 1], "and loads it: its views, then its first view's items");
   const contexts = board.contextsOf(b.config);
   assert.deepEqual(byId(b.render(), "context").kids.map((k) => k.with.id[0]), [
     "context-source-github", `context-${contexts[0].id}`, "context-rule-azure", "context-source-azure", ...contexts.slice(1).map((a) => `context-${a.id}`),
   ], "the switch's order: the source's name before its contexts, a rule between two sources");
 });
 
-test("UI: on the shipped views.json with Azure remembered, the board opens on its team's Sprint and reads it with az, not gh", async () => {
-  const { b, host } = await bootBoard({ config: shippedConfig(), stored: { context: shippedContext("azure") } });
+test("UI: on the settings fixture with Azure remembered, the board opens on its team's Sprint and reads it with az, not gh", async () => {
+  const { b, host } = await bootBoard({ config: settingsFixture(), stored: { context: fixtureContext("azure") } });
   assert.deepEqual([b.context().source, b.tab().kind, b.tabViewOf(b.tab())], ["azure", "team", "sprint"]);
   assert.deepEqual(b.tabs().map((c) => c.kind).slice(0, 2), ["team", "prs"]);
   assert.deepEqual([host.calls, host.asked.map((a) => a.tool)], [[], ["az"]], "az is asked for (and not found here), gh is not");
@@ -4206,12 +3966,12 @@ test("UI: on the shipped views.json with Azure remembered, the board opens on it
   assert.ok(host.focusCalls > 0);
 });
 
-test("UI: on the shipped views.json the GitHub source loads its first view", async () => {
-  const { b, host } = await openBoard({ config: shippedConfig() });
+test("UI: on the settings fixture the GitHub source loads its first view", async () => {
+  const { b, host } = await openBoard({ config: settingsFixture() });
   const st = b.state(b.view().id);
   assert.equal(st.data.columns.length, 5);
   assert.equal(st.sel.key, "PVTI_rec4");
-  assert.deepEqual(b.tabs().map((c) => [c.kind, c.name]), [["project", `P${JSON.parse(shippedConfig()).sources.github.contexts[0].projects[0].number}`], ["issues", "Issues"], ["view", "PRs"]], "the project named as GitHub names it");
+  assert.deepEqual(b.tabs().map((c) => [c.kind, c.name]), [["project", `P${JSON.parse(settingsFixture()).sources.github.contexts[0].projects[0].number}`], ["issues", "Issues"], ["view", "PRs"]], "the project named as GitHub names it");
   assert.deepEqual(host.asked.filter((a) => a.tool === "az"), []);
 });
 
@@ -4822,7 +4582,7 @@ test("UI: the command menu offers no „Spalte ausblenden“ on the column witho
   assert.ok(entries.some(([name]) => name === "Spalten…"), "the column menu it does offer");
   await press(b, cx, "escape");
   assert.equal(memory.has(board.hiddenKey(MINE)), false);
-  assert.equal(host.files[MACHINE_FILE], undefined);
+  assert.equal(host.config, testConfig());
   assert.equal(st().data.columns[0].hidden, false);
   assert.equal(host.open("gh").length, 0, "no refresh");
 });
@@ -4831,8 +4591,8 @@ test("UI: a click on a hidden column's name shows it; where the settings cannot 
   const { b, cx, st, host } = await openBoard({ failWrite: new Error("Permission denied") });
   await click(b, cx, "show-opt-done");
   assert.ok(host.open("gh").at(-1).args.includes('filter=assignee:@me -status:"Backlog"'), "the refresh asks for Done again");
-  assert.deepEqual(b.notice, { text: `${MACHINE_FILE} nicht gespeichert: Permission denied`, level: "error" });
-  assert.equal(host.files[MACHINE_FILE], undefined);
+  assert.deepEqual(b.notice, { text: `${SETTINGS_PATH} nicht gespeichert: Permission denied`, level: "error" });
+  assert.equal(host.config, testConfig());
   assert.equal(st().hidden.has("Done"), true);
   assert.deepEqual(texts(byId(b.render(), "hidden-columns")), ["ausgeblendet:", "Backlog", "Done"]);
   await host.answer("gh", ok(fixture("github-board.json")));
@@ -4870,78 +4630,85 @@ test("UI: with every column hidden the board says how to show one", async () => 
   assert.equal(st().detail, false);
 });
 
-test("UI: the board reads this machine's settings at the start and on r; a view's hidden columns come from there", async () => {
-  const { b, cx, host, st } = await openBoard({ files: { [MACHINE_FILE]: JSON.stringify(mineHidden(["Ready"])) } });
+test("UI: the board reads the settings file at the start and on r; a view's hidden columns come from there", async () => {
+  const { b, cx, host, st } = await openBoard({ config: configWith([[MINE_HIDE, ["Ready"]]]) });
   assert.deepEqual([...st().hidden], ["Ready"]);
   assert.deepEqual(texts(byId(b.render(), "hidden-columns")), ["ausgeblendet:", "Ready"]);
-  host.files[MACHINE_FILE] = JSON.stringify(mineHidden(["Done"]));
+  host.config = configWith([[MINE_HIDE, ["Done"]]]);
   await press(b, cx, "r");
   assert.deepEqual([...st().hidden], ["Done"]);
   assert.ok(host.open("gh").at(-1).args.includes('filter=assignee:@me -status:"Done"'));
 });
 
-test("UI: an r that cannot read views.json says so, keeps the config read before and reads the shown view again", async () => {
-  const { b, cx, host } = await openBoard({ files: { [MACHINE_FILE]: JSON.stringify({ refreshMinutes: 4 }) } });
-  const read = host.readTextFile;
-  host.readTextFile = (path) => (path.endsWith("/views.json") ? Promise.reject(new Error("Permission denied")) : read(path));
+test("UI: an r that cannot read the settings file says so, keeps the config read before, refuses a change and reads the shown view again", async () => {
+  const { b, cx, host } = await openBoard({ config: configWith([[["refreshMinutes"], 4]]) });
+  const kept = host.config;
+  host.config = new Error("Permission denied\nmore");
   const reads = host.open("gh").length;
   await press(b, cx, "r");
-  assert.deepEqual(b.configErrors, ["views.json ließ sich nicht lesen: Permission denied"]);
+  assert.deepEqual(b.configErrors, [`${SETTINGS_PATH} ließ sich nicht lesen: Permission denied`]);
+  assert.ok(texts(b.render()).includes(b.configErrors[0]), "the banner shows it");
   assert.equal(b.config.refreshMinutes, 4);
   assert.equal(host.open("gh").length, reads + 1);
+  assert.equal(await b.changeSetting(["refreshMinutes"], 5, cx), false);
+  assert.deepEqual(b.notice, { text: `Nicht geändert: ${SETTINGS_PATH} ließ sich nicht lesen: Permission denied`, level: "error" });
+  host.config = kept;
+  await press(b, cx, "r");
+  assert.deepEqual([b.configErrors, b.config.refreshMinutes], [[], 4], "read again");
 });
 
-test("UI: hiding or showing a column writes the view's whole hide into this machine's settings at once, not into the browser storage", async () => {
+test("UI: hiding or showing a column writes the view's whole hide into the settings file at once, not into the browser storage", async () => {
   const { b, cx, host, st } = await openBoard();
   st().sel = { col: 1, key: "PVTI_rec1" };
   await runCommand(b, cx, "Spalte ausblenden: In progress");
-  assert.deepEqual(JSON.parse(host.files[MACHINE_FILE]), mineHidden(["Backlog", "Done", "In progress"]));
-  assert.equal(b.origin(MINE_HIDE), "dieser Rechner");
+  assert.deepEqual(JSON.parse(host.config), fileWith([[MINE_HIDE, ["Backlog", "Done", "In progress"]]]));
+  assert.ok(host.config.endsWith("}\n"), "written as settingsText writes it");
   await click(b, cx, "show-opt-done");
-  assert.deepEqual(JSON.parse(host.files[MACHINE_FILE]), mineHidden(["Backlog", "In progress"]));
+  assert.deepEqual(JSON.parse(host.config), fileWith([[MINE_HIDE, ["Backlog", "In progress"]]]));
   assert.deepEqual([...st().hidden], ["Backlog", "In progress"]);
   assert.deepEqual([...memory.keys()].filter((k) => k.startsWith("hidden:")), []);
 });
 
-test("UI: a reset takes this machine's entry out of the file, and views.json's hide applies again", async () => {
-  const { b, cx, host, st } = await openBoard({ files: { [MACHINE_FILE]: JSON.stringify({ refreshMinutes: 4, ...mineHidden([]) }) } });
-  assert.deepEqual([...st().hidden], []);
+test("UI: whether the file sets a value: a view's hide the file has, and none after a reset takes it out; the view then hides nothing", async () => {
+  const { b, cx, host, st } = await openBoard({ config: configWith([[["refreshMinutes"], 4]]) });
+  assert.deepEqual([b.isSet(MINE_HIDE), b.isSet([...PROJECTS, "8", "limit"]), b.isSet(["refreshMinutes"]), b.isSet(["start", "machine"])], [true, false, true, false]);
   assert.equal(await b.changeSetting(MINE_HIDE, undefined, cx), true);
-  assert.deepEqual(JSON.parse(host.files[MACHINE_FILE]), { refreshMinutes: 4 });
-  assert.equal(b.origin(MINE_HIDE), "views.json");
-  assert.deepEqual([...st().hidden], ["Backlog", "Done"]);
+  assert.deepEqual(JSON.parse(host.config), fileWith([[["refreshMinutes"], 4], [MINE_HIDE, undefined]]));
+  assert.equal(b.isSet(MINE_HIDE), false);
+  assert.deepEqual([...st().hidden], []);
   await settle();
-  assert.ok(host.open("gh").at(-1).args.includes('filter=assignee:@me -status:"Backlog","Done"'), "read again without them");
+  assert.ok(host.open("gh").at(-1).args.includes("filter=assignee:@me"), "read again without them");
 });
 
 test("UI: changes made one after the other are written one after the other, each over what the file holds then", async () => {
   const { b, cx, host } = await openBoard();
-  host.files[MACHINE_FILE] = JSON.stringify({ start: { machine: "server" } });
+  host.config = configWith([[["start", "machine"], "server"]]);
   const expected = [];
   const write = host.writeTextFile;
   host.writeTextFile = (path, text, old) => (expected.push(old), write(path, text, old));
   assert.deepEqual(await Promise.all([b.changeSetting(["start", "agent"], "codex", cx), b.changeSetting(["refreshMinutes"], 4, cx)]), [true, true]);
-  assert.deepEqual(JSON.parse(host.files[MACHINE_FILE]), { start: { machine: "server", agent: "codex" }, refreshMinutes: 4 });
-  assert.deepEqual(expected.map((text) => JSON.parse(text)), [{ start: { machine: "server" } }, { start: { machine: "server", agent: "codex" } }]);
+  const machine = [["start", "machine"], "server"];
+  assert.deepEqual(JSON.parse(host.config), fileWith([machine, [["start", "agent"], "codex"], [["refreshMinutes"], 4]]));
+  assert.deepEqual(expected.map((text) => JSON.parse(text)), [fileWith([machine]), fileWith([machine, [["start", "agent"], "codex"]])]);
   assert.deepEqual([b.config.start, b.config.refreshMinutes], [{ agent: "codex", message: "/work {number}", review: "/look {number}", machine: "server" }, 4]);
 });
 
-const CHANGED = `${MACHINE_FILE} nicht gespeichert: die Datei hat sich inzwischen geändert; bitte die Änderung noch einmal machen`;
+const CHANGED = `${SETTINGS_PATH} nicht gespeichert: die Datei hat sich inzwischen geändert; bitte die Änderung noch einmal machen`;
 
 test("UI: a write the file refuses, as it changed since the board read it, is said in German, the file read again and what it holds kept", async () => {
   for (const refusal of [HERDR_STALE, HERDR_STALE_SAVING]) {
-    const { b, cx, host, st } = await openBoard({ files: { [MACHINE_FILE]: "{}\n" } });
+    const { b, cx, host, st } = await openBoard();
     const write = host.writeTextFile;
-    const other = `${JSON.stringify({ refreshMinutes: 9, ...mineHidden(["Backlog", "Done", "Ready"]) })}\n`;
+    const other = `${configWith([[["refreshMinutes"], 9], [MINE_HIDE, ["Backlog", "Done", "Ready"]]])}\n`;
     host.writeTextFile = async (path, text, old) => {
-      host.files[path] = other;
+      host.config = other;
       host.writeTextFile = write;
       if (refusal === HERDR_STALE_SAVING) throw new Error(refusal);
       return write(path, text, old);
     };
     st().sel = { col: 1, key: "PVTI_rec1" };
     await runCommand(b, cx, "Spalte ausblenden: In progress");
-    assert.equal(host.files[MACHINE_FILE], other, "the other write stands");
+    assert.equal(host.config, other, "the other write stands");
     assert.deepEqual(b.notice, { text: CHANGED, level: "error" }, refusal);
     assert.equal(b.config.refreshMinutes, 9, "read again");
     assert.deepEqual([...st().hidden], ["Backlog", "Done", "Ready"], "the file's columns hidden, not those of the refused write");
@@ -4949,20 +4716,20 @@ test("UI: a write the file refuses, as it changed since the board read it, is sa
 });
 
 test("UI: a change made over the board's last read, where the file has changed at that path since, is not written: the board says so, reads the file again and its columns follow it", async () => {
-  const { b, cx, host, st } = await openBoard({ files: { [MACHINE_FILE]: JSON.stringify(mineHidden(["Ready"])) } });
-  const outside = JSON.stringify({ refreshMinutes: 9, ...mineHidden(["Ready", "Backlog"]) });
-  host.files[MACHINE_FILE] = outside;
+  const { b, cx, host, st } = await openBoard({ config: configWith([[MINE_HIDE, ["Ready"]]]) });
+  const outside = configWith([[["refreshMinutes"], 9], [MINE_HIDE, ["Ready", "Backlog"]]]);
+  host.config = outside;
   await click(b, cx, "show-opt-ready");
-  assert.equal(host.files[MACHINE_FILE], outside, "the outside edit stands");
+  assert.equal(host.config, outside, "the outside edit stands");
   assert.deepEqual(b.notice, { text: CHANGED, level: "error" });
   assert.equal(b.config.refreshMinutes, 9, "read again");
   assert.deepEqual([...st().hidden], ["Ready", "Backlog"]);
   await host.answer("gh", ok(fixture("github-board.json")));
   assert.ok(host.open("gh").at(-1).args.includes('filter=assignee:@me -status:"Ready","Backlog"'), "read again without the file's hidden columns");
   await host.answer("gh", ok(fixture("github-board.json")));
-  host.files[MACHINE_FILE] = JSON.stringify({ refreshMinutes: 2, ...mineHidden(["Ready", "Backlog"]) });
+  host.config = configWith([[["refreshMinutes"], 2], [MINE_HIDE, ["Ready", "Backlog"]]]);
   await click(b, cx, "show-opt-backlog");
-  assert.deepEqual(JSON.parse(host.files[MACHINE_FILE]), { refreshMinutes: 2, ...mineHidden(["Ready"]) }, "a change elsewhere in the file is no reason to refuse");
+  assert.deepEqual(JSON.parse(host.config), fileWith([[["refreshMinutes"], 2], [MINE_HIDE, ["Ready"]]]), "a change elsewhere in the file is no reason to refuse");
 });
 
 test("UI: two copies of the board on one file: a change one makes over its older read does not overwrite what the other wrote since", async () => {
@@ -4974,97 +4741,141 @@ test("UI: two copies of the board on one file: a change one makes over its older
   assert.equal(await copy.changeSetting(MINE_HIDE, ["Ready"], copyCx), true);
   st().sel = { col: 1, key: "PVTI_rec1" };
   await runCommand(b, cx, "Spalte ausblenden: In progress");
-  assert.deepEqual(JSON.parse(host.files[MACHINE_FILE]), mineHidden(["Ready"]), "the other copy's write stands");
+  assert.deepEqual(JSON.parse(host.config), fileWith([[MINE_HIDE, ["Ready"]]]), "the other copy's write stands");
   assert.deepEqual(b.notice, { text: CHANGED, level: "error" });
   assert.deepEqual([...st().hidden], ["Ready"]);
 });
 
-test("UI: with settings that are no JSON the board runs on views.json, says so with the file's name, and writes nothing into them", async () => {
-  const { b, cx, host, st } = await openBoard({ files: { [MACHINE_FILE]: "{ hide" } });
+test("UI: a settings file that is no JSON is said with the file's name, leaves no view and is written to by nothing", async () => {
+  const { b, cx, host } = await bootBoard({ config: "{ hide" });
+  assert.equal(b.config, null);
   assert.match(b.configErrors[0], /^\/fake-home\/lasso\/settings\.json ist kein gültiges JSON: /);
-  assert.equal(b.configErrors[1], "/fake-home/lasso/settings.json gilt nicht: das Board zeigt views.json allein");
-  assert.ok(b.configErrors.every((e) => texts(b.render()).includes(e)), "the banner shows them");
-  assert.deepEqual([...st().hidden], ["Backlog", "Done"]);
-  st().sel = { col: 1, key: "PVTI_rec1" };
-  const reads = host.open("gh").length;
-  await runCommand(b, cx, "Spalte ausblenden: In progress");
-  assert.equal(host.files[MACHINE_FILE], "{ hide");
-  assert.equal(host.open("gh").length, reads, "nothing changed, nothing read");
+  assert.equal(b.configErrors.length, 1);
+  assert.ok(texts(b.render()).includes(b.configErrors[0]), "the banner shows it");
+  assert.ok(texts(b.render()).includes("Keine gültige Ansicht in /fake-home/lasso/settings.json"));
+  assert.equal(await b.changeSetting(["refreshMinutes"], 4, cx), false);
+  assert.equal(host.config, "{ hide");
   assert.match(b.notice.text, /^Nicht geändert: \/fake-home\/lasso\/settings\.json ist kein gültiges JSON/);
-  assert.deepEqual([...st().hidden], ["Backlog", "Done"]);
   host.appHome = () => "/home/sample/.config/herdr-app";
-  host.files["/home/sample/.config/herdr-app/lasso/settings.json"] = "[]";
+  host.readTextFile = async (path) => (path === "/home/sample/.config/herdr-app/lasso/settings.json" ? "[]" : null);
   await press(b, cx, "r");
   assert.equal(b.configErrors[0], "~/.config/herdr-app/lasso/settings.json: Oben muss ein Objekt stehen", "in the home folder named from ~");
 });
 
-test("UI: the hidden columns the browser storage kept move into this machine's settings once and leave the storage", async () => {
+test("UI: without a settings file the board says where it goes and how to begin it, reads nothing and writes nothing; once the file is there, r reads it", async () => {
+  const { b, cx, host } = await bootBoard({ config: null });
+  assert.deepEqual([b.config, b.configErrors, b.configState.missing], [null, [], true]);
+  const lines = board.noFileLines(SETTINGS_PATH);
+  assert.equal(lines[0], "Noch keine Einstellungen: /fake-home/lasso/settings.json gibt es nicht.");
+  assert.ok(lines.slice(1).every((l) => l.length > 0));
+  assert.ok(lines.every((l) => texts(b.render()).includes(l)), "the board shows them");
+  assert.equal(texts(b.render()).some((t) => t.startsWith("Keine gültige Ansicht")), false);
+  assert.match(lines.join(" "), /die Form steht im Kopf von ~\/\.config\/herdr-app\/mods\/lasso\/main\.js\./, "it says where the form is, in the file herdr loads");
+  assert.match(lines.join(" "), /Projekte, Teams und weitere Kontexte kommen noch von Hand hinein, alles andere schreibt die Einstellungsseite \(e\)/, "it says what is typed by hand and that the page writes the rest");
+  assert.equal(host.open("gh").length, 0);
+  assert.equal(host.config, null, "nothing written");
+  host.config = testConfig();
+  await press(b, cx, "r");
+  assert.deepEqual([b.configErrors, b.configState.missing, b.context().id], [[], false, GITHUB_CONTEXT]);
+  assert.equal(texts(b.render()).includes(lines[0]), false);
+  host.config = null;
+  await press(b, cx, "r");
+  assert.deepEqual([b.config, b.configState.missing], [null, true], "the file gone: the note again");
+  assert.ok(texts(b.render()).includes(lines[0]));
+});
+
+test("UI: a change written to a settings file that is gone since the board read it is refused, not written as a file of its own; the board then says how to begin it", async () => {
+  const { b, cx, host } = await openBoard();
+  host.config = null;
+  assert.equal(await b.changeSetting(["language"], "de", cx), false, "a value the file did not set either");
+  assert.equal(host.config, null, "nothing written");
+  assert.deepEqual(b.notice, { text: `${SETTINGS_PATH} nicht gespeichert: die Datei gibt es nicht mehr`, level: "error" });
+  assert.deepEqual([b.config, b.configState.missing], [null, true], "read again");
+  assert.ok(texts(b.render()).includes(board.noFileLines(SETTINGS_PATH)[0]));
+  const reset = await openBoard();
+  reset.host.config = null;
+  assert.equal(await reset.b.changeSetting(["refreshMinutes"], undefined, reset.cx), false, "a reset too");
+  assert.equal(reset.host.config, null, "nothing written");
+  assert.deepEqual(reset.b.notice, { text: `${SETTINGS_PATH} nicht gespeichert: die Datei gibt es nicht mehr`, level: "error" });
+});
+
+test("UI: a change through a value where it needs an object names the file once: in the refusal of its write, in the banner and at the page's knob", async () => {
+  const scalarStart = configWith([[["start"], "x"]]);
+  const { b, cx, host } = await openBoard();
+  host.config = scalarStart;
+  assert.equal(await b.changeSetting(["start", "agent"], "codex", cx), false);
+  assert.equal(host.config, scalarStart, "nothing written");
+  assert.deepEqual(b.notice, { text: `${SETTINGS_PATH} nicht gespeichert: „start.agent“: „start“ ist in der Datei ein Wert, kein Objekt`, level: "error" });
+  assert.equal(await b.changeSetting(["start", "agent"], "codex", cx), false, "now the board's own read has it");
+  assert.deepEqual(b.notice, { text: `Nicht geändert: „start.agent“: „start“ ist in ${SETTINGS_PATH} ein Wert, kein Objekt`, level: "error" });
+  assert.deepEqual(b.settingsChecked([[["start", "agent"], "codex"]], true), { refused: [`„start.agent“: „start“ ist in ${SETTINGS_PATH} ein Wert, kein Objekt`] });
+  assert.equal(host.config, scalarStart);
+});
+
+test("UI: a settings file that cannot be read where there was none is said with why, not with the note how to begin it", async () => {
+  const { b, cx, host } = await bootBoard({ config: null });
+  host.config = new Error("Permission denied");
+  await press(b, cx, "r");
+  assert.deepEqual([b.config, b.configErrors, b.configState.missing], [null, [`${SETTINGS_PATH} ließ sich nicht lesen: Permission denied`], false]);
+  const shown = texts(b.render());
+  assert.equal(shown.includes(board.noFileLines(SETTINGS_PATH)[0]), false, "no note how to begin it");
+  assert.ok(shown.includes(b.configErrors[0]), "the banner shows why");
+  assert.ok(shown.includes(`Keine gültige Ansicht in ${SETTINGS_PATH}`));
+});
+
+test("UI: the hidden columns the browser storage kept move into the settings file once and leave the storage", async () => {
   const stored = { [board.hiddenKey(MINE)]: { hide: ["Ready"], show: ["Done"] }, [board.hiddenKey(OTHER)]: { hide: [], show: [] }, "hidden:prs": { hide: ["Review"], show: [] }, "hidden:gone": "x" };
-  const { st, host } = await openBoard({ stored });
-  assert.deepEqual(JSON.parse(host.files[MACHINE_FILE]), mineHidden(["Backlog", "Ready"]), "only what changed the view's hide");
-  assert.deepEqual([...memory.keys()].filter((k) => k.startsWith("hidden:")), ["hidden:gone"], "a list's go too: it hides no columns; a view views.json lacks keeps its");
-  assert.deepEqual([...st().hidden], ["Backlog", "Ready"]);
-  const set = JSON.stringify(mineHidden(["Done"]));
-  const kept = await openBoard({ stored, files: { [MACHINE_FILE]: set } });
-  assert.equal(kept.host.files[MACHINE_FILE], set, "where the settings set the view's hide, they win");
+  const unset = configWith([[MINE_HIDE, undefined], [[...PROJECTS, "8", "views", "1", "hide"], undefined]]);
+  const { st, host } = await openBoard({ stored, config: unset });
+  assert.deepEqual(JSON.parse(host.config), fileWith([[MINE_HIDE, ["Ready"]]], unset), "only what changed the view's hide");
+  assert.deepEqual([...memory.keys()].filter((k) => k.startsWith("hidden:")), ["hidden:gone"], "a list's go too: it hides no columns; a view the file lacks keeps its");
+  assert.deepEqual([...st().hidden], ["Ready"]);
+  const kept = await openBoard({ stored });
+  assert.equal(kept.host.config, testConfig(), "where the file sets the view's hide, it wins");
   assert.equal(memory.has(board.hiddenKey(MINE)), false);
-  const failing = await openBoard({ stored, failWrite: new Error("Permission denied") });
-  assert.equal(failing.b.notice.text, `${MACHINE_FILE} nicht gespeichert: Permission denied`);
+  assert.deepEqual(kept.b.notice, { text: `Die früher gespeicherten ausgeblendeten Spalten der Ansicht „Mine“ sind verworfen: ${SETTINGS_PATH} setzt sie schon`, level: "info" }, "said, naming the view whose list it changed");
+  kept.b.notice = null;
+  await press(kept.b, kept.cx, "r");
+  assert.equal(kept.b.notice, null, "said once");
+  const failing = await openBoard({ stored, config: unset, failWrite: new Error("Permission denied") });
+  assert.equal(failing.b.notice.text, `${SETTINGS_PATH} nicht gespeichert: Permission denied`);
   assert.deepEqual(memory.get(board.hiddenKey(MINE)), JSON.stringify(stored[board.hiddenKey(MINE)]), "a move that failed leaves it in the storage for the next read");
 });
 
-const NOT_APPLIED = `Nicht geändert: ${MACHINE_FILE} gilt nicht: das Board zeigt views.json allein`;
-
-test("UI: settings read but not applied, as they give views.json a problem, are never written: a change is refused and the stored hidden columns wait for a later read", async () => {
-  const text = JSON.stringify({ refreshMinutes: "oft", ...mineHidden(["Done"]) });
-  const stored = { [board.hiddenKey(MINE)]: { hide: ["Ready"], show: [] }, [board.hiddenKey(OTHER)]: { hide: [], show: [] } };
-  const { b, cx, host, st } = await openBoard({ stored, files: { [MACHINE_FILE]: text } });
-  assert.deepEqual(b.configErrors, [`${MACHINE_FILE}: „refreshMinutes“ ist eine Zahl ab 1`, `${MACHINE_FILE} gilt nicht: das Board zeigt views.json allein`]);
-  assert.equal(host.files[MACHINE_FILE], text, "the migration writes nothing");
-  assert.deepEqual([board.hiddenKey(MINE), board.hiddenKey(OTHER)].map((k) => memory.has(k)), [true, true], "and keeps the entries");
-  assert.deepEqual([...st().hidden], ["Backlog", "Done"]);
-  const reads = host.open("gh").length;
+test("UI: a file with a problem still takes the board's changes, the problem named all along; a file that cannot be read keeps the stored hidden columns for a later read", async () => {
+  const text = configWith([[["refreshMinutes"], "oft"]]);
+  const { b, cx, host, st } = await openBoard({ config: text });
+  assert.deepEqual(b.configErrors, ["„refreshMinutes“ ist eine Zahl ab 1"]);
   await click(b, cx, "show-opt-done");
-  assert.equal(host.files[MACHINE_FILE], text);
-  assert.deepEqual(b.notice, { text: NOT_APPLIED, level: "error" });
-  assert.deepEqual([...st().hidden], ["Backlog", "Done"]);
-  assert.equal(host.open("gh").length, reads, "nothing changed, nothing read");
-  assert.equal(await b.changeSetting(["refreshMinutes"], 4, cx), false, "not even the value that keeps them from applying");
-  assert.equal(host.files[MACHINE_FILE], text);
+  assert.deepEqual(JSON.parse(host.config), fileWith([[["refreshMinutes"], "oft"], [MINE_HIDE, ["Backlog"]]]));
+  assert.deepEqual([...st().hidden], ["Backlog"]);
+  assert.deepEqual(b.configErrors, ["„refreshMinutes“ ist eine Zahl ab 1"]);
+  const stored = { [board.hiddenKey(MINE)]: { hide: ["Ready"], show: [] } };
+  const unreadable = await openBoard({ stored, config: configWith([[MINE_HIDE, undefined]]) });
+  unreadable.host.config = new Error("Permission denied");
+  memory.set(board.hiddenKey(MINE), JSON.stringify(stored[board.hiddenKey(MINE)]));
+  await press(unreadable.b, unreadable.cx, "r");
+  assert.equal(memory.has(board.hiddenKey(MINE)), true, "kept");
 });
 
-test("UI: a change whose file no longer applies when it is written, as it was given a problem since, is not written", async () => {
-  const { b, cx, host, st } = await openBoard({ files: { [MACHINE_FILE]: "{}\n" } });
-  const broken = JSON.stringify({ refreshMinutes: "oft" });
-  host.files[MACHINE_FILE] = broken;
-  await click(b, cx, "show-opt-done");
-  assert.equal(host.files[MACHINE_FILE], broken);
-  assert.deepEqual(b.notice, { text: `${MACHINE_FILE} nicht gespeichert: die Datei gilt nicht: das Board zeigt views.json allein`, level: "error" });
-  assert.equal(b.configErrors.at(-1), `${MACHINE_FILE} gilt nicht: das Board zeigt views.json allein`, "read again");
-  assert.deepEqual([...st().hidden], ["Backlog", "Done"]);
-});
-
-test("UI: settings that cannot be read are said with the file's name; the board runs on views.json and writes nothing", async () => {
+test("UI: a settings file that cannot be read at the start is said with the file's name; the board has no view and writes nothing", async () => {
   const unreadable = new Error("Permission denied\nmore");
-  const { b, cx, host, st } = await openBoard({ files: { [MACHINE_FILE]: unreadable } });
-  const errors = [`${MACHINE_FILE} ließ sich nicht lesen: Permission denied`, `${MACHINE_FILE} gilt nicht: das Board zeigt views.json allein`];
-  assert.deepEqual(b.configErrors, errors);
-  assert.ok(errors.every((e) => texts(b.render()).includes(e)), "the banner shows them");
-  assert.deepEqual([...st().hidden], ["Backlog", "Done"]);
-  await click(b, cx, "show-opt-done");
-  assert.deepEqual(b.notice, { text: `Nicht geändert: ${MACHINE_FILE} ließ sich nicht lesen: Permission denied`, level: "error" });
-  assert.equal(host.files[MACHINE_FILE], unreadable, "nothing written");
-  assert.deepEqual([...st().hidden], ["Backlog", "Done"]);
+  const { b, cx, host } = await bootBoard({ config: unreadable });
+  assert.deepEqual([b.config, b.configErrors], [null, [`${SETTINGS_PATH} ließ sich nicht lesen: Permission denied`]]);
+  assert.ok(texts(b.render()).includes(b.configErrors[0]), "the banner shows it");
+  assert.equal(await b.changeSetting(["refreshMinutes"], 4, cx), false);
+  assert.deepEqual(b.notice, { text: `Nicht geändert: ${SETTINGS_PATH} ließ sich nicht lesen: Permission denied`, level: "error" });
+  assert.equal(host.config, unreadable, "nothing written");
 });
 
 test("UI: a write that cannot read the file afresh is said with why, writes nothing and reads the file again", async () => {
-  const { b, cx, host } = await openBoard({ files: { [MACHINE_FILE]: "{}\n" } });
+  const { b, cx, host } = await openBoard();
   const unreadable = new Error("Permission denied\nmore");
-  host.files[MACHINE_FILE] = unreadable;
+  host.config = unreadable;
   assert.equal(await b.changeSetting(["refreshMinutes"], 5, cx), false);
-  assert.deepEqual(b.notice, { text: `${MACHINE_FILE} nicht gespeichert: ließ sich nicht lesen: Permission denied`, level: "error" });
-  assert.equal(host.files[MACHINE_FILE], unreadable, "nothing written");
-  assert.equal(b.configErrors[0], `${MACHINE_FILE} ließ sich nicht lesen: Permission denied`);
+  assert.deepEqual(b.notice, { text: `${SETTINGS_PATH} nicht gespeichert: ließ sich nicht lesen: Permission denied`, level: "error" });
+  assert.equal(host.config, unreadable, "nothing written");
+  assert.equal(b.configErrors[0], `${SETTINGS_PATH} ließ sich nicht lesen: Permission denied`);
 });
 
 test("UI: a toggle given the view as drawn before an earlier toggle builds on the config as it is now", async () => {
@@ -5074,120 +4885,20 @@ test("UI: a toggle given the view as drawn before an earlier toggle builds on th
   cx.call((own) => b.toggleColumn(drawn, column("Ready"), own));
   cx.call((own) => b.toggleColumn(drawn, column("In review"), own));
   await settle();
-  assert.deepEqual(JSON.parse(host.files[MACHINE_FILE]), mineHidden(["Backlog", "Done", "Ready", "In review"]));
+  assert.deepEqual(fileAt(host, MINE_HIDE), ["Backlog", "Done", "Ready", "In review"]);
 });
 
-test("UI: a reset with no file and nothing set writes no file", async () => {
-  const { b, cx, host } = await openBoard();
-  const writes = [];
-  const write = host.writeTextFile;
-  host.writeTextFile = (...args) => (writes.push(args), write(...args));
-  assert.equal(await b.changeSetting(MINE_HIDE, undefined, cx), true);
-  assert.deepEqual([writes, Object.hasOwn(host.files, MACHINE_FILE)], [[], false]);
-  assert.equal(b.origin(MINE_HIDE), "views.json");
-});
-
-test("UI: settings from before the contexts move into them at a read of views.json, written at once over the file as read and said; the board then applies them", async () => {
-  const old = `${JSON.stringify({ refreshMinutes: 9, sources: { github: { views: { prs: { name: "Reviews" } } } } })}\n`;
-  const { b, host, st } = await bootBoard({ files: { [MACHINE_FILE]: old } });
-  assert.deepEqual(JSON.parse(host.files[MACHINE_FILE]), { refreshMinutes: 9, ...prsNamed("Reviews") });
-  assert.ok(host.files[MACHINE_FILE].endsWith("}\n"));
-  assert.deepEqual(b.notice, { text: `${MACHINE_FILE} auf die Kontexte umgestellt: „sources.github.views.prs“ → „sources.github.contexts.sample-user.prs“`, level: "info" });
-  assert.deepEqual([b.configErrors, b.config.refreshMinutes, b.tabs().at(-1).name], [[], 9, "Reviews"]);
-  assert.equal(b.origin(["sources", "github", "contexts", "sample-user", "prs", "name"]), "dieser Rechner");
-  const again = await bootBoard({ files: { [MACHINE_FILE]: host.files[MACHINE_FILE] } });
-  assert.equal(again.b.notice, null, "once: settings in the new form move nothing");
-  const empty = await bootBoard({ files: { [MACHINE_FILE]: JSON.stringify({ refreshMinutes: 9, sources: { github: { views: {} } } }) } });
-  assert.deepEqual(JSON.parse(empty.host.files[MACHINE_FILE]), { refreshMinutes: 9 });
-  assert.deepEqual(empty.b.notice, { text: `${MACHINE_FILE} auf die Kontexte umgestellt: das leere „sources.github.views“ entfernt`, level: "info" });
-});
-
-test("UI: a move of the settings that is refused or fails is said with the next read trying again, and the file read again: a failed one leaves views.json alone in force, a refused one applies what the file now holds; what cannot move is named", async () => {
-  const again = "das nächste Lesen (r) versucht es noch einmal";
-  const old = JSON.stringify({ sources: { github: { views: { prs: { name: "Reviews" } } } } });
-  const failing = await bootBoard({ files: { [MACHINE_FILE]: old }, failWrite: new Error("Permission denied\nmore") });
-  assert.deepEqual(failing.b.notice, { text: `${MACHINE_FILE} nicht auf die Kontexte umgestellt: Permission denied; ${again}`, level: "error" });
-  assert.equal(failing.host.files[MACHINE_FILE], old);
-  assert.deepEqual(failing.b.configErrors, [`${MACHINE_FILE} hat noch die Form vor den Kontexten und ist nicht umgestellt; ${again}`, `${MACHINE_FILE} gilt nicht: das Board zeigt views.json allein`]);
-  assert.equal(failing.b.tabs().at(-1).name, "PRs");
-  const { b, cx, host } = await bootBoard({ files: { [MACHINE_FILE]: "{}\n" } });
-  host.files[MACHINE_FILE] = old;
-  const outside = JSON.stringify({ refreshMinutes: 4 });
-  const write = host.writeTextFile;
-  host.writeTextFile = async () => {
-    host.files[MACHINE_FILE] = outside;
-    host.writeTextFile = write;
-    throw new Error(HERDR_STALE);
-  };
-  await press(b, cx, "r");
-  assert.deepEqual(b.notice, { text: `${MACHINE_FILE} nicht auf die Kontexte umgestellt: die Datei hat sich inzwischen geändert; ${again}`, level: "error" });
-  assert.deepEqual([b.configErrors, b.config.refreshMinutes], [[], 4], "read again: what the file holds now applies");
-  let release;
-  host.writeTextFile = async (...args) => {
-    host.writeTextFile = write;
-    await new Promise((resolve) => (release = resolve));
-    return write(...args);
-  };
-  const change = b.changeSetting(["refreshMinutes"], 5, cx);
-  await settle();
-  host.files[MACHINE_FILE] = old;
-  await press(b, cx, "r");
-  assert.equal(host.files[MACHINE_FILE], old, "the move waits for the writes before it");
-  host.files[MACHINE_FILE] = JSON.stringify({ refreshMinutes: 6, sources: { github: { views: { prs: { name: "R2" } } } } });
-  release();
-  assert.equal(await change, false, "the write before it finds the file changed");
-  await settle();
-  assert.deepEqual(b.notice, { text: `${MACHINE_FILE} nicht auf die Kontexte umgestellt: die Datei hat sich inzwischen geändert; ${again}`, level: "error" }, "a file changed since it was read");
-  assert.deepEqual(JSON.parse(host.files[MACHINE_FILE]).sources.github.views, { prs: { name: "R2" } }, "is not written over");
-  await press(b, cx, "r");
-  assert.deepEqual([JSON.parse(host.files[MACHINE_FILE]), b.config.refreshMinutes], [{ refreshMinutes: 6, ...prsNamed("R2") }, 6], "the next read moves it");
-  const stuck = JSON.stringify({ sources: { github: { views: { gone: { hide: [] } } } } });
-  const named = await bootBoard({ files: { [MACHINE_FILE]: stuck } });
-  assert.equal(named.host.files[MACHINE_FILE], stuck, "nothing written");
-  assert.equal(named.b.notice, null);
-  assert.equal(named.b.configErrors[0], `${MACHINE_FILE}: „sources.github.views.gone“ lässt sich nicht auf die Kontexte umstellen: ${NO_PR_TAB("gone")}`);
-});
-
-test("UI: two reads in quick succession that both find settings from before the contexts: the first moves them and says so, the second finds them moved and applies them without a word", async () => {
-  const old = JSON.stringify({ refreshMinutes: 9, sources: { github: { views: { prs: { name: "Reviews" } } } } });
-  const { b, cx, host } = await bootBoard({ files: { [MACHINE_FILE]: "{}\n" } });
-  host.files[MACHINE_FILE] = old;
-  const writes = [];
-  const write = host.writeTextFile;
-  host.writeTextFile = async (...args) => {
-    writes.push(args[1]);
-    await write(...args);
-    host.files[MACHINE_FILE] = JSON.stringify({ ...JSON.parse(host.files[MACHINE_FILE]), refreshMinutes: 4 });
-  };
-  const said = [];
-  const say = b.say.bind(b);
-  b.say = (text, level, cx) => (said.push(text), say(text, level, cx));
-  cx.call((own) => (b.key(key("r"), own), b.key(key("r"), own)));
-  await settle();
-  assert.deepEqual([writes.length, said.length], [1, 1], "written and said once");
-  assert.deepEqual(JSON.parse(host.files[MACHINE_FILE]), { refreshMinutes: 4, ...prsNamed("Reviews") }, "what the file holds since is kept");
-  assert.deepEqual(b.notice, { text: `${MACHINE_FILE} auf die Kontexte umgestellt: „sources.github.views.prs“ → „sources.github.contexts.sample-user.prs“`, level: "info" });
-  assert.deepEqual([b.configErrors, b.config.refreshMinutes], [[], 4], "and applies");
-});
-
-test("UI: a move of the settings that finds the file no valid JSON since it was read is refused and said, writes nothing, and the file read again names the problem", async () => {
-  const again = "das nächste Lesen (r) versucht es noch einmal";
-  const old = JSON.stringify({ sources: { github: { views: { prs: { name: "Reviews" } } } } });
-  const { b, cx, host } = await bootBoard({ files: { [MACHINE_FILE]: "{}\n" } });
-  host.files[MACHINE_FILE] = old;
-  const read = host.readTextFile;
-  host.readTextFile = async (path) => {
-    const text = await read(path);
-    if (path === MACHINE_FILE) {
-      host.files[MACHINE_FILE] = "{ x";
-      host.readTextFile = read;
-    }
-    return text;
-  };
-  await press(b, cx, "r");
-  assert.deepEqual(b.notice, { text: `${MACHINE_FILE} nicht auf die Kontexte umgestellt: die Datei hat sich inzwischen geändert; ${again}`, level: "error" });
-  assert.equal(host.files[MACHINE_FILE], "{ x", "nothing written");
-  assert.ok(b.configErrors[0].startsWith(`${MACHINE_FILE} ist kein gültiges JSON`), b.configErrors[0]);
+test("UI: a change that leaves the file's values as they are writes nothing, also to a file typed by hand in another form", async () => {
+  for (const text of [board.settingsText(fileWith([[MINE_HIDE, undefined]])), JSON.stringify(fileWith([[MINE_HIDE, undefined]]))]) {
+    const { b, cx, host } = await openBoard({ config: text });
+    const writes = [];
+    const write = host.writeTextFile;
+    host.writeTextFile = (...args) => (writes.push(args), write(...args));
+    assert.equal(await b.changeSetting(MINE_HIDE, undefined, cx), true, "a reset of a value the file does not set");
+    assert.equal(await b.changeSetting(["refreshMinutes"], 3, cx), true, "a value set to the one the file has");
+    assert.deepEqual([writes, host.config], [[], text]);
+    assert.equal(b.isSet(MINE_HIDE), false);
+  }
 });
 
 test("UI: the command menu's „Spalte ausblenden“ hides the selected column; the selection goes to the column taking its place", async () => {
@@ -5361,7 +5072,7 @@ const toggle = async (b, cx, st, name) => {
 const ghFailed = { code: 1, stdout: "", stderr: "HTTP 502: Bad Gateway" };
 
 test("UI: a column hidden and shown again while a read that leaves it out runs stays drawn when that read lands, with the cards it had dimmed (one that read has in another column there alone) and „Lädt …“ with the spinner below its head, until a read brings its cards; where the read after it fails, the cards stay dimmed and it says its cards are not read", async () => {
-  const { b, cx, host, st } = await openBoard({ files: { [MACHINE_FILE]: JSON.stringify(mineHidden(["Done"])) }, answer: JSON.stringify(backlogPage(0, 6, null)) });
+  const { b, cx, host, st } = await openBoard({ config: configWith([[MINE_HIDE, ["Done"]]]), answer: JSON.stringify(backlogPage(0, 6, null)) });
   const first = drawnColumn(b, "Backlog");
   assert.deepEqual([first.texts.slice(0, 2), first.spins], [["Backlog", "2"], false]);
   await toggle(b, cx, st(), "Backlog");
@@ -5567,7 +5278,7 @@ test("UI: a new move of a card that is refused keeps the open outcome of its ear
   assert.equal(b.notice.text, "tender#3004 steht nach dem Neuladen in „Ready“, nicht in „In progress“");
 });
 
-test("UI: r with views.json unchanged, or after an invalid one was fixed, keeps an open outcome for the next refresh", async () => {
+test("UI: r with the settings file unchanged, or after an invalid one was fixed, keeps an open outcome for the next refresh", async () => {
   for (const broken of [false, true]) {
     const { b, cx, host, st } = await openBoard();
     await press(b, cx, "l", shiftL);
@@ -5579,7 +5290,7 @@ test("UI: r with views.json unchanged, or after an invalid one was fixed, keeps 
       host.config = testConfig();
     }
     await press(b, cx, "r");
-    assert.equal(st().unclear.length, 1, broken ? "after a fixed views.json" : "after r");
+    assert.equal(st().unclear.length, 1, broken ? "after a fixed settings file" : "after r");
     await host.answer("gh", ok(fixture("github-board.json")), "items(first");
     assert.equal(b.notice.text, "tender#3004 steht nach dem Neuladen in „Ready“, nicht in „In progress“");
   }
@@ -5613,7 +5324,7 @@ test("UI: a write under way while r removes its view promises no follow-up", asy
   assert.deepEqual(b.views[MINE].unclear, []);
 });
 
-test("UI: a write that ends unclear after r read an invalid views.json is told once views.json is fixed", async () => {
+test("UI: a write that ends unclear after r read an invalid settings file is told once the settings file is fixed", async () => {
   const { b, cx, host, st } = await openBoard();
   await press(b, cx, "l", shiftL);
   host.config = "{ views: [";
@@ -5621,7 +5332,7 @@ test("UI: a write that ends unclear after r read an invalid views.json is told o
   await host.answer("gh", stopped(found("gh")), "updateProjectV2ItemFieldValue");
   assert.equal(b.notice.text, "tender#3004 → In progress: Ergebnis unklar: gh antwortete nicht in 30 s; wird nach dem nächsten Neuladen gemeldet");
   assert.equal(st().unclear.length, 1);
-  assert.equal(host.open("gh").length, 0, "nothing reloads while views.json is invalid");
+  assert.equal(host.open("gh").length, 0, "nothing reloads while the settings file is invalid");
   host.config = testConfig();
   await press(b, cx, "r");
   await host.answer("gh", ok(fixture("github-board.json")), "items(first");
@@ -5661,7 +5372,7 @@ test("UI: a refresh that fails while a later write of the card is under way leav
   assert.equal(b.notice.text, "tender#3004 steht nach dem Neuladen in „Ready“, nicht in „In progress“");
 });
 
-test("UI: a later write refused while views.json is invalid starts no refresh", async () => {
+test("UI: a later write refused while the settings file is invalid starts no refresh", async () => {
   const { b, cx, host, st } = await openBoard();
   const view = b.view();
   await press(b, cx, "l", shiftL);
@@ -5738,7 +5449,7 @@ test("UI: a refresh that fails after an unclear write says the outcome is still 
   assert.equal(b.notice.text, "tender#3004: Ergebnis weiter offen, Neuladen fehlgeschlagen (GitHub nicht erreichbar: error connecting to api.github.com)");
 });
 
-test("UI: r forgets the open outcomes of views no longer in views.json", async () => {
+test("UI: r forgets the open outcomes of views no longer in the settings file", async () => {
   const { b, cx, host } = await openBoard();
   await press(b, cx, "l", shiftL);
   await host.answer("gh", stopped(found("gh")), "updateProjectV2ItemFieldValue");
@@ -5947,7 +5658,7 @@ test("UI: a session that does not appear is warned about after the last check on
   assert.equal(b.notice.text, "Kein Tab „tender#3004 feat(api): page through long lists“ erschienen; die Sitzung ist wohl nicht gestartet");
   assert.equal(host.notes.at(-1).level, "warning");
 });
-test("UI: a repo's own folder that is missing names its setting and where that comes from, and no repo folder's hit of its key is taken; a folder not read is said; the dialog stays", async () => {
+test("UI: a repo's own folder that is missing names its setting, and no repo folder's hit of its key is taken; a folder not read is said; the dialog stays", async () => {
   const { b, cx, host } = await openBoard({ config: repoConfig(["~/Repos"]) });
   await openStart(b, cx);
   await host.answer("sh", ok("0\t\thttps://github.com/sample-user/tender.git\t\t/home/me/Repos/tender\n"), isRepos);
@@ -5955,7 +5666,7 @@ test("UI: a repo's own folder that is missing names its setting and where that c
   await settle();
   await host.answer("sh", { code: 3, stdout: "", stderr: "Kein Checkout unter /home/me/src/tender\n" });
   assert.equal(b.modal?.kind, "start");
-  assert.equal(b.modal.error, "Den Ordner ~/src/tender aus „repos.sample-user/tender.checkout“ (views.json) gibt es auf diesem Rechner nicht; das Repo dort klonen oder den Ordner ändern");
+  assert.equal(b.modal.error, "Den Ordner ~/src/tender aus „repos.sample-user/tender.checkout“ gibt es auf diesem Rechner nicht; das Repo dort klonen oder den Ordner ändern");
   assert.deepEqual([b.modal.busy, host.runs.length, host.open("sh").length], [null, 0, 0]);
   board.startModal.start(b, cx);
   await settle();
@@ -5965,7 +5676,7 @@ test("UI: a repo's own folder that is missing names its setting and where that c
   await settle();
   await host.answer("sh", ok(""));
   assert.equal(b.modal.error, "Checkout-Ordner nicht gelesen");
-  const here = await openBoard({ files: { [MACHINE_FILE]: JSON.stringify({ repos: { "sample-user/tender": { checkout: "~/mine/tender" } } }) } });
+  const here = await openBoard({ config: configWith([[["repos", "sample-user/tender", "checkout"], "~/mine/tender"]]) });
   await openStart(here.b, here.cx);
   here.b.modal.field = "machine";
   await press(here.b, here.cx, "l");
@@ -5973,14 +5684,7 @@ test("UI: a repo's own folder that is missing names its setting and where that c
   await settle();
   assert.equal(here.host.open("sh")[0].options.on, "server");
   await here.host.answer("sh", { code: 3, stdout: "", stderr: "" });
-  assert.equal(here.b.modal.error, "Den Ordner ~/mine/tender aus „repos.sample-user/tender.checkout“ (dieser Rechner) gibt es auf server nicht; das Repo dort klonen oder den Ordner ändern");
-  const beside = await openBoard({ files: { [MACHINE_FILE]: JSON.stringify({ repos: { "sample-user/tender": { message: "/look {number}" } } }) } });
-  await openStart(beside.b, beside.cx);
-  board.startModal.start(beside.b, beside.cx);
-  await settle();
-  await beside.host.answer("sh", { code: 3, stdout: "", stderr: "" });
-  assert.equal(beside.b.modal.error, "Den Ordner ~/src/tender aus „repos.sample-user/tender.checkout“ (views.json) gibt es auf diesem Rechner nicht; das Repo dort klonen oder den Ordner ändern",
-    "where this machine sets another of the repo's values");
+  assert.equal(here.b.modal.error, "Den Ordner ~/mine/tender aus „repos.sample-user/tender.checkout“ gibt es auf server nicht; das Repo dort klonen oder den Ordner ändern");
 });
 
 const SESSION = "tender#3004 feat(api): page through long lists";
@@ -6951,7 +6655,7 @@ test("UI: { and } also as AltGr types them, with Control and Alt, not with Contr
   assert.deepEqual(entries.filter(([name]) => /Kontext/.test(name)), [], "no context to switch to");
 });
 
-test("UI: a new board opens on the context, tab and team view shown last; ones views.json no longer has fall back to the first", async () => {
+test("UI: a new board opens on the context, tab and team view shown last; ones the settings file no longer has fall back to the first", async () => {
   const { b, cx, host } = await openBoard();
   await click(b, cx, `context-${AZURE_CONTEXT}`);
   await press(b, cx, "v");
@@ -6994,11 +6698,11 @@ test("UI: a board that kept a source and its tabs opens on their context and tab
   broken.refreshMinutes = 0;
   const waiting = await bootBoard({ config: JSON.stringify(broken), stored: { ...stored, "tab:azure": "azure:team:Example Project/Gone Team" } });
   assert.deepEqual([waiting.b.context().id, waiting.b.tab().id], [AZURE_CONTEXT, "azure:team:Example Project/Example Team"]);
-  assert.deepEqual(["source", "tab:azure", "tab:github"].map((k) => memory.has(k)), [true, true, false], "while views.json has a problem, a tab it may have left out waits, and its source with it");
+  assert.deepEqual(["source", "tab:azure", "tab:github"].map((k) => memory.has(k)), [true, true, false], "while the settings file has a problem, a tab it may have left out waits, and its source with it");
   assert.equal(memory.has("context"), false);
 });
 
-test("UI: „nur meine“ lasts across reloads; without a valid views.json m does nothing and has no hint", async () => {
+test("UI: „nur meine“ lasts across reloads; without a valid settings file m does nothing and has no hint", async () => {
   const { b, cx } = await bootBoard({ stored: { context: AZURE_CONTEXT } });
   await press(b, cx, "m");
   const again = new board.default();
@@ -7563,7 +7267,7 @@ test("UI: Enter and o with nothing selected stay herdr's: while loading, on an e
   assert.deepEqual([cx.stopped, b.notice], [0, null], "empty");
 });
 
-test("UI: a column operation on a view without columns is said; a reload that finishes while a dialog is open closes it when views.json no longer has its view of that kind", async () => {
+test("UI: a column operation on a view without columns is said; a reload that finishes while a dialog is open closes it when the settings file no longer has its view of that kind", async () => {
   const { b, cx, host } = await openBoard();
   await press(b, cx, "3");
   await host.answer("gh", ok(fixture("github-list.json")));
@@ -7685,14 +7389,14 @@ test("a GitHub context's PR tab holds the pull requests of its owner's repos and
   assert.deepEqual(board.githubListArgs(user, "sample-user").filter((a) => /^q\d=/.test(a)), ["q0=is:pr review-requested:@me", "q1=is:pr author:@me"], "no owner added to a search");
 });
 
-test("a PR tab's repos turned off: hideRepos, a list of repos with their owner, in views.json or this machine's settings, which set it as a whole", () => {
+test("a PR tab's repos turned off: hideRepos, a list of repos with their owner, set as a whole", () => {
   for (const hideRepos of [["tender"], ["sample-user/tender", 5], ["a/b/c"], "sample-user/tender"]) {
     assert.deepEqual(board.readConfig(JSON.stringify(twoContexts({ hideRepos }))).errors,
       ["GitHub-Kontext 1 („sample-user“), PR-Tab: „hideRepos“ ist eine Liste von Repos mit Besitzer, etwa [\"owner/repo\"]"], JSON.stringify(hideRepos));
   }
   const both = twoContexts({ hideRepos: ["tender"], sections: [] });
   assert.deepEqual(board.readConfig(JSON.stringify(both)).errors.filter((e) => e.startsWith("GitHub-Kontext 1")), [
-    "GitHub-Kontext 1 („sample-user“), PR-Tab: „sections“ steht jetzt in „sources.github.prs“, für die PR-Tabs aller Kontexte gleich (Kopf von mods/lasso/src/main.js)",
+    "GitHub-Kontext 1 („sample-user“), PR-Tab: „sections“ steht jetzt in „sources.github.prs“, für die PR-Tabs aller Kontexte gleich (Kopf von ~/.config/herdr-app/mods/lasso/main.js)",
     "GitHub-Kontext 1 („sample-user“), PR-Tab: „hideRepos“ ist eine Liste von Repos mit Besitzer, etwa [\"owner/repo\"]",
   ], "beside the sections' problem");
   const bad = twoContexts({ hideRepos: ["tender", 5] });
@@ -7700,9 +7404,9 @@ test("a PR tab's repos turned off: hideRepos, a list of repos with their owner, 
   const base = twoContexts({ hideRepos: ["sample-user/tender"] });
   const path = ["sources", "github", "contexts", "sample-user", "prs", "hideRepos"];
   const plain = board.readConfig(JSON.stringify(base));
-  assert.deepEqual([board.viewsOf(plain.config).find((v) => v.id === "prs").hideRepos, plain.origin(path)], [["sample-user/tender"], "views.json"]);
-  const here = board.readConfig(JSON.stringify(base), { name: "settings.json", text: JSON.stringify({ sources: { github: { contexts: { "sample-user": { prs: { hideRepos: ["Other-Owner/lib"] } } } } } }) });
-  assert.deepEqual([board.viewsOf(here.config).find((v) => v.id === "prs").hideRepos, here.origin(path)], [["Other-Owner/lib"], "dieser Rechner"], "the list replaces views.json's");
+  assert.deepEqual(board.viewsOf(plain.config).find((v) => v.id === "prs").hideRepos, ["sample-user/tender"]);
+  const here = board.readConfig(configWith([[path, ["Other-Owner/lib"]]], JSON.stringify(base)));
+  assert.deepEqual([board.viewsOf(here.config).find((v) => v.id === "prs").hideRepos, board.valueAt(here.raw, path, board.nameKeyAt)], [["Other-Owner/lib"], ["Other-Owner/lib"]], "its path names it in the file");
   assert.equal(board.repoHidePath(board.viewsOf(here.config).find((v) => v.id === "prs")).join("."), path.join("."));
   const data = { hideRepos: ["Sample-User/Tender"], sections: [{ rows: [{ number: 1, repo: "sample-user/tender" }, { number: 2, repo: "sample-user/atlas" }] }] };
   assert.deepEqual([board.hidesRepo(data, "sample-user/TENDER"), board.keptRows(data, data.sections[0]).map((r) => r.number)], [true, [2]], "turned off whatever the case");
@@ -7743,15 +7447,13 @@ test("the PR tabs leave out the repos of the contexts the board reads with a PR 
   }
 });
 
-test("a context's PR tab with its own sections or limit has the older form: the board names where they stand now and leaves the tab out; settings that set them are not applied; without sources.github.prs there is no PR tab", () => {
-  const moved = (n, owner, key) => `GitHub-Kontext ${n} („${owner}“), PR-Tab: „${key}“ steht jetzt in „sources.github.prs“, für die PR-Tabs aller Kontexte gleich (Kopf von mods/lasso/src/main.js)`;
+test("a context's PR tab with its own sections or limit has the older form: the board names where they stand now and leaves the tab out; without sources.github.prs there is no PR tab", () => {
+  const moved = (n, owner, key) => `GitHub-Kontext ${n} („${owner}“), PR-Tab: „${key}“ steht jetzt in „sources.github.prs“, für die PR-Tabs aller Kontexte gleich (Kopf von ~/.config/herdr-app/mods/lasso/main.js)`;
   const config = twoContexts();
   config.sources.github.contexts[1].prs = { id: "org-prs", sections: [{ name: "S", query: "is:pr" }], limit: 5 };
   const read = board.readConfig(JSON.stringify(config));
   assert.deepEqual(read.errors, [moved(2, "Sample-Org", "sections"), moved(2, "Sample-Org", "limit")]);
   assert.deepEqual(githubTabs(read.config).map((v) => v.id), [MINE_TAB, OTHER_TAB, "prs"]);
-  const here = board.readConfig(testConfig(), settingsRead({ sources: { github: { contexts: { "sample-user": { prs: { sections: [{ name: "X", query: "is:pr" }] } } } } } }));
-  assert.deepEqual([here.settings, here.errors], [null, [`settings.json: ${moved(1, "sample-user", "sections")}`, ALONE]], "named, not applied");
   const none = JSON.parse(testConfig());
   delete none.sources.github.prs;
   const without = board.readConfig(JSON.stringify(none));
@@ -7831,7 +7533,7 @@ test("UI: r twice while the PR tabs' shared read runs reads them all once more w
   }
 });
 
-test("UI: r while one PR tab reads and another, new in views.json, does not: both read once more together when that read ends, and show that read", async () => {
+test("UI: r while one PR tab reads and another, new in the settings file, does not: both read once more together when that read ends, and show that read", async () => {
   const { b, cx, host } = await openPrList({ list: contextList() });
   const lists = () => host.calls.filter((c) => isListCall(c.args)).length;
   advance(MIN);
@@ -7878,7 +7580,7 @@ test("UI: a PR tab that joined the shared read draws its rows before the read's 
   assert.deepEqual([b.views["org-prs"].loading, api().threadsPending], [false, undefined]);
 });
 
-test("UI: sections changed in views.json while the shared read runs are read once it ends, for every PR tab", async () => {
+test("UI: sections changed in the settings file while the shared read runs are read once it ends, for every PR tab", async () => {
   const { b, cx, host } = await openPrList({ config: JSON.stringify(twoContexts()), list: contextList() });
   advance(MIN);
   await press(b, cx, "r");
@@ -7968,19 +7670,20 @@ test("UI: a section of one own repo has no repo row; the rows scroll to their pl
   assert.deepEqual(host.scrolled.map((s) => s.row), [4, 5, 7], "each row's place counts the section and repo rows above it");
 });
 
-test("UI: R names the PR tab's repos with their pull requests, own ones first, foreign ones marked; turning one off there turns it off on this machine at once, its rows and counts gone, and on again; the tab draws no „Repos:“ line", async () => {
+test("UI: R names the PR tab's repos with their pull requests, own ones first, foreign ones marked; turning one off there turns it off in the settings file at once, its rows and counts gone, and on again; the tab draws no „Repos:“ line", async () => {
   const { b, cx, host, st } = await openPrList({ config: JSON.stringify(twoContexts({ hideRepos: ["sample-user/gone"] })), list: contextList() });
   assert.equal(byId(b.render(), "repo-line"), null, "R chooses the repos");
   assert.ok(!texts(b.render()).includes("Repos:"));
   const menu = async () => (await repoMenuNow(b, cx)).map((r) => r.filter(Boolean).slice(1).join(" "));
-  assert.deepEqual(await menu(), ["✓ tender 2 gezeigt", "✓ atlas 1 gezeigt", `✓ ${ORG_FOREIGN} fremd 2 gezeigt`, "gone 0 ausgeblendet"], "one turned off in views.json, though it has none");
+  assert.deepEqual(await menu(), ["✓ tender 2 gezeigt", "✓ atlas 1 gezeigt", `✓ ${ORG_FOREIGN} fremd 2 gezeigt`, "gone 0 ausgeblendet"], "one turned off in the file, though it has none");
   b.filterText = "lib";
   assert.deepEqual(await menu(), ["✓ tender 0/2 gezeigt", "✓ atlas 0/1 gezeigt", `✓ ${ORG_FOREIGN} fremd 2 gezeigt`, "gone 0 ausgeblendet"], "what the filter hides is said");
   b.filterText = "";
   const reads = host.open("gh").length;
   await toggleInRepoMenu(b, cx, "tender");
-  assert.deepEqual(JSON.parse(host.files[MACHINE_FILE]), { sources: { github: { contexts: { "sample-user": { prs: { hideRepos: ["sample-user/gone", "sample-user/tender"] } } } } } });
-  assert.equal(b.origin(["sources", "github", "contexts", "sample-user", "prs", "hideRepos"]), "dieser Rechner");
+  const hidePrs = ["sources", "github", "contexts", "sample-user", "prs", "hideRepos"];
+  const contexts = JSON.stringify(twoContexts({ hideRepos: ["sample-user/gone"] }));
+  assert.deepEqual(JSON.parse(host.config), fileWith([[hidePrs, ["sample-user/gone", "sample-user/tender"]]], contexts));
   assert.equal(host.open("gh").length, reads, "nothing read again");
   assert.deepEqual(b.navColumns(b.view())[0].shown.map((r) => r.number), [30, 40, 31]);
   assert.deepEqual(byId(b.render(), "rows").kids.map((k) => texts(k)[0]), ["REVIEW · 1", ORG_FOREIGN, `${ORG_FOREIGN}#30`, "MINE · 2", "atlas", "atlas#40", "other-owner/lib", "other-owner/lib#31"]);
@@ -7988,7 +7691,7 @@ test("UI: R names the PR tab's repos with their pull requests, own ones first, f
   assert.equal(st().sel.key, "PR_ctx3", "the selection leaves the rows turned off");
   assert.deepEqual(await menu(), ["tender 2 ausgeblendet", "✓ atlas 1 gezeigt", `✓ ${ORG_FOREIGN} fremd 2 gezeigt`, "gone 0 ausgeblendet"], "it stays in the menu, with its count");
   await toggleInRepoMenu(b, cx, "tender");
-  assert.deepEqual(JSON.parse(host.files[MACHINE_FILE]), { sources: { github: { contexts: { "sample-user": { prs: { hideRepos: ["sample-user/gone"] } } } } } });
+  assert.deepEqual(JSON.parse(host.config), JSON.parse(contexts));
   assert.deepEqual(b.navColumns(b.view())[0].shown.map((r) => r.number), [10, 30, 11, 40, 31]);
   assert.equal(byId(b.render(), "repo-line"), null);
   const empty = await openPrList({ list: JSON.stringify({ data: { viewer: { login: "sample-user" }, s0: { issueCount: 0, nodes: [] }, s1: { issueCount: 0, nodes: [] } } }) });
@@ -8006,7 +7709,7 @@ test("UI: R opens the repo menu: the PR tab's repos; Enter, a digit or a click t
   assert.deepEqual(b.viewById("prs").hideRepos, ["sample-user/tender"]);
   assert.deepEqual(rows()[0], ["1", "tender", "2", "ausgeblendet"]);
   await press(b, cx, "3");
-  assert.deepEqual(JSON.parse(host.files[MACHINE_FILE]).sources.github.contexts["sample-user"].prs.hideRepos, ["sample-user/tender", ORG_FOREIGN]);
+  assert.deepEqual(fileAt(host, ["sources", "github", "contexts", "sample-user", "prs", "hideRepos"]), ["sample-user/tender", ORG_FOREIGN]);
   byId(b.render(), "repo-0").with.on_click[0]({}, cx);
   await settle();
   assert.deepEqual(b.viewById("prs").hideRepos, [ORG_FOREIGN], "a click turns it on again");
@@ -8209,7 +7912,7 @@ test("UI: a project's tab switches between its views in row 2, in GitHub's order
   assert.deepEqual([again.b.view().id, again.host.open("gh").map(filterOf)], [`${MINE_TAB}:7`, ["iteration:@current"]], "after a restart, the view chosen last");
 });
 
-test("UI: a project's views hide their columns each on its own, at their own place in this machine's settings", async () => {
+test("UI: a project's views hide their columns each on its own, at their own place in the settings file", async () => {
   const views = [{}, { number: 7, name: "Jetzt", filter: "is:open" }];
   const { b, cx, host } = await openBoard({ projectAnswer: withViews(views) });
   await press(b, cx, "v");
@@ -8217,8 +7920,8 @@ test("UI: a project's views hide their columns each on its own, at their own pla
   b.state(b.view().id).sel = { col: 1, key: "PVTI_rec4" };
   await runCommand(b, cx, "Spalte ausblenden: Ready");
   const own = [...PROJECTS, "7", "views", "7", "hide"];
-  assert.deepEqual(JSON.parse(host.files[MACHINE_FILE]), projectsHere({ 7: { views: { 7: { hide: ["Ready"] } } } }));
-  assert.equal(b.origin(own), "dieser Rechner");
+  assert.deepEqual(JSON.parse(host.config), fileWith([[own, ["Ready"]]]));
+  assert.equal(b.isSet(own), true);
   await settle();
   assert.deepEqual(itemCalls(host).map(filterOf), ['is:open -status:"Ready"']);
   assert.deepEqual([...b.state(MINE).hidden], ["Backlog", "Done"], "view 1 keeps its own");
@@ -8246,10 +7949,10 @@ test("UI: a project the board knows nothing of yet is named by its number, and i
   await table.cx.fire();
   assert.deepEqual([table.b.views[MINE].data.shape, memory.has(board.savedKey(`${MINE_TAB}:first`)), JSON.parse(memory.get(board.savedKey(MINE))).data.shape], ["table", false, "table"], "its data kept as the table's");
   const failed = await bootBoard({ known: {}, projectAnswer: () => ok(fixture("github-not-found.json")) });
-  assert.deepEqual([failed.b.view().id, failed.b.state(failed.b.view().id).error], [`${MINE_TAB}:first`, "Projekt 7 von sample-user nicht gefunden – „number“ in views.json prüfen"]);
+  assert.deepEqual([failed.b.view().id, failed.b.state(failed.b.view().id).error], [`${MINE_TAB}:first`, "Projekt 7 von sample-user nicht gefunden – „number“ in lasso/settings.json prüfen"]);
 });
 
-test("UI: a read of a project's views whose tab views.json dropped meanwhile ends there: it reads no items and keeps nothing of the project", async () => {
+test("UI: a read of a project's views whose tab the settings file dropped meanwhile ends there: it reads no items and keeps nothing of the project", async () => {
   const { b, cx, host } = await bootBoard({ known: {}, projectAnswer: null });
   host.config = withoutMine();
   await press(b, cx, "r");
@@ -8744,14 +8447,14 @@ test("UI: the status menu, its key's hint, its entry in the command menu and the
   assert.deepEqual(texts(status.b.render().kids.at(-1).kids.find((h) => texts(h)[0] === "s")), ["s", "Status"]);
 });
 
-test("UI: what the board knows of a project lasts while its tab does: a read of views.json without the project drops it, unless views.json has problems", async () => {
+test("UI: what the board knows of a project lasts while its tab does: a read of the settings file without the project drops it, unless the settings file has problems", async () => {
   const { b, cx, host } = await openBoard();
   assert.ok(memory.has(board.projectKey(MINE_TAB)));
   const broken = JSON.parse(withoutMine());
   broken.sources.github.prs.sections = "none";
   host.config = JSON.stringify(broken);
   await press(b, cx, "r");
-  assert.ok(memory.has(board.projectKey(MINE_TAB)), "kept while views.json has problems");
+  assert.ok(memory.has(board.projectKey(MINE_TAB)), "kept while the settings file has problems");
   host.config = withoutMine();
   await press(b, cx, "r");
   assert.deepEqual([memory.has(board.projectKey(MINE_TAB)), memory.has(board.projectKey(OTHER_TAB))], [false, true]);
@@ -9923,7 +9626,7 @@ const openRepos = (host) => host.open("sh").filter((c) => isRepos(c.args));
 const repoLine = (place, folder, project = "Example%20Project") => `${place}\t\t${project ? `https://dev.azure.com/example-org/${project}/_git/${folder.split("/").pop()}` : ""}\t\t${folder}\n`;
 const REPOS_ANSWER = ok(repoLine(0, "/home/me/work/portal") + repoLine(0, "/home/me/work/api") + repoLine(1, "/srv/more/api", "Other"));
 const repoShown = (b) => texts(byId(b.render(), "choice-repo"))[0];
-const NO_REPO_FOLDER = 'Kein Repo-Ordner gesetzt: in views.json oben „repoFolders“ eintragen, für alle Quellen, etwa "repoFolders": ["~/Repos"]';
+const NO_REPO_FOLDER = 'Kein Repo-Ordner gesetzt: in lasso/settings.json oben „repoFolders“ eintragen, für alle Quellen, etwa "repoFolders": ["~/Repos"]';
 // The Sprint's AB#311 with its start dialog open; the repo folders ~/work
 // and /srv/more unless `config` says otherwise.
 async function openWorkItemStart(options = {}) {
@@ -10104,7 +9807,7 @@ test("UI: repos that cannot be listed, or a machine that cannot be reached, are 
   assert.deepEqual([host.open("sh").length, host.runs.length], [0, 0]);
 });
 
-test("UI: without repo folders or a repo of its own the dialog asks no machine and says what to set in views.json; folders without a git repo, not there or not readable, are said", async () => {
+test("UI: without repo folders or a repo of its own the dialog asks no machine and says what to set in the settings file; folders without a git repo, not there or not readable, are said", async () => {
   const bare = JSON.parse(testConfig());
   bare.repos = {};
   const { b, cx, host } = await openWorkItemStart({ config: JSON.stringify(bare), stored: { context: AZURE_CONTEXT, [`repo:${SPRINT_ID}`]: "Example Project/portal" } });
@@ -10122,7 +9825,7 @@ test("UI: without repo folders or a repo of its own the dialog asks no machine a
   const shown = texts(all.b.render());
   assert.equal(repoShown(all.b), "Kein Repo gefunden");
   for (const note of ["Den Repo-Ordner ~/none gibt es auf diesem Rechner nicht", "Der Repo-Ordner ~/shut ist auf diesem Rechner nicht lesbar",
-    "In ~/work, ~/none, ~/shut liegt auf diesem Rechner kein Git-Repo; die Ordner stehen unter „repoFolders“ in views.json oder in den Einstellungen dieses Rechners"]) assert.ok(shown.includes(note), note);
+    "In ~/work, ~/none, ~/shut liegt auf diesem Rechner kein Git-Repo; die Ordner stehen unter „repoFolders“ in lasso/settings.json"]) assert.ok(shown.includes(note), note);
   assert.ok(!shown.includes(NO_REPO_FOLDER));
   assert.ok(!shown.some((t) => t.includes("in keinem Repo-Ordner")), "where the folders hold no repo, the view's last is not said missing");
 });
@@ -10478,7 +10181,7 @@ test("UI: a state change without a clear answer is said after the next refresh: 
   assert.equal(b.notice.text, "AB#302 ist nach dem Neuladen nicht im Sprint");
 });
 
-test("UI: a state change whose view leaves views.json while it is written reads nothing after it; a refresh during a refused write keeps what it read", async () => {
+test("UI: a state change whose view leaves the settings file while it is written reads nothing after it; a refresh during a refused write keeps what it read", async () => {
   const { b, cx, host } = await openSprint();
   await click(b, cx, "story-AB#302");
   await press(b, cx, "s");
@@ -14995,11 +14698,11 @@ test("UI: a selected row of the Backlog and of a PR list, and a marked line of t
 
 // ---- PR list: sections in their tones, the mark on what asks something ----
 
-// testConfig with the shipped PR view's sections, the third one's tone
-// `third` (none: views.json's teal).
+// testConfig with the fixture's PR view's sections, the third one's tone
+// `third` (none: the fixture's teal).
 function attentionConfig(third = undefined) {
   const config = JSON.parse(testConfig());
-  const sections = JSON.parse(shippedConfig()).sources.github.prs.sections;
+  const sections = JSON.parse(settingsFixture()).sources.github.prs.sections;
   config.sources.github.prs.sections = sections.map((s, i) => (i === 2 && third ? { ...s, tone: third } : s));
   return JSON.stringify(config);
 }
@@ -15165,7 +14868,7 @@ test("UI: a pull request unread on GitHub and not read whole says „● ungeles
 test("UI: the PR list draws its rows as soon as the list answers, unmarked while the notifications are still read and with a note above them that says so, in the info tone and not among the warnings, and the follow-up for more threads too; the notifications mark the rows once they come, and what is saved has no note; over rows it already shows, it waits for them", async () => {
   const pending = "GitHub-Benachrichtigungen werden noch gelesen …";
   const t = copperTheme("dark");
-  const boot = () => bootBoard({ config: shippedConfig(), stored: shippedOnPrs(), notificationsAnswer: null });
+  const boot = () => bootBoard({ config: settingsFixture(), stored: fixtureOnPrs(), notificationsAnswer: null });
   const plain = await boot();
   plain.host.theme = () => t;
   await plain.host.answer("gh", ok(fixture("github-list-attention.json")), isListCall);
@@ -15236,7 +14939,7 @@ test("UI: a row whose reasons hang on whether one's last review is one says \"? 
   assert.ok(texts(detailPanel(b)).includes("deine letzten Reviews nicht ganz gelesen"));
 });
 
-test("UI: a PR list section's tone from views.json; on a theme without copper's colors its band is the tone's color laid over the background at HEAD_ALPHA, its stripe and text the theme's color, and the mark the theme's foreground", async () => {
+test("UI: a PR list section's tone from the settings file; on a theme without copper's colors its band is the tone's color laid over the background at HEAD_ALPHA, its stripe and text the theme's color, and the mark the theme's foreground", async () => {
   for (const [name, t] of Object.entries(TINTED())) {
     const { b } = await openAttention(t, attentionConfig("yellow"));
     const root = b.render();
@@ -15244,7 +14947,7 @@ test("UI: a PR list section's tone from views.json; on a theme without copper's 
       const [bg, fg] = sectionHead(root, i);
       assert.deepEqual([bg, fg], [over(`${t[tone]}${board.HEAD_ALPHA}`, t.background), t[tone]], `${name} ${i}: ${tone}`);
     });
-    assert.equal(b.views.prs.data.sections[2].color, "ansi3", "views.json's yellow");
+    assert.equal(b.views.prs.data.sections[2].color, "ansi3", "the settings file's yellow");
     assert.deepEqual([102, 201, 302].map((n) => rowStripe(root, n)), [t.ansi4, t.ansi5, t.ansi3], `${name}: the first row, selected, has the accent`);
     assert.equal(rowCell(root, 104, "● Review angefragt").with.text_color[0], t.foreground, name);
     assert.equal(board.markColor(t), t.foreground, name);
@@ -15861,7 +15564,7 @@ test("UI: the command menu on a Sprint: on a story its fold and no move, on a ta
     "Nur meine an", "Filter", "Neu laden", "Einstellungen", "Tab 1: Example Team", "Nächster Tab", "Vorheriger Tab", "Kontext 1: sample-user", "Nächster Kontext", "Vorheriger Kontext",
   ]);
   const broken = await bootBoard({ config: "{" });
-  assert.deepEqual(await openMenu(broken.b, broken.cx), [["Filter", "/"], ["Neu laden", "r"]], "no valid views.json: only the filter and a reload");
+  assert.deepEqual(await openMenu(broken.b, broken.cx), [["Filter", "/"], ["Neu laden", "r"]], "no valid settings file: only the filter and a reload");
 });
 
 test("the command menu's filter: the letters in their order, a word's start and letters in a row first, of all fits the best; a tie to the shorter name, then the list's order (fuzzyRank, fuzzyMatch)", () => {
@@ -15998,7 +15701,7 @@ function effectOf(b, cx, host) {
     context: b.context()?.id, tab: b.tab()?.id, view: view?.id, mine: b.mine, filtering: b.filtering, modal: b.modal?.kind ?? null, notice: b.notice?.text ?? null,
     sel: st?.sel ?? null, detail: st?.detail ?? null, folds: st?.folds ?? null, solo: st?.soloRepo ?? null, panel: b.panel, unfolded: b.relatedUi.unfolded,
     opened: cx.opened ?? [], open: host.calls.filter((c) => !c.done).map((c) => [c.tool, ...c.args].join(" ")), runs: host.runs, notes: host.notes.length,
-    settings: b.settingsPage && [b.settingsPage.topic, board.settingsSituation(b).knob?.id ?? null, b.settingsPage.problem], files: host.files,
+    settings: b.settingsPage && [b.settingsPage.topic, board.settingsSituation(b).knob?.id ?? null, b.settingsPage.problem], files: host.files, file: host.config,
   });
 }
 
@@ -16133,7 +15836,7 @@ const KEYED = {
   "settings-enter": { open: () => openSettings({ topic: "general" }), key: ["enter"] },
   "settings-add": { open: () => openSettings({ topic: "repos", config: foldersConfig() }), key: ["a"] },
   "settings-remove": { open: () => openSettings({ topic: "repos", config: foldersConfig() }), key: ["x"] },
-  "settings-reset": { open: () => openSettings({ topic: "general", files: { [MACHINE_FILE]: JSON.stringify({ refreshMinutes: 4 }) } }), key: ["u"] },
+  "settings-reset": { open: () => openSettings({ topic: "general", config: configWith([[["refreshMinutes"], 4]]) }), key: ["u"] },
   "settings-move-down": { open: () => openSettings({ topic: "repos", config: foldersConfig() }), key: ["j", { char: "J", modifiers: { shift: true } }] },
   "settings-move-up": { open: () => openSettings({ topic: "repos", config: foldersConfig(), at: 1 }), key: ["k", { char: "K", modifiers: { shift: true } }] },
 };
@@ -16263,7 +15966,7 @@ test("UI: a letter key goes by Shift alone: with Caps Lock s is s, and Shift wit
   assert.equal(board.findCard(st().data, "PVTI_rec4").column.name, "In progress", "Shift and l: L");
 });
 
-test("UI: the command menu runs an action only on what it opened for: after a refresh that dropped the card, or another column selected, it says so and runs nothing; a reload of views.json without its view closes it", async () => {
+test("UI: the command menu runs an action only on what it opened for: after a refresh that dropped the card, or another column selected, it says so and runs nothing; a reload of the settings file without its view closes it", async () => {
   const { b, cx, host, st } = await openBoard();
   await openMenu(b, cx);
   b.modal.input.type("Status");
@@ -18828,7 +18531,7 @@ test("UI: over the saved state, a column hidden and shown again while the read t
   const shownDone = new Set(["Done"]);
   const view = { ...testView(MINE), hide: ["Done"] };
   const data = board.parseGithubBoard(backlogPage(0, 6, null), view, shownDone, [], planOf(projectFor()));
-  const { b, cx, host, st } = await bootBoard({ files: { [MACHINE_FILE]: JSON.stringify(mineHidden(["Done"])) }, raw: { [board.savedKey(MINE)]: board.savedText(view, shownDone, { data, warnings: [] }, at) } });
+  const { b, cx, host, st } = await bootBoard({ config: configWith([[MINE_HIDE, ["Done"]]]), raw: { [board.savedKey(MINE)]: board.savedText(view, shownDone, { data, warnings: [] }, at) } });
   assert.deepEqual([st().saved, drawnColumn(b, "Backlog").texts.slice(0, 2)], [true, ["Backlog", "2"]], "the saved state draws Backlog with its cards");
   await host.answer("gh", ghFailed, isBoardCall);
   assert.equal(st().saved, true, "a failed read keeps it");
@@ -18947,16 +18650,16 @@ test("the saved state: an entry is a view's only while its form and hidden colum
   assert.deepEqual(board.goneSaved(["board:data:mine", "board:data:gone", "data:gone", "source", "hidden:gone"], new Set(["mine"])), ["board:data:gone"]);
 });
 
-test("the saved state of each shipped view signs as SAVED_VERSION 6 has it, a project's view once the board knows it; where its settings lie, its tab's views and the repos a PR tab turns off are no form of it", () => {
+test("the saved state of each view of the settings fixture signs as SAVED_VERSION 6 has it, a project's view once the board knows it; where its settings lie, its tab's views and the repos a PR tab turns off are no form of it", () => {
   const known = { get: () => ({ title: "P", url: null, views: [{ number: 1, name: "Board", layout: "board", filter: "" }] }) };
-  const sigs = board.viewsOf(board.readConfig(shippedConfig()).config, known).map((v) => {
+  const sigs = board.viewsOf(board.readConfig(settingsFixture()).config, known).map((v) => {
     const text = board.savedText(v, board.hiddenColumns(v), { data: { shape: "board" }, warnings: [] }, 1);
     return [board.viewKind(v), createHash("sha256").update(JSON.parse(text).sig).digest("hex").slice(0, 16)];
   });
   assert.deepEqual(sigs, [
-    ["github board", "5830a46e13e27326"], ["github issues", "6dab46886058d7b6"], ["github issues", "9ba4af7f47cdb1a3"], ["github list", "65e6157e8cc6770b"],
-    ["azure sprint", "871696124bcf2565"], ["azure backlog", "3c7f577d724e5c39"], ["azure prs", "a27136572baeb2e9"],
-    ["azure sprint", "6e9993a6fc2f6400"], ["azure backlog", "0246659811c5c2be"], ["azure prs", "c7869183d425dfd3"],
+    ["github board", "7f6931845cd080b1"], ["github issues", "1e8331d0fd383ff2"], ["github issues", "f3d28a9e2a8ccc9b"], ["github list", "70e51fa17b441394"],
+    ["azure sprint", "a2f1fa87b63516cb"], ["azure backlog", "0896fd6c4f1ce237"], ["azure prs", "f11b46d1f3055222"],
+    ["azure sprint", "1bea8686233fc090"], ["azure backlog", "f327ef24c422aabb"], ["azure prs", "9ee573eeb2a9e456"],
   ]);
   const view = githubView();
   const text = board.savedText(view, HIDDEN, { data: githubBoard(), warnings: [] }, 1);
@@ -19014,7 +18717,7 @@ test("the data each source reads names that source, as the shape contract has it
 test("UI: a PR tab's repos turned off apply to a saved state it draws and to a read that ends after the switch", async () => {
   const at = realNow() - MIN;
   const data = board.parseGithubList(json("github-list.json"), testView("prs"));
-  const { b, cx, host } = await bootBoard({ raw: { "board:data:prs": savedFor("prs", data, at) }, files: { [MACHINE_FILE]: JSON.stringify({ sources: { github: { contexts: { "sample-user": { prs: { hideRepos: ["sample-user/atlas"] } } } } } }) } });
+  const { b, cx, host } = await bootBoard({ raw: { "board:data:prs": savedFor("prs", data, at) }, config: configWith([[["sources", "github", "contexts", "sample-user", "prs", "hideRepos"], ["sample-user/atlas"]]]) });
   await host.answer("gh", ok(fixture("github-board.json")));
   await press(b, cx, "3");
   assert.equal(b.views.prs.saved, true, "the saved state shows");
@@ -19035,7 +18738,7 @@ async function fireCounted(cx, index) {
   return n;
 }
 
-test("UI: on start the entries of views views.json no longer has are dropped; a saved state of another form of the view is not drawn; the other views' saved states come after the first draw; one too large to save drops the one before and says so in herdr's log and beside the view's age, drawn once as it comes and once as it goes, until a read is saved", async () => {
+test("UI: on start the entries of views the settings file no longer has are dropped; a saved state of another form of the view is not drawn; the other views' saved states come after the first draw; one too large to save drops the one before and says so in herdr's log and beside the view's age, drawn once as it comes and once as it goes, until a read is saved", async () => {
   const at = realNow() - MIN;
   logged.length = 0;
   const prs = board.parseGithubList(json("github-list.json"), testView("prs"));
@@ -19074,7 +18777,7 @@ test("UI: on start the entries of views views.json no longer has are dropped; a 
   assert.equal(await readAndSave(), 0, "none while it stays gone");
 });
 
-test("UI: a views.json with problems drops no saved entry, not even those of the views it leaves out; read without them it drops the gone views' entries", async () => {
+test("UI: a settings file with problems drops no saved entry, not even those of the views it leaves out; read without them it drops the gone views' entries", async () => {
   const at = realNow() - MIN;
   const broken = JSON.parse(testConfig());
   broken.sources.github.prs.sections = "none";
@@ -19263,7 +18966,7 @@ test("UI: a saved entry that fails to draw leaves the view's state as it was bef
 
 test("a pull request whose more threads are still to come is pending: no „mehr als“ unread, never „bereit zum Mergen“ nor „wartet auf Autor“ before them", () => {
   const data = json("github-list-attention.json");
-  const view = shippedListView();
+  const view = fixtureListView();
   const row = (list, n) => list.sections.flatMap((x) => x.rows).find((r) => r.number === n);
   const plain = attentionList(data);
   assert.ok(row(plain, 201).attention.includes("bereit zum Mergen"));
@@ -19282,7 +18985,7 @@ test("UI: the PR list draws before its follow-up for more threads, with its warn
     ["the follow-up", (nodes) => ok(JSON.stringify({ data: { nodes } })), "● neue Commits seit deinem Review · Antwort erwartet", "wartet auf Autor"],
     ["a failed follow-up", () => ({ code: 1, stdout: "", stderr: "HTTP 502: Bad Gateway" }), "● neue Commits seit deinem Review · ?", "? nicht ganz gelesen"],
   ]) {
-    const { b, cx, host } = await bootBoard({ config: shippedConfig(), stored: shippedOnPrs() });
+    const { b, cx, host } = await bootBoard({ config: settingsFixture(), stored: fixtureOnPrs() });
     const data = json("github-list-attention.json");
     const node = cutThreads(data, 102, 12, [...resolvedThreads(11), waitingThread]);
     const resolved = cutThreads(data, 301, 12, resolvedThreads(12));
@@ -19307,7 +19010,7 @@ test("UI: the PR list draws before its follow-up for more threads, with its warn
 });
 
 test("UI: the PR list asks gh for the login it runs as before its first request, and reads that login's reviews; later reads go by the login the last answer named; where gh names none or the question fails, it reads anyone's reviews and asks again while it does not know the login", async () => {
-  const opened = (viewerAnswer) => bootBoard({ config: shippedConfig(), stored: shippedOnPrs(), viewerAnswer });
+  const opened = (viewerAnswer) => bootBoard({ config: settingsFixture(), stored: fixtureOnPrs(), viewerAnswer });
   const sent = (host) => host.open("gh").find((c) => isListCall(c.args)).args.find((a) => a.startsWith("login=")) ?? null;
   const { b, cx, host } = await opened();
   assert.deepEqual([host.viewerAsks, sent(host)], [1, "login=sample-user"], "asked before the list's request");
@@ -19722,12 +19425,12 @@ test("UI: a PR tab read together with the shown one shows the spinner in its con
   assert.equal(tabCount(b, "github:org-prs").spins, false);
 });
 
-test("UI: ↻ with hidden columns the storage kept since moves them into this machine's settings and reads the shown view, the ↻ turning", async () => {
-  const { b, cx, host, st } = await openBoard();
+test("UI: ↻ with hidden columns the storage kept since moves them into the settings file and reads the shown view, the ↻ turning", async () => {
+  const { b, cx, host, st } = await openBoard({ config: configWith([[MINE_HIDE, undefined]]) });
   assert.equal(host.open("gh").length, 0);
   memory.set(board.hiddenKey(MINE), JSON.stringify({ hide: ["Ready"], show: ["Done"] }));
   await click(b, cx, "refresh");
-  assert.deepEqual(JSON.parse(host.files[MACHINE_FILE]), mineHidden(["Backlog", "Ready"]));
+  assert.deepEqual(fileAt(host, MINE_HIDE), ["Ready"]);
   assert.equal(memory.has(board.hiddenKey(MINE)), false);
   assert.equal(host.open("gh").filter((c) => isMineCall(c.args)).length, 1, "the shown view is read");
   assert.deepEqual([st().loading, refreshSpins(b.render())], [true, true]);
@@ -20369,7 +20072,7 @@ test("UI: an Issues tab of 1000 issues in five groups draws within herdr's 50 ms
 test("UI: a repo turned off in the Issues tab goes at once and is left out of the read that follows; one turned on again gets a group row at the list's end with the spinner until that read brings its issues, and says so where the read fails", async () => {
   const { b, cx, host, st } = await openIssues();
   await toggleInRepoMenu(b, cx, "tender");
-  assert.deepEqual(JSON.parse(host.files[MACHINE_FILE]), { sources: { github: { contexts: { "sample-user": { issues: { hideRepos: ["sample-user/tender"] } } } } } });
+  assert.deepEqual(fileAt(host, ["sources", "github", "contexts", "sample-user", "issues", "hideRepos"]), ["sample-user/tender"]);
   assert.deepEqual(issueLineIds(b), ["group-repo:sample-user/atlas", "row-I_issue7", "row-I_issue5"], "gone at once");
   const reads = host.open("gh").filter((c) => isIssuesCall(c.args));
   assert.deepEqual(reads.map(qOf), ["is:issue user:sample-user archived:false is:open sort:updated-desc -repo:sample-user/tender"], "one read, without it");
@@ -20786,8 +20489,15 @@ const hintPairs = (b) => {
   const line = root.kids[root.kids.findIndex((k) => k.with.id?.[0] === "settings") + 1];
   return line.kids.map((h) => texts(h));
 };
-const machineSettings = (host) => JSON.parse(host.files[MACHINE_FILE] ?? "null");
-const valueOfPath = (node, path) => path.reduce((at, key) => at?.[key], node);
+const fileNow = (host) => JSON.parse(host.config ?? "null");
+// `base` (testConfig by default) with what `over` sets: each value of it
+// that is no object at its path, as the board writes it (fileWith).
+function fileOf(over, base = testConfig()) {
+  const leaves = (node, path) => (isPlain(node) && Object.keys(node).length ? Object.entries(node).flatMap(([k, v]) => leaves(v, [...path, k])) : [[path, node]]);
+  return fileWith(Object.keys(over).length ? leaves(over, []) : [], base);
+}
+const isPlain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const fileText = (over, base = testConfig()) => JSON.stringify(fileOf(over, base));
 // The ids of the rows of the page that take keys, in their order, and j/k
 // onto the one with the id `id`.
 const navOf = (b) => board.navRows(board.topicRows(b, board.shownTopic(b))).map((r) => (r.row === "knob" ? `knob-${r.knob.id}` : r.add.id));
@@ -20822,7 +20532,7 @@ test("UI: e opens the settings page in place of the board, on the shown context:
   await press(b, cx, "e");
   assert.equal(b.settingsPage?.topic, `context:${GITHUB_CONTEXT}`);
   const root = b.render();
-  assert.deepEqual(texts(byId(root, "top-bar")), ["Einstellungen", "views.json, darüber dieser Rechner: /fake-home/lasso/settings.json"]);
+  assert.deepEqual(texts(byId(root, "top-bar")), ["Einstellungen", "/fake-home/lasso/settings.json"]);
   assert.equal(byId(root, "tabs"), null, "no tabs, no filter");
   assert.deepEqual(byId(root, "topics").kids.map((k) => texts(k)), [
     ["GitHub"], ["1", "sample-user", "Mine · Other · PRs"],
@@ -20836,11 +20546,11 @@ test("UI: e opens the settings page in place of the board, on the shown context:
   assert.ok(byId(b.render(), "tabs"), "the board again");
 });
 
-test("UI: on the page's Allgemein j/k mark a knob; Enter edits its value in place, Enter saves it into this machine's file at once, where config.js's check takes it, and says why not where it does not; Esc drops the edit", async () => {
+test("UI: on the page's Allgemein j/k mark a knob; Enter edits its value in place, Enter saves it into the settings file at once, where config.js's check takes it, and says why not where it does not; Esc drops the edit", async () => {
   const { b, cx, host } = await openSettings({ topic: "general" });
   assert.deepEqual(hintPairs(b), [["j k", "Eintrag"], ["1–5", board.TOPIC_WORD], ["Enter", "ändern"], ["u", "zurücksetzen"], [":", "Befehle"], ["Esc", "zum Board"]]);
   assert.equal(board.TOPIC_WORD, "Kategorie");
-  assert.deepEqual(knobTexts(b, "refreshMinutes"), ["Neu laden alle", "refreshMinutes", "3 min", "eine gezeigte Ansicht liest so oft neu, und eine, die man wieder zeigt, wenn ihr letztes Lesen länger her ist", "views.json"]);
+  assert.deepEqual(knobTexts(b, "refreshMinutes"), ["Neu laden alle", "refreshMinutes", "3 min", "eine gezeigte Ansicht liest so oft neu, und eine, die man wieder zeigt, wenn ihr letztes Lesen länger her ist", "in der Datei"]);
   assert.ok(byId(b.render(), "knob-refreshMinutes").styles.includes("bg"), "the first knob marked");
   await press(b, cx, "j");
   assert.equal(host.scrolled.at(-1).row, board.topicRows(b, board.shownTopic(b)).findIndex((r) => r.knob?.id === "language"), "scrolled to the marked one's row");
@@ -20853,34 +20563,36 @@ test("UI: on the page's Allgemein j/k mark a knob; Enter edits its value in plac
     b.modal.inputs.value.type(typed);
     cx.call((own) => b.modal.inputs.value.submit(own));
     await settle();
-    assert.deepEqual([b.modal?.kind, host.files[MACHINE_FILE]], ["setting", undefined], `${typed}: not written`);
+    assert.deepEqual([b.modal?.kind, host.config], ["setting", testConfig()], `${typed}: not written`);
     assert.ok(knobTexts(b, "refreshMinutes").includes("„refreshMinutes“ ist eine Zahl ab 1"), "config.js's words under the field");
   }
   await press(b, cx, "escape");
-  assert.deepEqual([b.modal, b.settingsPage?.topic, host.files[MACHINE_FILE]], [null, "general", undefined], "Esc drops the edit, the page stays");
+  assert.deepEqual([b.modal, b.settingsPage?.topic, host.config], [null, "general", testConfig()], "Esc drops the edit, the page stays");
   await press(b, cx, "enter");
   b.modal.inputs.value.type(" 5 ");
   cx.call((own) => b.modal.inputs.value.submit(own));
   await settle();
   assert.equal(b.modal, null);
-  assert.deepEqual(machineSettings(host), { refreshMinutes: 5 });
+  assert.deepEqual(fileNow(host), fileOf({ refreshMinutes: 5 }));
   assert.equal(b.config.refreshMinutes, 5);
-  assert.deepEqual(knobTexts(b, "refreshMinutes"), ["Neu laden alle", "refreshMinutes", "5 min", "views.json: 3 min · u setzt auf 3 min zurück", "dieser Rechner"]);
+  const was = "eine gezeigte Ansicht liest so oft neu, und eine, die man wieder zeigt, wenn ihr letztes Lesen länger her ist";
+  assert.deepEqual(knobTexts(b, "refreshMinutes"), ["Neu laden alle", "refreshMinutes", "5 min", was, "in der Datei"]);
   host.theme = () => ({ ansi6: "#teal", muted: "#muted", dim: "#dim" });
-  const originColor = (id) => chainTo(byId(b.render(), `knob-${id}`), (el) => ["dieser Rechner", "views.json", "Standard"].includes(texts(el).join("")) && el.kind === "div").at(-1).with.text_color[0];
-  assert.deepEqual([originColor("refreshMinutes"), originColor("org"), originColor("language")], ["#teal", "#muted", "#dim"], "this machine's in teal, views.json's muted, the default dim");
+  const originColor = (id) => chainTo(byId(b.render(), `knob-${id}`), (el) => ["in der Datei", "Standard"].includes(texts(el).join("")) && el.kind === "div").at(-1).with.text_color[0];
+  assert.deepEqual([originColor("refreshMinutes"), originColor("org"), originColor("language")], ["#teal", "#teal", "#dim"], "a value the file sets in teal, the default dim");
   host.theme = () => ({});
   assert.deepEqual(texts(byId(b.render(), "topic-general")), ["5", "Allgemein", "alle 5 min · Deutsch"]);
   await press(b, cx, "enter");
-  assert.ok(knobTexts(b, "refreshMinutes").includes("gilt: 5 min (dieser Rechner) · views.json: 3 min · u setzt auf 3 min zurück"));
+  assert.ok(knobTexts(b, "refreshMinutes").includes(was), "its own words while edited");
   await press(b, cx, "escape");
   await press(b, cx, "u");
-  assert.deepEqual([machineSettings(host), b.config.refreshMinutes, b.origin(["refreshMinutes"])], [{}, 3, "views.json"], "u: back to views.json's");
+  assert.deepEqual([fileNow(host), b.config.refreshMinutes, b.isSet(["refreshMinutes"])], [fileOf({ refreshMinutes: undefined }), 3, false], "u: taken out of the file, back to the default");
+  assert.deepEqual(knobTexts(b, "refreshMinutes"), ["Neu laden alle", "refreshMinutes", "3 min", was, "Standard"]);
   await press(b, cx, "u");
-  assert.deepEqual([machineSettings(host), b.notice?.text], [{}, "„Neu laden alle“ steht nicht in der Datei dieses Rechners"]);
+  assert.deepEqual([fileNow(host), b.notice?.text], [fileOf({ refreshMinutes: undefined }), `„Neu laden alle“ steht nicht in ${SETTINGS_PATH}`]);
 });
 
-test("UI: the page's Sprache: Deutsch, the only language yet, from its list or with ← →; views.json's „language“ takes \"de\" and names anything else", async () => {
+test("UI: the page's Sprache: Deutsch, the only language yet, from its list or with ← →; the file's „language“ takes \"de\" and names anything else", async () => {
   const { b, cx, host } = await openSettings({ topic: "general", at: 1 });
   assert.deepEqual(knobTexts(b, "language"), ["Sprache", "language", "Deutsch", "▾", "die Sprache des Boards: Tabs, Hinweise, Meldungen · Englisch folgt später", "Standard"]);
   assert.deepEqual(hintPairs(b).slice(0, 3), [["j k", "Eintrag"], ["← →", "wählt"], ["Leertaste", "öffnet die Liste"]]);
@@ -20890,14 +20602,14 @@ test("UI: the page's Sprache: Deutsch, the only language yet, from its list or w
   await pickRow(b, cx);
   await settle();
   await press(b, cx, "right");
-  assert.deepEqual([b.modal, host.files[MACHINE_FILE]], [null, undefined], "the language it has: nothing written");
+  assert.deepEqual([b.modal, host.config], [null, testConfig()], "the language it has: nothing written");
   const config = (language) => JSON.stringify({ ...JSON.parse(testConfig()), language });
   assert.deepEqual([board.readConfig(config("de")).errors, board.readConfig(config("de")).config.language, board.readConfig(testConfig()).config.language], [[], "de", "de"]);
   assert.deepEqual(board.readConfig(config("en")).errors, ["„language“ ist \"de\" (Deutsch); Englisch folgt später"]);
   assert.equal(board.readConfig(config("en")).config.language, "de");
 });
 
-test("UI: the page's Plattformen: the Azure organisation, changed as views.json takes it; the account gh is signed in as, once the board read it", async () => {
+test("UI: the page's Plattformen: the Azure organisation, changed as the file takes it; the account gh is signed in as, once the board read it", async () => {
   const unread = await openSettings({ topic: "general" });
   assert.ok(settingsTexts(unread.b).includes("das Konto, mit dem gh angemeldet ist; das Board hat es noch nicht gelesen"));
   const { b, cx, host } = await openBoard();
@@ -20909,7 +20621,7 @@ test("UI: the page's Plattformen: the Azure organisation, changed as views.json 
   await press(b, cx, "j");
   await press(b, cx, "j");
   assert.ok(byId(b.render(), "knob-org").styles.includes("bg"), "the account takes no keys: the organisation stays marked");
-  assert.deepEqual(knobTexts(b, "org"), ["Azure-Organisation", "sources.azure.org", "https://dev.azure.com/example-org", "für alle Azure-Kontexte; ihre Projekte liest „Kontext hinzufügen“", "views.json"]);
+  assert.deepEqual(knobTexts(b, "org"), ["Azure-Organisation", "sources.azure.org", "https://dev.azure.com/example-org", "für alle Azure-Kontexte; ihre Projekte liest „Kontext hinzufügen“", "in der Datei"]);
   await press(b, cx, "enter");
   b.modal.inputs.value.type("dev.azure.com/other-org");
   cx.call((own) => b.modal.inputs.value.submit(own));
@@ -20918,7 +20630,7 @@ test("UI: the page's Plattformen: the Azure organisation, changed as views.json 
   b.modal.inputs.value.type("https://dev.azure.com/other-org");
   cx.call((own) => b.modal.inputs.value.submit(own));
   await settle();
-  assert.deepEqual(machineSettings(host), { sources: { azure: { org: "https://dev.azure.com/other-org" } } });
+  assert.deepEqual(fileAt(host, ["sources", "azure", "org"]), "https://dev.azure.com/other-org");
   assert.equal(b.config.azure.org, "https://dev.azure.com/other-org");
   assert.ok(texts(byId(b.render(), "topics")).includes("Azure · other-org"));
 });
@@ -20930,8 +20642,8 @@ test("UI: a write of the page that herdr refuses is said in the banner over the 
   b.modal.inputs.value.type("4");
   cx.call((own) => b.modal.inputs.value.submit(own));
   await settle();
-  assert.deepEqual(b.notice, { text: `${MACHINE_FILE} nicht gespeichert: Permission denied`, level: "error" });
-  assert.ok(texts(b.render()).includes(`${MACHINE_FILE} nicht gespeichert: Permission denied`));
+  assert.deepEqual(b.notice, { text: `${SETTINGS_PATH} nicht gespeichert: Permission denied`, level: "error" });
+  assert.ok(texts(b.render()).includes(`${SETTINGS_PATH} nicht gespeichert: Permission denied`));
   assert.ok(b.settingsPage, "on the page still");
   assert.equal(b.config.refreshMinutes, 3, "the file as it is");
 });
@@ -20946,36 +20658,36 @@ test("UI: the page's Start: the agent from this machine's installed ones and the
   await press(b, cx, "4");
   assert.equal(b.settingsPage.topic, "start");
   assert.deepEqual(settingsKnobs(b).map(([id]) => id), ["knob-agent", "knob-machine", "knob-message", "knob-review"]);
-  assert.deepEqual(knobTexts(b, "agent"), ["Agent", "agent", "claude", "Claude Code", "▾", "views.json"]);
+  assert.deepEqual(knobTexts(b, "agent"), ["Agent", "agent", "claude", "Claude Code", "▾", "in der Datei"]);
   await press(b, cx, "space");
   assert.deepEqual(shownRows(b), ["claudeClaude Code", "codexCodex"], "the installed ones, their names beside");
   await press(b, cx, "escape");
   assert.equal(b.modal, null);
   await press(b, cx, "right");
-  assert.deepEqual(machineSettings(host), { start: { agent: "codex" } });
+  assert.deepEqual(fileNow(host), fileOf({ start: { agent: "codex" } }));
   await press(b, cx, "j");
   assert.deepEqual(knobTexts(b, "machine"), ["Rechner", "machine", "Dieser Rechner", "▾", "Standard"]);
   await press(b, cx, "right");
-  assert.deepEqual(machineSettings(host), { start: { agent: "codex", machine: "server" } });
+  assert.deepEqual(fileNow(host), fileOf({ start: { agent: "codex", machine: "server" } }));
   await press(b, cx, "left");
-  assert.deepEqual(machineSettings(host).start.machine, null, "back to this one, over views.json's");
+  assert.deepEqual(fileNow(host).start.machine, null, "back to this one");
   await press(b, cx, "left");
-  assert.deepEqual(machineSettings(host).start.machine, "server", "past the first the last");
+  assert.deepEqual(fileNow(host).start.machine, "server", "past the first the last");
   await press(b, cx, "left");
   await press(b, cx, "j");
-  assert.deepEqual(knobTexts(b, "message"), ["Erste Nachricht", "message", "/work {number}", "für Issues und Work Items · tender#3004 → /work 3004", "views.json"]);
+  assert.deepEqual(knobTexts(b, "message"), ["Erste Nachricht", "message", "/work {number}", "für Issues und Work Items · tender#3004 → /work 3004", "in der Datei"]);
   await press(b, cx, "enter");
   b.modal.inputs.value.type("/fix {key}");
   cx.call((own) => b.modal.inputs.value.submit(own));
   await settle();
-  assert.equal(machineSettings(host).start.message, "/fix {key}");
+  assert.equal(fileNow(host).start.message, "/fix {key}");
   assert.ok(knobTexts(b, "message").includes("für Issues und Work Items · tender#3004 → /fix tender#3004"));
-  assert.deepEqual(knobTexts(b, "review"), ["Review-Nachricht", "review", "/look {number}", "für Pull Requests", "views.json"], "no pull request read yet");
+  assert.deepEqual(knobTexts(b, "review"), ["Review-Nachricht", "review", "/look {number}", "für Pull Requests", "in der Datei"], "no pull request read yet");
   assert.ok(settingsTexts(b).includes("Platzhalter: {number} {title} {url} {owner} {repo} {key}"));
   assert.equal(host.open("sh").length, 0, "Start reads no repos");
 });
 
-test("UI: the page's Repos auf diesem Rechner: the folders as this machine has them, one missing named in the start dialog's words; the repos found by context; reading shows the spinner, a render reads nothing", async () => {
+test("UI: the page's Repos auf diesem Rechner: the folders as the file has them, one missing named in the start dialog's words; the repos found by context; reading shows the spinner, a render reads nothing", async () => {
   const { b, cx, host } = await openSettings({ topic: "repos", config: foldersConfig() });
   assert.equal(host.open("sh").filter((c) => isScanCall(c.args)).length, 1, "one scan as the topic shows");
   assert.ok(turns(byId(b.render(), "knob-folder:~/Repos")), "the spinner while it reads");
@@ -20989,10 +20701,10 @@ test("UI: the page's Repos auf diesem Rechner: the folders as this machine has t
     ["tender", "git@github.com:sample-user/tender.git"], ["atlas", "https://github.com/sample-user/atlas"], ["lib", "https://github.com/someone/lib"],
     ["home", "ssh://git@git.example.com/me/home.git"], ["plain"],
   ], null]), isScanCall);
-  assert.deepEqual(knobTexts(b, "folder:~/Repos"), ["~/Repos", "5 Git-Repos", "x nimmt ihn für diesen Rechner heraus; eine Änderung schreibt die ganze Liste in die Datei dieses Rechners", "views.json"]);
-  assert.deepEqual(knobTexts(b, "folder:~/Work"), ["~/Work", "Den Repo-Ordner ~/Work gibt es auf diesem Rechner nicht", "views.json"]);
+  assert.deepEqual(knobTexts(b, "folder:~/Repos"), ["~/Repos", "5 Git-Repos", "x nimmt ihn heraus"], "an entry of the list: no origin of its own, x takes it out");
+  assert.deepEqual(knobTexts(b, "folder:~/Work"), ["~/Work", "Den Repo-Ordner ~/Work gibt es auf diesem Rechner nicht"]);
   assert.deepEqual(texts(byId(b.render(), "topic-repos")), ["3", "Repos auf diesem Rechner", "2 Ordner · 1 fehlt hier"]);
-  assert.deepEqual(knobTexts(b, "exception-sample-user/tender"), ["sample-user/tender", "checkout", "~/src/tender", "views.json"]);
+  assert.deepEqual(knobTexts(b, "exception-sample-user/tender"), ["sample-user/tender", "checkout", "~/src/tender", "in der Datei"]);
   assert.ok(settingsTexts(b).includes("GEFUNDEN · 5 Ordner, 5 Repos, nach Kontext"));
   assert.deepEqual(knobTexts(b, `found-${GITHUB_CONTEXT}`), ["GitHub", "sample-user", "atlas", "tender", "Kontext 1 · 2 Repos"]);
   assert.deepEqual(knobTexts(b, `found-${AZURE_CONTEXT}`), ["Azure", "Example Project", "keins auf diesem Rechner"]);
@@ -21001,27 +20713,26 @@ test("UI: the page's Repos auf diesem Rechner: the folders as this machine has t
   assert.deepEqual(knobTexts(b, "found-bare"), ["ohne Remote", "plain", "nur über die Namen ihrer Ordner"]);
 });
 
-test("UI: the page's folders: x takes one out for this machine, writing the whole list, and the folders are read again; not the last one, config.js says why; J/K move one; a adds one", async () => {
+test("UI: the page's folders: x takes one out, writing the whole list, and the folders are read again; not the last one, config.js says why; J/K move one; a adds one; u does nothing on a folder", async () => {
   const { b, cx, host } = await openSettings({ topic: "repos", config: foldersConfig() });
   await host.answer("sh", scanAnswer([[], []]), isScanCall);
   await press(b, cx, "j", { char: "J", modifiers: { shift: true } });
-  assert.deepEqual(machineSettings(host), { repoFolders: ["~/Work", "~/Repos"] });
+  assert.deepEqual(fileNow(host), fileOf({ repoFolders: ["~/Work", "~/Repos"] }, foldersConfig()));
   assert.equal(host.open("sh").filter((c) => isScanCall(c.args)).length, 1, "read again");
   assert.equal(markedNav(b), "knob-folder:~/Repos", "the mark goes with it");
   await host.answer("sh", scanAnswer([[], []]), isScanCall);
   await press(b, cx, "k", { char: "K", modifiers: { shift: true } });
-  assert.deepEqual(machineSettings(host), { repoFolders: ["~/Repos", "~/Work"] }, "K: back up");
+  assert.deepEqual(fileNow(host), JSON.parse(foldersConfig()), "K: back up");
   assert.equal(markedNav(b), "knob-folder:~/Repos");
   await press(b, cx, "k", { char: "K", modifiers: { shift: true } });
   assert.equal(host.open("sh").filter((c) => isScanCall(c.args)).length, 1, "the first has nowhere to go up: nothing written, nothing read but the one after the last move");
   await host.answer("sh", scanAnswer([[], []]), isScanCall);
   assert.deepEqual(knobTexts(b, "folder:~/Repos").slice(0, 2), ["~/Repos", "0 Git-Repos"]);
-  assert.equal(knobTexts(b, "folder:~/Repos").includes("x nimmt ihn heraus · u setzt die Liste auf views.json zurück"), true, "set on this machine now");
   await press(b, cx, "x");
-  assert.deepEqual(machineSettings(host), { repoFolders: ["~/Work"] });
+  assert.deepEqual(fileNow(host), fileOf({ repoFolders: ["~/Work"] }, foldersConfig()));
   await host.answer("sh", scanAnswer([[]]), isScanCall);
   await press(b, cx, "x");
-  assert.deepEqual(machineSettings(host), { repoFolders: ["~/Work"] }, "not the last");
+  assert.deepEqual(fileNow(host), fileOf({ repoFolders: ["~/Work"] }, foldersConfig()), "not the last");
   assert.ok(knobTexts(b, "folder:~/Work").includes("„repoFolders“ ist eine Liste aus mindestens einem Ordner (Text), jeder höchstens einmal, etwa [\"~/Repos\"]"));
   await press(b, cx, "a");
   assert.deepEqual([b.modal?.kind, b.modal?.row], ["setting", "add-folder"]);
@@ -21032,14 +20743,16 @@ test("UI: the page's folders: x takes one out for this machine, writing the whol
   b.modal.inputs.value.type("~/More");
   cx.call((own) => b.modal.inputs.value.submit(own));
   await settle();
-  assert.deepEqual(machineSettings(host), { repoFolders: ["~/Work", "~/More"] });
+  assert.deepEqual(fileNow(host), fileOf({ repoFolders: ["~/Work", "~/More"] }, foldersConfig()));
   assert.equal(host.open("sh").filter((c) => isScanCall(c.args)).length, 1, "read again");
+  await markOn(b, cx, "knob-folder:~/More");
+  assert.equal(hintPairs(b).some(([k]) => k === "u"), false, "no u on a folder");
   await press(b, cx, "u");
-  assert.deepEqual(machineSettings(host), {}, "u: views.json's folders again");
-  assert.deepEqual(b.config.repoFolders, ["~/Repos", "~/Work"]);
+  assert.deepEqual(fileNow(host), fileOf({ repoFolders: ["~/Work", "~/More"] }, foldersConfig()), "u leaves the list as it is");
+  assert.deepEqual(b.config.repoFolders, ["~/Work", "~/More"]);
 });
 
-test("UI: the page's exceptions: x takes views.json's for this machine and u gives it back; a adds one, its repo, then its folder; a on a repo in two folders makes one of them its folder", async () => {
+test("UI: the page's exceptions: x takes one out of the file; a adds one, its repo, then its folder; a on a repo in two folders makes one of them its folder", async () => {
   const { b, cx, host } = await openSettings({ topic: "repos", config: foldersConfig() });
   await host.answer("sh", scanAnswer([[["atlas", "https://github.com/sample-user/atlas"]], [["atlas2", "git@github.com:sample-user/atlas.git"]]]), isScanCall);
   const marks = navOf(b);
@@ -21050,10 +20763,9 @@ test("UI: the page's exceptions: x takes views.json's for this machine and u giv
   ]);
   await markOn(b, cx, "knob-exception-sample-user/tender");
   await press(b, cx, "x");
-  assert.deepEqual(machineSettings(host), { repos: { "sample-user/tender": { checkout: null } } });
-  assert.deepEqual(knobTexts(b, "exception-sample-user/tender"), ["sample-user/tender", "checkout", "auf diesem Rechner keine", "dieser Rechner"]);
-  await press(b, cx, "u");
-  assert.deepEqual(machineSettings(host), {});
+  assert.deepEqual(fileNow(host), fileOf({ repos: undefined }, foldersConfig()), "the entry it leaves empty goes too");
+  assert.equal(byId(b.render(), "knob-exception-sample-user/tender"), null);
+  assert.ok(settingsTexts(b).includes("keine: jedes Repo startet in seinem Ordner unter den Ordnern oben"));
   await press(b, cx, "a");
   b.modal.inputs.value.type("atlas");
   cx.call((own) => b.modal.inputs.value.submit(own));
@@ -21066,7 +20778,7 @@ test("UI: the page's exceptions: x takes views.json's for this machine and u giv
   b.modal.inputs.value.type("~/src/quiet");
   cx.call((own) => b.modal.inputs.value.submit(own));
   await settle();
-  assert.deepEqual(machineSettings(host), { repos: { "sample-user/quiet": { checkout: "~/src/quiet" } } });
+  assert.deepEqual(fileNow(host).repos, { "sample-user/quiet": { checkout: "~/src/quiet" } });
   await markOn(b, cx, "knob-same-sample-user/atlas");
   assert.ok(hintPairs(b).some(([k, w]) => k === "a" && w === "neu"));
   await press(b, cx, "a");
@@ -21074,7 +20786,7 @@ test("UI: the page's exceptions: x takes views.json's for this machine and u giv
   await press(b, cx, "down");
   await pickRow(b, cx);
   await settle();
-  assert.deepEqual(machineSettings(host).repos["sample-user/atlas"], { checkout: "~/Work/atlas2" });
+  assert.deepEqual(fileNow(host).repos["sample-user/atlas"], { checkout: "~/Work/atlas2" });
   assert.equal(b.modal, null);
   assert.doesNotMatch(b.notice?.text ?? "", /verworfen|steht nicht mehr/, "the pick took its own row away, and says nothing of it");
 });
@@ -21096,16 +20808,7 @@ test("a project's switchOrder (the page's view order): GitHub's order by default
   for (const bad of ["own", [1, 1], [0], ["1"], 2]) assert.deepEqual(board.readConfig(config(bad)).errors, [text], JSON.stringify(bad));
 });
 
-test("readConfig gives the page views.json as read (base) and with the settings over it (merged), and where the settings do not apply, why, without the file's name (refused)", () => {
-  const read = board.readConfig(testConfig(), settingsRead({ refreshMinutes: 9 }));
-  assert.deepEqual([read.base.refreshMinutes, read.merged.refreshMinutes, read.refused], [3, 9, undefined]);
-  const refused = board.readConfig(testConfig(), settingsRead({ refreshMinutes: 0 }));
-  assert.deepEqual([refused.settings, refused.refused, refused.merged.refreshMinutes], [null, ["„refreshMinutes“ ist eine Zahl ab 1"], 3]);
-  assert.ok(refused.errors.includes("settings.json: „refreshMinutes“ ist eine Zahl ab 1"));
-  assert.deepEqual([board.readConfig(null).merged, board.readConfig(null).base], [null, null]);
-});
-
-test("UI: the page's GitHub context: its head, its projects, each project's views in the switch's order with their hidden columns as switches; a switch hides or shows its column on this machine at once", async () => {
+test("UI: the page's GitHub context: its head, its projects, each project's views in the switch's order with their hidden columns as switches; a switch hides or shows its column in the file at once", async () => {
   const { b, cx, host, st } = await openTwoViews();
   await press(b, cx, "e");
   assert.ok(turns(byId(b.render(), `knob-repos-github:prs`)), "the PR tab's repos are read: the spinner");
@@ -21114,7 +20817,7 @@ test("UI: the page's GitHub context: its head, its projects, each project's view
   assert.deepEqual(knobTexts(b, `project-${MINE_TAB}`), ["1", "Mine", "projects.7", "Project 7", "2 Ansichten, Name und Filter von GitHub"]);
   assert.ok(settingsTexts(b).includes("Project hinzufügen … (liest die Projects von sample-user aus GitHub)") && !navOf(b).includes("add-project"), "adding a project comes later: no keys");
   assert.deepEqual(knobTexts(b, `order-${MINE_TAB}`), ["Reihenfolge", "switchOrder", "wie auf GitHub", "▾", "„eigene“: J/K schiebt die markierte Ansicht; eine neue Ansicht von GitHub kommt ans Ende", "Standard"]);
-  assert.deepEqual(knobTexts(b, `view-${MINE_TAB}-1`), ["1", "Mine", "views.1.hide", "Board", "Filter", "assignee:@me", "Backlog", "Ready", "In progress", "In review", "Done", "Backlog, Done ausgeblendet", "views.json"]);
+  assert.deepEqual(knobTexts(b, `view-${MINE_TAB}-1`), ["1", "Mine", "views.1.hide", "Board", "Filter", "assignee:@me", "Backlog", "Ready", "In progress", "In review", "Done", "Backlog, Done ausgeblendet", "in der Datei"]);
   assert.deepEqual(knobTexts(b, `view-${MINE_TAB}-2`), ["2", "All", "views.2.hide", "Tabelle", "eine Tabelle blendet keine Spalten aus"]);
   const on = () => byId(b.render(), `view-${MINE_TAB}-1-switches`).kids.map((k) => k.with.border_color[0]);
   await markOn(b, cx, `knob-view-${MINE_TAB}-1`);
@@ -21125,15 +20828,16 @@ test("UI: the page's GitHub context: its head, its projects, each project's view
   await press(b, cx, "right");
   assert.equal(b.settingsPage.side, 1);
   await press(b, cx, "space");
-  assert.deepEqual(machineSettings(host), mineHidden(["Backlog", "Done", "Ready"]));
+  assert.deepEqual(fileNow(host), fileWith([[MINE_HIDE, ["Backlog", "Done", "Ready"]]]));
   assert.deepEqual([...st().hidden], ["Backlog", "Done", "Ready"], "the board's view follows");
   assert.ok(host.open("gh").some((c) => isBoardCall(c.args)), "and reads again");
-  assert.ok(knobTexts(b, `view-${MINE_TAB}-1`).includes("Backlog, Done, Ready ausgeblendet auf diesem Rechner · views.json: Backlog, Done · u setzt zurück"));
+  assert.ok(knobTexts(b, `view-${MINE_TAB}-1`).includes("Backlog, Done, Ready ausgeblendet"));
   host.theme = () => ({ foreground: "#fg", accent: "#accent", border: "#border" });
   assert.deepEqual(on(), ["#border", "#fg", "#accent", "#accent", "#border"], "off, the one ← → is on, on");
   await press(b, cx, "u");
-  assert.deepEqual(machineSettings(host), {});
-  assert.deepEqual([...st().hidden], ["Backlog", "Done"]);
+  assert.deepEqual(fileNow(host), fileWith([[MINE_HIDE, undefined]]), "u: the default, none hidden");
+  assert.deepEqual([...st().hidden], []);
+  assert.deepEqual(knobTexts(b, `view-${MINE_TAB}-1`).slice(-2), ["keine ausgeblendet", "Standard"]);
 });
 
 test("UI: the page's order of a project's views: „eigene“ writes the order the switch has, J/K move a view and the mark with it, a new view of GitHub's comes last; „wie auf GitHub“ again", async () => {
@@ -21143,11 +20847,11 @@ test("UI: the page's order of a project's views: „eigene“ writes the order t
   const order = ["sources", "github", "contexts", "sample-user", "projects", "7", "switchOrder"];
   await markOn(b, cx, `knob-order-${MINE_TAB}`);
   await press(b, cx, "right");
-  assert.deepEqual(machineSettings(host), projectsHere({ 7: { switchOrder: [1, 2] } }));
-  assert.equal(b.origin(order), "dieser Rechner");
+  assert.deepEqual(fileNow(host), fileWith([[order, [1, 2]]]));
+  assert.equal(b.isSet(order), true);
   await markOn(b, cx, `knob-view-${MINE_TAB}-2`);
   await press(b, cx, "k", { char: "K", modifiers: { shift: true } });
-  assert.deepEqual(machineSettings(host), projectsHere({ 7: { switchOrder: [2, 1] } }));
+  assert.deepEqual(fileNow(host), fileWith([[order, [2, 1]]]));
   assert.deepEqual(b.tabById(MINE_TAB).views, [2, 1], "the tab's switch in that order");
   assert.equal(markedNav(b), `knob-view-${MINE_TAB}-2`, "the mark goes with it");
   assert.deepEqual(settingsKnobs(b).filter(([id]) => id.startsWith("knob-view-")).map(([id]) => id), [`knob-view-${MINE_TAB}-2`, `knob-view-${MINE_TAB}-1`, `knob-view-${OTHER_TAB}-1`]);
@@ -21158,7 +20862,7 @@ test("UI: the page's order of a project's views: „eigene“ writes the order t
   await press(b, cx, "e");
   await markOn(b, cx, `knob-order-${MINE_TAB}`);
   await press(b, cx, "left");
-  assert.deepEqual(machineSettings(host), projectsHere({ 7: { switchOrder: "github" } }));
+  assert.deepEqual(fileNow(host), fileWith([[order, "github"]]));
   assert.deepEqual(b.tabById(MINE_TAB).views, [1, 2, 3]);
   await markOn(b, cx, `knob-view-${MINE_TAB}-2`);
   assert.equal(hintPairs(b).some(([k]) => k === "J/K"), false, "GitHub's order: nothing to move");
@@ -21174,9 +20878,9 @@ test("UI: the page's Issues tab: its name, its repos as switches, the owner's wi
   await markOn(b, cx, `knob-repos-${ISSUES_TAB}`);
   await press(b, cx, "right");
   await press(b, cx, "space");
-  assert.deepEqual(machineSettings(host), { sources: { github: { contexts: { "sample-user": { issues: { hideRepos: ["sample-user/quiet"] } } } } } });
+  assert.deepEqual(fileNow(host), fileWith([[[...issues, "hideRepos"], ["sample-user/quiet"]]], issuesConfig()));
   await press(b, cx, "space");
-  assert.deepEqual(valueOfPath(machineSettings(host), [...issues, "hideRepos"]), []);
+  assert.deepEqual(fileAt(host, [...issues, "hideRepos"]), []);
   await markOn(b, cx, `knob-name-${ISSUES_TAB}`);
   await press(b, cx, "enter");
   b.modal.inputs.value.type("Aufgaben");
@@ -21192,7 +20896,7 @@ test("UI: the page's Issues tab: its name, its repos as switches, the owner's wi
   b.modal.inputs.value.type("200");
   cx.call((own) => b.modal.inputs.value.submit(own));
   await settle();
-  assert.deepEqual(knobTexts(b, `limit-${ISSUES_TAB}`), ["Höchstens", "limit", "200 Issues je Ansicht", "dieser Rechner"]);
+  assert.deepEqual(knobTexts(b, `limit-${ISSUES_TAB}`), ["Höchstens", "limit", "200 Issues je Ansicht", "in der Datei"]);
   assert.deepEqual(knobTexts(b, "repos-github:prs"), ["Repos", "hideRepos", "alle 4 Repos von sample-user an", "Enter öffnet die Liste wie R: ✓, gezeigt / ausgeblendet", "Standard", "›"]);
   await markOn(b, cx, "knob-repos-github:prs");
   await press(b, cx, "enter");
@@ -21202,11 +20906,12 @@ test("UI: the page's Issues tab: its name, its repos as switches, the owner's wi
   b.modal.input.type("ten");
   cx.call((own) => b.modal.input.submit(own));
   await settle();
-  assert.deepEqual(machineSettings(host).sources.github.contexts["sample-user"].prs, { hideRepos: ["sample-user/tender"] });
+  const prsRepos = ["sources", "github", "contexts", "sample-user", "prs", "hideRepos"];
+  assert.deepEqual(fileAt(host, prsRepos), ["sample-user/tender"]);
   assert.deepEqual(repoRows(), [["", "tender", "ausgeblendet"]], "the list stays");
   cx.call((own) => b.modal.input.submit(own));
   await settle();
-  assert.deepEqual([machineSettings(host).sources.github.contexts["sample-user"].prs, repoRows()], [{ hideRepos: [] }, [["✓", "tender", "gezeigt"]]], "and turns it on again");
+  assert.deepEqual([fileAt(host, prsRepos), repoRows()], [[], [["✓", "tender", "gezeigt"]]], "and turns it on again");
   cx.call((own) => b.modal.input.submit(own));
   await settle();
   await press(b, cx, "escape");
@@ -21217,10 +20922,9 @@ test("UI: the page's PR sections, the PR tabs' together: added from a preset or 
   const { b, cx, host } = await bootBoard();
   await press(b, cx, "e");
   await host.answer("gh", ok(fixture("github-issue-repos.json")), isReposCall);
-  const sections = () => machineSettings(host).sources.github.prs.sections;
-  assert.deepEqual(knobTexts(b, "section-0"), ["1", "Review", "name · query · tone", "is:pr review-requested:@me", "blue", "views.json"]);
+  const sections = () => fileNow(host).sources.github.prs.sections;
+  assert.deepEqual(knobTexts(b, "section-0"), ["1", "Review", "name · query · tone", "is:pr review-requested:@me", "blue"], "an entry of the list: no origin of its own");
   await markOn(b, cx, "knob-section-0");
-  assert.ok(knobTexts(b, "section-0").includes("eine Änderung schreibt die ganze Liste in die Datei dieses Rechners"), "said where it is marked");
   await press(b, cx, "a");
   assert.deepEqual(shownRows(b), ["Alle offenenis:pr is:open archived:false", "Mir zugewiesenis:pr is:open archived:false assignee:@me", "Niemandem zugewiesenis:pr is:open archived:false no:assignee", "eigene Suche"]);
   await press(b, cx, "down");
@@ -21258,7 +20962,7 @@ test("UI: the page's PR sections, the PR tabs' together: added from a preset or 
   assert.deepEqual(sections().map((s) => s.name), ["Mine"], "the last stays");
   assert.ok(knobTexts(b, "section-0").includes("„sources.github.prs“: „sections“ braucht Einträge mit „name“ und „query“"));
   await press(b, cx, "u");
-  assert.equal(machineSettings(host).sources, undefined, "u: views.json's sections");
+  assert.deepEqual(sections().map((s) => s.name), ["Mine"], "no u on a section");
   await markOn(b, cx, "knob-prs-limit");
   assert.deepEqual(knobTexts(b, "prs-limit"), ["Je Suche höchstens", "sources.github.prs.limit", "50 PRs", "Standard"]);
   await press(b, cx, "enter");
@@ -21269,17 +20973,17 @@ test("UI: the page's PR sections, the PR tabs' together: added from a preset or 
   b.modal.inputs.value.type("20");
   cx.call((own) => b.modal.inputs.value.submit(own));
   await settle();
-  assert.deepEqual(machineSettings(host), { sources: { github: { prs: { limit: 20 } } } });
+  assert.deepEqual([fileAt(host, ["sources", "github", "prs", "limit"]), knobTexts(b, "prs-limit").slice(2)], [20, ["20 PRs", "in der Datei"]]);
 });
 
 test("UI: the page's Azure context: a team's Sprint and Backlog as switches, written as the context's whole list of teams; none at all is not taken; the PR tab as it comes with the project", async () => {
   const { b, cx, host } = await openSettings({ topic: AZURE_CONTEXT });
-  const teams = () => machineSettings(host).sources.azure.contexts["Example Project"].teams;
+  const teams = () => fileAt(host, ["sources", "azure", "contexts", "Example Project", "teams"]);
   assert.deepEqual(texts(byId(b.render(), "settings-head")), ["Azure · example-org › Example Project", "Example Project", "Azure-Projekt in example-org · Kontext 2 der Kopfzeile · Tabs: Example Team, PRs"]);
   assert.deepEqual(navOf(b), ["knob-team-azure:team:Example Project/Example Team"]);
   const team = "team-azure:team:Example Project/Example Team";
   assert.deepEqual(knobTexts(b, team), ["1", "Example Team", "views", "Sprint", "Backlog",
-    "Leertaste schaltet die Ansicht unter ← → · dieser Rechner setzt die Teams nur als ganze Liste: eine Änderung schreibt alle Teams von Example Project", "views.json"]);
+    "Leertaste schaltet die Ansicht unter ← →"], "an entry of the list: no origin of its own");
   assert.ok(settingsTexts(b).includes("Team hinzufügen … (liest die Teams von Example Project aus Azure)"));
   assert.ok(settingsTexts(b).includes("PR-Ansicht folgt"));
   await press(b, cx, "space");
@@ -21290,7 +20994,7 @@ test("UI: the page's Azure context: a team's Sprint and Backlog as switches, wri
   assert.deepEqual(teams(), [{ team: "Example Team", views: ["backlog"] }], "not both off");
   assert.ok(knobTexts(b, team).includes("Azure-Kontext 1 („Example Project“), Team 1 („Example Team“): „views“ ist eine Liste aus \"sprint\" und \"backlog\", jede höchstens einmal"));
   await press(b, cx, "u");
-  assert.deepEqual(machineSettings(host), {});
+  assert.deepEqual(teams(), [{ team: "Example Team", views: ["backlog"] }], "no u on a team");
   await press(b, cx, "x");
   assert.deepEqual(teams(), []);
   assert.deepEqual(b.contexts()[1].tabs.map((t) => t.kind), ["prs"]);
@@ -21299,7 +21003,7 @@ test("UI: the page's Azure context: a team's Sprint and Backlog as switches, wri
 test("UI: `:` on the page offers the page's actions alone, on the marked knob, and runs them as their keys do", async () => {
   const { b, cx } = await openSettings({ topic: "general" });
   const topic = (n, name) => [`${board.TOPIC_WORD} ${n}: ${name}`, String(n)];
-  assert.deepEqual(await openMenu(b, cx), [["Ändern…", "Enter"], ["Zum Board", null], topic(1, "sample-user"), topic(2, "Example Project"), topic(3, "Repos auf diesem Rechner"), topic(4, "Start")]);
+  assert.deepEqual(await openMenu(b, cx), [["Ändern…", "Enter"], ["Zurücksetzen", "u"], ["Zum Board", null], topic(1, "sample-user"), topic(2, "Example Project"), topic(3, "Repos auf diesem Rechner"), topic(4, "Start")]);
   assert.deepEqual(menuHeads(b), ["Einstellungen · Neu laden alle"]);
   b.modal.input.type("Zum Board");
   cx.call((own) => b.modal.input.submit(own));
@@ -21334,7 +21038,7 @@ test("UI: the page draws each topic well within herdr's 50 ms, a hundred repos a
   }
 });
 
-test("UI: the page's Start names an agent views.json sets that this machine does not have, or why it read none; ← → from a machine herdr does not list go to the first or the last", async () => {
+test("UI: the page's Start names an agent the file sets that this machine does not have, or why it read none; ← → from a machine herdr does not list go to the first or the last", async () => {
   const { b, cx, host } = await openSettings({ topic: "general", config: testConfig({ start: { machine: "laptop" } }) });
   host.knownAgents = async () => [{ key: "codex", name: "Codex", run: ["codex"], installed: true }];
   board.showSettingsTopic(b, "start", cx);
@@ -21343,12 +21047,12 @@ test("UI: the page's Start names an agent views.json sets that this machine does
   await press(b, cx, "j");
   assert.deepEqual(knobTexts(b, "machine").slice(0, 3), ["Rechner", "machine", "laptop"]);
   await press(b, cx, "right");
-  assert.equal(machineSettings(host).start.machine, null, "right: the first");
-  host.files[MACHINE_FILE] = null;
+  assert.equal(fileNow(host).start.machine, null, "right: the first");
+  host.config = testConfig({ start: { machine: "laptop" } });
   b.reload(cx);
   await settle();
   await press(b, cx, "left");
-  assert.equal(machineSettings(host).start.machine, "server", "left: the last");
+  assert.equal(fileNow(host).start.machine, "server", "left: the last");
   const failed = await openSettings({ topic: "general" });
   failed.host.knownAgents = async () => {
     throw new Error("agents.json unreadable\nmore");
@@ -21373,17 +21077,17 @@ test("UI: the page's repos: without folders nothing is read; a scan that fails s
   assert.ok(settingsTexts(nogit.b).includes("git ist auf diesem Rechner nicht installiert"));
 });
 
-test("UI: on the page an exception this machine alone has goes with x; one in two folders that differ only in case of their owner is one repo", async () => {
-  const { b, cx, host } = await openSettings({ topic: "repos", config: foldersConfig(), files: { [MACHINE_FILE]: JSON.stringify({ repos: { "sample-user/quiet": { checkout: "~/q" } } }) } });
+test("UI: on the page an exception goes with x; one in two folders that differ only in case of their owner is one repo", async () => {
+  const { b, cx, host } = await openSettings({ topic: "repos", config: configWith([[["repos", "sample-user/quiet", "checkout"], "~/q"]], foldersConfig()) });
   await host.answer("sh", scanAnswer([[["atlas", "https://github.com/Sample-User/atlas"]], []]), isScanCall);
   assert.deepEqual(knobTexts(b, `found-${GITHUB_CONTEXT}`).slice(2), ["atlas", "quiet · ~/q", "tender", "Kontext 1 · 3 Repos"], "its owner in any case; a folder named otherwise beside its repo");
   await markOn(b, cx, "knob-exception-sample-user/quiet");
   await press(b, cx, "x");
-  assert.deepEqual(machineSettings(host), {});
+  assert.deepEqual(fileNow(host), JSON.parse(foldersConfig()));
 });
 
 test("UI: the page's view switches: a hidden column the view's columns no longer have stands last, off; a view not read yet says when its columns come; a failed read of the owner's repos is said at their knob", async () => {
-  const { b, cx, host } = await openTwoViews({ files: { [MACHINE_FILE]: JSON.stringify(mineHidden(["Backlog", "Done", "Gone"])) } });
+  const { b, cx, host } = await openTwoViews({ config: configWith([[MINE_HIDE, ["Backlog", "Done", "Gone"]]]) });
   await press(b, cx, "e");
   await host.answer("gh", { code: 1, stdout: "", stderr: "HTTP 502: Bad Gateway" }, isReposCall);
   assert.deepEqual(knobTexts(b, `view-${MINE_TAB}-1`).slice(6, 12), ["Backlog", "Ready", "In progress", "In review", "Done", "Gone"]);
@@ -21417,26 +21121,24 @@ test("UI: the page's teams move with J/K, the context's whole list written", asy
   config.sources.azure.contexts[0].teams = [{ team: "Example Team" }, { team: "Other Team", views: ["backlog"] }];
   const { b, cx, host } = await openSettings({ topic: AZURE_CONTEXT, config: JSON.stringify(config) });
   await press(b, cx, "j", { char: "J", modifiers: { shift: true } });
-  assert.deepEqual(machineSettings(host).sources.azure.contexts["Example Project"].teams, [{ team: "Other Team", views: ["backlog"] }, { team: "Example Team" }]);
+  assert.deepEqual(fileAt(host, ["sources", "azure", "contexts", "Example Project", "teams"]), [{ team: "Other Team", views: ["backlog"] }, { team: "Example Team" }]);
   assert.deepEqual(b.contexts()[1].tabs.map((t) => t.name), ["Other Team", "Example Team", "PRs"]);
 });
 
-test("UI: the page where this machine's file is no JSON: a change is not made, and the field says why; views.json made invalid closes the page; Tab stays herdr's on the page", async () => {
-  const { b, cx, host } = await openSettings({ topic: "general", files: { [MACHINE_FILE]: "{ hide" } });
+test("UI: on the page a file that is no JSON since it was read takes no change: the banner says why, and the file read again closes the page; Tab stays herdr's on the page", async () => {
+  const { b, cx, host } = await openSettings({ topic: "general" });
+  const stopped = cx.stopped;
+  await press(b, cx, "tab");
+  assert.equal(cx.stopped, stopped, "Tab not taken");
+  host.config = "{ hide";
   await press(b, cx, "enter");
   b.modal.inputs.value.type("4");
   cx.call((own) => b.modal.inputs.value.submit(own));
   await settle();
-  assert.equal(host.files[MACHINE_FILE], "{ hide");
-  assert.ok(knobTexts(b, "refreshMinutes").some((t) => /^\/fake-home\/lasso\/settings\.json ist kein gültiges JSON/.test(t)));
-  await press(b, cx, "escape");
-  const stopped = cx.stopped;
-  await press(b, cx, "tab");
-  assert.equal(cx.stopped, stopped, "Tab not taken");
-  host.config = "{";
-  b.reload(cx);
-  await settle();
-  assert.equal(b.settingsPage, null, "no valid views.json: the board, which says why");
+  assert.equal(host.config, "{ hide");
+  assert.match(b.notice.text, /^\/fake-home\/lasso\/settings\.json nicht gespeichert: \/fake-home\/lasso\/settings\.json ist kein gültiges JSON/);
+  assert.equal(b.settingsPage, null, "no valid file: the board, which says why");
+  assert.match(b.configErrors[0], /^\/fake-home\/lasso\/settings\.json ist kein gültiges JSON/);
   const shown = await openBoard();
   await press(shown.b, shown.cx, "enter");
   assert.equal(shown.b.takesTab(), true, "the board's details take Tab");
@@ -21444,20 +21146,13 @@ test("UI: the page where this machine's file is no JSON: a change is not made, a
   assert.equal(shown.b.takesTab(), false, "not on the page");
 });
 
-test("UI: on the page refreshMinutes this machine sets where views.json sets none: u goes back to the default", async () => {
-  const config = JSON.parse(testConfig());
-  delete config.refreshMinutes;
-  const { b } = await openSettings({ topic: "general", config: JSON.stringify(config), files: { [MACHINE_FILE]: JSON.stringify({ refreshMinutes: 4 }) } });
-  assert.ok(knobTexts(b, "refreshMinutes").includes("views.json: keiner · u setzt auf den Standard zurück"));
-});
-
-test("UI: on the page a machine views.json leaves unset stays unset where the list picks this one; the owner's repos read once show at once when the topic shows again; a view not read yet shows the columns of its saved state", async () => {
+test("UI: on the page a machine the file leaves unset stays unset where the list picks this one; the owner's repos read once show at once when the topic shows again; a view not read yet shows the columns of its saved state", async () => {
   const { b, cx, host } = await openSettings({ topic: "start" });
   await press(b, cx, "j");
   await press(b, cx, "space");
   await pickRow(b, cx);
   await settle();
-  assert.deepEqual([b.modal, host.files[MACHINE_FILE]], [null, undefined], "Dieser Rechner, as it is");
+  assert.deepEqual([b.modal, host.config], [null, testConfig()], "Dieser Rechner, as it is");
   const raw = { [board.savedKey(OTHER)]: savedFor(OTHER, githubBoard(), Date.now()) };
   const saved = await bootBoard({ raw });
   await press(saved.b, saved.cx, "e");
@@ -21476,31 +21171,21 @@ const typeAndSave = async (b, cx, text, field = "value") => {
 };
 const openScans = (host) => host.open("sh").filter((c) => isScanCall(c.args));
 
-test("UI: the page builds a list it writes whole only from one config.js takes as it stands: repoFolders in views.json that is no list refuses the add at its row, in config.js's words, and writes nothing", async () => {
+test("UI: the page builds a list it writes whole only from one config.js takes as it stands: repoFolders in the file that is no list refuses the add at its row, in config.js's words, and writes nothing", async () => {
   for (const repoFolders of ["~/Repos", 3, { a: 1 }]) {
     const { b, cx, host } = await openSettings({ topic: "repos", config: foldersConfig({ repoFolders }) });
     await markOn(b, cx, "add-folder");
     await press(b, cx, "a");
-    assert.deepEqual([b.modal, host.files[MACHINE_FILE]], [null, undefined], JSON.stringify(repoFolders));
+    assert.deepEqual([b.modal, host.config], [null, foldersConfig({ repoFolders })], JSON.stringify(repoFolders));
     assert.ok(texts(byId(b.render(), "add-folder")).includes("„repoFolders“ ist eine Liste aus mindestens einem Ordner (Text), jeder höchstens einmal, etwa [\"~/Repos\"]"));
   }
-  const at = (merged) => ({ configState: { merged } });
+  const at = (raw) => ({ fileValue: (path) => board.valueAt(raw, path, board.nameKeyAt) });
   const sections = ["sources", "github", "prs", "sections"];
   assert.deepEqual(board.wholeListChange(at({ sources: { github: { prs: { sections: "x" } } } }), sections, board.sharedSectionsProblems, (l) => [...l, 1]), { refused: ["„sources.github.prs“: „sections“ braucht Einträge mit „name“ und „query“"] });
   const teams = ["sources", "azure", "contexts", "P", "teams"];
   const teamsAt = (v) => board.teamsProblems(v, "Azure-Kontext 1 („P“)");
   assert.deepEqual(board.wholeListChange(at({ sources: { azure: { contexts: [{ project: "P", teams: { team: "T" } }] } } }), teams, teamsAt, (l) => [...l, 1]), { refused: ["Azure-Kontext 1 („P“): „teams“ ist eine Liste von Teams"] });
   assert.deepEqual(board.wholeListChange(at({ sources: { azure: { contexts: [{ project: "P" }] } } }), teams, teamsAt, (l) => [...l, 1]), { changes: [[teams, [1]]] }, "none: empty");
-});
-
-test("UI: on the page a preset section whose add this machine's file refuses says why at the add", async () => {
-  const { b, cx, host } = await openSettings({ files: { [MACHINE_FILE]: "{ hide" } });
-  await markOn(b, cx, "add-section");
-  await press(b, cx, "a");
-  await pickRow(b, cx);
-  await settle();
-  assert.deepEqual([b.modal, host.files[MACHINE_FILE]], [null, "{ hide"]);
-  assert.ok(texts(byId(b.render(), "add-section")).some((t) => /^\/fake-home\/lasso\/settings\.json ist kein gültiges JSON/.test(t)));
 });
 
 test("UI: the page's list of the PR tab's repos says while they are read that they load, then why the read failed; „Kein Repo passt zum Filter“ only where a filter leaves none; the agent list loads with the spinner and says why it has none", async () => {
@@ -21540,19 +21225,6 @@ test("UI: the page's list of the PR tab's repos says while they are read that th
   assert.ok(texts(byId(failed.b.render(), "choice-list")).includes("Agents auf diesem Rechner nicht lesbar: agents.json unreadable"));
 });
 
-test("UI: on the page a change while this machine's file does not apply is not made: the banner says why, nothing is written, a move keeps the mark, an edit closes", async () => {
-  const file = JSON.stringify({ refreshMinutes: 0 });
-  const { b, cx, host } = await openSettings({ topic: "repos", config: foldersConfig(), files: { [MACHINE_FILE]: file } });
-  await host.answer("sh", scanAnswer([[], []]), isScanCall);
-  await press(b, cx, "j", shiftJ);
-  const refused = "Nicht geändert: /fake-home/lasso/settings.json gilt nicht: das Board zeigt views.json allein";
-  assert.deepEqual([host.files[MACHINE_FILE], board.settingsSituation(b).knob.id, b.notice?.text, openScans(host).length], [file, "folder:~/Repos", refused, 0], "the mark stays, nothing read again");
-  board.showSettingsTopic(b, "general", cx);
-  await press(b, cx, "enter");
-  await typeAndSave(b, cx, "4");
-  assert.deepEqual([b.modal, host.files[MACHINE_FILE], b.notice?.text], [null, file, refused]);
-});
-
 test("UI: the page's choice lists are a dialog of their own: the list's hint, and a press beside the list or Esc ends the dialog with it", async () => {
   const { b, cx } = await openSettings({ topic: "general", at: 1 });
   await press(b, cx, "space");
@@ -21571,30 +21243,30 @@ test("UI: the page's mark stays on its row where rows come before it; where its 
   const { b, cx, host } = await openSettings({ topic: "repos", config: foldersConfig() });
   await host.answer("sh", scanAnswer([[], []]), isScanCall);
   await markOn(b, cx, "add-exception");
-  host.files[MACHINE_FILE] = JSON.stringify({ repoFolders: ["~/Repos", "~/Work", "~/More"] });
+  host.config = configWith([[["repoFolders"], ["~/Repos", "~/Work", "~/More"]]], foldersConfig());
   b.reload(cx);
   await settle();
   assert.equal(board.settingsSituation(b).knob.id, "add-exception");
   assert.equal(settingsTexts(b).some((t) => t.includes("Git-Repo")), false, "a scan of other folders counts none");
-  host.files[MACHINE_FILE] = JSON.stringify({ repos: { "sample-user/tender": { checkout: null } } });
   await markOn(b, cx, "knob-exception-sample-user/tender");
   await press(b, cx, "u");
-  assert.equal(board.settingsSituation(b).knob.id, "exception-sample-user/tender");
+  assert.equal(fileAt(host, ["repos"]), undefined);
+  assert.equal(board.settingsSituation(b).knob.id, "add-exception", "its row gone: the row now in its place");
 });
 
-test("a project's first read reads the first view of its switch: views.json's switchOrder before GitHub's order", async () => {
+test("a project's first read reads the first view of its switch: the file's switchOrder before GitHub's order", async () => {
   const config = JSON.parse(testConfig());
   ghContext(config).projects[0].switchOrder = [7, 4];
   const { b, host } = await bootBoard({ config: JSON.stringify(config), known: {}, projectAnswer: withViews(SWITCH_VIEWS) });
   assert.deepEqual([b.view().id, itemCalls(host).map(filterOf)], [`${MINE_TAB}:7`, ["iteration:@current"]]);
 });
 
-test("UI: the page's PR tab: its name edited in place, written to this machine's file, the tab named so", async () => {
+test("UI: the page's PR tab: its name edited in place, written to the file, the tab named so", async () => {
   const { b, cx, host } = await openSettings();
   await markOn(b, cx, "knob-name-github:prs");
   await press(b, cx, "enter");
   await typeAndSave(b, cx, "Reviews");
-  assert.deepEqual([machineSettings(host).sources.github.contexts["sample-user"].prs, b.tabs().at(-1).name], [{ name: "Reviews" }, "Reviews"]);
+  assert.deepEqual([fileNow(host), b.tabs().at(-1).name], [fileWith([[["sources", "github", "contexts", "sample-user", "prs", "name"], "Reviews"]]), "Reviews"]);
 });
 
 test("UI: the page's searches' limit stands in the PR sections' block, after its add line, as its end; a there adds a section", async () => {
@@ -21608,13 +21280,13 @@ test("UI: the page's searches' limit stands in the PR sections' block, after its
   assert.ok(hintPairs(b).some(([k, w]) => k === "a" && w === "neu"));
 });
 
-test("UI: on the page u on a folder reads the folders again, and a scan read over by another shows nothing", async () => {
+test("UI: on the page J and K on a folder read the folders again each, and a scan read over by another shows nothing", async () => {
   const { b, cx, host } = await openSettings({ topic: "repos", config: foldersConfig() });
   await host.answer("sh", scanAnswer([[["tender"]], []]), isScanCall);
   assert.deepEqual(knobTexts(b, "folder:~/Repos").slice(0, 2), ["~/Repos", "1 Git-Repo"]);
   await press(b, cx, "j", shiftJ);
-  await press(b, cx, "u");
-  assert.deepEqual([machineSettings(host), openScans(host).map((c) => c.args.slice(3))], [{}, [["~/Work", "~/Repos"], ["~/Repos", "~/Work"]]], "read after J and after u");
+  await press(b, cx, "k", { char: "K", modifiers: { shift: true } });
+  assert.deepEqual([fileNow(host), openScans(host).map((c) => c.args.slice(3))], [JSON.parse(foldersConfig()), [["~/Work", "~/Repos"], ["~/Repos", "~/Work"]]], "read after J and after K");
   await host.answer("sh", scanAnswer([[], [["tender"]]]), (args) => isScanCall(args) && args[3] === "~/Work");
   assert.equal(settingsTexts(b).some((t) => t.includes("Git-Repo")), false, "the scan after J, read over");
   await host.answer("sh", scanAnswer([[["tender"]], []]), isScanCall);
@@ -21647,7 +21319,7 @@ test("UI: on the page a refusal said at a knob goes with its next change that is
   };
   const { b, cx, host } = await refused();
   await press(b, cx, "right");
-  assert.deepEqual([machineSettings(host).sources.github.prs.sections, knobTexts(b, "section-0").includes(why)], [[{ name: "Mine", query: "is:pr author:@me", tone: "violet" }], false]);
+  assert.deepEqual([fileAt(host, ["sources", "github", "prs", "sections"]), knobTexts(b, "section-0").includes(why)], [[{ name: "Mine", query: "is:pr author:@me", tone: "violet" }], false]);
   const moved = await refused();
   await press(moved.b, moved.cx, "j");
   await press(moved.b, moved.cx, "k");
@@ -21678,19 +21350,13 @@ test("UI: the page's view order: picking the order it has writes nothing; „eig
   await press(b, cx, "space");
   await pickRow(b, cx);
   await settle();
-  assert.deepEqual([b.modal, host.files[MACHINE_FILE]], [null, undefined]);
+  assert.deepEqual([b.modal, host.config], [null, testConfig()]);
   const unread = await bootBoard({ known: {}, projectAnswer: null });
   await press(unread.b, unread.cx, "e");
   await markOn(unread.b, unread.cx, `knob-order-${MINE_TAB}`);
   await press(unread.b, unread.cx, "right");
-  assert.equal(unread.host.files[MACHINE_FILE], undefined);
+  assert.equal(unread.host.config, testConfig());
   assert.ok(knobTexts(unread.b, `order-${MINE_TAB}`).includes("„eigene“ geht, sobald das Board die Ansichten des Projects gelesen hat"));
-});
-
-test("readConfig's refused, for settings of the form before the contexts, names no file", () => {
-  const read = board.readConfig(testConfig(), settingsRead({ sources: { github: { views: { prs: { name: "R" } } } } }));
-  assert.deepEqual(read.refused, ["die Datei hat noch die Form vor den Kontexten und ist nicht umgestellt; das nächste Lesen (r) versucht es noch einmal"]);
-  assert.ok(read.errors.includes("settings.json hat noch die Form vor den Kontexten und ist nicht umgestellt; das nächste Lesen (r) versucht es noch einmal"));
 });
 
 test("UI: the page's folder edited in place: the whole list written and the folders read again; one twice, config.js says why", async () => {
@@ -21701,7 +21367,7 @@ test("UI: the page's folder edited in place: the whole list written and the fold
   await typeAndSave(b, cx, "~/Work");
   assert.ok(knobTexts(b, "folder:~/Repos").includes("„repoFolders“ ist eine Liste aus mindestens einem Ordner (Text), jeder höchstens einmal, etwa [\"~/Repos\"]"));
   await typeAndSave(b, cx, " ~/Code ");
-  assert.deepEqual([machineSettings(host), openScans(host).length], [{ repoFolders: ["~/Code", "~/Work"] }, 1]);
+  assert.deepEqual([fileNow(host), openScans(host).length], [fileOf({ repoFolders: ["~/Code", "~/Work"] }, foldersConfig()), 1]);
 });
 
 test("UI: the page by mouse: a topic, a knob, a switch and a choice field each take a click", async () => {
@@ -21709,7 +21375,7 @@ test("UI: the page by mouse: a topic, a knob, a switch and a choice field each t
   await press(b, cx, "e");
   await host.answer("gh", ok(fixture("github-issue-repos.json")), isReposCall);
   await click(b, cx, `view-${MINE_TAB}-1-switch-2`);
-  assert.deepEqual([board.settingsSituation(b).knob.id, b.settingsPage.side, machineSettings(host)], [`view-${MINE_TAB}-1`, 2, mineHidden(["Backlog", "Done", "In progress"])], "a switch: its knob marked on it, turned");
+  assert.deepEqual([board.settingsSituation(b).knob.id, b.settingsPage.side, fileAt(host, MINE_HIDE)], [`view-${MINE_TAB}-1`, 2, ["Backlog", "Done", "In progress"]], "a switch: its knob marked on it, turned");
   await click(b, cx, "topic-general");
   assert.equal(b.settingsPage.topic, "general");
   await click(b, cx, "knob-language");
@@ -21733,7 +21399,7 @@ test("UI: `:` on the page says where the knob it was opened on is no longer mark
   b.modal.input.type("Ändern");
   cx.call((own) => b.modal.input.submit(own));
   await settle();
-  assert.deepEqual([b.notice?.text, b.modal, host.files[MACHINE_FILE]], ["„Azure-Organisation“ ist nicht mehr markiert", null, undefined]);
+  assert.deepEqual([b.notice?.text, b.modal, host.config], ["„Azure-Organisation“ ist nicht mehr markiert", null, JSON.stringify(config)]);
 });
 
 test("UI: the page's found repos: a context's by their names, a folder named otherwise or carrying an upstream as well said beside them; those of no context by platform, an Azure key never a GitHub context's", async () => {
@@ -21754,8 +21420,8 @@ test("UI: the page's found repos: a context's by their names, a folder named oth
 
 test("UI: on the page J moves the mark with its section at once, before the file is written, so a second J at once moves the same section on; where herdr refuses the write the mark goes back with it", async () => {
   const three = { sources: { github: { prs: { sections: [{ name: "A", query: "is:pr a" }, { name: "B", query: "is:pr b" }, { name: "C", query: "is:pr c" }] } } } };
-  const { b, cx, host } = await openSettings({ files: { [MACHINE_FILE]: JSON.stringify(three) } });
-  const names = () => machineSettings(host).sources.github.prs.sections.map((s) => s.name);
+  const { b, cx, host } = await openSettings({ config: fileText(three) });
+  const names = () => fileNow(host).sources.github.prs.sections.map((s) => s.name);
   await markOn(b, cx, "knob-section-0");
   cx.call((own) => b.key(key("j", shiftJ), own));
   assert.equal(markedNav(b), "knob-section-1", "at once");
@@ -21764,20 +21430,20 @@ test("UI: on the page J moves the mark with its section at once, before the file
   assert.deepEqual([names(), markedNav(b)], [["B", "C", "A"], "knob-section-2"]);
   host.failWrite = new Error("Permission denied");
   await press(b, cx, "k", { char: "K", modifiers: { shift: true } });
-  assert.deepEqual([names(), markedNav(b), b.notice?.text], [["B", "C", "A"], "knob-section-2", `${MACHINE_FILE} nicht gespeichert: Permission denied`]);
+  assert.deepEqual([names(), markedNav(b), b.notice?.text], [["B", "C", "A"], "knob-section-2", `${SETTINGS_PATH} nicht gespeichert: Permission denied`]);
 });
 
 test("UI: on the page two J at once that herdr refuses: the banner keeps the first cause, the mark goes back to its section's row as the file holds it; a J refused while j marked another row meanwhile leaves the mark there", async () => {
   const three = { sources: { github: { prs: { sections: [{ name: "A", query: "is:pr a" }, { name: "B", query: "is:pr b" }, { name: "C", query: "is:pr c" }] } } } };
-  const { b, cx, host } = await openSettings({ files: { [MACHINE_FILE]: JSON.stringify(three) } });
-  const names = () => machineSettings(host).sources.github.prs.sections.map((s) => s.name);
+  const { b, cx, host } = await openSettings({ config: fileText(three) });
+  const names = () => fileNow(host).sources.github.prs.sections.map((s) => s.name);
   await markOn(b, cx, "knob-section-0");
   host.failWrite = new Error("Permission denied");
   cx.call((own) => b.key(key("j", shiftJ), own));
   cx.call((own) => b.key(key("j", shiftJ), own));
   assert.equal(markedNav(b), "knob-section-2", "at once");
   await settle();
-  assert.deepEqual([names(), markedNav(b), b.notice?.text], [["A", "B", "C"], "knob-section-0", `${MACHINE_FILE} nicht gespeichert: Permission denied`]);
+  assert.deepEqual([names(), markedNav(b), b.notice?.text], [["A", "B", "C"], "knob-section-0", `${SETTINGS_PATH} nicht gespeichert: Permission denied`]);
   cx.call((own) => b.key(key("j", shiftJ), own));
   cx.call((own) => b.key(key("j"), own));
   assert.equal(markedNav(b), "knob-section-2");
@@ -21790,8 +21456,8 @@ test("UI: on the page two J at once that herdr refuses: the banner keeps the fir
 
 test("UI: on the page two J at once, the first written and the second refused: the mark goes back to where the first put its section", async () => {
   const three = { sources: { github: { prs: { sections: [{ name: "A", query: "is:pr a" }, { name: "B", query: "is:pr b" }, { name: "C", query: "is:pr c" }] } } } };
-  const { b, cx, host } = await openSettings({ files: { [MACHINE_FILE]: JSON.stringify(three) } });
-  const names = () => machineSettings(host).sources.github.prs.sections.map((s) => s.name);
+  const { b, cx, host } = await openSettings({ config: fileText(three) });
+  const names = () => fileNow(host).sources.github.prs.sections.map((s) => s.name);
   await markOn(b, cx, "knob-section-0");
   const write = host.writeTextFile;
   let calls = 0;
@@ -21803,24 +21469,14 @@ test("UI: on the page two J at once, the first written and the second refused: t
   cx.call((own) => b.key(key("j", shiftJ), own));
   cx.call((own) => b.key(key("j", shiftJ), own));
   await settle();
-  assert.deepEqual([names(), markedNav(b), b.notice?.text], [["B", "A", "C"], "knob-section-1", `${MACHINE_FILE} nicht gespeichert: Permission denied`]);
-});
-
-test("UI: on the page J where this machine's file does not apply moves nothing and keeps the mark on its section; the banner says why", async () => {
-  const { b, cx, host } = await openSettings({ files: { [MACHINE_FILE]: JSON.stringify({ refreshMinutes: 0 }) } });
-  await markOn(b, cx, "knob-section-0");
-  cx.call((own) => b.key(key("j", shiftJ), own));
-  assert.equal(markedNav(b), "knob-section-0", "at once");
-  await settle();
-  assert.deepEqual([machineSettings(host), markedNav(b)], [{ refreshMinutes: 0 }, "knob-section-0"]);
-  assert.equal(b.notice?.text, `Nicht geändert: ${MACHINE_FILE} gilt nicht: das Board zeigt views.json allein`);
+  assert.deepEqual([names(), markedNav(b), b.notice?.text], [["B", "A", "C"], "knob-section-1", `${SETTINGS_PATH} nicht gespeichert: Permission denied`]);
 });
 
 test("UI: on the page an edit saves at the entry it opened on: a folder by its name where the list changed meanwhile; where its row is gone the edit closes and the banner says so; a section refused where another stands in its place now", async () => {
   const { b, cx, host } = await openSettings({ topic: "repos", config: foldersConfig() });
   await host.answer("sh", scanAnswer([[], []]), isScanCall);
   const changeFile = async (settings) => {
-    host.files[MACHINE_FILE] = JSON.stringify(settings);
+    host.config = fileText(settings, foldersConfig());
     b.reload(cx);
     await settle();
   };
@@ -21828,21 +21484,21 @@ test("UI: on the page an edit saves at the entry it opened on: a folder by its n
   await press(b, cx, "enter");
   await changeFile({ repoFolders: ["~/Work", "~/Repos"] });
   await typeAndSave(b, cx, "~/Code");
-  assert.deepEqual(machineSettings(host), { repoFolders: ["~/Code", "~/Repos"] });
+  assert.deepEqual(fileNow(host), fileOf({ repoFolders: ["~/Code", "~/Repos"] }, foldersConfig()));
   await markOn(b, cx, "knob-folder:~/Repos");
   await press(b, cx, "enter");
   await changeFile({ repoFolders: ["~/Code"] });
   const gone = "„~/Repos“ steht nicht mehr auf der Seite; die Änderung ist verworfen";
-  assert.deepEqual([b.modal, machineSettings(host), texts(b.render()).includes(gone)], [null, { repoFolders: ["~/Code"] }, true]);
+  assert.deepEqual([b.modal, fileNow(host), texts(b.render()).includes(gone)], [null, fileOf({ repoFolders: ["~/Code"] }, foldersConfig()), true]);
   const sections = await openSettings();
   await markOn(sections.b, sections.cx, "knob-section-0");
   await press(sections.b, sections.cx, "enter");
   const swapped = { sources: { github: { prs: { sections: [{ name: "Mine", query: "is:pr author:@me" }, { name: "Review", query: "is:pr review-requested:@me" }] } } } };
-  sections.host.files[MACHINE_FILE] = JSON.stringify(swapped);
+  sections.host.config = fileText(swapped);
   sections.b.reload(sections.cx);
   await settle();
   await typeAndSave(sections.b, sections.cx, "Prüfen", "name");
-  assert.deepEqual([machineSettings(sections.host), sections.b.modal?.error], [swapped, ["„Review“ steht nicht mehr so in der Liste; Esc verwirft die Änderung"]]);
+  assert.deepEqual([fileNow(sections.host), sections.b.modal?.error], [fileOf(swapped), ["„Review“ steht nicht mehr so in der Liste; Esc verwirft die Änderung"]]);
 });
 
 test("UI: on the page an edit its row left before the page followed: a refused save closes it, the banner saying so, and writes nothing", async () => {
@@ -21850,21 +21506,21 @@ test("UI: on the page an edit its row left before the page followed: a refused s
   await host.answer("sh", scanAnswer([[], []]), isScanCall);
   await markOn(b, cx, "knob-folder:~/Repos");
   await press(b, cx, "enter");
-  host.files[MACHINE_FILE] = JSON.stringify({ repoFolders: ["~/Code"] });
+  host.config = fileText({ repoFolders: ["~/Code"] }, foldersConfig());
   await b.readSettingsFile();
   b.takeConfig();
   await typeAndSave(b, cx, "~/Else");
-  assert.deepEqual([b.modal, machineSettings(host), texts(b.render()).includes("„~/Repos“ steht nicht mehr auf der Seite; die Änderung ist verworfen")], [null, { repoFolders: ["~/Code"] }, true]);
+  assert.deepEqual([b.modal, fileNow(host), texts(b.render()).includes("„~/Repos“ steht nicht mehr auf der Seite; die Änderung ist verworfen")], [null, fileOf({ repoFolders: ["~/Code"] }, foldersConfig()), true]);
 });
 
 test("UI: on the page an edit closes where a write the board made before it brings in a file that no longer has its row", async () => {
   const atlas = { repos: { "sample-user/atlas": { checkout: "~/x" } } };
-  const { b, cx, host } = await openSettings({ topic: "repos", config: foldersConfig(), files: { [MACHINE_FILE]: JSON.stringify(atlas) } });
+  const { b, cx, host } = await openSettings({ topic: "repos", config: fileText(atlas, foldersConfig()) });
   await host.answer("sh", scanAnswer([[], []]), isScanCall);
   const read = host.readTextFile;
   let release;
   host.readTextFile = async (path) => {
-    if (path === MACHINE_FILE) {
+    if (path === SETTINGS_PATH) {
       host.readTextFile = read;
       await new Promise((resolve) => (release = resolve));
     }
@@ -21875,10 +21531,10 @@ test("UI: on the page an edit closes where a write the board made before it brin
   await markOn(b, cx, "knob-exception-sample-user/atlas");
   await press(b, cx, "enter");
   assert.equal(b.modal?.kind, "setting");
-  host.files[MACHINE_FILE] = "{}";
+  host.config = foldersConfig();
   release();
   await settle();
-  assert.deepEqual([machineSettings(host), b.modal, b.notice], [{ repos: { "sample-user/tender": { checkout: null } } }, null, { text: "„sample-user/atlas“ steht nicht mehr auf der Seite; die Änderung ist verworfen", level: "warning" }]);
+  assert.deepEqual([fileNow(host), b.modal, b.notice], [fileOf({ repos: undefined }, foldersConfig()), null, { text: "„sample-user/atlas“ steht nicht mehr auf der Seite; die Änderung ist verworfen", level: "warning" }]);
 });
 
 test("UI: on the page a section written by hand, its edit open, closes where the config takes the PR tab away; the banner names it", async () => {
@@ -21896,15 +21552,15 @@ test("UI: on the page a section written by hand, its edit open, closes where the
   assert.deepEqual([b.modal, b.notice], [null, { text: "„eigene Suche“ steht nicht mehr auf der Seite; die Änderung ist verworfen", level: "warning" }]);
 });
 
-// The `nth` read of this machine's file from now on waits until release(),
-// the function this gives.
-function holdMachineRead(host, nth = 1) {
+// The `nth` read of the settings file from now on waits until release(), the
+// function this gives.
+function holdFileRead(host, nth = 1) {
   const read = host.readTextFile;
   let release = null;
   let reads = 0;
   const held = new Promise((resolve) => (release = resolve));
   host.readTextFile = async (path) => {
-    if (path === MACHINE_FILE && ++reads === nth) {
+    if (path === SETTINGS_PATH && ++reads === nth) {
       host.readTextFile = read;
       await held;
     }
@@ -21930,7 +21586,7 @@ test("UI: on the page a choice list closes where its row leaves the page, the ba
   order.host.config = withoutMine();
   order.b.reload(order.cx);
   await settle();
-  assert.deepEqual([order.b.modal, order.b.notice, order.host.files[MACHINE_FILE]], [null, goneFromPage("Reihenfolge"), undefined], "a view order");
+  assert.deepEqual([order.b.modal, order.b.notice, order.host.config], [null, goneFromPage("Reihenfolge"), withoutMine()], "a view order");
   const add = await openSettings();
   await markOn(add.b, add.cx, "add-section");
   await press(add.b, add.cx, "a");
@@ -21940,10 +21596,10 @@ test("UI: on the page a choice list closes where its row leaves the page, the ba
   add.host.config = JSON.stringify(config);
   add.b.reload(add.cx);
   await settle();
-  assert.deepEqual([add.b.modal, add.b.notice, add.host.files[MACHINE_FILE]], [null, goneFromPage("Abschnitt hinzufügen"), undefined], "the add of a section");
+  assert.deepEqual([add.b.modal, add.b.notice, add.host.config], [null, goneFromPage("Abschnitt hinzufügen"), JSON.stringify(config)], "the add of a section");
   const twice = await openSettings({ topic: "repos", config: foldersConfig() });
   await twice.host.answer("sh", scanAnswer([[["atlas", "https://github.com/sample-user/atlas"]], [["atlas2", "git@github.com:sample-user/atlas.git"]]]), isScanCall);
-  const release = holdMachineRead(twice.host);
+  const release = holdFileRead(twice.host);
   await markOn(twice.b, twice.cx, "knob-folder:~/Work");
   await press(twice.b, twice.cx, "x");
   await markOn(twice.b, twice.cx, "knob-same-sample-user/atlas");
@@ -21953,7 +21609,7 @@ test("UI: on the page a choice list closes where its row leaves the page, the ba
   await settle();
   assert.equal(twice.b.modal?.kind, "settingChoice", "while the folders are read again");
   await twice.host.answer("sh", scanAnswer([[["atlas", "https://github.com/sample-user/atlas"]]]), isScanCall);
-  assert.deepEqual([twice.b.modal, twice.b.notice, machineSettings(twice.host)], [null, goneFromPage("sample-user/atlas"), { repoFolders: ["~/Repos"] }], "a repo found twice");
+  assert.deepEqual([twice.b.modal, twice.b.notice, fileNow(twice.host)], [null, goneFromPage("sample-user/atlas"), fileOf({ repoFolders: ["~/Repos"] }, foldersConfig())], "a repo found twice");
 });
 
 test("UI: on the page the list of a PR tab's repos closes where the config takes the tab away, the banner naming it, and nothing is written", async () => {
@@ -21967,12 +21623,12 @@ test("UI: on the page the list of a PR tab's repos closes where the config takes
   host.config = JSON.stringify(config);
   b.reload(cx);
   await settle();
-  assert.deepEqual([b.modal, b.notice, host.files[MACHINE_FILE]], [null, goneFromPage("Repos"), undefined]);
+  assert.deepEqual([b.modal, b.notice, host.config], [null, goneFromPage("Repos"), JSON.stringify(config)]);
 });
 
 test("UI: on the page an edit on a row that a write herdr refuses takes away closes; one banner says the refusal, then that the edit is dropped", async () => {
   const { b, cx, host } = await openSettings();
-  const release = holdMachineRead(host);
+  const release = holdFileRead(host);
   host.failWrite = new Error("Permission denied");
   await markOn(b, cx, "add-section");
   await press(b, cx, "a");
@@ -21982,26 +21638,26 @@ test("UI: on the page an edit on a row that a write herdr refuses takes away clo
   assert.deepEqual([b.modal?.kind, b.modal?.row], ["setting", "section-2"]);
   release();
   await settle();
-  const said = `${MACHINE_FILE} nicht gespeichert: Permission denied; „Alle offenen“ steht nicht mehr auf der Seite; die Änderung ist verworfen`;
-  assert.deepEqual([b.modal, b.notice, host.files[MACHINE_FILE]], [null, { text: said, level: "error" }, undefined]);
+  const said = `${SETTINGS_PATH} nicht gespeichert: Permission denied; „Alle offenen“ steht nicht mehr auf der Seite; die Änderung ist verworfen`;
+  assert.deepEqual([b.modal, b.notice, host.config], [null, { text: said, level: "error" }, testConfig()]);
   assert.ok(texts(b.render()).includes(said));
 });
 
 test("UI: on the page an edit whose row a write refused after the one it was made over takes away closes; the banner keeps the first cause, then says the edit is dropped", async () => {
   const { b, cx, host } = await openSettings();
-  const first = holdMachineRead(host);
+  const first = holdFileRead(host);
   host.failWrite = new Error("Permission denied");
   await markOn(b, cx, "knob-section-0");
   await press(b, cx, "right");
   await press(b, cx, "right");
   await markOn(b, cx, "knob-section-1");
   await press(b, cx, "enter");
-  const second = holdMachineRead(host, 2);
+  const second = holdFileRead(host, 2);
   first();
   await settle();
-  const cause = `${MACHINE_FILE} nicht gespeichert: Permission denied`;
+  const cause = `${SETTINGS_PATH} nicht gespeichert: Permission denied`;
   assert.deepEqual([b.modal?.row, b.notice], ["section-1", { text: cause, level: "error" }], "the first refused: the section still in the file");
-  host.files[MACHINE_FILE] = JSON.stringify({ sources: { github: { prs: { sections: [{ name: "Review", query: "is:pr review-requested:@me" }] } } } });
+  host.config = fileText({ sources: { github: { prs: { sections: [{ name: "Review", query: "is:pr review-requested:@me" }] } } } });
   second();
   await settle();
   assert.deepEqual([b.modal, b.notice], [null, { text: `${cause}; „Mine“ steht nicht mehr auf der Seite; die Änderung ist verworfen`, level: "error" }]);
@@ -22009,7 +21665,7 @@ test("UI: on the page an edit whose row a write refused after the one it was mad
 
 test("UI: on the page a change made over a write herdr refuses is written where it still applies, and the page shows it", async () => {
   const { b, cx, host } = await openSettings();
-  const release = holdMachineRead(host);
+  const release = holdFileRead(host);
   refuseOnce(host);
   await markOn(b, cx, "knob-section-0");
   await press(b, cx, "right");
@@ -22019,7 +21675,7 @@ test("UI: on the page a change made over a write herdr refuses is written where 
   cx.call((own) => b.modal.inputs.value.submit(own));
   release();
   await settle();
-  assert.deepEqual([machineSettings(host), knobTexts(b, "prs-limit").slice(2, 3)], [{ sources: { github: { prs: { limit: 40 } } } }, ["40 PRs"]]);
+  assert.deepEqual([fileNow(host), knobTexts(b, "prs-limit").slice(2, 3)], [fileOf({ sources: { github: { prs: { limit: 40 } } } }), ["40 PRs"]]);
 });
 
 test("UI: on the page an edit open over a write herdr refuses, a change made over that write still to come, is checked as that change lands: on a row the change adds it stays open, the banner saying the refusal; on a row the refused write added it closes then, the refusal first", async () => {
@@ -22039,11 +21695,11 @@ test("UI: on the page an edit open over a write herdr refuses, a change made ove
     await press(b, cx, "enter");
     assert.deepEqual([b.modal?.kind, b.modal?.row], ["setting", "section-2"]);
   };
-  const refusal = { text: `${MACHINE_FILE} nicht gespeichert: Permission denied`, level: "error" };
-  const sectionNames = (host) => machineSettings(host)?.sources?.github?.prs?.sections?.map((s) => s.name) ?? null;
+  const refusal = { text: `${SETTINGS_PATH} nicht gespeichert: Permission denied`, level: "error" };
+  const sectionNames = (host) => fileNow(host)?.sources?.github?.prs?.sections?.map((s) => s.name) ?? null;
 
   const adds = await openSettings();
-  const release = holdMachineRead(adds.host);
+  const release = holdFileRead(adds.host);
   refuseOnce(adds.host);
   await setLimit(adds.b, adds.cx);
   await addSection(adds.b, adds.cx);
@@ -22051,27 +21707,27 @@ test("UI: on the page an edit open over a write herdr refuses, a change made ove
   release();
   await settle();
   assert.deepEqual([adds.b.modal?.kind, adds.b.modal?.row, adds.b.notice], ["setting", "section-2", refusal], "the change adds the row");
-  assert.deepEqual([sectionNames(adds.host), machineSettings(adds.host).sources.github.prs.limit], [["Review", "Mine", "Alle offenen"], undefined]);
+  assert.deepEqual([sectionNames(adds.host), fileNow(adds.host).sources.github.prs.limit], [["Review", "Mine", "Alle offenen"], undefined]);
 
   const refused = await openSettings();
-  const first = holdMachineRead(refused.host);
+  const first = holdFileRead(refused.host);
   refuseOnce(refused.host);
   await addSection(refused.b, refused.cx);
   await setLimit(refused.b, refused.cx);
   await editAdded(refused.b, refused.cx);
-  const second = holdMachineRead(refused.host, 2);
+  const second = holdFileRead(refused.host, 2);
   first();
   await settle();
   assert.deepEqual([refused.b.modal?.row, refused.b.notice], ["section-2", refusal], "the refusal is said at once; the change made over it is still to come");
   second();
   await settle();
   assert.deepEqual([refused.b.modal, refused.b.notice], [null, { text: `${refusal.text}; „Alle offenen“ steht nicht mehr auf der Seite; die Änderung ist verworfen`, level: "error" }]);
-  assert.deepEqual([machineSettings(refused.host), sectionNames(refused.host)], [{ sources: { github: { prs: { limit: 40 } } } }, null]);
+  assert.deepEqual([fileNow(refused.host), sectionNames(refused.host)], [fileOf({ sources: { github: { prs: { limit: 40 } } } }), ["Review", "Mine"]]);
 });
 
 test("UI: on the page an edit on a row a queued change adds stays open while the write before it lands; both changes are written", async () => {
   const { b, cx, host } = await openSettings();
-  const release = holdMachineRead(host);
+  const release = holdFileRead(host);
   await markOn(b, cx, "knob-section-0");
   await press(b, cx, "right");
   await markOn(b, cx, "add-section");
@@ -22083,12 +21739,12 @@ test("UI: on the page an edit on a row a queued change adds stays open while the
   release();
   await settle();
   assert.deepEqual([b.modal?.kind, b.modal?.row, b.notice], ["setting", "section-2", notice]);
-  assert.deepEqual(machineSettings(host).sources.github.prs.sections.map((s) => [s.name, s.tone ?? null]), [["Review", "violet"], ["Mine", null], ["Alle offenen", null]]);
+  assert.deepEqual(fileNow(host).sources.github.prs.sections.map((s) => [s.name, s.tone ?? null]), [["Review", "violet"], ["Mine", null], ["Alle offenen", null]]);
 });
 
 test("UI: on the page an edit on a row the second of two changes made over a write herdr refuses adds stays open while the first of them lands; both are written", async () => {
   const { b, cx, host } = await openSettings();
-  const release = holdMachineRead(host);
+  const release = holdFileRead(host);
   refuseOnce(host);
   await markOn(b, cx, "knob-prs-limit");
   await press(b, cx, "enter");
@@ -22104,14 +21760,14 @@ test("UI: on the page an edit on a row the second of two changes made over a wri
   await press(b, cx, "enter");
   release();
   await settle();
-  assert.deepEqual([b.modal?.kind, b.modal?.row, b.notice], ["setting", "section-3", { text: `${MACHINE_FILE} nicht gespeichert: Permission denied`, level: "error" }]);
+  assert.deepEqual([b.modal?.kind, b.modal?.row, b.notice], ["setting", "section-3", { text: `${SETTINGS_PATH} nicht gespeichert: Permission denied`, level: "error" }]);
   assert.deepEqual(knobTexts(b, "section-3").slice(1, 2), ["Mir zugewiesen"]);
-  assert.deepEqual(machineSettings(host), { sources: { github: { prs: { sections: [
+  assert.deepEqual(fileNow(host), fileOf({ sources: { github: { prs: { sections: [
     { name: "Review", query: "is:pr review-requested:@me" },
     { name: "Mine", query: "is:pr author:@me" },
     { name: "Alle offenen", query: "is:pr is:open archived:false" },
     { name: "Mir zugewiesen", query: "is:pr is:open archived:false assignee:@me" },
-  ] } } } });
+  ] } } } }));
 });
 
 test("UI: on the page an edit on a row a write herdr refuses added closes as the last of two changes made over that write lands, the refusal first; both changes are written", async () => {
@@ -22122,7 +21778,7 @@ test("UI: on the page an edit on a row a write herdr refuses added closes as the
     cx.call((own) => b.modal.inputs.value.submit(own));
   };
   const { b, cx, host } = await openSettings();
-  const release = holdMachineRead(host);
+  const release = holdFileRead(host);
   refuseOnce(host);
   await markOn(b, cx, "add-section");
   await press(b, cx, "a");
@@ -22134,8 +21790,8 @@ test("UI: on the page an edit on a row a write herdr refuses added closes as the
   assert.deepEqual([b.modal?.kind, b.modal?.row], ["setting", "section-2"]);
   release();
   await settle();
-  assert.deepEqual([b.modal, b.notice], [null, { text: `${MACHINE_FILE} nicht gespeichert: Permission denied; „Alle offenen“ steht nicht mehr auf der Seite; die Änderung ist verworfen`, level: "error" }]);
-  assert.deepEqual(machineSettings(host), { sources: { github: { prs: { limit: 5 } } } });
+  assert.deepEqual([b.modal, b.notice], [null, { text: `${SETTINGS_PATH} nicht gespeichert: Permission denied; „Alle offenen“ steht nicht mehr auf der Seite; die Änderung ist verworfen`, level: "error" }]);
+  assert.deepEqual(fileNow(host), fileOf({ sources: { github: { prs: { limit: 5 } } } }));
 });
 
 test("UI: on the page an edit on a row a write herdr refuses added, left open by a second refused write, closes as the change made over that one lands; the banner keeps the first refusal", async () => {
@@ -22146,11 +21802,11 @@ test("UI: on the page an edit on a row a write herdr refuses added, left open by
     cx.call((own) => b.modal.inputs.value.submit(own));
   };
   const { b, cx, host } = await openSettings();
-  const release = holdMachineRead(host);
+  const release = holdFileRead(host);
   const write = host.writeTextFile;
   let writes = 0;
   host.writeTextFile = async (path, ...rest) => {
-    const why = path === MACHINE_FILE && { 1: "Permission denied", 3: "No space left on device" }[++writes];
+    const why = path === SETTINGS_PATH && { 1: "Permission denied", 3: "No space left on device" }[++writes];
     if (why) throw new Error(why);
     return write(path, ...rest);
   };
@@ -22165,20 +21821,20 @@ test("UI: on the page an edit on a row a write herdr refuses added, left open by
   assert.deepEqual([b.modal?.kind, b.modal?.row], ["setting", "section-2"]);
   release();
   await settle();
-  assert.deepEqual([b.modal, b.notice], [null, { text: `${MACHINE_FILE} nicht gespeichert: Permission denied; „Alle offenen“ steht nicht mehr auf der Seite; die Änderung ist verworfen`, level: "error" }]);
-  assert.deepEqual([writes, machineSettings(host)], [4, { sources: { github: { prs: { limit: 5 } } } }]);
+  assert.deepEqual([b.modal, b.notice], [null, { text: `${SETTINGS_PATH} nicht gespeichert: Permission denied; „Alle offenen“ steht nicht mehr auf der Seite; die Änderung ist verworfen`, level: "error" }]);
+  assert.deepEqual([writes, fileNow(host)], [4, fileOf({ sources: { github: { prs: { limit: 5 } } } })]);
 });
 
 test("UI: a J herdr refuses after the page was left and opened again at once leaves the mark on the new page's first row", async () => {
   const three = { sources: { github: { prs: { sections: [{ name: "A", query: "is:pr a" }, { name: "B", query: "is:pr b" }, { name: "C", query: "is:pr c" }] } } } };
-  const { b, cx, host } = await openSettings({ files: { [MACHINE_FILE]: JSON.stringify(three) } });
+  const { b, cx, host } = await openSettings({ config: fileText(three) });
   await markOn(b, cx, "knob-section-0");
   host.failWrite = new Error("Permission denied");
   cx.call((own) => b.key(key("j", shiftJ), own));
   cx.call((own) => b.key(key("escape"), own));
   cx.call((own) => b.key(key("e"), own));
   await settle();
-  assert.deepEqual([markedNav(b), b.notice?.text], [navOf(b)[0], `${MACHINE_FILE} nicht gespeichert: Permission denied`]);
+  assert.deepEqual([markedNav(b), b.notice?.text], [navOf(b)[0], `${SETTINGS_PATH} nicht gespeichert: Permission denied`]);
 });
 
 test("UI: a tab the config adds while its topic shows is read for the page: the PR tab's repos, with the spinner while they load and none for a read not started", async () => {
@@ -22202,30 +21858,30 @@ test("UI: on the page a section's edit is refused where only its search changed 
   await markOn(b, cx, "knob-section-0");
   await press(b, cx, "enter");
   const changed = { sources: { github: { prs: { sections: [{ name: "Review", query: "is:pr review-requested:@me -author:@me" }, { name: "Mine", query: "is:pr author:@me" }] } } } };
-  host.files[MACHINE_FILE] = JSON.stringify(changed);
+  host.config = fileText(changed);
   b.reload(cx);
   await settle();
   await typeAndSave(b, cx, "Prüfen", "name");
-  assert.deepEqual([machineSettings(host), b.modal?.error], [changed, ["„Review“ steht nicht mehr so in der Liste; Esc verwirft die Änderung"]]);
+  assert.deepEqual([fileNow(host), b.modal?.error], [fileOf(changed), ["„Review“ steht nicht mehr so in der Liste; Esc verwirft die Änderung"]]);
 });
 
-test("UI: on the page a folder this machine's file writes with a trailing / is edited in place", async () => {
-  const { b, cx, host } = await openSettings({ topic: "repos", config: foldersConfig(), files: { [MACHINE_FILE]: JSON.stringify({ repoFolders: ["~/Repos", "~/Work/"] }) } });
+test("UI: on the page a folder the file writes with a trailing / is edited in place", async () => {
+  const { b, cx, host } = await openSettings({ topic: "repos", config: fileText({ repoFolders: ["~/Repos", "~/Work/"] }, foldersConfig()) });
   await host.answer("sh", scanAnswer([[], []]), isScanCall);
   await markOn(b, cx, "knob-folder:~/Work");
   await press(b, cx, "enter");
   await typeAndSave(b, cx, "~/Code");
-  assert.deepEqual([machineSettings(host), b.modal], [{ repoFolders: ["~/Repos", "~/Code"] }, null]);
+  assert.deepEqual([fileNow(host), b.modal], [fileOf({ repoFolders: ["~/Repos", "~/Code"] }, foldersConfig()), null]);
 });
 
 test("changeSettings makes no change from a check that gives no file's text: the banner says why", async () => {
   const { b, cx, host } = await openBoard();
   const { started, done } = cx.call((own) => b.changeSettings([[["refreshMinutes"], 5]], own, null, { refused: ["„refreshMinutes“ ist eine Zahl ab 1"] }));
   assert.deepEqual([started, await done], [false, false]);
-  assert.deepEqual([host.files[MACHINE_FILE], b.config.refreshMinutes, b.notice?.text], [undefined, 3, "Nicht geändert: „refreshMinutes“ ist eine Zahl ab 1"]);
+  assert.deepEqual([host.config, b.config.refreshMinutes, b.notice?.text], [testConfig(), 3, "Nicht geändert: „refreshMinutes“ ist eine Zahl ab 1"]);
 });
 
-test("UI: the page's edit, choice list and list of a PR tab's repos close with the page where views.json turns invalid; a board's dialog stays", async () => {
+test("UI: the page's edit, choice list and list of a PR tab's repos close with the page where the settings file turns invalid; a board's dialog stays", async () => {
   for (const [topic, row, k, kind] of [["general", "knob-refreshMinutes", "enter", "setting"], ["general", "knob-language", "space", "settingChoice"], [GITHUB_CONTEXT, "knob-repos-github:prs", "enter", "settingRepos"]]) {
     const { b, cx, host } = await openSettings({ topic });
     await markOn(b, cx, row);
@@ -22253,23 +21909,23 @@ test("UI: the page's Azure teams are written whole only where each team is one c
   ]) {
     const config = JSON.parse(testConfig());
     config.sources.azure.contexts[0].teams = teams;
-    assert.deepEqual(board.readConfig(JSON.stringify(config)).errors, why, "views.json's read says the same");
+    assert.deepEqual(board.readConfig(JSON.stringify(config)).errors, why, "the file's read says the same");
     const { b, cx, host } = await openSettings({ topic: AZURE_CONTEXT, config: JSON.stringify(config) });
     await press(b, cx, "space");
-    assert.equal(host.files[MACHINE_FILE], undefined);
+    assert.equal(host.config, JSON.stringify(config));
     const shown = knobTexts(b, "team-azure:team:Example Project/Example Team");
     assert.ok(why.every((w) => shown.includes(w)), JSON.stringify(shown));
   }
 });
 
-test("UI: the page names an Azure context's team with problems by the context's place among the contexts, as views.json's read does", async () => {
+test("UI: the page names an Azure context's team with problems by the context's place among the contexts, as the file's read does", async () => {
   const config = JSON.parse(testConfig());
   config.sources.azure.contexts.push({ project: "Other Project", teams: [{ team: "Other Team" }, { team: "Odd", views: ["bogus"] }] });
   const why = "Azure-Kontext 2 („Other Project“), Team 2 („Odd“): „views“ ist eine Liste aus \"sprint\" und \"backlog\", jede höchstens einmal";
   assert.deepEqual(board.readConfig(JSON.stringify(config)).errors, [why]);
   const { b, cx, host } = await openSettings({ topic: "azure:Other Project", config: JSON.stringify(config) });
   await press(b, cx, "space");
-  assert.deepEqual([host.files[MACHINE_FILE], knobTexts(b, "team-azure:team:Other Project/Other Team").includes(why)], [undefined, true]);
+  assert.deepEqual([host.config, knobTexts(b, "team-azure:team:Other Project/Other Team").includes(why)], [JSON.stringify(config), true]);
 });
 
 test("UI: the page's left side says where the repo folders could not be read", async () => {

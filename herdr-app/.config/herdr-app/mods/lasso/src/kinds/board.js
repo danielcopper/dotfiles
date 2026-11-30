@@ -4,7 +4,6 @@
 import { isObject, itemLabel, textList } from "../shared.js";
 import { navigate, shows, showsAll } from "../select.js";
 import { hidePath } from "../config.js";
-import { ORIGIN } from "../settings.js";
 
 // What an older board stored of a view's columns, { hide: [names], show:
 // [names] }, or null when what was stored is not that.
@@ -22,22 +21,36 @@ export function storedHiddenList(view, stored) {
 }
 
 // `entryOf(view)`: what the store holds for the view, undefined for nothing.
-// → { moves: [{ view, list }], drop: [view] }: an entry is dropped where it
-// is no stored hide, its view no board or one without settings of its own
-// (settingsPath null), this machine sets the view's hide already, or it
-// changes nothing.
-export function storedHiddenMoves(views, entryOf, originAt) {
+// → { moves: [{ view, list }], drop: [view], overruled: [view] }: an entry is
+// dropped where it is no stored hide, its view no board or one without
+// settings of its own (settingsPath null), the file sets the view's hide
+// already (overruled where the entry would have changed it), or it changes
+// nothing.
+export function storedHiddenMoves(views, entryOf, isSet) {
   const moves = [];
   const drop = [];
+  const overruled = [];
   for (const view of views) {
     const entry = entryOf(view);
     if (entry === undefined) continue;
     const stored = readStoredHidden(entry);
-    const list = stored && view.layout === "board" && view.settingsPath && originAt(hidePath(view)) !== ORIGIN.machine ? storedHiddenList(view, stored) : null;
-    if (list && !sameNames(list, view.hide)) moves.push({ view, list });
-    else drop.push(view);
+    const list = stored && view.layout === "board" && view.settingsPath ? storedHiddenList(view, stored) : null;
+    const changes = list !== null && !sameNames(list, view.hide);
+    if (changes && !isSet(hidePath(view))) {
+      moves.push({ view, list });
+      continue;
+    }
+    drop.push(view);
+    if (changes) overruled.push(view);
   }
-  return { moves, drop };
+  return { moves, drop, overruled };
+}
+
+// What the board says of the stored hides the file overrules (`name`: the
+// file as the board names it).
+export function overruledHidden(views, name) {
+  const named = views.map((v) => `„${v.name}“`).join(", ");
+  return `Die früher gespeicherten ausgeblendeten Spalten der ${views.length === 1 ? "Ansicht" : "Ansichten"} ${named} sind verworfen: ${name} setzt sie schon`;
 }
 
 export function sameNames(a, b) {

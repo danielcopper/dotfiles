@@ -35,7 +35,7 @@ export function orderedViews(views, order) {
   return [...named, ...views.filter((v) => !named.includes(v))];
 }
 
-// A project's tab, its views.json entry as `entry`: named as GitHub names
+// A project's tab, its settings file entry as `entry`: named as GitHub names
 // the project, its views GitHub's (their numbers, in its switch's order)
 // once the board knows them.
 function projectTab(entry, known) {
@@ -52,7 +52,8 @@ const issuesTab = (entry) => ({ id: entry.id, source: "github", kind: "issues", 
 const GITHUB_TABS = { project: projectTab, issues: issuesTab, prs: githubPrsTab };
 const githubTab = (entry, known) => GITHUB_TABS[entry.entryKind](entry, known);
 
-// The sources in the switch's order, each with its contexts in views.json's.
+// The sources in the switch's order, each with its contexts in the settings
+// file's.
 export const SOURCES = [
   {
     id: "github",
@@ -70,7 +71,7 @@ export const sourceName = (id) => SOURCES.find((s) => s.id === id)?.name;
 
 // The contexts of a config, in the switch's order: { id, source, name,
 // tabs }, a tab { id, source, kind (one of TAB_KINDS), name, … } (a team's
-// fields, an Azure project's, a GitHub project's views.json entry as
+// fields, an Azure project's, a GitHub project's settings file entry as
 // `entry` with what the board knows of it, `known`, as `meta`, an Issues
 // tab's entry as `entry`, or the GitHub PR view as `view`).
 export const contextsOf = (config, known = NO_PROJECTS) => SOURCES.flatMap((s) => s.contexts(config, known).map((c) => ({ ...c, source: s.id })));
@@ -100,7 +101,8 @@ export const shownIndex = (list, shown) => list.findIndex((x) => x.id === shown?
 export const tabViewAfter = (tab, shown) => tab.views[stepIndex(tab.views.length, tab.views.indexOf(shown), 1)];
 
 // The entry of `list` whose id is `id`, else the first; null in an empty
-// list. A remembered choice that views.json no longer has falls back so.
+// list. A remembered choice that the settings file no longer has falls back
+// so.
 export const pick = (list, id) => list.find((x) => x.id === id) ?? list[0] ?? null;
 
 // The view a team's or a project's tab shows: the remembered one where it
@@ -134,7 +136,7 @@ export function projectView(tab, shown, wanted = null) {
 // the store keeps the one it shows (storeKey, tabViewKey) and a view's name
 // (viewName: an Azure team's, an Issues tab's, a project's as GitHub names
 // it); and the view it shows (viewOf, of its view `viewId` where it has
-// views): a GitHub PR view as views.json has it ("view"), a project's
+// views): a GitHub PR view as the settings file has it ("view"), a project's
 // (projectView), an Issues tab's { id, source: "github", layout: "issues",
 // issueState ("open" or "closed"), name, tab, owner, limit, hideRepos,
 // start, hide, settingsPath (its tab's), owners }, an Azure one { id,
@@ -176,8 +178,8 @@ export const viewsOf = (config, known = NO_PROJECTS) => contextsOf(config, known
 // The first context of `source`, which a source alone names.
 export const firstContextOf = (contexts, source) => contexts.find((c) => c.source === source) ?? null;
 
-// While `complete` is false (views.json has problems), a key that names no
-// context stays, and so does a source whose tab names none.
+// While `complete` is false (the settings file has problems), a key that
+// names no context stays, and so does a source whose tab names none.
 export function shownContextMoves(contexts, get, complete) {
   const set = [];
   const gone = new Set();

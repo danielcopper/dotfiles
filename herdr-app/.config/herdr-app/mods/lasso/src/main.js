@@ -1,10 +1,12 @@
 // The board: one's own work from GitHub (issues and pull requests on a
-// Projects v2 board, open pull requests) and Azure DevOps, as
-// mods/lasso/views.json sets them, as the board layer of the layout
-// (props { layer: true }) or in a tab "Board". What it shows, where, its
-// keys and behaviour: README, "herdr app".
+// Projects v2 board, open pull requests) and Azure DevOps, as its settings
+// file sets them (~/.config/herdr-app/lasso/settings.json, this machine's
+// alone: settings.js), as the board layer of the layout (props { layer:
+// true }) or in a tab "Board". What it shows, where, its keys and
+// behaviour: README, "herdr app". Without the file the board says how to
+// begin it (noFileLines).
 //
-// views.json:
+// The settings file:
 // - refreshMinutes (3), see Calls below.
 // - language ("de"): the board's language, one of LANGUAGES (config.js).
 // - sources: what the board shows, in contexts by source; the top bar
@@ -52,14 +54,14 @@
 // - repos: { "<owner>/<repo>": { any start field, checkout? } }.
 //   startSettings says which start applies; checkout is the repo's folder
 //   (~ is that machine's home), in place of those of its key in repoFolders.
-// In an older views.json, with its views at the top or its sources without
-// contexts (sources.github.views, an Azure context with team or prs), the
-// old part is not read: the board says where its views and teams go now.
+// In a file of an older form, with its views at the top or its sources
+// without contexts (sources.github.views, an Azure context with team or
+// prs), the old part is not read: the board says where its views and teams
+// go now.
 //
-// This machine's settings (settings.js; README, "herdr app") lie over
-// views.json and are read with it. Hidden columns are a view's hide (a
-// project's view's, under its project's views), views.json's or this
-// machine's settings'; hiding or showing one writes it into the settings.
+// The settings page and the board write the file (settings.js; README,
+// "herdr app"). Hidden columns are a view's hide (a project's view's, under
+// its project's views); hiding or showing one writes it into the file.
 // They are left out of the query and of the board. A PR
 // tab's repos turned off (hideRepos) are written the same way; their pull
 // requests are read and not shown. An Issues tab's are written so too, and
@@ -166,27 +168,29 @@
 // shown again tried longer than refreshMinutes ago (not while a read of it
 // runs: that one shows), and every refreshMinutes while it shows; a GitHub
 // PR tab also whenever another one refreshes (they share one read). Besides,
-// after each read of views.json (the start, `r`), while the board shows, the
-// prefetch reads each other view with a loader once, as its tab would
-// (prefetchOrder: one at a time, none tried within refreshMinutes, none whose
-// own last read since it found its source unavailable), so a start or an `r`
-// costs each other view's refresh at most once; it waits while any read runs,
-// a write is under way or a dialog is busy. After that a view not shown reads
-// nothing but the PR tabs' shared refresh above. The Azure calls of a load
-// that need nothing of each other run side by side: the Sprint's settings
-// (iteration, area paths, columns, types, backlog configuration) and who az
-// is; its taskboard once the iteration came, its query once the area paths
-// and the configuration came too, its parents' query and the team's settings
-// once all that came; the Backlog's settings (levels, configuration, team
-// settings, area paths), the types' colors and who az is; its ids once the
-// levels came, the query for their fields once the configuration came too.
+// after each read of the settings file (the start, `r`), while the board
+// shows, the prefetch reads each other view with a loader once, as its tab
+// would (prefetchOrder: one at a time, none tried within refreshMinutes,
+// none whose own last read since it found its source unavailable), so a
+// start or an `r` costs each other view's refresh at most once; it waits
+// while any read runs, a write is under way or a dialog is busy. After that
+// a view not shown reads nothing but the PR tabs' shared refresh above. The
+// Azure calls of a load that need nothing of each other run side by side:
+// the Sprint's settings (iteration, area paths, columns, types, backlog
+// configuration) and who az is; its taskboard once the iteration came, its
+// query once the area paths and the configuration came too, its parents'
+// query and the team's settings once all that came; the Backlog's settings
+// (levels, configuration, team settings, area paths), the types' colors and
+// who az is; its ids once the levels came, the query for their fields once
+// the configuration came too.
 // What a view drew last, as read, is saved (loading.js) and drawn after a
 // restart with its age until its read replaces it.
 //
 // The modules in src/, built into main.js by build.mjs (its header says how
-// and why): shared.js, config.js (views.json), settings.js (this machine's
-// settings over it), contexts.js (the top bar's contexts, tabs and their
-// views), kinds/index.js (view kinds),
+// and why): shared.js, config.js (the settings file read), settings.js (the
+// settings file: where it lies and how it is written), old-files.js (the
+// file made once from the two the board read before), contexts.js (the top
+// bar's contexts, tabs and their views), kinds/index.js (view kinds),
 // kinds/board.js (a board's columns and cards), kinds/list.js (a PR or
 // Issues tab's repos: whose they are, those turned off, its rows grouped by
 // repo, its repo switches),
@@ -230,10 +234,10 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { appHome, checking, exec, focused, home, layout, nextCommand, notify, panes, props, readTextFile, run, settings, spaces, terminals, theme, writeTextFile } from "herdr";
-import { MOD, CONFIG_NAME, andJoined, boardLog, cardType, errorText, firstLine, itemKey, itemLabel, lineKey, parentLabel, report, sameItem } from "./shared.js";
-import { MOVE_AGAIN, hidePath, nameKeyAt, readConfig, settingsAlone, settingsBeforeContexts, startSettings } from "./config.js";
-import { CHANGED_MEANWHILE, CHANGED_SINCE, ORIGIN, pathText, readSettings, sameAtPaths, settingsAfter, settingsFileIn, settingsText, staleRefusal } from "./settings.js";
-import { hiddenColumns, hiddenKey, isDue, pendingMoves, sameNames, storedHiddenMoves, withHidden } from "./kinds/board.js";
+import { andJoined, boardLog, cardType, errorText, firstLine, itemKey, itemLabel, lineKey, parentLabel, report, sameItem } from "./shared.js";
+import { hidePath, nameKeyAt, readConfig, startSettings } from "./config.js";
+import { CHANGED_MEANWHILE, FILE_GONE, FORM_HEADER_FILE, sameAtPaths, settingsAfter, settingsFileIn, staleRefusal, valueAt } from "./settings.js";
+import { hiddenColumns, hiddenKey, isDue, overruledHidden, pendingMoves, sameNames, storedHiddenMoves, withHidden } from "./kinds/board.js";
 import { readStoredFolds } from "./kinds/sprint.js";
 import { kindOf, viewKind } from "./kinds/index.js";
 import { NO_FACTS, filterRemarks, matches, shows, navigate, columnOf, edgeOf, placeOf, selectionAfter } from "./select.js";
@@ -265,6 +269,7 @@ import { NOT_STARTED } from "./ui/settings/knobs.js";
 export * from "./shared.js";
 export * from "./config.js";
 export * from "./settings.js";
+export * from "./old-files.js";
 export * from "./contexts.js";
 export * from "./kinds/board.js";
 export * from "./kinds/list.js";
@@ -403,6 +408,14 @@ export function jumpKey(k, ch, mod, g) {
   return g ? "top" : "pending";
 }
 
+// What the board says while there is no settings file: where it goes and
+// how to begin it (`file` as the board names it).
+export const noFileLines = (file) => [
+  `Noch keine Einstellungen: ${file} gibt es nicht.`,
+  `Zum Beginn dort die Kontexte von Hand eintragen, wenigstens einen: einen GitHub-Besitzer mit seinem PR-Tab und den PR-Abschnitten oder ein Azure-Projekt mit seiner Organisation; die Form steht im Kopf von ${FORM_HEADER_FILE}.`,
+  "Dann r drücken: das Board liest die Datei. Projekte, Teams und weitere Kontexte kommen noch von Hand hinein, alles andere schreibt die Einstellungsseite (e).",
+];
+
 export default class Board extends View {
   init(initProps, cx) {
     this.initProps = initProps;
@@ -418,15 +431,14 @@ export default class Board extends View {
     this.handle = cx.focus_handle();
     this.config = null;
     this.configErrors = [];
-    // views.json's text; this machine's settings file as last read ({ text }
-    // or { error }), as the board's latest change makes it ({ text, outcome
-    // }; outcome: that change's write while it is queued, { refused }), or
-    // as read again after a refused write a change was made over (as read,
-    // with the latest such change's outcome, as its landing decides, and
-    // carriedRefusal, the first such refusal's words); what readConfig
-    // applied of it and its move of them; and the view kinds of the last
-    // valid config.
-    this.configState = { text: null, settingsRead: null, settings: null, origin: () => ORIGIN.builtin, merged: null, base: null, moving: null, kinds: null };
+    // The settings file as last read ({ text } or { error }), as the
+    // board's latest change makes it ({ text, outcome }; outcome: that
+    // change's write while it is queued, { refused }), or as read again after
+    // a refused write a change was made over (as read, with the latest such
+    // change's outcome, as its landing decides, and carriedRefusal, the first
+    // such refusal's words); readConfig's raw and missing of it; and the view
+    // kinds of the last valid config.
+    this.configState = { settingsRead: null, raw: null, missing: false, kinds: null };
     this.settingsWrites = Promise.resolve();
     this.views = {}; // per view id, see state()
     this.prefetchWaits = false;
@@ -594,9 +606,9 @@ export default class Board extends View {
   // read drew over it so far), restored (the saved state was looked for),
   // unsaved (why the store did not take its last read: UNSAVED; null where
   // it did), progress ({ page, pages }), unavailable (the last read since
-  // views.json was read found its source unavailable), readFor (the view as
-  // the read under way, or the last, reads it) and soloRepo (the repo an
-  // Issues tab's view shows alone, null for all; soloKey).
+  // the settings file was read found its source unavailable), readFor (the
+  // view as the read under way, or the last, reads it) and soloRepo (the
+  // repo an Issues tab's view shows alone, null for all; soloKey).
   state(id) {
     this.views[id] ??= {
       data: null, error: null, loading: false, again: false, at: 0, tried: 0, warnings: [], moves: [], pending: {}, unclear: [],
@@ -677,7 +689,7 @@ export default class Board extends View {
     return this.contexts().flatMap((c) => c.tabs).find((t) => t.id === id) ?? null;
   }
 
-  // The context the top bar shows (null without a valid views.json), its
+  // The context the top bar shows (null without a valid settings file), its
   // tabs and the shown one.
   context() {
     return pick(this.contexts(), this.contextId);
@@ -747,11 +759,17 @@ export default class Board extends View {
     return own && file.startsWith(`${own}/`) ? `~${file.slice(own.length)}` : file;
   }
 
-  // True when the config has views.
+  // True when the config has views. A file that cannot be read keeps the
+  // config read before.
   takeConfig() {
     const c = this.configState;
-    const read = c.settingsRead && { name: this.settingsName(), ...c.settingsRead };
-    ({ config: this.config, errors: this.configErrors, settings: c.settings, origin: c.origin, merged: c.merged, base: c.base, moving: c.moving = null } = readConfig(c.text, read));
+    const read = c.settingsRead;
+    if ("error" in read) {
+      this.configErrors = [`${this.settingsName()} ließ sich nicht lesen: ${read.error}`];
+      c.missing = false;
+      return Boolean(this.config);
+    }
+    ({ config: this.config, errors: this.configErrors, raw: c.raw, missing: c.missing } = readConfig(read.text, this.settingsName()));
     if (!this.config) {
       this.settingsPage = null;
       if (this.modal && MODALS[this.modal.kind].ofSettingsPage) {
@@ -798,20 +816,6 @@ export default class Board extends View {
     this.contextId = store.get("context") ?? firstContextOf(contexts, store.get("source"))?.id ?? null;
   }
 
-  // `built`: the file's text the move was made over. A file that holds
-  // nothing of the form before the contexts any more was moved meanwhile.
-  moveSettings(move, built, cx) {
-    const name = this.settingsName();
-    const moved = move.moved.length ? move.moved.map(([from, to]) => `${pathText(from)} → ${pathText(to)}`).join(", ") : `das leere ${pathText(["sources", "github", "views"])} entfernt`;
-    const step = (fresh) => {
-      if (fresh === built) return { text: settingsText(move.settings) };
-      const { settings } = readSettings(fresh, name);
-      return settings && !settingsBeforeContexts(settings) ? { text: fresh } : { why: CHANGED_SINCE };
-    };
-    const words = { refused: (why) => `${name} nicht auf die Kontexte umgestellt: ${why}; ${MOVE_AGAIN}`, stale: CHANGED_SINCE, done: `${name} auf die Kontexte umgestellt: ${moved}` };
-    return this.queueSettingsWrite((cx) => this.writeSettingsFile(step, words, cx), cx);
-  }
-
   async readSettingsFile() {
     this.configState.settingsRead = await readTextFile(this.settingsFile()).then(
       (text) => ({ text }),
@@ -819,8 +823,12 @@ export default class Board extends View {
     );
   }
 
-  origin(path) {
-    return this.configState.origin(path);
+  fileValue(path) {
+    return valueAt(this.configState.raw, path, nameKeyAt);
+  }
+
+  isSet(path) {
+    return this.fileValue(path) !== undefined;
   }
 
   // `before`: { id, columns }, the shown columns of a view whose selection
@@ -833,7 +841,6 @@ export default class Board extends View {
       this.say(`Nicht geändert: ${checked.why ?? checked.refused.join("; ")}`, "error", cx);
       return NOT_STARTED;
     }
-    const name = this.settingsName();
     const c = this.configState;
     const read = c.settingsRead;
     const outcome = { refused: null };
@@ -841,8 +848,7 @@ export default class Board extends View {
     this.takeConfig();
     this.followSettings(cx, before);
     cx.notify();
-    const words = { refused: (why) => `${name} nicht gespeichert: ${why}`, stale: CHANGED_MEANWHILE };
-    const done = this.queueSettingsWrite((cx) => this.writeSettingsFile(this.changeStep(changes, read.text), words, cx, { outcome, prior: read.outcome ?? null }), cx);
+    const done = this.queueSettingsWrite((cx) => this.writeSettingsFile(changes, read.text, cx, outcome, read.outcome ?? null), cx);
     return { started: true, done };
   }
 
@@ -850,11 +856,11 @@ export default class Board extends View {
     return this.changeSettings([[path, value]], cx, before).done;
   }
 
-  // This machine's file with `changes` ({ text }), or why it cannot have
-  // them ({ why }, which changeSettings says in the banner); `strict`, as
-  // the settings page writes, also refuses changes views.json and the file
-  // read with them would not apply, and a file that cannot take them: {
-  // refused }, readConfig's refused or settingsAfter's error.
+  // The file with `changes` ({ text }), or why it cannot have them ({ why },
+  // which changeSettings says in the banner); `strict`, as the settings page
+  // writes, also refuses changes that give the file a problem it does not
+  // have now, and a file that cannot take them: { refused }, those problems
+  // or settingsAfter's error.
   settingsChecked(changes, strict = false) {
     const name = this.settingsName();
     const c = this.configState;
@@ -863,22 +869,9 @@ export default class Board extends View {
     if ("error" in read) return { why: `${name} ließ sich nicht lesen: ${read.error}` };
     const after = settingsAfter(read.text, changes, name, nameKeyAt);
     if (after.error) return strict ? { refused: [after.error] } : { why: after.error };
-    if (!c.settings) return { why: settingsAlone(name) };
     if (!strict) return { text: after.text };
-    const r = readConfig(c.text, { name, text: after.text });
-    return r.settings ? { text: after.text } : { refused: r.refused };
-  }
-
-  // `built`: the file's text the changes were made over.
-  changeStep(changes, built) {
-    const name = this.settingsName();
-    return (fresh) => {
-      const after = settingsAfter(fresh, changes, name, nameKeyAt);
-      if (after.error) return { why: after.error };
-      if (!readConfig(this.configState.text, { name, text: fresh }).settings) return { why: settingsAlone("die Datei") };
-      if (!sameAtPaths(built, fresh, changes, name, nameKeyAt)) return { why: CHANGED_MEANWHILE };
-      return { text: after.text };
-    };
+    const added = readConfig(after.text, name).errors.filter((e) => !this.configErrors.includes(e));
+    return added.length ? { refused: added } : { text: after.text };
   }
 
   queueSettingsWrite(write, cx) {
@@ -898,23 +891,25 @@ export default class Board extends View {
     return done;
   }
 
-  // The one writer of this machine's settings file; step(fresh) gives { text }
-  // or { why }. `outcome`: the write of a change ({ refused: the banner's
-  // words, once refused }), `prior` that of the change it was made over:
-  // where that one was refused, this one's own refusal says that cause. A
-  // write that lands takes the file's text for the board only where no
-  // change was made over it since; where one was, the page's dialogs whose
-  // rows are gone close as that one lands, after the words of the first
-  // refusal that left them open, or as it is refused, after its own. A
-  // change made while a refused write reads the file again is the
+  // The one writer of the settings file: `changes` over what it holds now,
+  // refused where it is gone; `built`: the text they were made over, whose
+  // values at their paths the file must still hold. `outcome`: the write of a
+  // change ({ refused: the banner's words, once refused }), `prior` that of
+  // the change it was made over: where that one was refused, this one's own
+  // refusal says that cause. A write that lands takes the file's text for the
+  // board only where no change was made over it since; where one was, the
+  // page's dialogs whose rows are gone close as that one lands, after the
+  // words of the first refusal that left them open, or as it is refused, after
+  // its own. A change made while a refused write reads the file again is the
   // exception: that read replaces it.
-  async writeSettingsFile(step, words, cx, { outcome = null, prior = null } = {}) {
+  async writeSettingsFile(changes, built, cx, outcome, prior) {
     const file = this.settingsFile();
+    const name = this.settingsName();
     const c = this.configState;
     const laterChange = () => Boolean(c.settingsRead?.outcome) && c.settingsRead.outcome !== outcome;
     const refused = async (why) => {
-      const said = prior?.refused ?? words.refused(why);
-      if (outcome) outcome.refused = said;
+      const said = prior?.refused ?? `${name} nicht gespeichert: ${why}`;
+      outcome.refused = said;
       this.say(said, "error", cx);
       const keepDialogs = laterChange();
       const latest = c.settingsRead?.outcome;
@@ -932,14 +927,15 @@ export default class Board extends View {
     } catch (e) {
       return refused(`ließ sich nicht lesen: ${firstLine(e?.message ?? e)}`);
     }
-    const next = step(fresh);
-    if (next.why) return refused(next.why);
-    const writes = next.text !== fresh;
-    if (writes) {
+    if (fresh === null) return refused(FILE_GONE);
+    const next = settingsAfter(fresh, changes, name, nameKeyAt, "der Datei");
+    if (next.error) return refused(next.error);
+    if (!sameAtPaths(built, fresh, changes, name, nameKeyAt)) return refused(CHANGED_MEANWHILE);
+    if (next.text !== fresh) {
       try {
         await writeTextFile(file, next.text, fresh);
       } catch (e) {
-        return refused(staleRefusal(e) ? words.stale : firstLine(e?.message ?? e));
+        return refused(staleRefusal(e) ? CHANGED_MEANWHILE : firstLine(e?.message ?? e));
       }
     }
     if (!laterChange()) {
@@ -948,7 +944,6 @@ export default class Board extends View {
       this.takeConfig();
       this.followSettings(cx, null, { refusal });
     }
-    if (writes && words.done) this.say(words.done, "info", cx);
     cx.notify();
     return true;
   }
@@ -980,43 +975,32 @@ export default class Board extends View {
     followSettingsPage(this, cx, page);
   }
 
-  // Settings that do not apply keep the stored entries for a later read.
+  // A file that cannot be read keeps the stored entries for a later read.
   moveStoredHidden(cx) {
-    if (!this.configState.settings) return;
+    if ("error" in this.configState.settingsRead) return;
     const entryOf = (view) => (store.text(hiddenKey(view.id)) === null ? undefined : store.get(hiddenKey(view.id)));
-    const { moves, drop } = storedHiddenMoves(this.viewsNow().filter((v) => v.source === "github"), entryOf, (path) => this.origin(path));
+    const { moves, drop, overruled } = storedHiddenMoves(this.viewsNow().filter((v) => v.source === "github"), entryOf, (path) => this.isSet(path));
     for (const view of drop) store.remove(hiddenKey(view.id));
+    if (overruled.length) this.say(overruledHidden(overruled, this.settingsName()), "info", cx);
     if (!moves.length) return;
     this.changeSettings(moves.map((m) => [hidePath(m.view), m.list]), cx).done.then((done) => {
       if (done) for (const m of moves) store.remove(hiddenKey(m.view.id));
     });
   }
 
-  // Reads views.json and this machine's settings again and refreshes the
-  // shown view; see Calls in the header.
+  // Reads the settings file again and refreshes the shown view; see Calls in
+  // the header.
   reload(cx) {
     cx.spawn(async (cx) => {
-      const [text] = await Promise.all([
-        readTextFile(`${appHome()}/mods/${MOD}/${CONFIG_NAME}.json`).catch((e) => {
-          this.configErrors = [`${CONFIG_NAME}.json ließ sich nicht lesen: ${firstLine(e?.message ?? e)}`];
-          return undefined;
-        }),
-        this.readSettingsFile(),
-      ]);
-      if (text !== undefined) this.configState.text = text;
-      let valid = text === undefined ? Boolean(this.config) : this.takeConfig();
-      const { moving, settingsRead } = this.configState;
-      if (text !== undefined && moving) {
-        await this.moveSettings(moving, settingsRead.text, cx);
-        valid = Boolean(this.config);
-      }
+      await this.readSettingsFile();
+      const valid = this.takeConfig();
       followSettingsPage(this, cx);
       this.paths.reset();
       for (const st of Object.values(this.views)) st.unavailable = false;
       cx.notify();
       if (!valid) return;
       const kinds = this.configState.kinds;
-      // A problem in views.json or in this machine's settings leaves views out.
+      // A problem in the file leaves views out.
       if (!this.configErrors.length) {
         const tabs = new Set(this.contexts().flatMap((c) => c.tabs).map((t) => t.id));
         for (const k of [...goneSaved(store.keys(), new Set(kinds.keys())), ...goneProjects(store.keys(), tabs)]) store.remove(k);
@@ -2283,7 +2267,7 @@ export default class Board extends View {
   // give way on a small screen: the context switch and the shown context's
   // tabs; then a tab's view switch (where it has more than one), an Issues
   // tab's field „Repo:“, "nur meine", the filter, the read under way, the age
-  // of the data drawn and refresh. Without a valid views.json the first row
+  // of the data drawn and refresh. Without a valid settings file the first row
   // holds only the board's name.
   toolbar(t, view, st) {
     const { reading, age, unsaved } = readLabels(st, Date.now());
@@ -2442,7 +2426,8 @@ export default class Board extends View {
     const box = v_flex().flex_1().min_w(0).min_h(0);
     const message = (text) => box.child(div().p(20).text_color(t.muted).child(text));
     const loading = () => box.child(h_flex().id("loading").p(20).gap(8).text_color(t.muted).child(spinner(14)).child("Lädt …"));
-    if (!this.config) return this.configErrors.length ? message(`Keine gültige Ansicht in ${CONFIG_NAME}.json`) : loading();
+    if (!this.config && this.configState.missing) return box.child(v_flex().p(20).gap(8).text_color(t.muted).children(noFileLines(this.settingsName()).map((l) => div().child(l))));
+    if (!this.config) return this.configErrors.length ? message(`Keine gültige Ansicht in ${this.settingsName()}`) : loading();
     if (!view) return message("Keine Ansicht verfügbar");
     const shape = this.shape(view);
     const errorLine = (text) => div().px(16).pt(14).text_color(toneColor(t, NOTE_TONES.error)).child(text);

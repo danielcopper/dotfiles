@@ -1,9 +1,9 @@
-// views.json: reading it with this machine's settings over it, what is
-// wrong with them, and the start settings for an item.
+// The settings file (settings.js): reading it, what is wrong with it, and
+// the start settings for an item.
 
-import { BoardError, CONFIG_NAME, PAGE, SECTION_TONES, SECTION_TONE_ORDER, foldedName, isObject, isText, textList } from "./shared.js";
+import { PAGE, SECTION_TONES, SECTION_TONE_ORDER, foldedName, isObject, isText, textList } from "./shared.js";
 import { viewDefaults } from "./kinds/index.js";
-import { ORIGIN, entryByName, mergeSettings, pathText, readSettings, valueAt, withSetting } from "./settings.js";
+import { FORM_HEADER_FILE, SETTINGS_FILE, entryByName, readSettings } from "./settings.js";
 
 export const START_DEFAULTS = { agent: null, machine: null, message: "", review: "" };
 const START_KEYS = Object.keys(START_DEFAULTS);
@@ -14,7 +14,7 @@ const GONE = "gibt es nicht mehr: der Start öffnet eine Sitzung im Ordner des R
 const GONE_START = ["branch", "worktree", "base"];
 const GONE_OPEN = "gibt es nicht mehr: „Öffnen in“ im Startdialog wählt den Space";
 const GONE_STATUS = "„startColumn“ gibt es nicht mehr: den Status setzt der Agent selbst";
-const REPO_FOLDERS_PLACE = "die Repo-Ordner stehen jetzt oben in views.json unter „repoFolders“, für alle Quellen";
+const REPO_FOLDERS_PLACE = `die Repo-Ordner stehen jetzt oben in ${SETTINGS_FILE} unter „repoFolders“, für alle Quellen`;
 const GONE_CHECKOUT = "gibt es nicht mehr: ein Repo startet in seinem Ordner unter „repoFolders“ oder in dem, den „repos.<Besitzer/Repo>.checkout“ setzt";
 const staleText = (where) => `solange es dasteht, gilt „${where}“ nicht`;
 const STALE_START = staleText("start");
@@ -27,19 +27,17 @@ const TOP_KEYS = ["refreshMinutes", "language", "start", "repoFolders", "repos",
 export const LANGUAGES = [{ id: "de", name: "Deutsch" }];
 const LANGUAGE_DEFAULT = LANGUAGES[0].id;
 const LANGUAGE_TEXT = `„language“ ist ${LANGUAGES.map((l) => `"${l.id}" (${l.name})`).join(" oder ")}; Englisch folgt später`;
-// What an old views.json, with its views at the top, is told.
-const OLD_SHAPE = "views.json hat noch die alte Form: die Einträge von „views“ stehen jetzt unter „sources“, die von GitHub in " +
-  "„sources.github.contexts“, die von Azure in „sources.azure“ mit „org“ und „contexts“ (Kopf von mods/lasso/src/main.js)";
-// What a views.json from before the contexts is told.
-const BEFORE_CONTEXTS = "views.json hat noch die Form vor den Kontexten: die Einträge von „sources.github.views“ stehen jetzt je Besitzer in " +
+// What a file of the old form, with its views at the top, is told.
+const OLD_SHAPE = `${SETTINGS_FILE} hat noch die alte Form: die Einträge von „views“ stehen jetzt unter „sources“, die von GitHub in ` +
+  `„sources.github.contexts“, die von Azure in „sources.azure“ mit „org“ und „contexts“ (Kopf von ${FORM_HEADER_FILE})`;
+// What a file from before the contexts is told.
+const BEFORE_CONTEXTS = `${SETTINGS_FILE} hat noch die Form vor den Kontexten: die Einträge von „sources.github.views“ stehen jetzt je Besitzer in ` +
   "„sources.github.contexts“ ({ \"owner\", \"projects\": [die Projects als { \"number\" }, ihre Ansichten von GitHub], " +
   "\"prs\": der PR-Tab, ohne „source“, „layout“, „sections“ und „limit“, die für alle PR-Tabs in „sources.github.prs“ stehen }), " +
   "die Azure-Teams je Projekt in „sources.azure.contexts“ ({ \"project\", \"teams\": [{ \"team\", \"views\" }] }; den PR-Tab hat jedes Projekt von selbst) " +
-  "(Kopf von mods/lasso/src/main.js)";
+  `(Kopf von ${FORM_HEADER_FILE})`;
 
-// inMachineFile: what settingsAlone says of the whole file stands in place
-// of what a blank checkout leaves out.
-function startProblems(start, where, { keys = START_KEYS, stale = STALE_START, inMachineFile = false } = {}) {
+function startProblems(start, where, { keys = START_KEYS, stale = STALE_START } = {}) {
   if (start === undefined) return [];
   if (!isObject(start)) return [`„${where}“ muss ein Objekt sein`];
   const out = [];
@@ -49,7 +47,7 @@ function startProblems(start, where, { keys = START_KEYS, stale = STALE_START, i
     else if (key === "checkout" && !keys.includes(key)) out.push(`„${where}.checkout“ ${GONE_CHECKOUT}; ${stale}`);
     else if (!keys.includes(key)) out.push(`„${where}.${key}“ gibt es nicht`);
     else if (value !== null && typeof value !== "string") out.push(`„${where}.${key}“ muss Text sein`);
-    else if (key === "checkout" && value !== null && !isText(value)) out.push(`„${where}.checkout“ ${BLANK_CHECKOUT}${inMachineFile ? "" : `; ${staleText(where)}`}`);
+    else if (key === "checkout" && value !== null && !isText(value)) out.push(`„${where}.checkout“ ${BLANK_CHECKOUT}; ${staleText(where)}`);
   }
   return out;
 }
@@ -76,7 +74,7 @@ const limitProblems = (limit, most, at = "„limit“") =>
 
 // What a PR tab's „sections“ or „limit“ is told: the PR tabs of all
 // contexts share them.
-const SHARED_PRS = "steht jetzt in „sources.github.prs“, für die PR-Tabs aller Kontexte gleich (Kopf von mods/lasso/src/main.js)";
+const SHARED_PRS = `steht jetzt in „sources.github.prs“, für die PR-Tabs aller Kontexte gleich (Kopf von ${FORM_HEADER_FILE})`;
 const SHARED_PRS_KEYS = ["sections", "limit"];
 const PRS_LIMIT = 50;
 
@@ -102,7 +100,7 @@ const switchOrderOk = (v) =>
 
 const projectBefore = (keys) =>
   `${keys.map((k) => `„${k}“`).join(", ")} ${keys.length > 1 ? "stammen" : "stammt"} aus der Form vor den Ansichten von GitHub: ein Project ist jetzt ${PROJECT_SHAPE}; ` +
-  "Name, Ansichten, Filter, Spalten und Priorität kommen von GitHub (Kopf von mods/lasso/src/main.js)";
+  `Name, Ansichten, Filter, Spalten und Priorität kommen von GitHub (Kopf von ${FORM_HEADER_FILE})`;
 
 // A project's per-view keys: { "<view number>": { hide } }, its hidden
 // board columns, which GitHub's API does not give.
@@ -337,8 +335,8 @@ function contextProblems(a, list, keys, nameKey, missing) {
   return out;
 }
 
-// The views a team tab may show, in the order of its switch: the id
-// views.json names, and the name the switch shows.
+// The views a team tab may show, in the order of its switch: the id the
+// file names, and the name the switch shows.
 export const TEAM_VIEWS = [
   { id: "sprint", name: "Sprint" },
   { id: "backlog", name: "Backlog" },
@@ -388,7 +386,7 @@ export const teamsProblems = (teams, where) => readTeams(teams, where).errors;
 const azureWhere = (a, i) => `Azure-Kontext ${i + 1}${isText(a?.project) ? ` („${a.project}“)` : ""}`;
 
 // The place readAzure names for the context of `project` in `azure`
-// (sources.azure as views.json and this machine's file give it).
+// (sources.azure as the file gives it).
 export function azureContextWhere(azure, project) {
   const list = azureContextList(azure);
   const i = list.findIndex((c) => isObject(c) && c.project === project);
@@ -446,84 +444,23 @@ function readAzure(raw) {
   return { azure: org && contexts.length ? { org, contexts } : null, errors };
 }
 
-// views.json as text (null: there is none) and this machine's settings as
-// read (`settingsRead`: { name, text }, text null for no file, or { name,
-// error }) → { config, errors, settings, origin, base, merged, refused?,
-// moving? }: config is { refreshMinutes, language, start, repoFolders,
-// repos, azure: { org, contexts } or null, github: { contexts } or null },
-// settings those applied (null: none), origin mergeSettings's, base
-// views.json as read, merged that with the settings applied over it (both
-// null where views.json is missing or no JSON), refused why the settings do
-// not apply (where readSettings read them, without the file's name),
-// moving settingsForContexts's move where the settings can move. A context
-// or a tab with problems is left out and each problem is listed; config is
-// null only when nothing usable is left.
-export function readConfig(text, settingsRead = null) {
-  const none = (error) => ({ config: null, errors: [error], settings: null, origin: mergeSettings(null, {}, nameKeyAt).origin, merged: null, base: null });
-  if (text === null || text === undefined) return none(`${CONFIG_NAME}.json fehlt im Ordner der Mod`);
-  let raw;
-  try {
-    raw = JSON.parse(text);
-  } catch (e) {
-    return none(`${CONFIG_NAME}.json ist kein gültiges JSON: ${e.message}`);
-  }
-  const alone = { ...validateConfig(raw), settings: null, origin: mergeSettings(raw, {}, nameKeyAt).origin, merged: raw, base: raw };
-  if (!settingsRead) return alone;
-  const { name } = settingsRead;
-  const named = (errors) => errors.map((e) => `${name}: ${e}`);
-  const unused = (errors, refused = errors) => ({ ...alone, errors: [...alone.errors, ...errors, settingsAlone(name)], refused });
-  if (settingsRead.error !== undefined) return unused([`${name} ließ sich nicht lesen: ${settingsRead.error}`]);
-  const { settings, errors } = readSettings(settingsRead.text, name);
-  if (!settings) return unused(errors);
-  const moving = settingsForContexts(raw, settings);
-  if (moving?.problems) return unused(named(moving.problems), moving.problems);
-  const notMoved = (subject) => `${subject} hat noch die Form vor den Kontexten und ist nicht umgestellt; ${MOVE_AGAIN}`;
-  if (moving) return { ...unused([notMoved(name)], [notMoved("die Datei")]), moving };
-  const { settings: applied, errors: before } = withoutProjectsBefore(settings);
-  const { merged, errors: unmatched, origin } = mergeSettings(raw, applied, nameKeyAt);
-  const read = validateConfig(merged, origin);
-  const added = read.errors.filter((e) => !alone.errors.includes(e));
-  const problems = [...before, ...unmatched, ...added];
-  if (added.length) return unused(named(problems), problems);
-  return { ...read, errors: [...read.errors, ...named([...before, ...unmatched])], settings: applied, origin, merged, base: raw };
+// The file as text (null: there is none), `name` as its errors call it →
+// { config, errors, raw, missing }: config is { refreshMinutes, language,
+// start, repoFolders, repos, azure: { org, contexts } or null, github: {
+// contexts } or null }, raw the file as read (null where it is missing or
+// no JSON object), missing whether there is no file. A context or a tab
+// with problems is left out and each problem is listed; config is null only
+// when nothing usable is left.
+export function readConfig(text, name = SETTINGS_FILE) {
+  const missing = text === null || text === undefined;
+  const { settings: raw, errors } = readSettings(missing ? null : text, name);
+  if (missing || !raw) return { config: null, errors, raw: null, missing };
+  return { ...validateConfig(raw), raw, missing };
 }
 
-// This machine's settings of a project in the form before its views came
-// from GitHub: an entry named by its id, or one by its number with keys of
-// that form. Each is named and left out of what applies; it stays in the
-// file. Lists set whole are left to the check of views.json.
-const VIEW_HIDE_PATH = "„sources.github.contexts.<owner>.projects.<Nummer>.views.<Nummer der Ansicht>.hide“";
-const BEFORE_VIEWS = `gilt nicht, aus der Form vor den Ansichten von GitHub: ein Project heißt jetzt nach seiner Nummer, die ausgeblendeten Spalten stehen je Ansicht in ${VIEW_HIDE_PATH}; bitte von Hand übertragen`;
-// What a GitHub view's settings from before the contexts are told where no
-// PR tab has their id.
-const PROJECT_NO_ID = `ein Project hat keine „id“ mehr, seine ausgeblendeten Spalten stehen je Ansicht in ${VIEW_HIDE_PATH}; bitte von Hand übertragen`;
-function withoutProjectsBefore(settings) {
-  const contexts = settings.sources?.github?.contexts;
-  if (!isObject(contexts)) return { settings, errors: [] };
-  const errors = [];
-  let next = settings;
-  for (const [owner, context] of Object.entries(contexts)) {
-    const projects = isObject(context) ? context.projects : undefined;
-    if (!isObject(projects)) continue;
-    const at = [...GITHUB_CONTEXTS, owner, "projects"];
-    for (const [name, project] of Object.entries(projects)) {
-      const keys = VIEW_NUMBER.test(name) ? (isObject(project) ? PROJECT_BEFORE.filter((k) => Object.hasOwn(project, k)) : []).map((k) => [name, k]) : [[name]];
-      for (const path of keys) {
-        errors.push(`${pathText([...at, ...path])} ${BEFORE_VIEWS}`);
-        next = withSetting(next, [...at, ...path], undefined, () => null);
-      }
-    }
-  }
-  return { settings: next, errors };
-}
-
-export const MOVE_AGAIN = "das nächste Lesen (r) versucht es noch einmal";
-
-export const settingsAlone = (subject) => `${subject} gilt nicht: das Board zeigt ${CONFIG_NAME}.json allein`;
-
-export function validateConfig(raw, origin = null) {
+export function validateConfig(raw) {
   if (!isObject(raw)) return { config: null, errors: ["Oben muss ein Objekt stehen"] };
-  // Views at the top are views.json's old form, also beside sources.
+  // Views at the top are the old form, also beside sources.
   const old = raw.views !== undefined;
   const errors = old ? [OLD_SHAPE] : [];
   errors.push(...Object.keys(raw).filter((k) => !TOP_KEYS.includes(k) && k !== "views").map((k) => `„${k}“ gibt es nicht`));
@@ -545,8 +482,7 @@ export function validateConfig(raw, origin = null) {
   const repos = {};
   if (raw.repos !== undefined && !isObject(raw.repos)) errors.push("„repos“ muss ein Objekt sein");
   for (const [name, entry] of Object.entries(isObject(raw.repos) ? raw.repos : {})) {
-    const inMachineFile = origin?.(["repos", name, "checkout"]) === ORIGIN.machine;
-    const problems = startProblems(entry, `repos.${name}`, { keys: REPO_KEYS, inMachineFile });
+    const problems = startProblems(entry, `repos.${name}`, { keys: REPO_KEYS });
     if (problems.length) errors.push(...problems);
     else repos[name] = entry;
   }
@@ -576,88 +512,7 @@ export function validateConfig(raw, origin = null) {
 export const hidePath = (view) => [...view.settingsPath, "hide"];
 export const repoHidePath = (view) => [...view.settingsPath, "hideRepos"];
 
-const viewPath = (...id) => ["sources", "github", "views", ...id];
-const SHARED_PRS_PATH = ["sources", "github", "prs"];
-
-// The keys of a GitHub PR view of the form before the contexts that its tab
-// holds as they were (value), those that are the PR tabs' together now
-// (shared: its sections and limit), and those it says through its context:
-// its source and its layout.
-function tabSettings(value, owner) {
-  if (!isObject(value)) return { problem: "ist kein Objekt" };
-  const kind = ENTRY_KINDS.prs;
-  const out = {};
-  const shared = {};
-  for (const [key, v] of Object.entries(value)) {
-    if ((key === "source" && v === "github") || (key === "layout" && v === "list")) continue;
-    if (SHARED_PRS_KEYS.includes(key)) shared[key] = v;
-    else if (COMMON_KEYS.includes(key) || kind.keys.includes(key)) out[key] = v;
-    else return { problem: `„${key}“ hat im Kontext ${owner} keinen Platz` };
-  }
-  return { value: out, shared };
-}
-
-function partsBeforeContexts(settings) {
-  const sources = isObject(settings) && isObject(settings.sources) ? settings.sources : {};
-  return { sources, views: isObject(sources.github) ? sources.github.views : undefined, teams: isObject(sources.azure) && holdsBeforeContexts(sources.azure.contexts) };
-}
-
-export function settingsBeforeContexts(settings) {
-  const { views, teams } = partsBeforeContexts(settings);
-  return views !== undefined || teams;
-}
-
-// → null, { problems }, or { settings, moved: [[from, to]] }. Where any
-// value has no place in the contexts, two differ for one place, or
-// views.json has problems, nothing moves.
-export function settingsForContexts(raw, settings) {
-  if (!settingsBeforeContexts(settings)) return null;
-  const { sources, views, teams } = partsBeforeContexts(settings);
-  const { config, errors } = validateConfig(raw);
-  if (errors.length) return { problems: [`noch in der Form vor den Kontexten; erst ${CONFIG_NAME}.json berichtigen, dann werden die Einstellungen umgestellt`] };
-  const cannot = (path, why) => `${pathText(path)} lässt sich nicht auf die Kontexte umstellen: ${why}`;
-  const problems = [];
-  if (teams) problems.push(cannot(AZURE_CONTEXTS, "die Teams stehen jetzt je Projekt in „sources.azure.contexts“ ({ \"project\", \"teams\" }); bitte von Hand übertragen"));
-  if (views !== undefined && !isObject(views)) problems.push(cannot(viewPath(), "hier eine ganze Liste; bitte von Hand nach „sources.github.contexts“ übertragen"));
-  if (sources.github?.contexts !== undefined && !isObject(sources.github.contexts)) problems.push(cannot(GITHUB_CONTEXTS, "hier eine ganze Liste"));
-  // Only a PR tab's id stands in views.json, so only a PR tab takes a view's settings.
-  const tabs = new Map((config.github?.contexts ?? []).flatMap((c) => c.tabs.filter((t) => t.entryKind === "prs").map((t) => [t.id, { entry: t, owner: c.owner }])));
-  let next = isObject(views) ? withSetting(settings, viewPath(), undefined, nameKeyAt) : settings;
-  const moved = [];
-  for (const [id, value] of Object.entries(isObject(views) ? views : {})) {
-    const from = viewPath(id);
-    const tab = tabs.get(id);
-    if (!tab) {
-      problems.push(cannot(from, `${CONFIG_NAME}.json hat keinen PR-Tab mit „id“ „${id}“; ${PROJECT_NO_ID}`));
-      continue;
-    }
-    const kept = tabSettings(value, tab.owner);
-    if (kept.problem) {
-      problems.push(cannot(from, kept.problem));
-      continue;
-    }
-    const moves = Object.entries(kept.shared).map(([key, v]) => ({ at: [...from, key], to: [...SHARED_PRS_PATH, key], v, shared: true }));
-    if (Object.keys(kept.value).length || !moves.length) moves.unshift({ at: from, to: tab.entry.settingsPath, v: kept.value, shared: false });
-    for (const { at, to, v, shared } of moves) {
-      const there = valueAt(next, to, nameKeyAt);
-      if (there !== undefined && !(shared && JSON.stringify(there) === JSON.stringify(v))) {
-        problems.push(cannot(at, `${pathText(to)} steht hier schon${shared ? " anders" : ""}`));
-      } else if (there !== undefined) moved.push([at, to]);
-      else if (!problems.length) {
-        try {
-          next = withSetting(next, to, v, nameKeyAt);
-          moved.push([at, to]);
-        } catch (e) {
-          if (!(e instanceof BoardError)) throw e;
-          problems.push(cannot(at, e.message));
-        }
-      }
-    }
-  }
-  return problems.length ? { problems } : { settings: next, moved };
-}
-
-// The start for an item: the defaults, then views.json's start, then the
+// The start for an item: the defaults, then the file's start, then the
 // view's start, then the repo's entry in repos; a later one wins. Where a
 // repo lies is the start dialog's (repoExceptions).
 export function startSettings(config, view, repo) {

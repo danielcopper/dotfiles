@@ -142,9 +142,9 @@ const NO_GIT = 127;
 // upstream (remoteRepo, whose source a GitHub or Azure key has; upstream:
 // true where the key is the upstream's alone), or by its folder's name
 // where neither has one; folder where it is on that machine, written that
-// folder as views.json writes its repo folder. remotesUnread: [{ written,
-// status }] for each repo whose remotes git did not read, with git's exit
-// status; gitMissing where that is NO_GIT for every repo found;
+// folder as the settings file writes its repo folder. remotesUnread: [{
+// written, status }] for each repo whose remotes git did not read, with
+// git's exit status; gitMissing where that is NO_GIT for every repo found;
 // withLineBreak the repos left out for a line break in their path, as
 // written.
 export function parseRepos(stdout, folders) {

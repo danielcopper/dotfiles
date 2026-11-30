@@ -2,8 +2,7 @@
 
 import { isObject } from "../../shared.js";
 import { TEAM_VIEWS, azureContextWhere, teamsProblems } from "../../config.js";
-import { ORIGIN } from "../../settings.js";
-import { LATER, block, knobRow, mergedAt, movedIn, muted, replacedAt, switchKnob, title, withoutAt, writeWholeList } from "./knobs.js";
+import { LATER, ORIGIN, block, knobRow, movedIn, muted, replacedAt, switchKnob, title, withoutAt, writeWholeList } from "./knobs.js";
 
 // An organisation's name, the last part of its address (orgUrl).
 export const orgName = (url) => String(url ?? "").split("/").pop();
@@ -14,21 +13,21 @@ export function azureRows(b, topic) {
   const org = orgName(b.config.azure.org);
   const at = b.contexts().findIndex((c) => c.id === context.id) + 1;
   const path = ["sources", "azure", "contexts", project, "teams"];
-  const listed = mergedAt(b, path);
-  const where = azureContextWhere(b.configState.merged?.sources?.azure, project);
+  const listed = b.fileValue(path);
+  const where = azureContextWhere(b.fileValue(["sources", "azure"]), project);
   const change = (b, id, edit, cx) => writeWholeList(b, id, path, (teams) => teamsProblems(teams, where), edit, cx);
   const placeIn = (list, team) => list.findIndex((r) => isObject(r) && r.team === team);
   const teams = context.tabs.filter((t) => t.kind === "team");
   const knobs = teams.map((tab, i) => {
     const place = Array.isArray(listed) ? placeIn(listed, tab.team) : -1;
-    const knob = { id: `team-${tab.id}`, name: tab.team, d: i + 1, key: "views", path, top: true };
+    const knob = { id: `team-${tab.id}`, name: tab.team, d: i + 1, key: "views", top: true };
     const items = TEAM_VIEWS.map((v) => ({ name: v.name, on: tab.views.includes(v.id), id: v.id }));
     switchKnob(knob, items, { hint: "Ansicht", name: "Ansicht ein/aus" }, (b, s, cx) => change(b, knob.id, (list) => {
       const p = placeIn(list, tab.team);
       const views = TEAM_VIEWS.map((v) => v.id).filter((id) => (id === s.id ? !s.on : tab.views.includes(id)));
       return p < 0 ? null : replacedAt(list, p, { ...list[p], views });
     }, cx));
-    knob.was = `Leertaste schaltet die Ansicht unter ← → · dieser Rechner setzt die Teams nur als ganze Liste: eine Änderung schreibt alle Teams von ${project}`;
+    knob.was = "Leertaste schaltet die Ansicht unter ← →";
     knob.remove = { name: "Team entfernen", run: (b, cx) => change(b, knob.id, (list) => (placeIn(list, tab.team) < 0 ? null : withoutAt(list, placeIn(list, tab.team))), cx) };
     knob.move = {
       can: (by) => place >= 0 && Boolean(movedIn(listed, place, by)),

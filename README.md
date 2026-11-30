@@ -242,7 +242,7 @@ which `settings.json` picks by the system's light or dark mode, plus
 copper-design release `v0.4.0` (`ports/herdr/`); on a new release, copy both
 files from its tag and update the tag here.
 Everything else in `~/.config/herdr-app` is herdr's own, except
-`board/settings.json`, the board's settings for this machine (below), which
+`lasso/settings.json`, the board's settings for this machine (below), which
 no package holds. `stow-packages.sh`
 stows the package without folding (the reason is in its comment on
 `no_folding_pkgs`), so relink it
@@ -386,7 +386,7 @@ by that run. Which files of the package git tracks is set in the root
   layer is missing. A Board tab left open from before is best closed there: when
   the layer hides the board, that tab's board may take the keyboard if its tab
   is the shown one. A top bar switches between contexts ("Kontext"), as
-  `mods/lasso/views.json` sets them: one per GitHub owner (a user or an
+  its settings file (below) sets them: one per GitHub owner (a user or an
   organisation) and one per Azure project, grouped by source, the source's name
   once before its contexts. Beside them stand the shown context's tabs, its PR
   tab last: on Azure each of my teams, with a switch between its Sprint and its
@@ -396,13 +396,13 @@ by that run. Which files of the package git tracks is set in the root
   `issues` entry (the owner's issues, below), then "PRs" (pull requests I am
   asked to review, I opened, or I reviewed, with checks, review state and
   whether I have to act on them). The PR tabs of all GitHub contexts share their
-  sections, `sources.github.prs` in `views.json` (`sections`, and the `limit` of
+  sections, `sources.github.prs` in the file (`sections`, and the `limit` of
   each search), read once for all of them, so each tab sees what the others see
   and a pull request cannot fall between them; a refresh of one PR tab refreshes
   them all. A context's own `prs` holds its tab alone (`id`, `name`,
   `hideRepos`, `start`); a `sections` or `limit` there is the older form: the
   board names where they stand now and leaves that PR tab out. The searches run
-  as `views.json` writes them, and a context's PR tab shows what they find in
+  as the file writes them, and a context's PR tab shows what they find in
   the owner's repos and in foreign ones, whose owner is no GitHub context the
   board reads with a PR tab; a pull request in a repo of another such context
   shows in that context's PR tab only (owners compare in any case, and two
@@ -479,114 +479,93 @@ by that run. Which files of the package git tracks is set in the root
   as text, as does any other word with a colon. A bare `@me` is a word, as
   GitHub takes it as no search term. On an Azure view the filter takes the
   text alone, and its placeholder names no qualifiers. A
-  context, a team or a project added to `views.json` adds a context or a tab,
-  and `r` reads the file again; the board remembers the context shown last, each
-  context's tab, each team's and each project's view and "nur meine". A board
-  that kept the shown source and each source's tab from before the contexts
-  opens on their context and tab, once. A count in a tab, a column or a list
-  section that the filter or "nur meine" thins says so ("1/4"); a tab's count
-  leaves the cards of hidden columns out. The code holds nothing of mine; the
-  header of `mods/lasso/src/main.js` describes the file's fields. In a
-  `views.json` from before the contexts, with `sources.github.views` or an entry
-  of `sources.azure.contexts` with `team` or `prs`, their old part is not read:
-  the board says where its views and teams go now.
-  `views.json` is the base; each machine's own settings lie over it in
-  `~/.config/herdr-app/lasso/settings.json`, outside the dotfiles: no stow
-  package has a `board/` there, `.stow-local-ignore` keeps every
-  `settings.json` of the package unlinked, and herdr reloads nothing when
-  it changes (it watches only `mods/`, `layouts/`, `themes/` and its own
-  files). The file has the shape of `views.json`, holding only what this
-  machine sets: a value there overrides the one in `views.json`, an object
-  merges key by key down to its lists and values, and a list replaces the
-  `views.json` list whole. A list whose entries have a name of their own, the
-  GitHub contexts their `owner`, the Azure contexts their `project` and a GitHub
-  context's projects their `number`, can also be reached entry by entry: an
-  object in its place, keyed by those names, merges into the entries with them,
-  wherever `views.json` moves them, so `{ "sources": { "github": { "contexts": {
-  "<owner>": { "projects": { "2": { "views": { "1": { "hide": ["Done"] } } } } }
-  } } } }` sets the hidden columns of view 1 of project 2, while an array in
-  place of `projects` would replace every project of the context. Of two entries
-  with one name the first has it, as for the board's views, and entries without
-  one leave the others reachable by theirs. A name no entry of `views.json` has,
-  or such an object for any other list (an Azure context's teams, set here only
-  as a whole list), is an error naming the file and the key, and the rest of the
-  file applies; so is a value there that changes an entry's own name, and the
-  rest of the entry applies. Settings from before the contexts, a GitHub PR
-  view's entry under `sources.github.views` by its id, move into its tab at a
-  read of `views.json`, once: into `sources.github.contexts.<owner>.prs` (its
-  `sections` and `limit` into `sources.github.prs`, one place for all PR tabs),
-  what the context says (`source`, `layout`) left out. The board writes that at
-  once and says what moved where. Where any value has no place there (an id
-  `views.json` has no tab for, a board's among them, a project's tab having no
-  `id` in `views.json`, a whole list of views, the Azure teams in the old form,
-  a key the tab does not take, a tab the file sets already, or two values for
-  one place that differ) nothing moves: the board names each such value and
-  shows `views.json` alone until the file is changed by hand. A project's
-  settings from before its views came from GitHub, an entry under `projects` by
-  its old id, or one by its number with a key of the older form (`hide`,
-  `filter`, …), are named and do not apply, and stay in the file; the rest of
-  the file applies. Nor does anything move while `views.json` has a problem: the
-  board says to fix that first. A write that fails, or finds the file changed
-  since it was read, is said (a move that finds the settings moved meanwhile
-  takes them without a word), the file is read again, and the next read (`r`)
-  tries again. Settings that cannot be read, are no JSON object, or give
-  `views.json` a problem it does not have on its own, are not applied: the board
-  names the file with each problem, in the words it uses for `views.json`, says
-  that it shows `views.json` alone, and does, and it changes nothing in the file
-  until a read finds it fit again. Removing a value from the file (a reset) lets
-  `views.json`'s apply again. The board reads the file whenever it reads
-  `views.json` (the start, `r`), and a change it makes is written at once, over
-  what the file holds at that moment, one after the other. Where the file no
-  longer holds, at a value the change sets, what the board made the change over
-  (another copy of the board, or a hand, changed it since), or changes while it
-  is written, the board does not save, says that the file changed and the change
-  has to be made again, reads the file again and shows what it holds; where it
-  cannot write the file, it says so with herdr's reason, the same way. Hidden
-  columns are such a setting, each view of a project's its own: hiding or
-  showing a column writes the view's whole hidden list there, at
-  `sources.github.contexts.<owner>.projects.<number>.views.<view>.hide` (the
-  view by its number), which replaces that view's `hide` from `views.json` on
-  this machine until it is reset. A GitHub PR tab's repos turned off are
-  another: its `hideRepos` (repos with their owner, "owner/repo"), which a
-  switch writes there as a whole list the same way; an Issues tab's are its
-  own, at `sources.github.contexts.<owner>.issues.hideRepos`. The hidden
-  columns an older board kept in herdr's localStorage move into the file at a
-  read of `views.json` once the write succeeds, and leave the localStorage;
-  where the file sets that view's hidden columns already, the file's stay; those
-  of views `views.json` no longer has stay in the localStorage, and all of them
-  do while the file does not apply. What else the board remembers, as above,
-  stays in herdr's localStorage.
-  The settings page shows and changes this machine's settings: `e`, or
+  context, a team or a project added to the settings file adds a context or a
+  tab, and `r` reads the file again; the board remembers the context shown
+  last, each context's tab, each team's and each project's view and "nur
+  meine". A board that kept the shown source and each source's tab from before
+  the contexts opens on their context and tab, once. A count in a tab, a column
+  or a list section that the filter or "nur meine" thins says so ("1/4"); a
+  tab's count leaves the cards of hidden columns out. The code holds nothing of
+  mine; the header of `mods/lasso/src/main.js` describes the file's fields. In
+  a file of the form from before the contexts, with `sources.github.views` or
+  an entry of `sources.azure.contexts` with `team` or `prs`, their old part is
+  not read: the board says where its views and teams go now.
+  The board's settings are one file, `~/.config/herdr-app/lasso/settings.json`,
+  this machine's alone and outside the dotfiles: no stow package has a
+  `lasso/` there, `.stow-local-ignore` keeps every `settings.json` of the
+  package unlinked, and herdr reloads nothing when it changes (it watches only
+  `mods/`, `layouts/`, `themes/` and its own files). It holds `refreshMinutes`,
+  `language`, `start`, `repoFolders`, `repos` and `sources`: the contexts with
+  their projects, teams, Issues and PR tabs, and the PR sections, in the form
+  the header of `mods/lasso/src/main.js` describes. The settings page (below)
+  writes it; the contexts, a GitHub context's projects and an Azure context's
+  teams are typed into it by hand until the page can add them. Without the file
+  the board shows no view and says where the file goes and how to begin it: a
+  context typed in by hand, then `r`. A path into the file names keys from the
+  top, and an entry of a list whose entries have a name of their own by that
+  name: the GitHub contexts by their `owner`, the Azure contexts by their
+  `project` and a GitHub context's projects by their `number`, so
+  `sources.github.contexts.<owner>.projects.2.views.1.hide` holds the hidden
+  columns of view 1 of project 2.
+  The board reads the file at the start and on `r`, and a change it makes is
+  written at once, over what the file holds at that moment, one after the
+  other; one that leaves the file's values as they are writes nothing. Where the
+  file no longer holds, at a value the change sets, what the board made the
+  change over (another copy of the board, or a hand, changed it since), or
+  changes while it is written, the board does not save, says that the file
+  changed and the change has to be made again, reads the file again and shows
+  what it holds; where it cannot write the file, it says so with herdr's reason,
+  the same way, and where the file is gone meanwhile, it says that, writes none
+  and shows how to begin it. A file that cannot be read, or is no JSON object,
+  is named in the banner with why; one that cannot be read at `r` leaves the
+  board on what it read before. Either way the board writes nothing into it
+  until a read finds it fit again. A problem in the file is said in the banner,
+  and what it leaves usable applies. Removing a value from the file (a reset)
+  lets the default apply. Hidden columns are such a setting, each view of a
+  project's its own: hiding or showing a column writes the view's whole hidden
+  list at `sources.github.contexts.<owner>.projects.<number>.views.<view>.hide`
+  (the view by its number). A GitHub PR tab's repos turned off are another: its
+  `hideRepos` (repos with their owner, "owner/repo"), which a switch writes as a
+  whole list the same way; an Issues tab's are its own, at
+  `sources.github.contexts.<owner>.issues.hideRepos`. The hidden columns an
+  older board kept in herdr's localStorage move into the file at a read once the
+  write succeeds, and leave the localStorage; where the file sets that view's
+  hidden columns already, the file's stay, and a notice names each view whose
+  stored ones would have changed them; those of views the file no longer has
+  stay in the localStorage, and all of them do while the file cannot be read.
+  What else the board remembers, as above, stays in herdr's localStorage.
+  The settings page shows and changes the settings file: `e`, or
   "Einstellungen" in the command menu, shows it in place of the board, `Esc`
-  goes back. On its left stands a topic per context, under its platform (Azure
-  with its organisation), "Kontext hinzufügen …" (to come, with the lists read
-  from Azure and GitHub), then "Repos auf diesem Rechner", "Start" and
-  "Allgemein", each with a line of what it holds; a digit (the hint line and
-  the menu call a topic "Kategorie") or a click shows one. On its right stand
-  the shown topic's knobs, each with the key it sets, where it sets one, and
-  where its value comes from ("views.json", "dieser Rechner", "Standard"):
-  `j/k` mark one, `Enter` edits a value in place (`Enter` saves it, `Esc` drops
-  the edit; Tab goes to the next field of a PR section's name and search), `←
-  →` step a choice (an agent, a machine, the language, a view order, a
-  section's tone) or move along a row of switches, which space turns, space
-  opens a choice's list, `a` adds to the marked knob's list, `x` takes the
-  marked entry out, `u` takes the value out of this machine's file, so that
-  `views.json`'s applies again, `J/K` move the marked entry in its list, and `:`
+  goes back; its top bar names the file. On its left stands a topic per
+  context, under its platform (Azure with its organisation), "Kontext
+  hinzufügen …" (to come, with the lists read from Azure and GitHub), then
+  "Repos auf diesem Rechner", "Start" and "Allgemein", each with a line of what
+  it holds; a digit (the hint line and the menu call a topic "Kategorie") or a
+  click shows one. On its right stand the shown topic's knobs, each with the
+  key it sets, where it sets one, and where its value comes from ("in der
+  Datei" where the file sets it, else "Standard"; an entry of a list, a repo
+  folder, an Azure team or a PR section, shows none): `j/k` mark one, `Enter`
+  edits a value in place (`Enter` saves it, `Esc` drops the edit; Tab goes to
+  the next field of a PR section's name and search), `← →` step a choice (an
+  agent, a machine, the language, a view order, a section's tone) or move along
+  a row of switches, which space turns, space opens a choice's list, `a` adds
+  to the marked knob's list, `x` takes the marked entry out, `u` takes the
+  value out of the file, so that the default applies (an entry of a list has
+  no `u`: `x` takes it out), `J/K` move the marked entry in its list, and `:`
   offers the page's actions. A change is checked as the board would read the
-  file with it: where it would not apply, the knob says why, in the words the
-  board uses for `views.json`, and where the file cannot hold it (it is no JSON
-  object, or holds a value or a list where the change needs an object), in those
-  it uses for this machine's file, and nothing is written; else it is written at
-  once, as above, and a write herdr refuses, a file the board could not read, or
-  a change while this machine's file does not apply, shows in the banner. An
-  edit, a choice's list or a PR tab's list of repos whose row has left the page
-  meanwhile closes, the banner saying so, after the refusal where a refused
-  write took the row away; an edit whose entry is no longer as it opened says
-  so and stays until `Esc`. A list without a name of its own per entry (the
-  repo folders, an Azure context's teams, the PR sections) is written whole, as
-  `views.json` and this machine's file give it, only where the board takes that
-  list as it stands, and the knob says so: a folder `views.json` adds later
-  reaches this machine only after `u`.
+  file with it: where it would give the file a problem it does not have now,
+  the knob says why, in the board's words for the file, and where the file
+  cannot hold it (it is no JSON object, or holds a value or a list where the
+  change needs an object), it says that, and nothing is written; else it is
+  written at once, as above, and a write herdr refuses or a file the board
+  could not read shows in the banner. An edit, a choice's list or a PR tab's
+  list of repos whose row has left the page meanwhile closes, the banner saying
+  so, after the refusal where a refused write took the row away; an edit whose
+  entry is no longer as it opened says so and stays until `Esc`. A list without
+  a name of its own per entry (the repo folders, an Azure context's teams, the
+  PR sections) is written whole, as the file gives it, only where the board
+  takes that list as it stands; where it does not, the knob says why and nothing
+  is written.
   "Allgemein" holds `refreshMinutes`, `language` (the board's language; only
   `"de"`, Deutsch, yet, English is to come), the Azure organisation and the
   account gh is signed in as, once a read named it. "Start" holds `start`'s
@@ -595,8 +574,8 @@ by that run. Which files of the package git tracks is set in the root
   item the board has read. "Repos auf diesem Rechner" holds `repoFolders`, read
   as the page opens, each with how many git repositories it holds on this
   machine or the start dialog's note that it is missing, the exceptions
-  (`repos.<owner/repo>.checkout`; `x` on one of `views.json`'s sets it to `null`
-  on this machine, `u` gives it back; `a` asks for the repo, then its folder),
+  (`repos.<owner/repo>.checkout`; `x` takes one out; `a` asks for the repo,
+  then its folder),
   and the repos the folders hold, as the start dialog finds them: a context's by
   their names, then those of no context by platform, of another host and without
   a remote, each with its folder where that is named otherwise, or the folder
@@ -621,79 +600,75 @@ by that run. Which files of the package git tracks is set in the root
   most a million bytes, and one larger, or one the store refuses, keeps nothing,
   which herdr's log names and the view says beside its age ("Stand nicht
   gespeichert: zu groß", or "… vom Speicher abgelehnt"), until a read of it is
-  kept). Each read of `views.json` (the start, `r`) drops the entries of views
-  it no longer has, unless `views.json` or this machine's settings have
-  problems. After a restart, and on a switch to a tab not read yet, the view
-  draws that state at once, its age at the top right ("Stand vor 3 min", "vor 2
-  d" from two days on), and reads anew behind it; a read that fails keeps it and
-  says why. Every tab's age is that of what it draws. Nothing is written against
-  that saved state: a move, a status change, an assignment or a create is
-  refused with a note and has to be made again once the read is in; a read that
-  failed starts again. While a view shows nothing or only its saved state, a
-  GitHub board or table draws each page as it comes, the "Nur die ersten" note
-  after the last; the PR list draws before the follow-up for pull requests with
-  many review threads, their rows marked "…" until it came ("?" stays for what
-  could not be read); the Sprint draws before its parents outside it (their
-  tasks where its saved state drew them, else in "Ohne Story"), the Backlog
-  before its types' colors. A read over data read since the start shows
-  its result only once whole, so the selection and open details stay. The
-  top right says which page a board reads ("lädt … Seite 2 von 3"). After
-  each read of `views.json`, once the shown view is read, the board reads
-  each other view once, one at a time in the background, the shown context's
-  first, then the rest of its source's, the oldest or never read first, none
-  tried within `refreshMinutes` and none whose own last read since then found az
-  unavailable; it waits while another read runs, something is written or a
-  dialog is busy, so a switch to such a tab shows it at once. After that a view
-  refreshes only while it shows, as above, a GitHub PR tab also with the
-  others. While a read of the shown view runs, `↻` turns, and an empty view
-  shows a spinner before "Lädt …". Every spinner of the board, there and in
-  tabs, columns, lists and dialogs, is that `↻` turning, in the color of the
-  text beside it. While a read of any of a tab's views runs,
-  also in the background, the tab in the top bar shows the spinner in its
-  count's place, over the count kept unseen, so a tab with a count keeps its
-  width. Each gh, az and sh run (checkout, the Repo field's repos, finding gh
-  and az, the Claude Code sessions and their task lists) writes one line to
-  herdr's log (console.log), without its arguments:
-  `board: <gh|az|sh> <kind> <ms> ms <ok|exit n|failed> view=<view id>`.
-  Keys: `1 2 3` or `[ ]` switch the tab, `{ }` the context (also as AltGr types
-  them, on a German layout AltGr+7 and AltGr+0), `g` and a digit go to that
-  context, `v` a team's Sprint and Backlog, a project's views or an Issues
-  tab's "Offen" and "Geschlossen", `V` an Issues tab's repo shown alone
-  (below), `R` opens a PR or Issues tab's repo menu (below), `m` turns "nur
-  meine" on and off
-  (the contexts, the tabs, the switch and "nur meine" take clicks too), `/`
-  filters, `r` refreshes (the shown view also refreshes every few minutes while
-  the board shows), `Esc` closes, `gg` and `Home` go to the first card of the
-  selected column (in a list, the first row), `G` and `End` to its last, and `:`
-  opens the command menu: the actions that can run now, under a heading for what
-  they act on (the selected item, the details panel, the view, the board), each
-  with its key where that key runs it right then. Typing filters it: an entry
-  stays where it holds the typed letters in their order, those that hold them at
-  a word's start or one after another first, the letters in the accent color.
-  `↑`/`↓`, `ctrl-j/k` and `ctrl-n/p` mark an entry (a bare `j` or `k` is a
-  letter for the filter, as in the assignee picker), `Enter` or a click runs
-  it, `Esc` closes; it runs only on what it was opened for, and where a refresh
-  took that away, or the action can no longer run on it, it says so instead.
-  Ten rows show at a time: the window follows the mark, the mouse wheel moves
-  it, and a thin mark at the right and "↓ N weitere" say there are more.
-  The menu names each other context of the first nine ("Kontext 2: …", `g2`),
-  and "Einstellungen" (`e`, the settings page, above), which the hint line
-  leaves out;
-  hiding the selected column and the column menu have no key and run from the
-  menu alone. A letter key is the same with Caps Lock, and Shift makes it
-  another key (`S` is no `s`). The hint line names the keys of what shows, and
-  `:`, each key once:
-  while the details panel has the keyboard its keys, and the board's keys that
-  still act there. It leaves out the moves (`h/j/k/l`, `ctrl-d/u`, `gg/G`),
-  `/`, which the filter field shows, and `z`: a description's fold says "… mehr
-  (z)", a Sprint's story fold is named only in the command menu, and an Issues
-  tab's group fold there and, on a folded group's row, as `Enter` "aufklappen".
-  The keys of the board's actions, the hint line and the menu read one action
-  table, `mods/lasso/src/commands.js`, so each runs the same code. On a Sprint
-  `j/k` move within a column (the stories' or a taskboard column) and `h/l` stay
-  in the row: they go to the row's item in the next column that has one, past
-  empty cells, and move nothing where no column further on has one; `H/L` move a
-  task to the next column its type has (az takes the request from a file under
+  kept). Each read of the settings file (the start, `r`) drops the entries of
+  views it no longer has, unless the file has problems. After a restart, and
+  on a switch to a tab not read yet, the view draws that state at once, its age
+  at the top right ("Stand vor 3 min", "vor 2 d" from two days on), and reads
+  anew behind it; a read that fails keeps it and says why. Every tab's age is
+  that of what it draws. Nothing is written against that saved state: a move, a
+  status change, an assignment or a create is refused with a note and has to be
+  made again once the read is in; a read that failed starts again. While a view
+  shows nothing or only its saved state, a GitHub board or table draws each page
+  as it comes, the "Nur die ersten" note after the last; the PR list draws
+  before the follow-up for pull requests with many review threads, their rows
+  marked "…" until it came ("?" stays for what could not be read); the Sprint
+  draws before its parents outside it (their tasks where its saved state drew
+  them, else in "Ohne Story"), the Backlog before its types' colors. A read over
+  data read since the start shows its result only once whole, so the selection
+  and open details stay. The top right says which page a board reads ("lädt …
+  Seite 2 von 3"). After each read of the settings file, once the shown view is
+  read, the board reads each other view once, one at a time in the background,
+  the shown context's first, then the rest of its source's, the oldest or never
+  read first, none tried within `refreshMinutes` and none whose own last read
+  since then found az unavailable; it waits while another read runs, something
+  is written or a dialog is busy, so a switch to such a tab shows it at once.
+  After that a view refreshes only while it shows, as above, a GitHub PR tab
+  also with the others. While a read of the shown view runs, `↻` turns, and an
+  empty view shows a spinner before "Lädt …". Every spinner of the board, there
+  and in tabs, columns, lists and dialogs, is that `↻` turning, in the color of
+  the text beside it. While a read of any of a tab's views runs, also in the
+  background, the tab in the top bar shows the spinner in its count's place,
+  over the count kept unseen, so a tab with a count keeps its width. Each gh, az
+  and sh run (checkout, the Repo field's repos, finding gh and az, the Claude
+  Code sessions and their task lists) writes one line to herdr's log
+  (console.log), without its arguments: `board: <gh|az|sh> <kind> <ms> ms
+  <ok|exit n|failed> view=<view id>`. Keys: `1 2 3` or `[ ]` switch the tab, `{
+  }` the context (also as AltGr types them, on a German layout AltGr+7 and
+  AltGr+0), `g` and a digit go to that context, `v` a team's Sprint and Backlog,
+  a project's views or an Issues tab's "Offen" and "Geschlossen", `V` an Issues
+  tab's repo shown alone (below), `R` opens a PR or Issues tab's repo menu
+  (below), `m` turns "nur meine" on and off (the contexts, the tabs, the switch
+  and "nur meine" take clicks too), `/` filters, `r` refreshes (the shown view
+  also refreshes every few minutes while the board shows), `Esc` closes, `gg`
+  and `Home` go to the first card of the selected column (in a list, the first
+  row), `G` and `End` to its last, and `:` opens the command menu: the actions
+  that can run now, under a heading for what they act on (the selected item, the
+  details panel, the view, the board), each with its key where that key runs it
+  right then. Typing filters it: an entry stays where it holds the typed letters
+  in their order, those that hold them at a word's start or one after another
+  first, the letters in the accent color. `↑`/`↓`, `ctrl-j/k` and `ctrl-n/p`
+  mark an entry (a bare `j` or `k` is a letter for the filter, as in the
+  assignee picker), `Enter` or a click runs it, `Esc` closes; it runs only on
+  what it was opened for, and where a refresh took that away, or the action can
+  no longer run on it, it says so instead. Ten rows show at a time: the window
+  follows the mark, the mouse wheel moves it, and a thin mark at the right and
+  "↓ N weitere" say there are more. The menu names each other context of the
+  first nine ("Kontext 2: …", `g2`), and "Einstellungen" (`e`, the settings
+  page, above), which the hint line leaves out; hiding the selected column and
+  the column menu have no key and run from the menu alone. A letter key is the
+  same with Caps Lock, and Shift makes it another key (`S` is no `s`). The hint
+  line names the keys of what shows, and `:`, each key once: while the details
+  panel has the keyboard its keys, and the board's keys that still act there. It
+  leaves out the moves (`h/j/k/l`, `ctrl-d/u`, `gg/G`), `/`, which the filter
+  field shows, and `z`: a description's fold says "… mehr (z)", a Sprint's story
+  fold is named only in the command menu, and an Issues tab's group fold there
+  and, on a folded group's row, as `Enter` "aufklappen". The keys of the board's
+  actions, the hint line and the menu read one action table,
+  `mods/lasso/src/commands.js`, so each runs the same code. On a Sprint `j/k`
+  move within a column (the stories' or a taskboard column) and `h/l` stay in
+  the row: they go to the row's item in the next column that has one, past empty
+  cells, and move nothing where no column further on has one; `H/L` move a task
+  to the next column its type has (az takes the request from a file under
   `~/.cache/herdr-app/lasso/`). Like Azure's taskboard, a move across states
   sets the state the column maps (as `s` does), and the column itself is sent
   where the task keeps its state or another column maps the new one too; a move
@@ -730,9 +705,9 @@ by that run. Which files of the package git tracks is set in the root
   view's columns stand on, "Status ändern" or "Iteration ändern", hidden ones
   too, or drag the card onto a column; the notice says when a card went to a
   hidden column), the command menu's "Spalte ausblenden" hides the selected
-  column (views.json may set which start hidden, per view; hiding or showing one
-  writes this machine's settings, above), `o` opens the item in the browser.
-  A GitHub project's tab is in `views.json` only its `number` (with, where
+  column (the settings file holds which are hidden, per view; hiding or
+  showing one writes it, above), `o` opens the item in the browser.
+  A GitHub project's tab is in the settings file only its `number` (with, where
   wanted, `limit`, `start`, per view the columns hidden at first, `views`: {
   "<number of the view>": { "hide": [...] } }, and `switchOrder`, the order of
   its views in the switch: `"github"`, GitHub's, by default, or their numbers,
@@ -810,7 +785,7 @@ by that run. Which files of the package git tracks is set in the root
   nothing and says "Ansicht „<name>“: Darstellung „<layout>“ kennt das Board
   nicht". "nur meine" and the filter work on top of a view as before. A GitHub
   board or table reads its items in pages of up to 100, one gh call each, after
-  the one for the project's views, up to views.json's `limit` (1000 by default)
+  the one for the project's views, up to the file's `limit` (1000 by default)
   and at most as many calls as full pages of it take; where that cuts them, a
   note under the columns or the rows says how many it read. A hidden column is
   not drawn: the line below the columns names the hidden ones ("ausgeblendet:
@@ -860,7 +835,7 @@ by that run. Which files of the package git tracks is set in the root
   a read. The tab draws no "Repos:" line. A turned-off repo's pull
   requests show nowhere in the tab, and the counts of its sections and of
   the tab leave them out.
-  A GitHub context's Issues tab, which its `issues` entry in `views.json` makes
+  A GitHub context's Issues tab, which its `issues` entry in the file makes
   (`"issues": { "id": "issues" }`, with, where wanted, `name`, by default
   "Issues", `limit`, `hideRepos` and `start`; its `id` its own among all
   contexts' Issues tabs, and no other tab of the board has its tab's id), stands
@@ -974,14 +949,14 @@ by that run. Which files of the package git tracks is set in the root
   threads than it read (more than 50, or more than 10 where the second request
   failed), a count of my threads gets a "+" ("3+ offene Threads"). A pull
   request GitHub sent as nothing for an error is named among the list's notes
-  above it ("1 Treffer in „Meine“ nicht gelesen: …"). The shipped `views.json`
-  has three shared sections: "Zu prüfen" (review asked of me), "Meine" (opened
+  above it ("1 Treffer in „Meine“ nicht gelesen: …"). My settings file has
+  three shared sections: "Zu prüfen" (review asked of me), "Meine" (opened
   by me) and "Geprüft" (open pull requests I reviewed and did not open,
   `reviewed-by:@me -author:@me`): GitHub drops a review request once the review
   is given, so without it a reviewed pull request would leave the list. A pull
   request that asks my review again shows in "Zu prüfen", the first section that
-  finds it. A `views.json` of my own without that search keeps working and shows
-  no reviewed pull requests. Without the login gh runs as nothing is marked but
+  finds it. A settings file without that search keeps working and shows no
+  reviewed pull requests. Without the login gh runs as nothing is marked but
   "ungelesen". The header of `mods/lasso/src/main.js` says how many of GitHub's
   points and REST requests an hour the list's requests cost.
   A card, on a GitHub board and on the Sprint's taskboard, shows one line per
@@ -1008,10 +983,10 @@ by that run. Which files of the package git tracks is set in the root
   The board's colors are the theme's, or tints of them. A column's head sits
   on a tint of its status color, and each card, on the Sprint's taskboard
   too, has a narrow edge in it; which theme color a status or a state has,
-  its source says. A PR list's section has a tone, its `tone` in `views.json`
+  its source says. A PR list's section has a tone, its `tone` in the file
   (one of copper's hues but orange: red, green, yellow, blue, violet, teal),
   else the next of blue, violet, teal, green, yellow and red by its place that
-  no other section sets (the shipped file sets blue, violet and teal): its
+  no other section sets (mine sets blue, violet and teal): its
   head shows its name and count in that tone on a band of its tint, as a
   column's head does, and each of its rows has a thin stripe in it at its
   left, the accent while the row is selected. The mark on a pull request I
@@ -1129,10 +1104,10 @@ by that run. Which files of the package git tracks is set in the root
   request), as the question then only confirms a start. With no session at all,
   or "Trotzdem neue Sitzung starten", it starts one: a new tab on the chosen
   machine, in the folder of the repo chosen under "Repo" (where it lies: "Repos
-  auf diesem Rechner", below), whose agent gets the first message views.json
-  sets (`/implement <n>`, `/pr-review <n>` for a pull request) and makes its own
-  worktree. In the start dialog `Enter` starts the session from every field. The
-  first message grows with its text up to six lines and then scrolls
+  auf diesem Rechner", below), whose agent gets the first message the settings
+  file sets (`/implement <n>`, `/pr-review <n>` for a pull request) and makes
+  its own worktree. In the start dialog `Enter` starts the session from every
+  field. The first message grows with its text up to six lines and then scrolls
   (`PageUp`/`PageDown`, herdr's own keys there); shift-`Enter` breaks the line.
   The board binds `Enter` in the message's own key context (why: the comment
   above `MESSAGE_KEYS` in `mods/lasso/src/ui/modals/start.js`); a load of
@@ -1179,17 +1154,17 @@ by that run. Which files of the package git tracks is set in the root
   are read, and stay where they cannot be. A listing that fails says why in the
   field; a folder that is not there or cannot be read is named, and so is a repo
   whose remotes git did not read; where no folder is set the dialog says what to
-  set in views.json, and where nothing is listed it names where the folders are
-  set; with no repo listed it starts nothing. In the start dialog and the create
-  dialog `Tab` and shift-`Tab` move between the fields, from the message or
-  title too: the board binds them in its own key context, as the leader does
-  (the comment above `BOARD_KEYS` in `mods/lasso/src/main.js`). The tab is named
-  after the item (`romm-tender#2845 …`, `AB#456 …` for a work item), which is
-  one way the board finds it again. The details' "SITZUNG" lists every session
-  of the item, the sure ones (a dot in their agent's status color, and that
-  status) before the likely ones (a ring and "Kandidat"), one per place with
-  every reason it was found by; a click, or `Enter` on its line in the details
-  panel, goes there (its space, tab and pane). Sure: the item's key
+  set in the settings file, and where nothing is listed it names where the
+  folders are set; with no repo listed it starts nothing. In the start dialog
+  and the create dialog `Tab` and shift-`Tab` move between the fields, from the
+  message or title too: the board binds them in its own key context, as the
+  leader does (the comment above `BOARD_KEYS` in `mods/lasso/src/main.js`). The
+  tab is named after the item (`romm-tender#2845 …`, `AB#456 …` for a work
+  item), which is one way the board finds it again. The details' "SITZUNG" lists
+  every session of the item, the sure ones (a dot in their agent's status color,
+  and that status) before the likely ones (a ring and "Kandidat"), one per place
+  with every reason it was found by; a click, or `Enter` on its line in the
+  details panel, goes there (its space, tab and pane). Sure: the item's key
   (`tender#3000`, `AB#101`, `!57`; on GitHub also with its repo's owner,
   `owner/tender#3000`, the only key that names an item of a foreign repo) in a
   space's, tab's or pane's name, or a bare `#3000` there in a folder of the
@@ -1251,14 +1226,14 @@ by that run. Which files of the package git tracks is set in the root
   hand and which written from az's documentation. It needs node.
 - **"Repos auf diesem Rechner": one list of repo folders for the whole
   machine.** The start dialog finds the folder of an item's repo, for every
-  source, in the repo folders `repoFolders` at the top of `views.json` names
-  (`"repoFolders": ["~/Repos", "~/work"]`; `~` is that machine's home; each
-  once, a trailing `/` aside), as they are on the machine chosen in the dialog:
-  each git repository directly beneath one of them (a folder holding a `.git`, a
-  worktree's file too) is a repo there, unless its path holds a line break
-  (herdr's log names it: `board: repos left out[ on <machine>] for a line break
-  in their path: <folder>, …`, each line break a `?`). A repo is known by its
-  remotes, not its folder's name: by the URLs of its `origin` and its
+  source, in the repo folders `repoFolders` at the top of the settings file
+  names (`"repoFolders": ["~/Repos", "~/work"]`; `~` is that machine's home;
+  each once, a trailing `/` aside), as they are on the machine chosen in the
+  dialog: each git repository directly beneath one of them (a folder holding a
+  `.git`, a worktree's file too) is a repo there, unless its path holds a line
+  break (herdr's log names it: `board: repos left out[ on <machine>] for a line
+  break in their path: <folder>, …`, each line break a `?`). A repo is known by
+  its remotes, not its folder's name: by the URLs of its `origin` and its
   `upstream`, owner/repo on GitHub (`https`, `ssh` and `git@` forms),
   project/repo on Azure DevOps (`dev.azure.com/<org>/<project>/_git/<repo>` and
   `<org>.visualstudio.com/[DefaultCollection/]<project>/_git/<repo>`, without
@@ -1277,19 +1252,16 @@ by that run. Which files of the package git tracks is set in the root
   repo <key>[ on <machine>] in more than one folder: <folder>, <folder>`). A
   repo with a folder of its own, `repos.<owner/repo>.checkout` (`"repos": {
   "sample-user/tender": { "checkout": "~/src/tender" } }`; a blank one is an
-  error: while it stands, the entry holding it does not apply, and in the
-  machine's settings file none of that file does), takes the place of those of
+  error: while it stands, the entry holding it does not apply), takes the place
+  of those of
   its key in the repo folders, on every machine; it is listed while the repo
   folders are read, its folder is looked up when the session starts, and where
-  that folder is missing the dialog names the setting and where it comes from
-  and starts nothing. The machine's settings file may set both (a list of
-  folders replaces `views.json`'s whole, a repo's checkout overrides its own),
-  and the board records where each value comes from ("dieser Rechner",
-  "views.json", "Standard"). Listing the repos costs sh calls (the header's
+  that folder is missing the dialog names the setting and starts nothing.
+  Listing the repos costs sh calls (the header's
   "Calls:" says what that costs). `repoFolders` under `sources.azure` or at a
   team, and a `checkout` in `start` or a view's `start`, are an older form: the
   board names where they stand now, and leaves out the team, the tab whose start
-  holds it, or views.json's whole `start`; the rest of `sources.azure` is read.
+  holds it, or the file's whole `start`; the rest of `sources.azure` is read.
 - **herdr writes `layouts/personal.json` itself.** `layout.set` saves the
   whole tree, in herdr's key order, through the link into this repo, so such
   a change shows up in `git diff`; clicks (sizes, shown or hidden, the child a
