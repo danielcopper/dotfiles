@@ -101,16 +101,12 @@ test("under mise run herdr-board-test reads stay in the repo and nothing is writ
   assert.equal(process.permission.has("fs.read", join(buttonDir, "main.js")), true);
 });
 
-// An element that records its builder calls (`calls`, and the last
-// arguments of each in `with`) and its children (`kids`); `when` and `map`
-// run their function as herdr's do. The methods named in `lacks` it does
-// not have.
-function element(kind, lacks = []) {
+// `when` and `map` run their function at once, as herdr's do.
+function element(kind) {
   const el = { kind, with: {}, calls: [], kids: [] };
   const proxy = new Proxy(el, {
     get(target, p) {
       if (p in target) return target[p];
-      if (lacks.includes(p)) return undefined;
       return (...args) => {
         if (p === "child") target.kids.push(args[0]);
         else if (p === "children") target.kids.push(...args[0]);
@@ -127,10 +123,6 @@ function element(kind, lacks = []) {
   return proxy;
 }
 
-// The fake herdr. spaces() is spaceList, layout() is `tree` (none by
-// default), focused() is `focus`, and shared() reads `sharedValues`; a test
-// may change each. readTextFile reads `files` (a text, null for none, or the
-// Error reading it throws).
 function fakeHost() {
   const host = {
     runs: [],
@@ -169,7 +161,6 @@ async function settle() {
   for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
 }
 
-// A fake cx: what init and a handler get.
 function fakeCx() {
   const cx = { stopped: 0 };
   return Object.assign(cx, {
@@ -181,7 +172,6 @@ function fakeCx() {
   });
 }
 
-// The elements from `el` down to the first element `pick` takes, or null.
 function chainTo(el, pick) {
   if (!el || typeof el === "string") return null;
   if (pick(el)) return [el];
@@ -191,15 +181,13 @@ function chainTo(el, pick) {
   }
   return null;
 }
-// The element with the id `id` under `el`, or null.
 const byId = (el, id) => chainTo(el, (e) => e.with.id?.[0] === id)?.at(-1) ?? null;
 
 // ---- The board layer (layouts/personal.json) ----
 
 const findById = (node, id) => (node?.id === id ? node : (node?.children ?? []).map((c) => findById(c, id)).find(Boolean) ?? null);
 const personalLayout = () => JSON.parse(readFileSync(resolve(modsDir, "../layouts/personal.json"), "utf8"));
-// The personal layout as layout() gives it, its board layer showing
-// `active` ("main": the tab's content, "board": the board).
+// `active`: "main" shows the tab's content, "board" the board.
 const layerLayout = (active) => {
   const tree = personalLayout();
   findById(tree, "work-stack").active = active;
@@ -212,14 +200,12 @@ const SHOW_TAB = [["layout.select", { stack: "work-stack", child: "main" }], ["p
 
 // ---- The copies of the board layer's blocks ----
 
-// The text between a file's markers for `block` ("layer", "board").
 const markedCopy = (file, block) => {
   const src = readFileSync(file, "utf8");
   const at = src.indexOf(`// ---- ${block}:`);
   return at < 0 ? null : src.slice(at, src.indexOf(`// ---- end ${block} ----`, at));
 };
-// A block's code: its lines without the comment lines, which each copy
-// words for its own repo.
+// Comment lines left out: each repo words its copy's comments for itself.
 const codeOf = (block) => block?.split("\n").filter((line) => !line.trimStart().startsWith("//")).join("\n") ?? null;
 
 test("the leader and the board button hold the same board layer block, focus-history and the tab bar its layer shape, the leader and the button the same toggle, the leader and focus-history the same place", () => {
@@ -260,8 +246,6 @@ const THEME = {
   accent: "#accent", accent_foreground: "#onaccent",
 };
 
-// A board button on a fake host whose layout() is `tree()`; render() draws
-// it as herdr does after a change, and press(button) presses it.
 async function boardButton({ tree = () => null } = {}) {
   const { default: BoardButton } = await import(pathToFileURL(join(buttonDir, "main.js")).href);
   const host = fakeHost();
@@ -473,7 +457,6 @@ const TABS_THEME = { ...THEME, raised: "#raised", dim: "#dim", working: "#workin
 let tabsImports = 0;
 const tabsModule = async (file = join(tabsDir, "main.js")) => (await import(`${pathToFileURL(file).href}?start=${++tabsImports}`)).default;
 
-// A fake host on which herdr's tabs mod is the tab bar's base.
 function tabsHost() {
   const host = fakeHost();
   const base = readFileSync(tabsBase, "utf8");
@@ -481,8 +464,7 @@ function tabsHost() {
   return host;
 }
 
-// A tab bar of `Tabs` on `host`, whose layout() is `tree()` and whose shown
-// space has the tabs t1 and t2, t2 the shown one; render() draws it.
+// The shown space has the tabs t1 and t2, t2 the shown one.
 async function tabBar({ Tabs, tree = () => null, host = tabsHost() } = {}) {
   Tabs ??= await tabsModule();
   host.layout = () => tree();
@@ -499,16 +481,12 @@ async function tabBar({ Tabs, tree = () => null, host = tabsHost() } = {}) {
   return { host, view, render: () => view.render(cx) };
 }
 
-// A drawing as data: each element's kind, calls (a function as "fn", a
-// scroll handle as "scroll") and children.
 const drawn = (el) => (typeof el === "string" ? el : {
   kind: el.kind,
   calls: el.calls.map(([name, ...args]) => [name, ...args.map((a) => (typeof a === "function" ? "fn" : a?.scroll_to_item ? "scroll" : a))]),
   kids: el.kids.map(drawn),
 });
 
-// How the tab bar draws a tab: its border, background and text colour, and
-// whether it has a close button.
 const tabLook = (bar, id) => {
   const el = byId(bar, `tab-${id}`);
   return [el.with.border_color[0], el.with.bg[0], el.with.text_color[0], Boolean(byId(el, `close-${id}`))];
@@ -593,7 +571,6 @@ test("the tab bar is herdr's tabs mod as upstream/main.js holds it, with the boa
 const UPSTREAM_NOTICE = [["herdr hat seinen Tab-Mod geändert", "Die eigene Kopie (mods/board-tabs) nachziehen: README, „herdr app“.", "warning"]];
 const notices = (host) => host.notes.map((n) => [n.title, n.body, n.level]);
 
-// console.warn's lines while `fn` runs.
 async function warnLines(fn) {
   const lines = [];
   const warn = console.warn;
