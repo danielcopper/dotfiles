@@ -240,9 +240,8 @@ which `settings.json` picks by the system's light or dark mode, plus
 `themes/catppuccin-mocha.json`. The copper pair is copied unchanged from the
 copper-design release `v0.4.0` (`ports/herdr/`); on a new release, copy both
 files from its tag and update the tag here.
-Everything else in `~/.config/herdr-app` is herdr's own, except the board
-(below): its mod, `mods/lasso`, and its settings, `lasso/settings.json`,
-which no package holds. `stow-packages.sh`
+Everything else in `~/.config/herdr-app` is herdr's own, except the board's
+mod and its settings (below). `stow-packages.sh`
 stows the package without folding (the reason is in its comment on
 `no_folding_pkgs`), so relink it
 with `mise run dotfiles-relink herdr-app` rather than a bare `stow -R
@@ -318,11 +317,12 @@ by that run. Which files of the package git tracks is set in the root
   that runs a misspelt one fails without a word. `mise run herdr-app-check`
   checks the commands this package's mods and `keys.json` use against the
   ones herdr documents, and the mods they open against the ones that exist;
-  run it after changing a mod or a key. It needs python3 and a herdr app
-  that has started once, since herdr writes the files it reads into
-  `~/.config/herdr-app`. The header of `tests/herdr-app/check-commands.py`
-  says what it checks in detail; `mise run herdr-app-check --test` runs the
-  check's own tests.
+  run it after changing a mod or a key. It needs python3, a herdr app that
+  has started once, since herdr writes the files it reads into
+  `~/.config/herdr-app`, and lasso installed (below), since the board button
+  and the leader open its mod. The header of
+  `tests/herdr-app/check-commands.py` says what it checks in detail; `mise
+  run herdr-app-check --test` runs the check's own tests.
 - **tmux inside herdr keeps `ctrl-space` as its prefix.** `ctrl-space
   ctrl-space <key>` gives `<key>` to the tmux in the focused terminal as if
   typed after tmux's prefix, so a tmux inside herdr needs no second prefix;
@@ -356,11 +356,10 @@ by that run. Which files of the package git tracks is set in the root
 - **The board is the lasso mod, from its own repo.** lasso lives in
   [herdr-lasso](https://github.com/danielcopper/herdr-lasso), whose README
   says what it shows and how it works. It is installed from a checkout by a
-  link, not by a package here: `ln -s ~/Repos/herdr-lasso/mods/lasso
+  link, not by a package here: `ln -sT ~/Repos/herdr-lasso/mods/lasso
   ~/.config/herdr-app/mods/lasso`. Its settings,
   `~/.config/herdr-app/lasso/settings.json`, are this machine's alone and
-  outside the dotfiles; `.stow-local-ignore` keeps every `settings.json` of
-  the package unlinked. In the personal layout the board is a layer of the
+  outside the dotfiles. In the personal layout the board is a layer of the
   work area, not a tab: a stack in the layout with the shown tab's content
   and a board block whose props say `layer`. The board button left of the
   tabs (a press of any mouse button) and the leader's `b` show the board in
@@ -379,9 +378,9 @@ by that run. Which files of the package git tracks is set in the root
   README, "Showing the board". `mise run herdr-board-test` (without mise,
   `node --test tests/herdr-app/board.test.mjs` from the repo) tests the
   board button, the tab bar, their place in the personal layout, and that
-  the mods' copies of the layer's blocks match; where it can read a
-  herdr-lasso checkout (`HERDR_LASSO_DIR`, by default `~/Repos/herdr-lasso`),
-  it compares that checkout's layer block's code too. It needs node.
+  the mods' copies of the layer's blocks match; where a herdr-lasso checkout
+  exists (`HERDR_LASSO_DIR`, by default `~/Repos/herdr-lasso`; a set one must
+  exist), it compares that checkout's layer block's code too. It needs node.
 - **herdr writes `layouts/personal.json` itself.** `layout.set` saves the
   whole tree, in herdr's key order, through the link into this repo, so such
   a change shows up in `git diff`; clicks (sizes, shown or hidden, the child a
