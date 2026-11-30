@@ -26,8 +26,9 @@ and start every agent whose trigger hits, in parallel in one message. The table 
 | `security-reviewer` | the diff touches a shell or subprocess call, a delete, move or write on a path derived at runtime, an outbound URL, tokens or credentials, deserialising outside data, or model output used as input | exploitable paths from an untrusted source to a sink |
 
 The last four rows are the **specialists**. Exception: a single-file edit the lead writes itself, or a fix round's
-delta, that changes only docs written for humans or only comments gets `prose-reviewer` alone, which in a fix round
-gives the verdict on every finding to judge; an edit to an instruction file gets the table. For an unusually complex or
+delta, that changes only docs written for humans or only comments gets `prose-reviewer` alone; in a fix round its
+prompt carries every finding to judge and it gives the verdict on each. An instruction file is no doc written for
+humans: the lead's edit to one gets the table, and a fix round touching one gets the round's agents below. For an unusually complex or
 critical change, the lead offers the user a Fable-model reviewer and starts it only on their yes.
 
 ## Fix rounds
