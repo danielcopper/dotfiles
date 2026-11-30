@@ -22,8 +22,12 @@ const tabsDir = join(modsDir, "board-tabs");
 const lassoSet = Boolean(process.env.HERDR_LASSO_DIR);
 const lassoDir = resolve(process.env.HERDR_LASSO_DIR || join(homedir(), "Repos/herdr-lasso"));
 const lassoLayer = join(lassoDir, "src/ui/layer.js");
-// Asked outside node: under its permission model node cannot tell a missing path from one it may not read.
-const lassoThere = spawnSync("test", ["-d", lassoDir]).status === 0;
+// Asked outside node: under --permission node may not look at a path it was not granted.
+const lassoCheck = spawnSync("test", ["-d", lassoDir]);
+if (lassoCheck.error || ![0, 1].includes(lassoCheck.status)) {
+  throw new Error(`cannot check ${lassoDir}: ${lassoCheck.error?.message ?? `test exited ${lassoCheck.status}`}`);
+}
+const lassoThere = lassoCheck.status === 0;
 const STUBBED = new Set(["gpui-kit", "gpui-base", "herdr"]);
 const realHome = process.env.HOME;
 
