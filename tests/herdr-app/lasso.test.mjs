@@ -21038,6 +21038,36 @@ test("UI: the page draws each topic well within herdr's 50 ms, a hundred repos a
   }
 });
 
+test("UI: the page refuses a change only for a problem it adds: one the file has already lets it through, a new one is named at the knob; u is offered only where the file sets the value", async () => {
+  const { b, cx, host } = await openSettings({ topic: "general", config: configWith([[["colour"], "blue"]]) });
+  assert.deepEqual(b.configErrors, ["„colour“ gibt es nicht"]);
+  await press(b, cx, "enter");
+  await typeAndSave(b, cx, "5");
+  assert.deepEqual([b.modal, fileAt(host, ["refreshMinutes"])], [null, 5], "the file's own problem refuses nothing");
+  await press(b, cx, "enter");
+  await typeAndSave(b, cx, "0");
+  assert.deepEqual([b.modal?.kind, b.modal?.error, fileAt(host, ["refreshMinutes"])], ["setting", ["„refreshMinutes“ ist eine Zahl ab 1"], 5]);
+  await press(b, cx, "escape");
+  assert.equal(board.settingsSituation(b).knob.id, "refreshMinutes");
+  assert.equal((await openMenu(b, cx)).some(([name]) => name === "Zurücksetzen"), true, "the minutes the file sets");
+  await press(b, cx, "escape");
+  await press(b, cx, "j");
+  assert.equal(board.settingsSituation(b).knob.id, "language");
+  assert.equal((await openMenu(b, cx)).some(([name]) => name === "Zurücksetzen"), false, "the language the file leaves unset");
+});
+
+test("UI: the page's Azure organisation shows where the file's is no valid one, so it can be put right there", async () => {
+  const config = JSON.parse(testConfig());
+  config.sources.azure.org = "dev.azure.com/example-org";
+  const { b, cx, host } = await openSettings({ topic: "general", config: JSON.stringify(config) });
+  assert.equal(b.config.azure, null);
+  assert.deepEqual(knobTexts(b, "org").slice(0, 3), ["Azure-Organisation", "sources.azure.org", "dev.azure.com/example-org"]);
+  await markOn(b, cx, "knob-org");
+  await press(b, cx, "enter");
+  await typeAndSave(b, cx, "https://dev.azure.com/example-org");
+  assert.deepEqual([fileAt(host, ["sources", "azure", "org"]), b.config.azure.org], ["https://dev.azure.com/example-org", "https://dev.azure.com/example-org"]);
+});
+
 test("UI: the page's Start names an agent the file sets that this machine does not have, or why it read none; ← → from a machine herdr does not list go to the first or the last", async () => {
   const { b, cx, host } = await openSettings({ topic: "general", config: testConfig({ start: { machine: "laptop" } }) });
   host.knownAgents = async () => [{ key: "codex", name: "Codex", run: ["codex"], installed: true }];
