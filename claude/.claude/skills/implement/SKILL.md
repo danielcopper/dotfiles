@@ -31,15 +31,16 @@ explore the code far enough to know the blast radius.
 State approach, scope and what stays untouched; ask open questions up to three at a time, as `CLAUDE.md` says; start
 on the user's go. Two cases go straight on, that statement still opening the first message so the user can stop it
 there: `--go` (or a standing grant) with no open question, and an issue the user typed `/implement` for that is fully
-specified — `## Decisions` recorded, no open `## To decide` item, `## Done when` present. Open questions always stop.
+specified — `## Decisions` recorded, no open `## To decide` item (what counts as open: `repo-config.md`, "Questions
+and decisions in an issue"), `## Done when` present, each heading at level 2 or 3. Open questions always stop.
 
 This is where the questions are asked, every one the issue, the code and the approach raise. After this step the run
 asks the user only when the work cannot go on without the answer; every other question goes on the user's list
-([`review-agents.md`](../../review-agents.md), "Routing the findings"), handed over when the review loop ends.
+([`review-agents.md`](../../review-agents.md), "Routing the findings").
 
 When the issue still has open `## To decide` items, or its answers would coin a glossary term or meet the ADR criteria,
 offer a `/grill-with-docs` pass before aligning, and on the user's yes read `~/.claude/skills/grill-with-docs/SKILL.md`
-and follow it. The offer is a question, so `--go` stops for it too.
+and follow it. The offer is a question, so both straight-on cases stop for it too.
 
 *(convention)* The answers go into the issue before step 4, as `repo-config.md`, "Questions and decisions in an issue",
 says, plus `## Out of scope` when anything was ruled out (`## Decisions` with "None." when nothing was to decide);
@@ -47,7 +48,7 @@ says, plus `## Out of scope` when anything was ruled out (`## Decisions` with "N
 `grill-with-docs`, "Where they are written", puts it — in the repo the implementer writes it in the PR and the issue
 links it, outside the repo you write it unlinked.
 
-*Done when:* the user's go *(convention)* and every answer in the issue.
+*Done when:* the user's go, or one of the two straight-on cases, *(convention)* and every answer in the issue.
 
 ## 4. Stage the work
 
@@ -62,8 +63,8 @@ Progress.
 ## 5. Implement
 
 Write the brief to `~/Memory/<repo>/brief-<N>.md` and dispatch the implementer per [`dispatch.md`](dispatch.md), which
-routes its status; an agent's question goes to the user as step 3 says. *(convention)* An answer that is a decision
-goes into the issue as `repo-config.md`, "Questions and decisions in an issue", says, before the agent resumes.
+routes its status. *(convention)* An answer that is a decision goes into the issue as `repo-config.md`, "Questions
+and decisions in an issue", says, before the agent resumes.
 
 *Done when:* DONE, or DONE_WITH_CONCERNS routed as `dispatch.md` says.
 

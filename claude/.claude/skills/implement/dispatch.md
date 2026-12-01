@@ -42,8 +42,8 @@ dispatches and later rounds work from these files.
 | Status | Lead action |
 |---|---|
 | `DONE` | Proceed to review |
-| `DONE_WITH_CONCERNS` | Concerns that touch correctness or scope go to the user as [`SKILL.md`](SKILL.md), step 3, routes a question; others go to the reviewer as named risks |
-| `BLOCKED` / `NEEDS_CONTEXT` | Take the specifics to the user; a decision goes into the issue (convention repo) or the brief; then resume it with the answer |
+| `DONE_WITH_CONCERNS` | Every concern goes to the reviewer as a named risk; one that touches correctness or scope also goes on the user's list, or to the user at once when the work cannot go on without the answer |
+| `BLOCKED` / `NEEDS_CONTEXT` | When the work cannot go on without the answer, take the specifics to the user now, put a decision into the issue (convention repo) or the brief, and resume it with the answer; otherwise put them on the user's list and resume it to finish what does not depend on them |
 
 A question an agent asks mid-run reaches the user verbatim, at the time `SKILL.md`, step 3, sets; the lead answers only
 what the issue or the repo's facts already answer.
