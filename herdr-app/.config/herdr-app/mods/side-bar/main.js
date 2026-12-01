@@ -122,7 +122,7 @@ function startTree(view) {
   view.detailed = localStorage.getItem(DETAILED_KEY) === "true";
 }
 
-const isOpen = (view, w) => view.open[w.id] ?? (view.detailed || w.active);
+const isOpen = (view, w) => view.open[w.id] ?? true;
 
 function toggleOpen(view, w, cx) {
   view.open[w.id] = !isOpen(view, w);
@@ -130,11 +130,13 @@ function toggleOpen(view, w, cx) {
   cx.notify();
 }
 
-function toggleDetailed(view, cx) {
-  view.detailed = !view.detailed;
-  view.open = {};
+const allOpen = (view) => spaces().every((w) => isOpen(view, w));
+
+function toggleAll(view, cx) {
+  view.detailed = !allOpen(view);
+  for (const w of spaces()) view.open[w.id] = view.detailed;
   localStorage.setItem(DETAILED_KEY, String(view.detailed));
-  localStorage.setItem(OPEN_KEY, "{}");
+  localStorage.setItem(OPEN_KEY, JSON.stringify(view.open));
   cx.notify();
 }
 
@@ -142,8 +144,8 @@ function modeToggle(view, t) {
   return div().id("space-mode").size(26).flex_none().flex().items_center().justify_center().rounded(6)
     .when(view.detailed, (el) => el.bg(t.selected).text_color(t.foreground))
     .hover((s) => s.bg(t.hover).text_color(t.foreground))
-    .tooltip(view.detailed ? "Unfold only the shown space" : "Unfold every space")
-    .on_click((_e, cx) => toggleDetailed(view, cx))
+    .tooltip(allOpen(view) ? "Fold every space" : "Unfold every space")
+    .on_click((_e, cx) => toggleAll(view, cx))
     .child(svg("mods/workspace-chrome/layers.svg").size(14));
 }
 

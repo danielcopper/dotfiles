@@ -400,12 +400,14 @@ by that run. Which files of the package git tracks is set in the root
   with one pane is one row, its program's icon and the tab's title; a tab
   with more is a row with its pane count and its panes beneath on tree
   lines. A pane row names its folder only where it differs from the
-  space's, and the focused pane's row is raised. The button beside `+`
-  switches between compact, where only the shown space is unfolded, and
-  detailed, where every space is and every tab shows its panes; switching
-  it drops the chevrons' choices. Folded, a space shows a spinner while an
-  agent in it works and the red `!` once one needs you. Mode and chevrons
-  are kept in the mod's localStorage. Below the spaces the agents list
+  space's, and the focused pane's row is raised. A space starts unfolded,
+  and from then on only its chevron folds or unfolds it, whichever space
+  is shown. The button beside `+` folds every space when all are
+  unfolded, else unfolds every one; after it unfolded them, a tab with one
+  pane shows that pane beneath it too, until it folds them all again.
+  Folded, a space shows a spinner while an agent in it works and the red
+  `!` once one needs you. What the chevrons and the button chose is kept
+  in the mod's localStorage. Below the spaces the agents list
   follows, built from herdr's agents mod (its rows, sort, pins and
   sub-agents): folded at first, one header that counts the agents that
   need you (`!`), are done and work, dim at zero; a click unfolds the
