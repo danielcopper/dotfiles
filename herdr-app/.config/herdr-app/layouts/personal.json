@@ -80,21 +80,10 @@
           "type": "row",
           "children": [
             {
-              "id": "board-button",
-              "type": "block",
-              "content": {
-                "mod": "board-button"
-              },
-              "size": {
-                "px": 36
-              },
-              "window_drag": true
-            },
-            {
               "id": "tabs",
               "type": "block",
               "content": {
-                "mod": "board-tabs"
+                "mod": "tab-bar"
               },
               "size": {
                 "weight": 1

@@ -38,7 +38,7 @@ import { focused, shared, setShared, run, nextCommand, checking, layout } from "
 const LEADER_STALE_MS = 10000;
 
 // ---- place: the same in leader/main.js and focus-history/main.js ----
-// (a mod here is one main.js: README, "herdr app"; board.test.mjs checks
+// (a mod here is one main.js: README, "herdr app"; tab-bar.test.mjs checks
 // that both copies match.)
 // A focused layout terminal block has no pane, so its place is null.
 function place(layer) {
@@ -46,7 +46,7 @@ function place(layer) {
 }
 // ---- end place ----
 
-// ---- layer shape: the same in leader/main.js, board-button/main.js, board-tabs/main.js and focus-history/main.js, its code in herdr-lasso's src/ui/layer.js ----
+// ---- layer shape: the same in leader/main.js, tab-bar/main.js and focus-history/main.js, its code in herdr-lasso's src/ui/layer.js ----
 // The board layer (README, "herdr app") is a stack in the layout with a
 // block that shows the lasso mod with props { layer: true } and a block
 // that shows the shown tab. It is found by that shape, so its ids live in

@@ -18,8 +18,7 @@
 !/herdr-app/.config/herdr-app/mods/leader/
 !/herdr-app/.config/herdr-app/mods/focus-history/
 !/herdr-app/.config/herdr-app/mods/file-popup/
-!/herdr-app/.config/herdr-app/mods/board-button/
-!/herdr-app/.config/herdr-app/mods/board-tabs/
+!/herdr-app/.config/herdr-app/mods/tab-bar/
 !/herdr-app/.config/herdr-app/mods/claude-resume/
 # herdr-app check writes its types into a mod's subfolders too.
 /herdr-app/.config/herdr-app/mods/**/gpui-kit.d.ts

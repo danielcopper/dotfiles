@@ -1,0 +1,993 @@
+// Tests for the herdr tab bar (mods/tab-bar/) and the copies of the board
+// layer's blocks; README, "herdr app", says what they cover and how to run
+// them.
+//
+// The mods import "gpui-kit", "gpui-base" and "herdr", which only herdr
+// provides.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import process from "node:process";
+import { setImmediate } from "node:timers";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const modsDir = resolve(here, "../../herdr-app/.config/herdr-app/mods");
+const tabsDir = join(modsDir, "tab-bar");
+const lassoSet = Boolean(process.env.HERDR_LASSO_DIR);
+const lassoDir = resolve(process.env.HERDR_LASSO_DIR || join(homedir(), "Repos/herdr-lasso"));
+const lassoLayer = join(lassoDir, "src/ui/layer.js");
+// Asked outside node: under --permission node may not look at a path it was not granted.
+const lassoCheck = spawnSync("test", ["-d", lassoDir]);
+if (lassoCheck.error || ![0, 1].includes(lassoCheck.status)) {
+  throw new Error(`cannot check ${lassoDir}: ${lassoCheck.error?.message ?? `test exited ${lassoCheck.status}`}`);
+}
+const lassoThere = lassoCheck.status === 0;
+const STUBBED = new Set(["gpui-kit", "gpui-base", "herdr"]);
+const realHome = process.env.HOME;
+
+// herdr 0.1.18's globals (engine/quickjs: mod.rs install_globals, standard/mod.rs install, sandbox.rs), without its throwing stubs.
+const HERDR_GLOBALS = new Set([
+  "AggregateError", "Array", "ArrayBuffer", "AsyncDisposableStack", "Atomics", "BigInt", "BigInt64Array", "BigUint64Array",
+  "Boolean", "DOMException", "DataView", "Date", "DisposableStack", "Error", "EvalError", "FinalizationRegistry",
+  "Float16Array", "Float32Array", "Float64Array", "Function", "Infinity", "Int16Array", "Int32Array", "Int8Array",
+  "Iterator", "JSON", "Map", "Math", "NaN", "Number", "Object", "Promise", "Proxy", "RangeError", "ReferenceError",
+  "Reflect", "RegExp", "Set", "SharedArrayBuffer", "String", "SuppressedError", "Symbol", "SyntaxError", "TypeError",
+  "URIError", "Uint16Array", "Uint32Array", "Uint8Array", "Uint8ClampedArray", "WeakMap", "WeakRef", "WeakSet", "atob",
+  "btoa", "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent", "escape", "globalThis", "isFinite",
+  "isNaN", "parseFloat", "parseInt", "performance", "queueMicrotask", "undefined", "unescape",
+  "Blob", "Buffer", "File", "URL", "URLSearchParams", "Crypto", "CryptoKey", "SubtleCrypto", "crypto",
+  "console", "process", "fetch", "window", "localStorage", "sessionStorage",
+]);
+for (const name of Object.getOwnPropertyNames(globalThis)) if (!HERDR_GLOBALS.has(name)) delete globalThis[name];
+const notGranted = (name) => () => { throw new TypeError(`process.${name}() is not granted`); };
+globalThis.process = { run: notGranted("run"), nextTick: process.nextTick, exit: notGranted("exit"), platform: process.platform, arch: process.arch };
+const memory = new Map();
+Object.defineProperty(globalThis, "localStorage", {
+  configurable: true,
+  value: {
+    getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, String(v)), removeItem: (k) => memory.delete(k),
+    key: (i) => [...memory.keys()][i] ?? null, get length() {
+      return memory.size;
+    },
+  },
+});
+
+registerHooks({
+  resolve(specifier, context, next) {
+    if (!STUBBED.has(specifier)) return next(specifier, context);
+    const parent = context.parentURL ? readFileSync(fileURLToPath(context.parentURL), "utf8") : "";
+    const clause = parent.match(new RegExp(`import\\s*\\{([^}]*)\\}\\s*from\\s*["']${specifier}["']`))?.[1] ?? "";
+    const names = clause.split(",").map((n) => n.trim().split(/\s+as\s+/)[0]).filter(Boolean);
+    return { url: `stub:${specifier}?${names.join(",")}`, shortCircuit: true };
+  },
+  load(url, context, next) {
+    if (!url.startsWith("stub:")) return next(url, context);
+    const [specifier, list] = url.slice(5).split("?");
+    const source = [
+      `const call = (name) => (...a) => {
+        const h = globalThis.__boardHost?.[name];
+        if (!h) throw new Error(\`${specifier} \${name} is not available under node\`);
+        return h(...a);
+      };`,
+      ...list
+        .split(",")
+        .filter(Boolean)
+        .map((n) =>
+          n === "View"
+            ? "export class View {}"
+            : `export const ${n} = new Proxy(call("${n}"), { get: (t, p) => (typeof p === "string" ? call("${n}." + p) : t[p]) });`,
+        ),
+    ].join("\n");
+    return { format: "module", source, shortCircuit: true };
+  },
+});
+
+// mise run herdr-tab-bar-test sets TAB_BAR_TEST_PERMISSION; then node must run
+// under its permission model, and this test fails rather than skips.
+const underTask = Boolean(process.env.TAB_BAR_TEST_PERMISSION);
+test("under mise run herdr-tab-bar-test reads stay in the repo and the herdr-lasso checkout and nothing is written", { skip: !underTask && !process.permission && "node runs without --permission" }, () => {
+  assert.ok(process.permission, "TAB_BAR_TEST_PERMISSION is set but node runs without --permission");
+  assert.equal(process.permission.has("fs.read", join(realHome, ".bashrc")), false);
+  assert.equal(process.permission.has("fs.read", join(dirname(lassoDir), "not-herdr-lasso")), false);
+  if (lassoThere) assert.equal(process.permission.has("fs.read", lassoLayer), true, lassoLayer);
+  assert.equal(process.permission.has("fs.write", realHome), false);
+  assert.equal(process.permission.has("fs.write", modsDir), false);
+  assert.equal(process.permission.has("fs.read", join(tabsDir, "main.js")), true);
+});
+
+// `when` and `map` run their function at once, as herdr's do.
+function element(kind) {
+  const el = { kind, with: {}, calls: [], kids: [] };
+  const proxy = new Proxy(el, {
+    get(target, p) {
+      if (p in target) return target[p];
+      return (...args) => {
+        if (p === "child") target.kids.push(args[0]);
+        else if (p === "children") target.kids.push(...args[0]);
+        else if (p === "when") return args[0] ? args[1](proxy) : proxy;
+        else if (p === "map") return args[0](proxy);
+        else {
+          target.with[p] = args;
+          target.calls.push([p, ...args]);
+        }
+        return proxy;
+      };
+    },
+  });
+  return proxy;
+}
+
+function fakeHost() {
+  const host = {
+    runs: [],
+    notes: [],
+    focus: { space: "s1", tab: "t1", pane: "p1", terminal: "t1" },
+    focused: () => host.focus,
+    spaceList: [{ id: "s1", name: "x", active: true, tabs: [{ id: "t1", name: "Board", active: true }] }],
+    spaces: () => host.spaceList,
+    files: {},
+    readTextFile: async (path) => {
+      const now = host.files[path];
+      if (now instanceof Error) throw now;
+      return now ?? null;
+    },
+    // Rejects a stale `expected` as herdr's does.
+    writes: [],
+    writeTextFile: async (path, text, expected) => {
+      host.writes.push({ path, text, expected });
+      if ((host.files[path] ?? null) !== expected) throw new Error("The file changed outside Herdr.");
+      host.files[path] = text;
+      return null;
+    },
+    // sh -c <script> <name> <args...>: the mods folder's mods with a mod.json,
+    // or the args that are files, from `files`.
+    execs: [],
+    exec: async (command, args) => {
+      host.execs.push([command, ...args]);
+      assert.deepEqual([command, args[0], args[2]], ["sh", "-c", "tab-bar"]);
+      const listed = args[1].includes("basename")
+        ? Object.keys(host.files).map((p) => p.match(/^\/fake-home\/mods\/([^/]+)\/mod\.json$/)?.[1]).filter(Boolean)
+        : args.slice(3).filter((p) => typeof host.files[p] === "string");
+      return { code: 0, stdout: listed.map((l) => `${l}\n`).join(""), stderr: "" };
+    },
+    appHome: () => "/fake-home",
+    checking: () => false,
+    notify: (n) => host.notes.push(n),
+    run: (name, args) => host.runs.push([name, args]),
+    panes: () => [{ pane: "p1", mod: "lasso", tab: "t1" }],
+    tree: null,
+    layout: () => host.tree,
+    sharedValues: {},
+    shared: (key) => host.sharedValues[key] ?? null,
+    setShared: (key, value) => {
+      host.sharedValues[key] = value;
+    },
+    propsValue: {},
+    props: () => host.propsValue,
+    overlays: [],
+    openOverlay: (spec) => (host.overlays.push(spec), `overlay-${host.overlays.length}`),
+    closed: [],
+    closeOverlay: (id) => host.closed.push(id),
+    settings: () => ({}),
+    theme: () => ({}),
+    "ScrollHandle.new": () => ({ scroll_to_item() {} }),
+    div: () => element("div"),
+    h_flex: () => element("h_flex"),
+    v_flex: () => element("v_flex"),
+    svg: (path) => element("svg").path(path),
+  };
+  return host;
+}
+
+async function settle() {
+  for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
+}
+
+function fakeCx() {
+  const cx = { stopped: 0 };
+  return Object.assign(cx, {
+    spawn: (fn) => Promise.resolve().then(() => fn(cx)),
+    notify: () => {},
+    stop_propagation: () => {
+      cx.stopped++;
+    },
+  });
+}
+
+function chainTo(el, pick) {
+  if (!el || typeof el === "string") return null;
+  if (pick(el)) return [el];
+  for (const kid of el.kids) {
+    const below = chainTo(kid, pick);
+    if (below) return [el, ...below];
+  }
+  return null;
+}
+const byId = (el, id) => chainTo(el, (e) => e.with.id?.[0] === id)?.at(-1) ?? null;
+
+// ---- The board layer (layouts/personal.json) ----
+
+const findById = (node, id) => (node?.id === id ? node : (node?.children ?? []).map((c) => findById(c, id)).find(Boolean) ?? null);
+const personalLayout = () => JSON.parse(readFileSync(resolve(modsDir, "../layouts/personal.json"), "utf8"));
+// `active`: "main" shows the tab's content, "board" the board.
+const layerLayout = (active) => {
+  const tree = personalLayout();
+  findById(tree, "work-stack").active = active;
+  return tree;
+};
+const SHOW_BOARD = [["layout.select", { stack: "work-stack", child: "board" }], ["lasso.focus", undefined]];
+// The tab's content again, the keyboard back to the focused pane (the fake
+// host's p1).
+const SHOW_TAB = [["layout.select", { stack: "work-stack", child: "main" }], ["pane.focus", { pane: "p1" }]];
+
+// ---- The copies of the board layer's blocks ----
+
+const markedCopy = (file, block) => {
+  const src = readFileSync(file, "utf8");
+  const at = src.indexOf(`// ---- ${block}:`);
+  return at < 0 ? null : src.slice(at, src.indexOf(`// ---- end ${block} ----`, at));
+};
+// Comment lines left out: each repo words its copy's comments for itself.
+const codeOf = (block) => block?.split("\n").filter((line) => !line.trimStart().startsWith("//")).join("\n") ?? null;
+
+test("the leader and the tab bar hold the same board layer block and board toggle, focus-history its layer shape, the leader and focus-history the same place", () => {
+  const history = join(modsDir, "focus-history/main.js");
+  const files = [join(tabsDir, "main.js"), join(modsDir, "leader/main.js")];
+  const layer = markedCopy(files[0], "layer");
+  assert.ok(layer?.includes("function boardLayer(root) {") && layer.includes("function leaveLayer(options) {"), "the tab bar has the layer block");
+  for (const file of files.slice(1)) assert.equal(markedCopy(file, "layer"), layer, file);
+  const shape = markedCopy(files[0], "layer shape");
+  assert.ok(shape?.includes("function boardLayer(root) {") && !shape.includes("function showTab("), "the tab bar's layer block has the layer shape");
+  for (const file of [...files.slice(1), history]) assert.equal(markedCopy(file, "layer shape"), shape, file);
+  assert.equal(markedCopy(history, "layer"), null, "focus-history has the layer shape alone");
+  const toggle = markedCopy(files[0], "board");
+  assert.ok(toggle?.includes("function toggleBoard() {") && toggle.includes("function openBoard() {"), "the tab bar has the board block");
+  assert.equal(markedCopy(files[1], "board"), toggle, "the leader's");
+  const place = markedCopy(files[1], "place");
+  assert.ok(place?.includes("function place(layer) {"), "the leader has the place block");
+  assert.equal(markedCopy(history, "place"), place, "focus-history's");
+});
+
+const lassoSkip = !lassoSet && !lassoThere && `no herdr-lasso checkout at ${lassoDir}`;
+test("herdr-lasso's src/ui/layer.js holds the code of the tab bar's layer block and its layer shape", { skip: lassoSkip }, () => {
+  assert.ok(lassoThere, `HERDR_LASSO_DIR: no directory at ${lassoDir}`);
+  assert.ok(!process.permission || process.permission.has("fs.read", lassoLayer), `not readable under --permission: ${lassoLayer}`);
+  assert.ok(existsSync(lassoLayer), `the herdr-lasso checkout has no ${lassoLayer}`);
+  const bar = join(tabsDir, "main.js");
+  for (const block of ["layer", "layer shape"]) {
+    const code = codeOf(markedCopy(bar, block));
+    assert.ok(code?.includes("function boardLayer(root) {"), `the tab bar's ${block} block`);
+    assert.equal(codeOf(markedCopy(lassoLayer, block)), code, block);
+  }
+});
+
+// ---- The board button (mods/tab-bar/) ----
+
+const THEME = {
+  chrome: "#chrome", border: "#border", muted: "#muted", foreground: "#fg", hover: "#hover", selected: "#selected",
+  accent: "#accent", accent_foreground: "#onaccent",
+};
+
+// The tab bar, with the panes the board button tests start from.
+async function boardButton({ tree = () => null } = {}) {
+  const { host, view, render } = await tabBar({ tree });
+  host.panes = () => [{ pane: "p1", mod: "lasso", tab: "t1" }];
+  const handler = (button = "left") => {
+    const found = byId(render(), "board-open").calls.find((c) => c[0] === "on_mouse_down" && c[1] === button)?.[2];
+    assert.ok(found, `a handler for a ${button} press`);
+    return found;
+  };
+  const press = (button = "left") => handler(button)({ button }, fakeCx());
+  return { host, view, render, press, handler };
+}
+
+test("UI: in a layout without a board layer a press on the board button shows the board's tab wherever it is, else opens one named Board", async () => {
+  const { host, press } = await boardButton();
+  host.panes = () => [];
+  press();
+  assert.deepEqual(host.runs.splice(0), [["tab.new", { name: "Board", mod: "lasso" }]]);
+  host.panes = () => [{ pane: "p1", mod: "lasso", tab: "t1" }];
+  press();
+  assert.deepEqual(host.runs.splice(0), [["pane.focus", { pane: "p1" }]]);
+  host.panes = () => [{ pane: "p2", tab: "t1", zoomed: true }, { pane: "p1", mod: "lasso", tab: "t1" }];
+  press();
+  assert.deepEqual(host.runs.splice(0), [["pane.zoom", { pane: "p2" }], ["pane.focus", { pane: "p1" }]]);
+});
+
+test("UI: the personal layout without a board layer says so on a press of the board button and opens no Board tab", async () => {
+  const { host, press } = await boardButton();
+  host.sharedValues.layout = "personal";
+  host.panes = () => [];
+  press();
+  assert.deepEqual(host.runs, []);
+  assert.deepEqual(host.notes.map((n) => [n.title, n.body, n.level]), [
+    ["The personal layout has no board layer", "layouts/personal.json needs a stack with the shown tab and a board block whose props say layer", "error"],
+  ]);
+});
+
+test("UI: a press of any mouse button on the board button shows the layer's board and gives it the keyboard, the next the tab's content with the keyboard back", async () => {
+  let active = "main";
+  const { host, press } = await boardButton({ tree: () => layerLayout(active) });
+  for (const button of ["left", "right", "middle"]) {
+    active = "main";
+    press(button);
+    assert.deepEqual(host.runs.splice(0), SHOW_BOARD, `${button}: no Board tab`);
+    active = "board";
+    press(button);
+    assert.deepEqual(host.runs.splice(0), SHOW_TAB, button);
+  }
+  host.focus = { space: "s1", tab: "t1", pane: null, terminal: "t7" };
+  press();
+  assert.deepEqual(host.runs.splice(0), [SHOW_TAB[0], ["pane.focus", { terminal: "t7" }]], "a focused terminal outside a pane");
+  host.focus = null;
+  press();
+  assert.deepEqual(host.runs.splice(0), [SHOW_TAB[0]], "without a focus, only the layer");
+});
+
+test("UI: the board layer is found by its shape: a stack with a board block whose props say layer and one of the shown tab, whatever their ids", async () => {
+  let active = "b";
+  const renamed = () => {
+    const tree = layerLayout("main");
+    const stack = findById(tree, "work-stack");
+    stack.id = "s";
+    stack.children[0].id = "t";
+    stack.children[1].id = "b";
+    stack.active = active;
+    stack.children.reverse();
+    return tree;
+  };
+  const { host, press } = await boardButton({ tree: renamed });
+  press();
+  assert.deepEqual(host.runs.splice(0), [["layout.select", { stack: "s", child: "t" }], ["pane.focus", { pane: "p1" }]]);
+  active = "t";
+  press();
+  assert.deepEqual(host.runs.splice(0), [["layout.select", { stack: "s", child: "b" }], ["lasso.focus", undefined]]);
+  for (const broken of [
+    (stack) => (stack.children[0].content = { mod: "files", props: { layer: true } }),
+    (stack) => (stack.children[0].content = { mod: "lasso" }),
+    (stack) => (stack.children[0].content = { mod: "lasso", props: { layer: "yes" } }),
+    (stack) => (stack.children[1].content = { mod: "pane" }),
+    (stack) => (stack.type = "row"),
+  ]) {
+    const { host: other, press: pressOther } = await boardButton({ tree: () => {
+      const tree = renamed();
+      broken(findById(tree, "s"));
+      return tree;
+    } });
+    other.panes = () => [];
+    pressOther();
+    assert.deepEqual(other.runs, [["tab.new", { name: "Board", mod: "lasso" }]], `no layer: ${broken}`);
+  }
+});
+
+test("UI: a failed switch of the board layer says which stack and child; a failed hand-over of the keyboard says so apart", async () => {
+  let active = "main";
+  let failing = "layout.select";
+  const { host, press } = await boardButton({ tree: () => layerLayout(active) });
+  const run = host.run;
+  host.run = (name, args) => {
+    if (name === failing) throw new Error(`${name} broke`);
+    run(name, args);
+  };
+  press();
+  active = "board";
+  press();
+  failing = "lasso.focus";
+  active = "main";
+  press();
+  failing = "pane.focus";
+  active = "board";
+  press();
+  host.focus = { space: "s1", tab: "t1", pane: null, terminal: "t7" };
+  press();
+  assert.deepEqual(host.notes.map((n) => [n.title, n.body, n.level]), [
+    ['Could not show "board" in "work-stack"', "layout.select broke", "error"],
+    ['Could not show "main" in "work-stack"', "layout.select broke", "error"],
+    ["Could not give the board the keyboard", "lasso.focus broke", "error"],
+    ["Could not give pane p1 the keyboard", "pane.focus broke", "error"],
+    ["Could not give terminal t7 the keyboard", "pane.focus broke", "error"],
+  ]);
+  assert.deepEqual(host.runs, [SHOW_BOARD[0], SHOW_TAB[0], SHOW_TAB[0]], "the switches that did not fail");
+});
+
+test("UI: a press on the board button whose switch throws says so", async () => {
+  const { host, handler } = await boardButton();
+  const right = handler("right");
+  host.panes = () => {
+    throw new Error("panes broke");
+  };
+  right({ button: "right" }, fakeCx());
+  assert.deepEqual(host.notes.map((n) => [n.title, n.body, n.level]), [["Board button failed", "panes broke", "error"]]);
+});
+
+test("UI: the board button is on the accent while the board layer shows the board, as the tab row then marks no tab, and plain otherwise", async () => {
+  let tree = () => layerLayout("main");
+  const { render } = await boardButton({ tree: () => tree() });
+  const look = () => {
+    const el = byId(render(), "board-open");
+    return [el.with.bg?.[0] ?? null, el.with.text_color[0]];
+  };
+  const hovered = () => {
+    const style = { with: {} };
+    const proxy = { bg: (c) => ((style.with.bg = c), proxy), text_color: (c) => ((style.with.text_color = c), proxy) };
+    byId(render(), "board-open").with.hover[0](proxy);
+    return style.with;
+  };
+  assert.deepEqual(look(), [null, "#muted"], "the tab's content shows");
+  assert.deepEqual(hovered(), { bg: "#hover", text_color: "#fg" }, "hovered while the tab's content shows");
+  tree = () => layerLayout("board");
+  assert.deepEqual(look(), ["#accent", "#onaccent"], "the board shows");
+  assert.deepEqual(hovered(), {}, "hovered while the board shows: it stays on the accent");
+  tree = () => null;
+  assert.deepEqual(look(), [null, "#muted"], "a layout without the layer");
+});
+
+test("UI: the board button shows its icon and Board beside it, named Board for the pointer and screen readers, and switches on the press of any mouse button and starts no window drag", async () => {
+  const { host, render } = await boardButton();
+  host.panes = () => [];
+  const el = byId(render(), "board-open");
+  assert.deepEqual([el.with.tooltip, el.with.accessibility_label], [["Board"], ["Board"]]);
+  const presses = el.calls.filter((c) => c[0] === "on_mouse_down");
+  assert.deepEqual(presses.map((c) => c[1]), ["left", "right", "middle"]);
+  for (const [, button, handler] of presses) {
+    let stopped = 0;
+    handler({ button }, { stop_propagation: () => stopped++ });
+    assert.equal(stopped, 1, `a ${button} press starts no window drag`);
+  }
+  assert.equal(host.runs.length, 3, "each press switches");
+  assert.equal(el.with.on_click, undefined, "the release does not switch back");
+  assert.deepEqual(el.kids.map((k) => (typeof k === "string" ? k : k.with.path?.[0])), ["mods/tab-bar/board.svg", "Board"]);
+  assert.match(readFileSync(join(tabsDir, "board.svg"), "utf8"), /^<svg [^>]*stroke="currentColor"/, "tinted with the text color");
+});
+
+test("the personal layout shows the tab bar alone in a row of its height, first in the work column", () => {
+  const layout = personalLayout();
+  const row = findById(layout, "tab-row");
+  assert.ok(row, "a tab-row");
+  assert.deepEqual([row.type, row.size, row.resizable], ["row", { px: 42 }, false]);
+  assert.deepEqual(row.children.map((c) => [c.id, c.content?.mod, c.size, c.window_drag]), [
+    ["tabs", "tab-bar", { weight: 1 }, true],
+  ], "it moves the window, as herdr's tab bar does");
+  assert.equal(findById(layout, "work").children[0], row, "first in the work column");
+});
+
+test("the personal layout's work area is the board layer: a stack of the shown tab's content, shown first, and the board as the layer's copy", () => {
+  const layout = personalLayout();
+  const body = findById(layout, "work-body");
+  const stack = body.children[0];
+  assert.equal(stack.type, "stack", "where the tab's content was");
+  const [tab, boardBlock] = stack.children;
+  assert.equal(stack.active, tab.id, "the tab's content shows first");
+  assert.deepEqual([tab.type, tab.content.tab, boardBlock.type, boardBlock.content], ["block", "active", "block", { mod: "lasso", props: { layer: true } }]);
+  assert.equal(stack.children.length, 2);
+});
+
+// ---- The tab bar (mods/tab-bar/) ----
+
+const tabsBase = join(tabsDir, "upstream/main.js");
+// The two files the tab bar compares at start: herdr's tabs mod and its base.
+const SHIPPED_TABS = "/fake-home/mods/tabs/main.js";
+const TABS_BASE = "/fake-home/mods/tab-bar/upstream/main.js";
+const TABS_THEME = { ...THEME, raised: "#raised", dim: "#dim", working: "#working", blocked: "#blocked", done: "#done" };
+// The tab bar's module, fresh as at the next start: herdr runs module code
+// once per source version, shared by every copy.
+let tabsImports = 0;
+const tabsModule = async (file = join(tabsDir, "main.js")) => (await import(`${pathToFileURL(file).href}?start=${++tabsImports}`)).default;
+
+function tabsHost() {
+  const host = fakeHost();
+  const base = readFileSync(tabsBase, "utf8");
+  host.files = { [SHIPPED_TABS]: base, [TABS_BASE]: base };
+  return host;
+}
+
+async function tabBar({ Tabs, tree = () => null, host = tabsHost() } = {}) {
+  Tabs ??= await tabsModule();
+  host.layout = () => tree();
+  host.theme = () => TABS_THEME;
+  host.window = () => null;
+  host.image = (path) => element("image").path(path);
+  host.panes = () => [];
+  host.spaceList = [{ id: "s1", name: "x", active: true, tabs: [{ id: "t1", name: "one", named: true, active: false }, { id: "t2", name: "two", named: true, active: true }] }];
+  globalThis.__boardHost = host;
+  const view = new Tabs();
+  const cx = fakeCx();
+  view.init({}, cx);
+  await settle();
+  return { host, view, render: () => view.render(cx) };
+}
+
+const drawn = (el) => (typeof el === "string" ? el : {
+  kind: el.kind,
+  calls: el.calls.map(([name, ...args]) => [name, ...args.map((a) => (typeof a === "function" ? "fn" : a?.scroll_to_item ? "scroll" : a))]),
+  kids: el.kids.map(drawn),
+});
+
+const tabLook = (bar, id) => {
+  const el = byId(bar, `tab-${id}`);
+  return [el.with.border_color[0], el.with.bg[0], el.with.text_color[0], Boolean(byId(el, `close-${id}`))];
+};
+const MARKED = ["#border", "#raised", "#fg", true];
+const PLAIN = ["#chrome", "#chrome", "#muted", false];
+
+test("UI: the tab bar marks no tab as the shown one while the board layer shows the board, and marks it again when the tab's content shows", async () => {
+  let active = "main";
+  const { render } = await tabBar({ tree: () => layerLayout(active) });
+  const looks = () => [tabLook(render(), "t1"), tabLook(render(), "t2")];
+  assert.deepEqual(looks(), [PLAIN, MARKED], "the tab's content shows");
+  active = "board";
+  assert.deepEqual(looks(), [PLAIN, PLAIN], "the board shows");
+  active = "main";
+  assert.deepEqual(looks(), [PLAIN, MARKED], "the tab's content again");
+});
+
+// A drawn bar without the kids of these ids, and without the size it
+// measures for its buttons.
+const without = (bar, ids) => ({
+  ...bar,
+  calls: bar.calls.filter(([name, arg]) => name !== "on_size_change" && !(name === "id" && arg === "tab-bar")),
+  kids: bar.kids.filter((k) => !ids.includes(k.calls?.find((c) => c[0] === "id")?.[1])),
+});
+const panelLook = (el) => [el.with.bg[0], el.with.text_color[0], el.kids.map((k) => (typeof k === "string" ? k : k.with.path?.[0]))];
+
+test("UI: the tab bar draws as herdr's tabs mod does, but for its buttons, in a layout without a board layer and while the layer shows the tab's content, and Files and Changes look as herdr's", async () => {
+  const herdrs = await tabsModule(tabsBase);
+  const withoutLayer = () => {
+    const tree = layerLayout("main");
+    const stack = findById(tree, "work-stack");
+    stack.children = stack.children.filter((c) => c.id !== "board");
+    return tree;
+  };
+  const panelOn = () => {
+    const tree = layerLayout("main");
+    findById(tree, "panel").hidden = false;
+    findById(tree, "panel-body").active = "changes";
+    return tree;
+  };
+  for (const [name, tree] of [["no layout", () => null], ["no board layer", withoutLayer], ["the tab's content", () => layerLayout("main")], ["Changes shown", panelOn]]) {
+    const copy = (await tabBar({ tree })).render();
+    const theirs = (await tabBar({ Tabs: herdrs, tree })).render();
+    assert.deepEqual(without(drawn(copy), ["tab-buttons"]), without(drawn(theirs), ["panel-files", "panel-changes"]), name);
+    for (const id of ["files", "changes"]) assert.deepEqual(panelLook(byId(copy, `button-${id}`)), panelLook(byId(theirs, `panel-${id}`)), `${name}: ${id}`);
+  }
+  const copy = await tabBar({ tree: () => layerLayout("board") });
+  const theirs = await tabBar({ Tabs: herdrs, tree: () => layerLayout("board") });
+  assert.notDeepEqual(without(drawn(copy.render()), ["tab-buttons"]), without(drawn(theirs.render()), ["panel-files", "panel-changes"]), "the board shows");
+});
+
+// The lines of `a` and `b` that differ, in order, as ["-", line of a] and
+// ["+", line of b], from their longest common run of lines.
+function lineDiff(a, b) {
+  const common = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) common[i][j] = a[i] === b[j] ? common[i + 1][j + 1] + 1 : Math.max(common[i + 1][j], common[i][j + 1]);
+  }
+  const out = [];
+  let i = 0, j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) i++, j++;
+    else if (i < a.length && (j === b.length || common[i + 1][j] >= common[i][j + 1])) out.push(["-", a[i++]]);
+    else out.push(["+", b[j++]]);
+  }
+  return out;
+}
+
+// What the tab bar changes in herdr's tabs mod besides its marked blocks
+// (upstream, layer, board, buttons): a port applies these to herdr's new
+// main.js.
+const BAR_LINES = [
+  ["-", "import { h_flex, ScrollHandle } from \"gpui-base\";"],
+  ["-", "import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from \"herdr\";"],
+  ["+", "import { h_flex, v_flex, ScrollHandle } from \"gpui-base\";"],
+  ["+", "import { appHome, checking, closeOverlay, exec, focused, notify, props, readTextFile, setShared, writeTextFile, spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from \"herdr\";"],
+  ["-", "  init() {"],
+  ["+", "  init(_props, cx) {"],
+  ["+", "    compareWithHerdr(cx);"],
+  ["+", "    startButtons(this, cx);"],
+  ["+", "    if (this.menu) return renderMenu(this);"],
+  ["+", "    const boardShown = Boolean(boardLayer(layout())?.shown);"],
+  ["+", "      const marked = c.active && !boardShown;"],
+  ["-", "        .border(1).border_color(c.active ? t.border : t.chrome).bg(c.active ? t.raised : t.chrome).text_color(c.active ? t.foreground : t.muted)"],
+  ["+", "        .border(1).border_color(marked ? t.border : t.chrome).bg(marked ? t.raised : t.chrome).text_color(marked ? t.foreground : t.muted)"],
+  ["-", "        .on_mouse_down(\"left\", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run(\"tab.rename\", { id: c.id }); })"],
+  ["-", "        .on_mouse_up(\"left\", () => {"],
+  ["+", "        .on_mouse_down(\"left\", (e, cx) => { cx.stop_propagation(); this.pressed = { tab: i, at: Date.now(), point: e.position }; if (e.click_count === 2) run(\"tab.rename\", { id: c.id }); })"],
+  ["+", "        .on_mouse_up(\"left\", (e) => {"],
+  ["-", "          if (from !== null && from !== i) run(\"tab.move\", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });"],
+  ["+", "          if (from?.tab !== undefined && from.tab !== i && dragged(from, e)) run(\"tab.move\", { id: shown[from.tab].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });"],
+  ["-", "        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down(\"left\", stop).on_click((_e, cx) => { cx.stop_propagation(); run(\"tab.close\", { id: c.id }); }).child(svg(\"mods/pane/close.svg\").size(12))));"],
+  ["+", "        .when(marked, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down(\"left\", stop).on_click((_e, cx) => { cx.stop_propagation(); run(\"tab.close\", { id: c.id }); }).child(svg(\"mods/pane/close.svg\").size(12))));"],
+  ["-", "    this.syncPanel(space, panel, body, enabled);"],
+  ["-", "    const panelButton = (id, label, icon) => {"],
+  ["-", "      const on = panel && !panel.hidden && body?.active === id;"],
+  ["-", "      return h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)"],
+  ["-", "        .text_size(12).bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted)"],
+  ["-", "        .hover(s => s.bg(t.hover)).on_mouse_down(\"left\", stop)"],
+  ["-", "        .on_click(() => {"],
+  ["-", "          if (on) run(\"layout.hide\", { id: \"panel\" });"],
+  ["-", "          else { run(\"layout.select\", { stack: \"panel-body\", child: id }); run(\"layout.show\", { id: \"panel\" }); }"],
+  ["-", "        }).child(svg(icon).size(14)).child(label);"],
+  ["-", "    };"],
+  ["+", "    const buttons = buttonGroup(this, { t, panel, body, enabled, reserved: lightsPadding + (w?.buttons ? 87 : 0) });"],
+  ["+", "    this.syncPanel(space, panel, body, [...enabled, ...buttons.panels]);"],
+  ["+", "      .id(\"tab-bar\").on_size_change((size, cx) => { if (trackWidth(this, size)) cx.notify(); })"],
+  ["-", "      .when(enabled.includes(\"files\"), el => el.child(panelButton(\"files\", \"Files\", \"mods/files/file.svg\")))"],
+  ["-", "      .when(enabled.includes(\"changes\"), el => el.child(panelButton(\"changes\", \"Changes\", \"mods/changes/changes.svg\")))"],
+  ["+", "      .child(buttons.element)"],
+];
+
+test("the tab bar is herdr's tabs mod as upstream/main.js holds it, with its lines and its four marked blocks alone, and its mod.json names herdr's tabs mod and a version as what it is cloned from", () => {
+  const copy = readFileSync(join(tabsDir, "main.js"), "utf8");
+  const blocks = ["upstream", "layer", "board", "buttons"].map((name) => markedCopy(join(tabsDir, "main.js"), name));
+  assert.ok(blocks.every(Boolean), "the upstream, layer, board and buttons blocks");
+  const rest = blocks.reduce((text, block) => text.replace(`${block}// ---- end ${block.match(/^\/\/ ---- ([^:]+):/)[1]} ----\n\n`, ""), copy);
+  assert.equal(rest.match(/^\/\/ ---- /gm), null, "no other marked block");
+  assert.deepEqual(lineDiff(readFileSync(tabsBase, "utf8").split("\n"), rest.split("\n")), BAR_LINES);
+  const { name, version } = JSON.parse(readFileSync(join(tabsDir, "mod.json"), "utf8")).cloned_from;
+  assert.equal(name, "tabs");
+  assert.ok(typeof version === "string" && version.trim() !== "", `a version: ${version}`);
+});
+
+const UPSTREAM_NOTICE = [["herdr hat seinen Tab-Mod geändert", "Die eigene Kopie (mods/tab-bar) nachziehen: README, „herdr app“.", "warning"]];
+const notices = (host) => host.notes.map((n) => [n.title, n.body, n.level]);
+
+async function warnLines(fn) {
+  const lines = [];
+  const warn = console.warn;
+  console.warn = (...args) => lines.push(args.join(" "));
+  try {
+    await fn();
+  } finally {
+    console.warn = warn;
+  }
+  return lines;
+}
+
+test("UI: at start the tab bar says in German when herdr's tabs mod is no longer its base, once a start, and nothing while it is", async () => {
+  const base = readFileSync(tabsBase, "utf8");
+  const host = tabsHost();
+  await tabBar({ host });
+  assert.deepEqual(host.notes, [], "herdr's is the base");
+  const Tabs = await tabsModule();
+  const changed = fakeHost();
+  changed.files = { [SHIPPED_TABS]: `${base}// herdr's next version\n`, [TABS_BASE]: base };
+  await tabBar({ Tabs, host: changed });
+  assert.deepEqual(notices(changed), UPSTREAM_NOTICE, "herdr's changed");
+  await tabBar({ Tabs, host: changed });
+  assert.deepEqual(notices(changed), UPSTREAM_NOTICE, "a second window of the same start");
+  const next = fakeHost();
+  next.files = changed.files;
+  await tabBar({ host: next });
+  assert.deepEqual(notices(next), UPSTREAM_NOTICE, "the next start");
+});
+
+const SHIPPED_MISSING = ["herdr hat keinen Tab-Mod mehr unter mods/tabs", "Die eigene Kopie (mods/tab-bar) prüfen: README, „herdr app“.", "warning"];
+const BASE_MISSING = ["Der eigenen Kopie (mods/tab-bar) fehlt ihre Basis", "Ohne upstream/main.js vergleicht sie herdrs Tab-Mod nicht: README, „herdr app“.", "warning"];
+
+test("UI: at start the tab bar says in German when herdr's tabs mod or its own base is missing, and writes no warning to the log", async () => {
+  const base = readFileSync(tabsBase, "utf8");
+  for (const [name, files, said] of [
+    ["herdr's missing", { [TABS_BASE]: base }, [SHIPPED_MISSING]],
+    ["the base missing", { [SHIPPED_TABS]: `${base}// next\n` }, [BASE_MISSING]],
+    ["both missing", {}, [SHIPPED_MISSING, BASE_MISSING]],
+  ]) {
+    const host = fakeHost();
+    host.files = files;
+    const lines = await warnLines(() => tabBar({ host }));
+    assert.deepEqual([lines, notices(host)], [[], said], name);
+  }
+});
+
+test("UI: a read the tab bar's comparison with herdr's tabs mod cannot make says so in herdr's log as a warning and shows no notice for it", async () => {
+  const base = readFileSync(tabsBase, "utf8");
+  for (const [name, files, fails, line, said] of [
+    ["herdr's failed", { [TABS_BASE]: base }, SHIPPED_TABS, "tab-bar: cannot compare with herdr's tabs mod: tabs/main.js: read broke", []],
+    ["the base failed", { [SHIPPED_TABS]: `${base}// next\n` }, TABS_BASE, "tab-bar: cannot compare with herdr's tabs mod: tab-bar/upstream/main.js: read broke", []],
+    ["herdr's failed, the base missing", {}, SHIPPED_TABS, "tab-bar: cannot compare with herdr's tabs mod: tabs/main.js: read broke", [BASE_MISSING]],
+  ]) {
+    const host = fakeHost();
+    host.files = files;
+    const read = host.readTextFile;
+    host.readTextFile = async (path) => {
+      if (path === fails) throw new Error("read broke");
+      return read(path);
+    };
+    const lines = await warnLines(() => tabBar({ host }));
+    assert.deepEqual([lines, notices(host)], [[line], said], name);
+  }
+});
+
+test("UI: under herdr-app check the tab bar compares nothing, looks for no mods and reads no settings", async () => {
+  const host = fakeHost();
+  const reads = [];
+  host.readTextFile = async (path) => (reads.push(path), null);
+  host.checking = () => true;
+  const lines = await warnLines(() => tabBar({ host }));
+  assert.deepEqual([reads, host.execs, lines, host.notes], [[], [], [], []]);
+});
+
+// ---- The buttons (mods/tab-bar/, its buttons block) ----
+
+const SETTINGS_FILE = "/fake-home/tab-bar/settings.json";
+const NOT_SAVED = "Tab-Leiste: Anordnung nicht gespeichert";
+const UNUSABLE = "Tab-Leiste: Einstellungen unbrauchbar";
+// A long press that moved far enough to be a drag, in ms and px.
+const DRAG = { ms: 500, dx: 40 };
+
+function withMods(host, mods) {
+  for (const [name, button] of Object.entries(mods)) {
+    host.files[`/fake-home/mods/${name}/mod.json`] = JSON.stringify(button === undefined ? { place: "none" } : { place: "none", button });
+  }
+  return host;
+}
+
+// alpha and beta declare a button, plain none.
+function buttonsHost() {
+  const host = withMods(tabsHost(), {
+    alpha: { label: "Zeta", icon: "z.svg", order: 50, action: "open" },
+    beta: { label: "Beta", icon: "b.svg", action: { command: "tab.new", args: { name: "x" } } },
+    plain: undefined,
+  });
+  host.files["/fake-home/mods/alpha/z.svg"] = "<svg/>";
+  host.files["/fake-home/mods/beta/b.svg"] = "<svg/>";
+  return host;
+}
+
+// localStorage outlives a test: a panel an earlier one left open is not restored here.
+async function buttonsBar({ host = buttonsHost(), tree = () => null } = {}) {
+  localStorage.removeItem("panels");
+  const bar = await tabBar({ host, tree });
+  bar.render();
+  host.runs.splice(0);
+  return bar;
+}
+
+const buttonIds = (bar) => byId(bar, "tab-buttons").kids.map((k) => k.with.id[0]);
+const handlerOf = (el, kind, button = "left") => el.calls.find((c) => c[0] === kind && c[1] === button)?.[2];
+const clickOf = (el) => el.calls.find((c) => c[0] === "on_click")?.[1];
+const shows = (el) => el.kids.map((k) => (typeof k === "string" ? k : k.with.path?.[0] ?? k.kids[0]));
+const savedSettings = (host) => JSON.parse(host.files[SETTINGS_FILE]);
+
+// A left press on `from` and, `ms` later and `dx` px further right, its
+// release on `to` at `x` of its 100 px width; the release then reaches the
+// bar, as herdr passes it up.
+async function gesture(render, from, to, { ms = 0, dx = 0, x = 10 } = {}) {
+  let now = 1_000_000;
+  const realNow = Date.now;
+  Date.now = () => now;
+  try {
+    const cx = fakeCx();
+    handlerOf(byId(render(), from), "on_mouse_down")({ button: "left", click_count: 1, position: { x: 100, y: 10 } }, cx);
+    now += ms;
+    const bar = render();
+    const up = { button: "left", click_count: 1, position: { x: 100 + dx, y: 10 }, local_position: { x, y: 5 }, bounds: { x: 0, y: 0, width: 100, height: 26 } };
+    handlerOf(byId(bar, to), "on_mouse_up")(up, cx);
+    handlerOf(bar, "on_mouse_up")(up, cx);
+  } finally {
+    Date.now = realNow;
+  }
+  await settle();
+}
+
+test("UI: the tab bar shows Files, Changes and Board, then a button per mod whose mod.json declares one, by order and label, then ⋮; a declaration it cannot use is said in a warning and gets no button", async () => {
+  const host = withMods(buttonsHost(), {
+    broken: { label: "B", action: "sideways" },
+    nolabel: { action: "open" },
+    lasso: { label: "Lasso's own", action: "open" },
+    "tab-bar": { label: "Me", action: "open" },
+  });
+  const { render } = await buttonsBar({ host });
+  assert.deepEqual(buttonIds(render()), ["button-files", "button-changes", "board-open", "button-alpha", "button-beta", "buttons-more"]);
+  assert.deepEqual(["button-files", "button-changes", "board-open", "button-alpha", "button-beta"].map((id) => shows(byId(render(), id))), [
+    ["mods/files/file.svg", "Files"], ["mods/changes/changes.svg", "Changes"], ["mods/tab-bar/board.svg", "Board"], ["mods/alpha/z.svg", "Zeta"], ["mods/beta/b.svg", "Beta"],
+  ]);
+  assert.deepEqual(notices(host), [["Tab-Leiste: Knopf eines Mods nicht gezeigt", [
+    'mods/broken/mod.json, "button": "action" ist weder "panel" noch "open" noch { "command", "args" }',
+    'mods/nolabel/mod.json, "button": "label" fehlt',
+  ].join("\n"), "warning"]]);
+  host.sharedValues["workspace.panels"] = ["changes"];
+  assert.deepEqual(buttonIds(render()), ["button-changes", "board-open", "button-alpha", "button-beta", "buttons-more"], "Files left out where the welcome left it out");
+});
+
+test("UI: a click on a button runs its action: Files and Changes show or hide their panel, open opens the mod, a command runs with its args, panel shows the mod's block in the side panel or says there is none", async () => {
+  const host = withMods(buttonsHost(), { side: { label: "Side", action: "panel" }, lost: { label: "Lost", action: "panel" } });
+  const tree = layerLayout("main");
+  findById(tree, "panel-body").children.push({ id: "side-block", type: "block", content: { mod: "side" } });
+  const { render } = await buttonsBar({ host, tree: () => tree });
+  await gesture(render, "button-files", "button-files");
+  assert.deepEqual(host.runs.splice(0), [["layout.select", { stack: "panel-body", child: "files" }], ["layout.show", { id: "panel" }]]);
+  findById(tree, "panel").hidden = false;
+  findById(tree, "panel-body").active = "files";
+  await gesture(render, "button-files", "button-files");
+  assert.deepEqual(host.runs.splice(0), [["layout.hide", { id: "panel" }]], "Files again hides it");
+  await gesture(render, "button-alpha", "button-alpha");
+  assert.deepEqual(host.runs.splice(0), [["mod.open", { name: "alpha" }]]);
+  await gesture(render, "button-beta", "button-beta");
+  assert.deepEqual(host.runs.splice(0), [["tab.new", { name: "x" }]]);
+  await gesture(render, "button-side", "button-side");
+  assert.deepEqual(host.runs.splice(0), [["layout.select", { stack: "panel-body", child: "side-block" }], ["layout.show", { id: "panel" }]]);
+  assert.deepEqual(host.notes, []);
+  await gesture(render, "button-lost", "button-lost");
+  assert.deepEqual(host.runs.splice(0), []);
+  assert.deepEqual(notices(host), [["Kein Platz für „Lost“ im Seitenpanel", "Im Stack panel-body des Layouts zeigt kein Block den Mod lost.", "error"]]);
+});
+
+test("UI: a button shows the count shared('mod-badges') holds for it, 99+ above 99, and none at 0 or for what is no number", async () => {
+  const { host, render } = await buttonsBar();
+  const badge = (id) => byId(render(), id).kids[2]?.kids[0] ?? null;
+  host.sharedValues["mod-badges"] = { files: 3, lasso: 120, beta: 0, alpha: "5" };
+  assert.deepEqual(["button-files", "board-open", "button-beta", "button-alpha", "button-changes"].map(badge), ["3", "99+", null, null, null]);
+  host.sharedValues["mod-badges"] = { files: 0 };
+  assert.equal(badge("button-files"), null);
+});
+
+test("UI: a button dragged onto another lands before or after it, by the half it is dropped on, and the order is written to the settings file and shared", async () => {
+  const { host, render } = await buttonsBar();
+  await gesture(render, "button-beta", "button-files", { ...DRAG, x: 10 });
+  assert.deepEqual(host.writes.map((w) => [w.path, w.expected]), [[SETTINGS_FILE, null]]);
+  assert.deepEqual(savedSettings(host), { order: ["beta", "files", "changes", "lasso", "alpha"], hidden: [] });
+  assert.equal(host.sharedValues["tab-bar.settings"].text, host.files[SETTINGS_FILE]);
+  assert.deepEqual(buttonIds(render()), ["button-beta", "button-files", "button-changes", "board-open", "button-alpha", "buttons-more"]);
+  const before = host.files[SETTINGS_FILE];
+  await gesture(render, "button-files", "button-alpha", { ...DRAG, x: 90 });
+  assert.equal(host.writes.at(-1).expected, before);
+  assert.deepEqual(savedSettings(host).order, ["beta", "changes", "lasso", "alpha", "files"]);
+  assert.match(host.files[SETTINGS_FILE], /^\{\n {2}"order": \[\n/, "indented by two, by hand to edit");
+  assert.deepEqual(host.notes, []);
+});
+
+test("UI: a button dropped on ⋮ is hidden; a click on ⋮ opens the menu with the hidden buttons; a click there runs one, its pin brings it back to the front", async () => {
+  const { host, render } = await buttonsBar();
+  await gesture(render, "button-changes", "buttons-more", DRAG);
+  assert.deepEqual(savedSettings(host), { hidden: ["changes"] });
+  assert.deepEqual(buttonIds(render()), ["button-files", "board-open", "button-alpha", "button-beta", "buttons-more"]);
+  await gesture(render, "buttons-more", "buttons-more");
+  const spec = host.overlays.at(-1);
+  assert.deepEqual([spec.mod, spec.kind, spec.props.menu.buttons.map((b) => b.id)], ["tab-bar", "popup", ["changes"]]);
+
+  host.propsValue = { ...spec.props, overlay: "overlay-1" };
+  const menu = await tabBar({ host });
+  const shown = menu.render();
+  assert.deepEqual(shows(byId(shown, "menu-changes")).slice(0, 1), ["mods/changes/changes.svg"]);
+  clickOf(byId(shown, "menu-changes"))({}, fakeCx());
+  assert.deepEqual([host.closed.splice(0), host.runs.splice(0)], [["overlay-1"], [["layout.select", { stack: "panel-body", child: "changes" }], ["layout.show", { id: "panel" }]]], "a click runs it and closes the menu");
+  // Closing a copy cancels its pending calls (AGENTS.md, "The herdr module").
+  const { readTextFile, writeTextFile } = host;
+  const unlessClosed = (call) => (...args) => (host.closed.length ? Promise.reject(new Error("cancelled")) : call(...args));
+  Object.assign(host, { readTextFile: unlessClosed(readTextFile), writeTextFile: unlessClosed(writeTextFile) });
+  clickOf(byId(shown, "pin-changes"))({}, fakeCx());
+  await settle();
+  Object.assign(host, { readTextFile, writeTextFile });
+  assert.deepEqual(savedSettings(host), { hidden: [], order: ["changes", "files", "lasso", "alpha", "beta"] });
+  assert.deepEqual(host.closed, ["overlay-1"], "closed once written");
+  host.propsValue = {};
+  assert.deepEqual(buttonIds(render()), ["button-changes", "button-files", "board-open", "button-alpha", "button-beta", "buttons-more"], "the bar follows the menu's write");
+  assert.deepEqual(host.notes, []);
+});
+
+test("UI: buttons that do not fit beside the tabs go into the ⋮ menu, in px at the window's zoom", async () => {
+  const { host, render } = await buttonsBar();
+  const resize = (width) => render().calls.find((c) => c[0] === "on_size_change")[1]({ width, height: 42 }, fakeCx());
+  resize(1000);
+  assert.deepEqual(buttonIds(render()), ["button-files", "button-changes", "board-open", "button-alpha", "button-beta", "buttons-more"]);
+  resize(600);
+  assert.deepEqual(buttonIds(render()), ["button-files", "button-changes", "board-open", "button-alpha", "buttons-more"]);
+  host.settings = () => ({ zoom: 2 });
+  resize(1000);
+  assert.deepEqual(buttonIds(render()), ["button-files", "button-changes", "buttons-more"]);
+  await gesture(render, "buttons-more", "buttons-more");
+  assert.deepEqual(host.overlays.at(-1).props.menu.buttons.map((b) => b.id), ["lasso", "alpha", "beta"]);
+});
+
+test("UI: without a settings file the buttons keep their default order and nothing is said; a broken one is said, its defaults hold and it is never written", async () => {
+  const quiet = await buttonsBar();
+  assert.deepEqual([buttonIds(quiet.render()), quiet.host.notes], [["button-files", "button-changes", "board-open", "button-alpha", "button-beta", "buttons-more"], []]);
+  for (const [text, problem] of [
+    ["{", "kein gültiges JSON"],
+    ["[]", "kein JSON-Objekt"],
+    ['{"order": "files"}', '"order" ist keine Liste von Knopf-Namen'],
+    ['{"hidden": [1]}', '"hidden" ist keine Liste von Knopf-Namen'],
+    ['{"hiden": []}', 'unbekannter Schlüssel "hiden"'],
+    ['{"buttons": []}', '"buttons" ist kein Objekt'],
+    ['{"buttons": {"files": {"label": 3}}}', '"buttons"."files"."label" ist kein Text'],
+    ['{"buttons": {"files": {"color": "red"}}}', '"buttons"."files": unbekannter Schlüssel "color"'],
+  ]) {
+    const host = buttonsHost();
+    host.files[SETTINGS_FILE] = text;
+    const { render } = await buttonsBar({ host });
+    assert.deepEqual(buttonIds(render()), ["button-files", "button-changes", "board-open", "button-alpha", "button-beta", "buttons-more"], text);
+    assert.equal(host.notes.length, 1, text);
+    assert.equal(host.notes[0].title, UNUSABLE, text);
+    assert.ok(host.notes[0].body.startsWith(`${SETTINGS_FILE}: ${problem}`), `${text}: ${host.notes[0].body}`);
+    await gesture(render, "button-beta", "button-files", DRAG);
+    assert.deepEqual([host.writes, host.files[SETTINGS_FILE]], [[], text], text);
+    assert.equal(host.notes[1].title, NOT_SAVED, text);
+    assert.ok(host.notes[1].body.startsWith(`${SETTINGS_FILE}: ${problem}`), text);
+  }
+});
+
+test("UI: a drag after a hand edit of the settings file keeps the edit and writes over what the file holds, read again when it changes under the write; a write that keeps failing is said", async () => {
+  const host = buttonsHost();
+  host.files[SETTINGS_FILE] = '{\n  "order": ["changes"]\n}\n';
+  const { render } = await buttonsBar({ host });
+  assert.deepEqual(buttonIds(render())[0], "button-changes", "read at start");
+  const edited = '{ "hidden": ["alpha"], "buttons": { "beta": { "label": "Bee" } } }';
+  host.files[SETTINGS_FILE] = edited;
+  await gesture(render, "button-beta", "button-files", DRAG);
+  assert.deepEqual(host.writes.map((w) => w.expected), [edited]);
+  assert.deepEqual(savedSettings(host), { hidden: ["alpha"], buttons: { beta: { label: "Bee" } }, order: ["beta", "files", "changes", "lasso", "alpha"] });
+  assert.deepEqual(buttonIds(render()), ["button-beta", "button-files", "button-changes", "board-open", "buttons-more"]);
+
+  const write = host.writeTextFile;
+  const meanwhile = '{ "hidden": ["lasso"] }';
+  let raced = false;
+  host.writeTextFile = async (path, text, expected) => {
+    if (!raced) {
+      raced = true;
+      host.files[SETTINGS_FILE] = meanwhile;
+    }
+    return write(path, text, expected);
+  };
+  await gesture(render, "button-files", "buttons-more", DRAG);
+  assert.deepEqual(host.writes.slice(1).map((w) => w.expected === meanwhile), [false, true], "refused, then over the file as it is now");
+  assert.deepEqual(savedSettings(host), { hidden: ["lasso", "files"] });
+  assert.deepEqual(host.notes, []);
+
+  const now = host.files[SETTINGS_FILE];
+  host.writeTextFile = async () => {
+    throw new Error("disk full");
+  };
+  await gesture(render, "button-alpha", "buttons-more", DRAG);
+  assert.equal(host.files[SETTINGS_FILE], now);
+  assert.deepEqual(notices(host), [[NOT_SAVED, `${SETTINGS_FILE}: disk full`, "error"]]);
+});
+
+test("UI: settings.json gives a button another label and icon, a path under the app's folder or one of herdr's program icons; an icon that is not there gives way to the declared one, then the default", async () => {
+  const host = withMods(buttonsHost(), { gamma: { label: "Gamma", icon: "missing.svg", action: "open" } });
+  host.files["/fake-home/icons/git.svg"] = "<svg/>";
+  host.files["/fake-home/mods/beta/pic.png"] = "png";
+  host.files[SETTINGS_FILE] = JSON.stringify({ buttons: {
+    files: { label: "Dateien", icon: "git" },
+    changes: { icon: "icons/nope.svg" },
+    lasso: { label: "Brett", icon: "/abs/board.svg" },
+    alpha: { icon: "mods/alpha/gone.svg" },
+    beta: { label: "Bee", icon: "mods/beta/pic.png" },
+    gamma: { icon: "../outside.svg" },
+  } });
+  const { render } = await buttonsBar({ host });
+  assert.deepEqual(["button-files", "button-changes", "board-open", "button-alpha", "button-beta", "button-gamma"].map((id) => shows(byId(render(), id))), [
+    ["icons/git.svg", "Dateien"],
+    ["mods/changes/changes.svg", "Changes"],
+    ["mods/tab-bar/board.svg", "Brett"],
+    ["mods/alpha/z.svg", "Zeta"],
+    ["mods/beta/pic.png", "Bee"],
+    ["mods/tab-bar/mod.svg", "Gamma"],
+  ]);
+  assert.equal(byId(render(), "button-beta").kids[0].kind, "image", "a picture in its own colours");
+  assert.deepEqual([byId(render(), "board-open").with.tooltip, host.notes], [["Brett"], []]);
+});
+
+test("UI: a tab dragged onto another moves there with tab.move, at that tab's place", async () => {
+  const { host, render } = await buttonsBar();
+  host.spaceList[0].tabs.push({ id: "t3", name: "three", named: true, active: false });
+  await gesture(render, "tab-t1", "tab-t3", DRAG);
+  assert.deepEqual(host.runs.splice(0), [["tab.move", { id: "t1", index: 3 }]]);
+  await gesture(render, "tab-t3", "tab-t1", { ms: 500, dx: -40 });
+  assert.deepEqual(host.runs.splice(0), [["tab.move", { id: "t3", index: 1 }]]);
+});
+
+test("UI: a quick press or one that hardly moves is a click, never a drag, for tabs and buttons alike, and so is a press the bar never saw released", async () => {
+  const { host, render } = await buttonsBar();
+  for (const [name, gest] of [["quick", { ms: 100, dx: 40 }], ["still", { ms: 500, dx: 5 }], ["stale", { ms: 20000, dx: 40 }]]) {
+    await gesture(render, "tab-t1", "tab-t2", gest);
+    assert.deepEqual(host.runs.splice(0), [["tab.select", { id: "t2" }]], name);
+    await gesture(render, "button-beta", "button-files", gest);
+    assert.deepEqual([host.runs.splice(0), host.writes], [[], []], `${name}: a click that slipped off its button runs nothing`);
+  }
+});
