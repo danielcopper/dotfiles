@@ -262,7 +262,6 @@
   },
   "viewMode": "default",
   "alwaysThinkingEnabled": true,
-  "effortLevel": "xhigh",
   "modelSettings": {
     "claude-opus-5": {
       "effortLevel": "high"
