@@ -1,18 +1,26 @@
 #!/usr/bin/env bash
-# Global mise task: close out the branch of a merged pull request. Refuses,
-# changing nothing, unless pr-state reports the branch's PR merged and its
-# worktree has no uncommitted or untracked files. Then removes the worktree,
-# deletes the branch (-D: a squash merge never counts as merged for git), and
-# removes the worktree's <type> directory when empty, for a worktree in the
-# sibling <repo>.worktrees/ that directory too; .worktrees/ stays, it holds
-# the mise ceiling. For a branch <type>/<N>-<slug>, it then moves the issue's
-# working files ~/Memory/<repo>/<kind>-<N>[-<suffix>].md to
-# ~/Memory/<repo>/archive/<N>-<slug>/, each with a "Historical" line first
-# after its front matter.
+# Global mise task: close out the branch of a merged pull request.
+#
+# It refuses, changing nothing, when:
+#   - the path given is not a worktree of this repo, or has no branch checked out
+#   - the branch is checked out in the main checkout
+#   - pr-state cannot read the state of the branch's PR, or the PR is not merged
+#   - the local branch is not at the PR's head commit (commits not in the PR)
+#   - the worktree has uncommitted or untracked files
+#   - the archive already holds a working file of the same name
+# Otherwise it removes the worktree, deletes the branch, and removes the
+# worktree's <type> directory when empty, for a worktree in the sibling
+# <repo>.worktrees/ that directory too; .worktrees/ stays, it holds the mise
+# ceiling. For a branch <type>/<N>-<slug>, it then moves the issue's working
+# files ~/Memory/<repo>/<kind>-<N>[-<suffix>].md to
+# ~/Memory/<repo>/archive/<N>-<slug>/ through memory-archive, each with the
+# line "Historical — working notes for #N, merged <date>. …". When a step
+# fails, it names what is done and what is left; running it again with the
+# branch finishes the rest.
 #
 # Usage: mise run worktree-done <branch | absolute worktree path>
 #   run from any directory of the repo
-set -euo pipefail
+set -eEuo pipefail
 
 target="${1:?usage: mise run worktree-done <branch | absolute worktree path>}"
 
@@ -21,6 +29,7 @@ refuse() {
   exit 1
 }
 
+tasks="$(dirname "$(readlink -f "$0")")"
 orig="${MISE_ORIGINAL_CWD:-$PWD}"
 common_git="$(git -C "$orig" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" ||
   refuse "not inside a git repository (cwd: $orig)"
@@ -40,11 +49,16 @@ else
 fi
 [ "$wt" != "$repo_root" ] || refuse "$branch is checked out in the main checkout $repo_root"
 
-state="$(bash "$(dirname "$(readlink -f "$0")")/pr-state" "$repo_root" "$branch")" ||
-  refuse "could not read the state of the PR for $branch"
+state="$(bash "$tasks/pr-state" "$repo_root" "$branch")" || refuse "could not read the state of the PR for $branch"
 [[ $state == merged\ * ]] || refuse "the PR for $branch is $state, not merged"
-merged_on=${state#merged }
+read -r _ merged_on pr_head <<<"$state"
 
+local_head=""
+if git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch"; then
+  local_head="$(git -C "$repo_root" rev-parse "refs/heads/$branch")"
+  [ "$local_head" = "$pr_head" ] ||
+    refuse "$branch is at ${local_head:0:12}, the PR's head is ${pr_head:0:12}: commits not in the PR would be lost"
+fi
 if [ -n "$wt" ]; then
   [ -z "$(git -C "$wt" status --porcelain)" ] ||
     refuse "$wt has uncommitted or untracked files; commit or remove them, then run again"
@@ -58,12 +72,32 @@ if [[ $branch == */* && $rest =~ ^([0-9]+)-. ]]; then
   archive="$memory/archive/$rest"
   if [ -d "$memory" ]; then
     for file in "$memory"/*.md; do
-      [ -f "$file" ] && [[ ${file##*/} =~ ^[a-z]+(-[a-z]+)*-$n(-.+)?\.md$ ]] || continue
-      [ ! -e "$archive/${file##*/}" ] || refuse "$archive/${file##*/} already exists"
-      files+=("$file")
+      if [ -f "$file" ] && [[ ${file##*/} =~ ^[a-z]+(-[a-z]+)*-$n(-.+)?\.md$ ]]; then files+=("$file"); fi
     done
   fi
+  header="Historical — working notes for #$n, merged $merged_on. Not current."
+  header+=" What holds now: the issue, the PR body, docs/ and ADRs."
+  if [ ${#files[@]} -gt 0 ]; then
+    bash "$tasks/memory-archive" --check "$archive" "$header" "${files[@]}" || refuse "the archive is not free"
+  fi
 fi
+
+steps=()
+[ -z "$wt" ] || steps+=("remove the worktree $wt")
+[ -z "$local_head" ] || steps+=("delete the branch $branch")
+[ ${#files[@]} = 0 ] || steps+=("archive ${#files[@]} working files of #$n")
+done_steps=0
+failed() {
+  local done_text="nothing" left_text
+  if [ "$done_steps" -gt 0 ]; then
+    done_text="$(printf '%s, ' "${steps[@]:0:done_steps}")"
+    done_text=${done_text%, }
+  fi
+  left_text="$(printf '%s, ' "${steps[@]:done_steps}")"
+  echo "worktree-done: could not ${steps[$done_steps]}; done: $done_text; left: ${left_text%, };" \
+    "run \`mise run worktree-done $branch\` again for the rest" >&2
+}
+trap failed ERR
 
 if [ -n "$wt" ]; then
   git -C "$repo_root" worktree remove "$wt"
@@ -75,10 +109,15 @@ if [ -n "$wt" ]; then
   elif [[ $parent == "$sibling/"* ]]; then
     rmdir --ignore-fail-on-non-empty "$parent" "$sibling"
   fi
+  done_steps=$((done_steps + 1))
+else
+  echo "no worktree has $branch checked out; none removed"
 fi
-if git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch"; then
+if [ -n "$local_head" ]; then
+  # -D: after a squash merge git never counts the branch as merged.
   git -C "$repo_root" branch -q -D "$branch"
   echo "deleted branch $branch"
+  done_steps=$((done_steps + 1))
 fi
 
 [ -n "$archive" ] || exit 0
@@ -86,24 +125,4 @@ if [ ${#files[@]} = 0 ]; then
   echo "no working files of #$n in ~/Memory/$repo"
   exit 0
 fi
-header="Historical — working notes for #$n, merged $merged_on. Not current. What holds now: the issue, the PR body, docs/ and ADRs."
-mkdir -p "$archive"
-for file in "${files[@]}"; do
-  dest="$archive/${file##*/}"
-  awk -v header="$header" '
-    { line[NR] = $0 }
-    END {
-      start = 1
-      if (line[1] == "---") for (i = 2; i <= NR; i++) if (line[i] == "---") { fm_end = i; break }
-      if (fm_end) { for (i = 1; i <= fm_end; i++) print line[i]; print ""; start = fm_end + 1 }
-      print header
-      while (start <= NR && line[start] == "") start++
-      if (start <= NR) print ""
-      for (i = start; i <= NR; i++) print line[i]
-    }' "$file" >"$dest.tmp"
-  mv "$dest.tmp" "$dest"
-  rm "$file"
-done
-noun="files"
-[ ${#files[@]} != 1 ] || noun="file"
-echo "archived ${#files[@]} working $noun of #$n to ~/Memory/$repo/archive/$rest/"
+bash "$tasks/memory-archive" "$archive" "$header" "${files[@]}"

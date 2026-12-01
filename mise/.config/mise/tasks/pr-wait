@@ -7,7 +7,7 @@
 #      $MAX_FAILURES checks in a row failed later on
 #   2  closed without a merge
 #   3  timed out, the PR still open
-# The state check is pr-state's (GitHub or Azure DevOps, from the remote origin).
+# The state check is pr-state's.
 #
 # Usage: mise run pr-wait <pr> [--interval <seconds>] [--timeout <seconds>]
 #   pr: the PR number, or its source branch; run from any directory of the repo
@@ -17,9 +17,10 @@ set -euo pipefail
 
 MAX_FAILURES=6
 
-finish() { # finish <exit code> <line>
-  echo "pr-wait: $2"
-  exit "$1"
+finish() {
+  local code=$1 line=$2
+  echo "pr-wait: $line"
+  exit "$code"
 }
 
 pr="" interval=300 timeout=604800

@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+#MISE hide=true
+# Global mise task: move memory notes into an archive directory, each with a
+# header line first after its front matter (first of all without one), and
+# print one line naming the count and the directory. Refuses, moving nothing,
+# when a file is missing or the archive already holds one of the same name;
+# with --check it only runs those checks.
+#
+# Usage: ~/.config/mise/tasks/memory-archive [--check] <archive dir> <header line> <file>...
+set -euo pipefail
+
+check_only=false
+if [ "${1:-}" = --check ]; then
+  check_only=true
+  shift
+fi
+[ $# -ge 3 ] || {
+  echo "usage: memory-archive [--check] <archive dir> <header line> <file>..." >&2
+  exit 1
+}
+archive=${1%/}
+header=$2
+shift 2
+
+for file in "$@"; do
+  [ -f "$file" ] || { echo "memory-archive: no such file: $file; nothing moved" >&2; exit 1; }
+  [ ! -e "$archive/${file##*/}" ] ||
+    { echo "memory-archive: $archive/${file##*/} already exists; nothing moved" >&2; exit 1; }
+done
+! $check_only || exit 0
+
+mkdir -p "$archive"
+for file in "$@"; do
+  dest="$archive/${file##*/}"
+  awk -v header="$header" '
+    { line[NR] = $0 }
+    END {
+      start = 1
+      if (line[1] == "---") for (i = 2; i <= NR; i++) if (line[i] == "---") { fm_end = i; break }
+      if (fm_end) { for (i = 1; i <= fm_end; i++) print line[i]; print ""; start = fm_end + 1 }
+      print header
+      while (start <= NR && line[start] == "") start++
+      if (start <= NR) print ""
+      for (i = start; i <= NR; i++) print line[i]
+    }' "$file" >"$dest.tmp"
+  mv "$dest.tmp" "$dest"
+  rm "$file"
+done
+noun="files"
+[ $# != 1 ] || noun="file"
+shown=$archive
+[[ $shown != "$HOME"/* ]] || shown="~${shown#"$HOME"}"
+echo "archived $# $noun to $shown/"

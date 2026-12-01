@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 #MISE hide=true
 # Global mise task: print the state of one pull request as one line, "open",
-# "closed" (without a merge) or "merged <YYYY-MM-DD>" (the local date of the
-# merge); exit 1 with the cause on stderr when the state cannot be read. The
-# platform comes from the URL of the remote origin: github.com → gh,
-# dev.azure.com or visualstudio.com → az. pr-wait and worktree-done run it.
+# "closed" (without a merge) or "merged <YYYY-MM-DD> <head commit>" (the local
+# date of the merge and the PR's last source commit); exit 1 with the cause on
+# stderr when the state cannot be read. The platform comes from the URL of the
+# remote origin: github.com → gh, on the repo origin names; dev.azure.com or
+# visualstudio.com → az, on the repo az detects from the directory.
 #
 # Usage: ~/.config/mise/tasks/pr-state <dir> <pr>   (dir: any directory of the
 #        repo; pr: the PR number, or its source branch)
@@ -23,32 +24,41 @@ url="$(git -C "$dir" remote get-url origin 2>/dev/null)" || die "no remote origi
 cd "$dir"
 case "$url" in
   *github.com[:/]*)
-    line="$(gh pr view "$pr" --json state,mergedAt --jq '.state + " " + (.mergedAt // "")')" ||
-      die "gh pr view $pr failed"
-    read -r state merged_at <<<"$line"
+    repo="${url#*github.com[:/]}"
+    repo="${repo%/}"
+    repo="${repo%.git}"
+    # -R: in a fork checkout gh would otherwise ask the upstream repo.
+    fields="$(gh pr view "$pr" -R "$repo" --json state,headRefOid,mergedAt \
+      --jq '.state, .headRefOid, (.mergedAt // "")')" || die "gh pr view $pr failed"
+    mapfile -t field <<<"$fields"
+    state=${field[0]:-} head=${field[1]:-} merged_at=${field[2]:-}
     case "$state" in
       MERGED) state=merged ;;
       CLOSED) state=closed ;;
       OPEN) state=open ;;
-      *) die "gh pr view $pr: unknown state: $line" ;;
+      *) die "gh pr view $pr: unknown state: $state" ;;
     esac
     ;;
   *dev.azure.com[:/]* | *.visualstudio.com[:/]*)
+    # JSON, not -o tsv: az's tsv writes each element of a top-level list as a row of its own.
     if [[ $pr =~ ^[0-9]+$ ]]; then
-      line="$(az repos pr show --id "$pr" --query '[status, closedDate]' -o tsv)" || die "az repos pr show --id $pr failed"
+      json="$(az repos pr show --id "$pr" -o json)" || die "az repos pr show --id $pr failed"
     else
       # A branch can carry several PRs, an abandoned one before the one that was completed.
-      line="$(az repos pr list --source-branch "$pr" --status all \
-        --query 'sort_by(@, &creationDate)[-1].[status, closedDate]' -o tsv)" ||
+      json="$(az repos pr list --source-branch "$pr" --status all -o json)" ||
         die "az repos pr list --source-branch $pr failed"
-      [ -n "$line" ] || die "no pull request with source branch $pr"
+      json="$(jq 'sort_by(.creationDate) | last' <<<"$json")" || die "az repos pr list: unreadable output"
+      [ "$json" != null ] || die "no pull request with source branch $pr"
     fi
-    read -r state merged_at <<<"$line"
+    fields="$(jq -r '.status, (.lastMergeSourceCommit.commitId // ""), (.closedDate // "")' <<<"$json")" ||
+      die "az: PR $pr: unreadable output"
+    mapfile -t field <<<"$fields"
+    state=${field[0]:-} head=${field[1]:-} merged_at=${field[2]:-}
     case "$state" in
       completed) state=merged ;;
       abandoned) state=closed ;;
       active) state=open ;;
-      *) die "az: PR $pr: unknown status: $line" ;;
+      *) die "az: PR $pr: unknown status: $state" ;;
     esac
     ;;
   *) die "origin is neither GitHub nor Azure DevOps: $url" ;;
@@ -56,8 +66,9 @@ esac
 
 if [ "$state" = merged ]; then
   [ -n "${merged_at:-}" ] || die "PR $pr is merged, but without a merge date"
+  [ -n "${head:-}" ] || die "PR $pr is merged, but without a head commit"
   day="$(date -d "$merged_at" +%F)" || die "PR $pr: unreadable merge date: $merged_at"
-  echo "merged $day"
+  echo "merged $day $head"
 else
   echo "$state"
 fi
