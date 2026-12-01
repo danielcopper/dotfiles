@@ -1,50 +1,78 @@
 ---
 name: epic
-description: "Work through an epic's sub-issues as an assembly line — align once on all issues, then run each through the implement pipeline and hand its PR to the owner. Argument: the epic issue number."
+description: "Put an epic's sub-issues, or the open issues on a topic, in order with the owner — what waits on what, what runs in parallel, and why — and on a later call show what is done, next and unblocked. Never implements. Argument: the epic issue number, or a topic."
 disable-model-invocation: true
 ---
 
-Run an epic's open sub-issues to completion, one at a time. The per-issue pipeline is the `implement` skill's — read `~/.claude/skills/implement/SKILL.md`, its `dispatch.md` and `~/.claude/repo-config.md` now; this skill only adds the epic-level protocol around it.
+A guidance session above `/implement`: it orders a set of issues with the owner, keeps that order, and names the issue
+that is next. It never implements; the owner starts each `/implement <N>` himself.
 
-## 1. Load
+The **set** is the epic's sub-issues (`/epic <N>`) or the repo's open issues on a topic (`/epic <text>`). The **note**
+is `~/Memory/<repo>/epic-<slug>.md`, `<slug>` from the epic's title or the topic and `<repo>` as
+[`~/.claude/repo-config.md`](../../repo-config.md) defines it. When a note for this epic or topic exists, this is a
+**later call**: go to step 4.
 
-The repo's facts (implement step 1), then the epic: `gh issue view <N> --comments`, its native sub-issues (the Sub-issues panel, via `gh api`), and, where there is a board, the board state for all of them.
+An issue is **unblocked** when every issue it waits on is closed. In a **convention repo** (its `CLAUDE.md` has
+`## Where decisions live`) an issue's open questions are its open `## To decide` items, as `repo-config.md`, "Questions
+and decisions in an issue", counts them.
 
-*Done when:* every open sub-issue's body has been read, not just listed.
+## 1. Load the set
 
-## 2. Get on the same page
+Load the profile as `repo-config.md` says, for the board; no profile → stop and ask the owner to run `/setup-repo`.
 
-Present to the user:
+- `/epic <N>`: `gh issue view <N> --comments` and its native sub-issues
+  (`gh api 'repos/{owner}/{repo}/issues/<N>/sub_issues'`).
+- `/epic <text>`: search the open issues' titles, bodies, labels and milestones for the topic (`gh issue list --state
+  open --search …`, `--label`, `--milestone`). Show the owner the issues found, and the near misses left out, each in
+  one line with its reason; the owner adjusts the set.
 
-- A **sensible order** for the open sub-issues (dependencies first, risk early)
-- The split into **runs autonomously** vs **needs the user** — a verification the profile's `user_gate` names, a decision only they can make, or a step only they can perform
-- Your questions about any issue — asked up to three at a time, as `CLAUDE.md` says, before any work starts
+Read each issue with its comments and, where there is a board, its board state.
 
-When the epic or any of its sub-issues meets implement step 3's `/grill-with-docs` triggers, offer the pass first, as that step does.
+*Done when:* every issue in the set has been read, not just listed, and for a topic the owner has confirmed the set.
 
-In a convention repo (see `implement`), epic-level answers go into the epic body's `## Decisions`, written directly as `public_text_drafts` in `~/.claude/repo-config.md` says, and each sub-issue's `## Decisions` reads "See epic #N", plus its own answers.
+## 2. Order it with the owner
 
-The line starts on the user's green light. A question that surfaces later stops the line at that issue.
+Propose an order. For each issue: what it waits on, what can run in parallel with it, and the reason for its place —
+a dependency, risk early, a decision another issue needs. Name each issue's open questions beside it; they are answered
+in that issue's `/implement` align step, or here when the owner wants to.
 
-*Done when:* order confirmed and green light received.
+*(convention)* An answer given here goes into its issue as `repo-config.md`, "Questions and decisions in an issue",
+says. One that holds for the whole epic goes into the epic body's `## Decisions`, and each sub-issue it covers reads
+"See epic #N" in its own `## Decisions`.
 
-## 3. Start the epic
+*Done when:* the owner has confirmed the order.
 
-Move the **epic** to In Progress on the board (once), as implement step 4 does. Then take the first sub-issue.
+## 3. Keep the order
 
-## 4. Per sub-issue
+Write the note: front matter like the other working notes in `~/Memory/<repo>/` (`name`, `description`,
+`type: working-note`), then a line naming the epic's number or the topic's search, by which a later call finds it,
+then the issues in order, each with what it waits on, what runs in parallel with it, and the reason for its place. It
+stays a note; a GitHub issue only when the owner asks for one, drafted as `public_text_drafts` in `repo-config.md`
+says.
 
-Execute implement steps 2–9 per sub-issue with these epic-mode adjustments. Step 9 starts the sub-issue's watcher, and the line goes on instead of stopping. Step 10 runs for a sub-issue once its watcher or the owner reports its merge, while later sub-issues go on. Any other line of a watcher goes to the owner for that sub-issue only, and the line continues with the sub-issues that do not depend on it.
+Name the first unblocked issue (`/implement <M>`) and stop.
 
-- **Align (step 3)** collapses to questions-only: the epic-level alignment already happened, so a sub-issue with no open questions proceeds directly; one with questions stops for the user. In a convention repo "no open questions" means no open question under `## To decide`. Step 3's `/grill-with-docs` offer still applies to the sub-issue.
-- **Merge between issues**: the owner merges each sub-issue's PR (`merge_policy`). A sub-issue that depends on an earlier one starts only after that merge, its worktree branching from updated main; meanwhile the line moves on to sub-issues that do not depend on it. PRs stay small; every merge leaves main runnable.
-- **Review findings** follow implement step 6: the user's list stops the line only when the work cannot go on without an answer (`~/.claude/review-agents.md`, "Routing the findings"); otherwise it holds only the issue's hand-over, as the user gate does.
-- **Issues needing the user** (the step-2 split): prepare everything up to the blocking point, present exactly what's needed (one verification, one decision), and continue with the next autonomous sub-issue while waiting where the order allows.
+*Done when:* the note holds the confirmed order with its reasons, and the owner has the next issue.
 
-Between issues: reconcile the board where there is one, give the user a one-line status ("#N handed over, next: #M"), and continue.
+## 4. Later call: show the progress
 
-*Done when (per issue):* PR handed over to the owner, its watcher running, the board, where there is one, consistent, user gate passed if due.
+Read the note, then each issue's state now: open or closed and its pull request from GitHub, its column from the board
+where there is one. Show the owner what is done, what is in progress, what is unblocked, and which issue is next in the
+order. An issue the note does not hold — added to the epic since — or one closed without a merge goes to the owner,
+who places it; a changed order goes into the note with its reason.
 
-## 5. Close the epic
+When every issue in the set is closed, go to step 5; otherwise name the next issue (`/implement <M>`) and stop.
 
-When every sub-issue has been through implement step 10: verify that all sub-issues are closed and, on a board, in Done as its kind says (`repo-config.md`, "Board"), summarize what shipped, and ask the user to confirm closing the epic — closing decisions stay with the user.
+*Done when:* the owner has seen each issue's state as read now, and the next issue.
+
+## 5. Close
+
+Summarize what shipped. For an epic, ask the owner to confirm closing it; on their yes, `gh issue close <N>`, and its
+board item follows as `repo-config.md`, "Board", says. Once the epic is closed, or for a topic, archive the note:
+
+```bash
+mise run memory-archive ~/Memory/<repo>/archive/epic-<slug> \
+  "Historical — order kept by /epic for <#N or the topic>, closed <date>. Not current." ~/Memory/<repo>/epic-<slug>.md
+```
+
+*Done when:* the owner has ruled on closing the epic, and the note of a closed epic or a finished topic is archived.
