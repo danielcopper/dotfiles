@@ -12,7 +12,7 @@ description: Worktree-based branching workflow. Use when creating a new branch o
 - Mise ceiling: `<repo>/.worktrees/.miserc.toml` keeps mise running inside a worktree from loading the main checkout's `mise.toml` (its `.venv/bin`, its `[env]`); only the worktree's own and the global config load. What a mise process started in the main checkout has already set still passes down to what it starts: `mise run worktree-new` hands the main checkout's `[env]` to the worktree's `setup`. `worktree-new` and the `WorktreeCreate` hook write the file through the hidden task `worktree-ceiling` before each creation; before a `git worktree add` there by hand, run `~/.config/mise/tasks/worktree-ceiling <repo>`. When it refuses, add no worktree there and tell the user.
 - Base branch is the current branch unless specified otherwise.
 - Worktrees Claude Code creates under an auto-generated name (`claude --worktree`, `isolation: "worktree"` agents) go through the same `WorktreeCreate` hook and land flat at `<repo>/.worktrees/<name>`.
-- The sibling directory `<repo-parent>/<repo-name>.worktrees/` holds `/pr-review`'s review worktrees and older worktrees from before `.worktrees/`; those, and older ones under `.claude/worktrees/` or `<repo>__worktrees/`, stay where they are and keep working until removed after their merge.
+- The sibling directory `<repo-parent>/<repo-name>.worktrees/` holds `/pr-review`'s review worktrees (removed at its wrap-up) and older worktrees from before `.worktrees/`; those older ones, and the ones under `.claude/worktrees/` or `<repo>__worktrees/`, stay where they are and keep working until removed after their merge.
 
 ## Create
 
