@@ -676,8 +676,9 @@ test("UI: jump to the oldest waiting agent gives the keyboard to the agent that 
     await command(host, "jump_oldest_waiting");
     assert.equal(host.runs.length, runs);
     assert.deepEqual(notices(host), [["No agent is waiting for you", undefined, "info"]]);
+    host.agentList[1].status = "blocked";
     await command(host, "something_else");
-    assert.equal(host.runs.length, runs, "another command does nothing");
+    assert.deepEqual([host.runs.length, host.notes.length], [runs, 1], "another command does nothing");
   } finally {
     Date.now = now;
   }
@@ -848,11 +849,12 @@ test("UI: an agent that starts working draws its figure at random; while it work
       seen.push(shown());
     }
     seen.forEach((id, i) => i && assert.notEqual(id, seen[i - 1], `tick ${i}`));
+    clock = 300000;
     host.paneList[0].status = "idle";
     render();
     host.paneList[0].status = "working";
-    assert.equal(await withRandom(0.99, shown), first, "a new draw, which may be any figure");
-    assert.equal(await withRandom(0, () => tick(clock + 9999)), 0, "the new draw's interval starts anew");
+    assert.equal(await withRandom(0, shown), "mods/side-bar/figures/c-hop-light.gif", "working again: a new draw, the first of the six here");
+    assert.equal(await withRandom(0, () => tick(300000 + 9999)), 0, "the new draw's interval starts anew");
   } finally {
     Date.now = now;
   }
