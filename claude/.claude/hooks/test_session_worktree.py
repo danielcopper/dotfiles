@@ -25,7 +25,7 @@ hook = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(hook)
 
 SESSION = "0b6f3c1e-8d2a-4f5b-9c7e-1a2b3c4d5e6f"
-WT = "/home/someone/repo.worktrees/feat/session-chip"
+WT = "/home/someone/repo/.worktrees/feat/session-chip"
 READY = f"✓ worktree ready: {WT}  (branch feat/session-chip, base main)\n"
 NEXT = "  next: hand subagents this absolute path — see the `worktree` skill\n"
 
@@ -66,7 +66,7 @@ class Record(unittest.TestCase):
         self.assertEqual(self.recorded(payload("mise run worktree-new feat session-chip", stdout)), f"{WT}\nfeat/session-chip\n")
 
     def test_path_with_spaces_is_kept_whole(self):
-        wt = "/home/someone/my repo.worktrees/fix/x"
+        wt = "/home/someone/my repo/.worktrees/fix/x"
         stdout = f"✓ worktree ready: {wt}  (branch fix/x, base develop)\n"
         self.assertEqual(self.recorded(payload("mise run worktree-new fix x", stdout)), f"{wt}\nfix/x\n")
 
@@ -83,12 +83,12 @@ class Record(unittest.TestCase):
 
     def test_last_worktree_of_the_session_wins(self):
         self.recorded(payload("mise run worktree-new feat session-chip", READY))
-        second = "/home/someone/repo.worktrees/fix/later"
+        second = "/home/someone/repo/.worktrees/fix/later"
         stdout = f"✓ worktree ready: {second}  (branch fix/later, base main)\n"
         self.assertEqual(self.recorded(payload("mise run worktree-new fix later", stdout)), f"{second}\nfix/later\n")
 
     def test_last_ready_line_in_one_call_wins(self):
-        second = "/home/someone/repo.worktrees/fix/later"
+        second = "/home/someone/repo/.worktrees/fix/later"
         stdout = READY + f"✓ worktree ready: {second}  (branch fix/later, base main)\n"
         command = "mise run worktree-new feat session-chip && mise run worktree-new fix later"
         self.assertEqual(self.recorded(payload(command, stdout)), f"{second}\nfix/later\n")

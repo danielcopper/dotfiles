@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 # Global mise task: create a worktree for branch <type>/<slug> at
-# <repo-parent>/<repo-name>.worktrees/<type>/<slug>, next to the main
-# checkout, and, if the repo uses mise, trust the fresh worktree's config and run
-# its `setup` task — so the empty per-worktree .venv / deps get populated and
-# tooling (tests, linters, LSP) work immediately. The creating session stays in
-# the main checkout and hands subagents the worktree's absolute path (see the
-# `worktree` skill).
+# <repo>/.worktrees/<type>/<slug> and, if the repo uses mise, trust the fresh
+# worktree's config and run its `setup` task, since its per-directory .venv
+# starts empty. The creating session stays in the main checkout and hands
+# subagents the worktree's absolute path (see the `worktree` skill).
 #
 # Usage: mise run worktree-new <type> <slug> [base]   (base defaults to current branch)
 set -euo pipefail
@@ -13,11 +11,9 @@ set -euo pipefail
 type="${1:?usage: mise run worktree-new <type> <slug> [base=current branch]}"
 slug="${2:?usage: mise run worktree-new <type> <slug> [base=current branch]}"
 
-# mise runs a *global* file task from the global config root ($HOME), not from
-# where it was invoked — so resolve everything against MISE_ORIGINAL_CWD (the
-# caller's dir). --git-common-dir always points at the MAIN worktree's .git, so
-# the worktree lands in the one shared sibling directory even when invoked from
-# inside another worktree. PWD is the fallback when run outside mise.
+# mise runs a global file task from $HOME, so the caller's directory comes
+# from MISE_ORIGINAL_CWD. --git-common-dir names the main checkout's .git also
+# from inside another worktree.
 orig="${MISE_ORIGINAL_CWD:-$PWD}"
 if ! common_git="$(git -C "$orig" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
   echo "worktree-new: not inside a git repository (cwd: $orig)" >&2
@@ -25,25 +21,30 @@ if ! common_git="$(git -C "$orig" rev-parse --path-format=absolute --git-common-
 fi
 repo_root="$(dirname "$common_git")"
 
-# Default base = the branch the caller is standing in (a SHA if detached).
 default_base="$(git -C "$orig" rev-parse --abbrev-ref HEAD)"
 [ "$default_base" = "HEAD" ] && default_base="$(git -C "$orig" rev-parse HEAD)"
 base="${3:-$default_base}"
 
-wt_parent="$(dirname "$repo_root")/$(basename "$repo_root").worktrees/${type}"
+worktrees="$repo_root/.worktrees"
+wt_parent="$worktrees/${type}"
 wt="$wt_parent/${slug}"
 
 mkdir -p "$wt_parent"
+# Without a ceiling, mise in a nested worktree also loads the main checkout's
+# mise.toml (its .venv on PATH, its [env]); it is read only from .miserc.toml.
+ceiling="${worktrees//\\/\\\\}"
+printf 'ceiling_paths = ["%s"]\n' "${ceiling//\"/\\\"}" >"$worktrees/.miserc.toml"
 # --no-track: a remote base (origin/release/x) would otherwise become the new
 # branch's upstream, so `git pull` merges the base and `git status` compares
 # against it; the first `git push -u origin <branch>` sets the real upstream.
 git -C "$repo_root" worktree add --no-track "$wt" -b "${type}/${slug}" "$base"
 
-# Only the mise dance if the repo actually uses mise.
+# mise reads .miserc.toml from its working directory, not from a -C target.
 if [ -f "$wt/mise.toml" ] || [ -f "$wt/.mise.toml" ] || [ -f "$wt/.config/mise/config.toml" ]; then
-  mise -C "$wt" trust >/dev/null 2>&1 || true
-  if mise -C "$wt" tasks 2>/dev/null | grep -qw setup; then
-    mise -C "$wt" run setup
+  cd "$wt"
+  mise trust >/dev/null 2>&1 || true
+  if mise tasks 2>/dev/null | grep -qw setup; then
+    mise run setup
   fi
 fi
 

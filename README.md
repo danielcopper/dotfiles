@@ -22,7 +22,7 @@ Some directories have to be real directories in `$HOME`, never one link into thi
 - A stop before that swap leaves the link, says what stayed where and fails the run, and the next run picks up from the staging directory, saying what it already holds; a directory that is staged and back in the repo is merged. A file that is both staged and back in the repo is named with both paths, and the runs stop until it is merged into the staged one. A staging directory left after the link is gone is put in its place by the next run; where the directory exists again by then, the run names both for you to merge and stops. Where a file, a link to one or a dangling link stands in its place, the run leaves both alone and says to move it elsewhere; the next run then puts the staging directory in its place. A run checks the staging directories only of the directories it handles, those of the packages it is given: `mise run dotfiles-relink claude` does not see one beside `~/.config/environment.d`, while `install-dotfiles.sh` passes all packages of the class.
 - What the app writes through the link while the run fills the staging directory is moved in after the swap, a directory merged with the one already moved. A file the new directory has too goes into the staging directory instead: the run stows, names both paths and fails, and the next runs stop on the staging directory until it is merged and gone. A reference copy that changed after it was copied is named.
 - A top-level link to a package path in another worktree, or in another package of this one, is made real the same way when it is a directory, so what git does not track there moves along; a link to a file is dropped and linked again from here. A dangling top-level link into a worktree of this repo is removed, and any other top-level link, except stow's own into this package, is left alone, both as below. Where the package has a file, such a link that does not lead into this repo, such as one to a file outside it or one dangling outside the worktrees, goes into the backup instead with `--backup`, named in one line, unless a staging directory sits beside it, which the run names with what to do; without `--backup`, its line says to remove or move it and run again. A staging directory beside a top-level directory not listed is put in its place as above; where that directory is still the link stow folded into this package, the run says that what is moved into it lands in the repo, names what the app already wrote through it, says to move that into the staging directory and remove the link, and stops. A staging directory beside a top-level entry the package has as a file is left alone and named, again at the end, and the run fails after stow.
-- A dangling link into any worktree of this repo, the main checkout, a registered worktree or one under `<main checkout>.worktrees/` or `.worktrees/`, is removed: nothing is behind it. The same goes for the live file of a reference copy.
+- A dangling link into any worktree of this repo, the main checkout, a registered worktree or one under `.worktrees/` or `<main checkout>.worktrees/`, is removed: nothing is behind it. The same goes for the live file of a reference copy.
 - Anything else in such a place, a link elsewhere, a dangling link outside the worktrees or a file, is left alone with everything below it, the backup included, apart from the top-level links the bullet above sends into the backup; the run says so in one line, and stow names the conflict.
 - Should stowing all packages together fail, each is stowed alone, and the run names the ones that still fail. A run that stops before stow names the directories it made real, whose package links are missing until a run gets through.
 
@@ -689,7 +689,8 @@ names, and naming cases runs only those. It needs stow, git and tar.
 
 `mise run shell-test` (without mise, `tests/statusline/width.sh`,
 `tests/bash/startup.sh`, `tests/bash/preview-serve.sh`,
-`tests/bash/image-page.sh` and `tests/bash/agent-env.sh`) checks how the
+`tests/bash/image-page.sh`, `tests/bash/agent-env.sh` and
+`tests/bash/worktree-new.sh`) checks how the
 Claude Code status line finds the terminal's width, and the startup of an
 interactive bash: the greeter, the TMUX variables a herdr terminal drops and,
 on wsl-arch, how a shell finds or starts the keyring daemon, and the one line
@@ -703,9 +704,12 @@ how `image-page` reads each format's pixel size, sizes and captions the
 images and refuses a directory it did not fill itself, and which secrets
 `agent-env` and the harness functions of `.bashrc` hand a stand-in harness,
 from a throwaway `~/.bashrc.secrets` of dummy values, and that `bash -x`
-shows none of them.
+shows none of them. It checks where `worktree-new` and the `WorktreeCreate`
+hook put a worktree and the mise ceiling they write beside it, in a scratch
+repository with a stand-in mise.
 Each file's header lists its cases, `--list` prints their names, and naming
-cases runs only those. It needs jq, timeout, flock, setsid, python3 and nvim.
+cases runs only those. It needs git, jq, timeout, flock, setsid, python3 and
+nvim.
 
 `mise run skill-trigger-test` (without mise, `python3 -I
 tests/skill-triggers/run.py`) checks that the skills under

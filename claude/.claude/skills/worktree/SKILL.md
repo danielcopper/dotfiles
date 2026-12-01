@@ -1,6 +1,6 @@
 ---
 name: worktree
-description: Worktree-based branching workflow. Use when creating a new branch or worktree, or starting a new feature / task / fix / refactor / chore / docs change — covers the sibling `<repo>.worktrees/<type>/<slug>` location, `mise run worktree-new`, subagents working in the worktree by absolute path, entering it with EnterWorktree, and cleanup after the merge.
+description: Worktree-based branching workflow. Use when creating a new branch or worktree, or starting a new feature / task / fix / refactor / chore / docs change — covers the `<repo>/.worktrees/<type>/<slug>` location, `mise run worktree-new`, subagents working in the worktree by absolute path, entering it with EnterWorktree, and cleanup after the merge.
 ---
 
 **Guardrail: never `git checkout -b` in place — always create a worktree.**
@@ -8,11 +8,11 @@ description: Worktree-based branching workflow. Use when creating a new branch o
 ## Naming and location
 
 - Branch: `<type>/<slug>`. Types: `feature`, `fix`, `refactor`, `chore`, `docs` (plus `test`, `ci` where the repo uses them), and `prototype` for the `prototype` skill's throwaway branch, which is never pushed and is cleaned up as that skill's "Capture" says, not as "Merge and cleanup" below. With a ticket number (Azure DevOps, GitHub issue), prefix the slug: `<type>/<ticket>-<slug>`.
-- Worktree: `<repo-parent>/<repo-name>.worktrees/<type>/<slug>` — a sibling directory of the main checkout, one subfolder per type. Example: branch `feature/123-oauth` in `~/Repos/romm-tender` → `~/Repos/romm-tender.worktrees/feature/123-oauth`.
-- Why outside the repo: a worktree nested in the main checkout also loads the main checkout's `mise.toml` (its `.venv/bin` lands on PATH as fallback), Claude pulls the worktree's copy of CLAUDE.md in on top of the main checkout's when it reads files there (two versions of the same instructions), and linters/watchers need per-repo excludes; a sibling has none of that.
+- Worktree: `<repo>/.worktrees/<type>/<slug>` — inside the main checkout, one subfolder per type; the global git ignore keeps `.worktrees/` out of `git status` and search tools. Example: branch `feature/123-oauth` in `~/Repos/romm-tender` → `~/Repos/romm-tender/.worktrees/feature/123-oauth`.
+- Mise ceiling: `<repo>/.worktrees/.miserc.toml` holds `ceiling_paths = ["<absolute path of <repo>/.worktrees>"]`, so mise in a worktree reads only the worktree's own `mise.toml` (plus the global config), not the main checkout's `.venv/bin` and `[env]`. `worktree-new` and the `WorktreeCreate` hook write it on every creation; a worktree added there by hand with `git worktree add` gets the same file first.
 - Base branch is the current branch unless specified otherwise.
-- Worktrees Claude Code creates under an auto-generated name (`claude --worktree`, `isolation: "worktree"` agents) go through the same `WorktreeCreate` hook and land flat at `<repo-parent>/<repo-name>.worktrees/<name>`.
-- Older worktrees under `.claude/worktrees/`, `<repo>__worktrees/` or `.worktrees/` keep working until removed.
+- Worktrees Claude Code creates under an auto-generated name (`claude --worktree`, `isolation: "worktree"` agents) go through the same `WorktreeCreate` hook and land flat at `<repo>/.worktrees/<name>`.
+- Older worktrees in the sibling directory `<repo-parent>/<repo-name>.worktrees/`, under `.claude/worktrees/` or `<repo>__worktrees/` stay where they are and keep working until removed after their merge.
 
 ## Create
 
@@ -27,9 +27,9 @@ mise run worktree-new <type> <slug> [base]
 The main session stays in the main checkout. It dispatches implementer and review **subagents** that work in the worktree:
 
 - Give each subagent the worktree's **absolute** path. The rules for working there (absolute paths, scratch files outside the tree, and the rest) live in the agent definitions under `~/.claude/agents/`, so their prompts restate none of them; any other agent's prompt points to the `## Working rules` section of `reviewer.md`.
-- To run a tool inside the worktree by hand: `mise -C <worktree> exec -- <cmd>`.
+- To run a tool inside the worktree by hand: `cd <worktree> && mise exec -- <cmd>`. mise reads the ceiling from its working directory, so `mise -C <worktree>` from the main checkout loads the main checkout's config too.
 
-Occasionally the main session works in a worktree itself. To work in a **new** worktree from the start, call `EnterWorktree` with `name: "<type>/<slug>"`: the `WorktreeCreate` hook (`hooks/worktree_create.sh`) creates it at the convention path through `worktree-new` (branch and setup included), and the session enters it without an approval prompt. To enter an **existing** worktree, call `EnterWorktree` with `path` set to its absolute path — a path outside `.claude/worktrees/` asks the user for approval on every entry; neither a permission rule nor "don't ask again" suppresses it (only `bypassPermissions` mode skips it). From inside a worktree, `EnterWorktree` only reaches `.claude/worktrees/`, so switching to another sibling worktree goes through `ExitWorktree` first. `ExitWorktree` with `action: "keep"` returns to the main checkout and leaves the worktree in place.
+Occasionally the main session works in a worktree itself. To work in a **new** worktree from the start, call `EnterWorktree` with `name: "<type>/<slug>"`: the `WorktreeCreate` hook (`hooks/worktree_create.sh`) creates it at the convention path through `worktree-new` (branch and setup included), and the session enters it without an approval prompt. To enter an **existing** worktree, call `EnterWorktree` with `path` set to its absolute path — a path outside `.claude/worktrees/` asks the user for approval on every entry; neither a permission rule nor "don't ask again" suppresses it (only `bypassPermissions` mode skips it). From inside a worktree, `EnterWorktree` only reaches `.claude/worktrees/`, so switching to another worktree goes through `ExitWorktree` first. `ExitWorktree` with `action: "keep"` returns to the main checkout and leaves the worktree in place.
 
 Push with `git -C <worktree> push -u origin <type>/<slug>` — the new branch has no upstream yet; later pushes need only `git -C <worktree> push`.
 
@@ -46,6 +46,6 @@ Push with `git -C <worktree> push -u origin <type>/<slug>` — the new branch ha
   git branch -D <type>/<slug>
   ```
 
-  The repos squash-merge, so the branch never counts as merged for git and `git branch -d` refuses. Remove the `<type>` and `<repo>.worktrees` directories when nothing is left in them (`rmdir` refuses a non-empty one).
+  The repos squash-merge, so the branch never counts as merged for git and `git branch -d` refuses. Remove the `<type>` directory when nothing is left in it (`rmdir` refuses a non-empty one); `.worktrees/` stays, it holds the mise ceiling. For a worktree in the older sibling directory, remove its `<type>` and `<repo>.worktrees` directories the same way.
 
   Then delete, by name, each subdirectory of the session scratchpad that an agent of this change worked in.

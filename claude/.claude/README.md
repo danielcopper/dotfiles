@@ -82,7 +82,7 @@ Configured in `settings.json`.
 | `block_ai_attribution.py` | PreToolUse (Bash) | Block commits, PR/issue/release text, `gh api` writes and `az repos pr` text carrying AI attribution markers |
 | `lint_published_markdown.py` | PreToolUse (Bash) | Block PR/issue/comment/release text and `gh api` writes whose markdown GitHub would render differently than intended — so far an issue reference (`#N`, `owner/repo#N`, `GH-N`, an issue, PR or discussion URL) inside a list item, which renders as a large title card. Reads the text through `hooks/utils/published_text.py` |
 | `block_commit_on_main.py` | PreToolUse (Bash) | Refuses writes to a protected branch — see [Guard hooks](#guard-hooks) |
-| `worktree_create.sh`    | WorktreeCreate   | Creates worktrees at `<repo-parent>/<repo>.worktrees/<name>` instead of `.claude/worktrees/`; a `<type>/<slug>` name runs the `worktree-new` task script (branch + setup) |
+| `worktree_create.sh`    | WorktreeCreate   | Creates worktrees at `<repo>/.worktrees/<name>` instead of `.claude/worktrees/`, with the mise ceiling in `.worktrees/.miserc.toml`; a `<type>/<slug>` name runs the `worktree-new` task script (branch + setup) |
 
 ### Debounce
 

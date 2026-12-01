@@ -70,17 +70,17 @@ In Android projects, kotlin-lsp reads the generated `R` class from Gradle's buil
 
 ## Worktree workflow
 
-Branches live as git worktrees in a sibling directory of the repo,
-`<repo>.worktrees/<type>/<slug>`:
+Branches live as git worktrees inside the repo, at
+`<repo>/.worktrees/<type>/<slug>`:
 
 ```bash
-mise run worktree-new feature oauth     # → ../<repo>.worktrees/feature/oauth
+mise run worktree-new feature oauth     # → <repo>/.worktrees/feature/oauth
 ```
 
 - Types: `feature/`, `fix/`, `refactor/`, `chore/`, `docs/`
 - Switch inside Neovim: `<leader>gw` (picker via `lua/worktree.lua`)
 - Remove, only after the PR is merged (squash merge, so `git branch -d` refuses):
-  `git worktree remove ../<repo>.worktrees/feature/oauth && git branch -D feature/oauth`
+  `git worktree remove .worktrees/feature/oauth && git branch -D feature/oauth`
 
 ## Keybinding conventions
 

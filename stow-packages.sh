@@ -226,9 +226,9 @@ if [ -n "$real_dirs_text" ]; then
 fi
 
 # Where worktrees of this repo live: each registered one, also when its
-# directory is gone, the main checkout first; the sibling
-# <main checkout>.worktrees/ that `mise run worktree-new` creates them in;
-# and .worktrees/, an older place, inside the main checkout.
+# directory is gone, the main checkout first, which holds .worktrees/ where
+# `mise run worktree-new` creates them; and the sibling
+# <main checkout>.worktrees/, where older worktrees may still live.
 worktree_list="$(git -C "$DIR" worktree list --porcelain)"
 worktree_roots=()
 while IFS= read -r line; do

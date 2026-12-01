@@ -55,7 +55,7 @@ class MainRepoRoot(unittest.TestCase):
         self.assertEqual(main_repo_root(self.repo), self.repo)
 
     def test_a_linked_worktree_names_the_main_checkout(self):
-        worktree = self.base / "proj.worktrees" / "feat" / "x"
+        worktree = self.repo / ".worktrees" / "feat" / "x"
         git(self.repo, "worktree", "add", "-q", "-b", "feat/x", str(worktree))
         self.assertEqual(main_repo_root(worktree), self.repo)
 

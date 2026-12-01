@@ -38,9 +38,9 @@
 --      - Safe to do now because no LSP clients are watching these buffers.
 --
 --   5. Reset neo-tree
---      - A worktree nested inside the main repo (.claude/worktrees/, Claude
---        Code's own location for `claude --worktree` and isolation: "worktree"
---        agents, or the older .worktrees/) is a subdir of the already-cached repo.
+--      - A worktree nested inside the main repo (.worktrees/, where
+--        `mise run worktree-new` puts it, or Claude Code's default
+--        .claude/worktrees/) is a subdir of the already-cached repo.
 --        Neo-tree's is_subpath() matches the new path to that cached parent
 --        repo, so git status lookups fail. Clearing the internal worktree
 --        cache forces re-discovery via git rev-parse from the new cwd.
