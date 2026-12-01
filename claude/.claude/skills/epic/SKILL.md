@@ -9,11 +9,11 @@ that is next. It never implements; the owner starts each `/implement <N>` himsel
 
 The **set** is the epic's sub-issues (`/epic <N>`) or the repo's open issues on a topic (`/epic <text>`). The **note**
 is `~/Memory/<repo>/epic-<slug>.md`, `<slug>` from the epic's title or the topic and `<repo>` as
-[`~/.claude/repo-config.md`](../../repo-config.md) defines it. An issue's **edges** are the issues it is blocked by:
-the native ones (`gh api 'repos/{owner}/{repo}/issues/<n>/dependencies/blocked_by'`) and the `Blocked by #<n>` lines
-in its body, the two places `/to-issues` writes them. An issue is **unblocked** when every issue it waits on is closed.
-An issue's open questions count as `repo-config.md`, "Questions and decisions in an issue", says; steps marked
-*(convention)* apply only where that section does.
+[`~/.claude/repo-config.md`](../../repo-config.md) defines it. An issue's **edges** are as `repo-config.md`, "Blocking
+edges", reads them; an **override** is an edge the owner adds or drops here, kept in the note only and winning over
+GitHub — /epic writes no edge to GitHub. An issue is **unblocked** when every issue it waits on, its edges with the
+overrides applied, is closed. An issue's open questions count as `repo-config.md`, "Questions and decisions in an
+issue", says; steps marked *(convention)* apply only in the repo that section's first sentence names.
 
 ## 1. Load the set
 
@@ -27,17 +27,17 @@ this a **later call**: go to step 4.
   open --search …`, `--label`, `--milestone`). Show the owner the issues found, and the near misses left out, each in
   one line with its reason; the owner adjusts the set.
 
-Read each issue with its comments, its edges and, where there is a board, its board state. When every issue in the set
-is already closed, go to step 5.
+Read each issue with its comments, its edges and, where there is a board, its board state. An empty set → stop and
+tell the owner. When every issue in the set is already closed, go to step 5.
 
 *Done when:* every issue in the set has been read, not just listed, and for a topic the owner has confirmed the set.
 
 ## 2. Order it with the owner
 
 Propose an order from the edges. For each issue: what it waits on, what can run in parallel with it, and the reason for
-its place — an edge, risk early, a decision another issue needs. Name each edge the owner adds or overrides, beside the
-issue. Name each issue's open questions beside it; they are answered in that issue's `/implement` align step, or here
-when the owner wants to.
+its place — an edge, risk early, a decision another issue needs. Each edge the owner adds or drops becomes an override,
+named beside its issue. Name each issue's open questions beside it; they are answered in that issue's `/implement` align
+step, or here when the owner wants to.
 
 *(convention)* An answer given here goes into its issue as `repo-config.md`, "Questions and decisions in an issue",
 says. One that holds for the whole epic goes into the epic body's `## Decisions`, and each sub-issue it covers reads
@@ -48,9 +48,9 @@ says. One that holds for the whole epic goes into the epic body's `## Decisions`
 ## 3. Keep the order
 
 Write the note: front matter as `~/Memory/global/README.md` says, then a line naming the epic's number or the topic's
-search, by which a later call finds it, then the issues in order, each with what it waits on, what runs in parallel
-with it, and the reason for its place. It stays a note; a GitHub issue only when the owner asks for one, drafted as
-`public_text_drafts` in `repo-config.md` says.
+search, by which a later call finds it, then the issues in order, each with its edges as read from GitHub, its
+overrides, what runs in parallel with it, and the reason for its place. It stays a note; a GitHub issue only when the
+owner asks for one, drafted as `public_text_drafts` in `repo-config.md` says.
 
 Name the first unblocked issue (`/implement <M>`) and stop.
 
@@ -59,10 +59,10 @@ Name the first unblocked issue (`/implement <M>`) and stop.
 ## 4. Later call: show the progress
 
 Read the note; for an epic, read its sub-issues again. Then read each issue's state now: open or closed, its pull
-request and its edges from GitHub, its column from the board where there is one. Show the owner what is done, what is
-in progress, what is unblocked, and which issue is next in the order. An issue the note does not hold — added to the
-epic since — or one closed without a merge goes to the owner, who places it; a changed order goes into the note with
-its reason.
+request and its edges from GitHub, its column from the board where there is one. Show the owner what is done, what is in
+progress, what is unblocked, and which issue is next in the order. An issue the note does not hold (added to the epic
+since), an edge added or dropped on GitHub since the note recorded it, or an issue closed without a merge goes to the
+owner, who rules on it; the note takes the ruling, and a changed order its reason.
 
 When every issue in the set is closed, go to step 5; otherwise name the next issue (`/implement <M>`) and stop.
 
@@ -71,11 +71,13 @@ When every issue in the set is closed, go to step 5; otherwise name the next iss
 ## 5. Close
 
 Summarize what shipped. For an epic, ask the owner to confirm closing it; on their yes, `gh issue close <N>`, and its
-board item follows as `repo-config.md`, "Board", says. Once the epic is closed, or for a topic, archive the note:
+board item follows as `repo-config.md`, "Board", says. Once the epic is closed, or for a topic, archive the note
+found in step 1, where one exists (`<note>` its path, `<name>` its file name without `.md`):
 
 ```bash
-mise run memory-archive ~/Memory/<repo>/archive/epic-<slug> \
-  "Historical — order kept by /epic for <#N or the topic>, closed <date>. Not current." ~/Memory/<repo>/epic-<slug>.md
+mise run memory-archive ~/Memory/<repo>/archive/<name> \
+  "Historical — order kept by /epic for <#N or the topic>, closed <date>. Not current." <note>
 ```
 
-*Done when:* the owner has ruled on closing the epic, and the note of a closed epic or a finished topic is archived.
+*Done when:* the owner has ruled on closing the epic, and the note, where one exists, of a closed epic or a finished
+topic is archived.

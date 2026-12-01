@@ -50,6 +50,12 @@ In a repo whose `CLAUDE.md` has `## Where decisions live`, the issue's `## Decis
 - **An open question is an unchecked item or any other text.** Checked items with their indented continuation lines, blank lines and `_No response_` are not open.
 - **Decisions are numbered and appended** (`- D1: …`). A decision that changes is struck through, and the new one follows with its date (`- ~~D2: …~~`, then `- D2 (changed YYYY-MM-DD): …`).
 
+## Blocking edges
+
+An issue's **edges** are the issues it is blocked by, in the two places `/to-issues` writes them: the native
+dependencies (`gh api 'repos/{owner}/{repo}/issues/<n>/dependencies/blocked_by' --jq 'map(.number)'`) and, where the
+endpoint was unavailable, the `Blocked by #<n>` lines in its body; both are read. An edge to an open issue blocks it.
+
 ## The `## Pipeline` section of the repo's `CLAUDE.md`
 
 In the owner's repos the repository facts live there; the lead copies the gate and the agent rules into every brief

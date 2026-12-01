@@ -11,7 +11,7 @@ Answer one question — "what do we work on next?" — with a single, reasoned r
 The board from the repo's profile ([`~/.claude/repo-config.md`](../../repo-config.md)); if the profile is missing, stop and ask the user to run `/setup-repo`. Then gather:
 
 - Board items in **In Progress** and **Ready**, with priority and parent epic — on a `github` board as `repo-config.md`, "GitHub commands", reads them; on an `azure-devops` board the items in the profile's `in_progress_state` and `ready_state`, read as `repo-config.md`, "Board", says
-- The body of each Ready issue (`gh issue view <N> --json body`)
+- The body of each Ready issue (`gh issue view <N> --json body`), and its edges (`~/.claude/repo-config.md`, "Blocking edges")
 - Open PRs and their check states (`gh pr list --json number,title,statusCheckRollup`)
 - The last ~15 commits on main (what momentum exists, what just shipped)
 
@@ -21,7 +21,7 @@ The board from the repo's profile ([`~/.claude/repo-config.md`](../../repo-confi
 
 Before recommending: In Progress items with no matching open PR or recent commits are possibly stalled or forgotten — name them. Open PRs sitting green and unmerged — name them. These often ARE the real next action.
 
-A Ready issue with an open question under `## To decide` (or `### To decide`; what counts as open: `~/.claude/repo-config.md`, "Questions and decisions in an issue") is not startable — name it with its open questions. It can be the pick only as "decide these first", never as a straight `/implement`.
+A Ready issue with an open question under `## To decide` (or `### To decide`; what counts as open: `~/.claude/repo-config.md`, "Questions and decisions in an issue") is not startable — name it with its open questions. It can be the pick only as "decide these first", never as a straight `/implement`. A Ready issue with an edge to an open issue is blocked — name it with its blocker; it is never the pick, the blocker may be.
 
 ## 3. Recommend
 
