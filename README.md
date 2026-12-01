@@ -328,13 +328,13 @@ by that run. Which files of the package git tracks is set in the root
   from `upstream/main.js` beside its four marked blocks, so it fails where
   one of those lines no longer fits. The notice is gone at the next start.
 - **The tab bar's buttons follow its tabs.** Files and Changes (as far as
-  herdr's shared `workspace.panels` lists them), Board (below), one button
+  herdr's shared `workspace.panels` lists them), Lasso (below), one button
   per installed mod whose `mod.json` declares one, and last `⋮`. Each shows
   an icon and a label, and a count where shared `mod-badges` holds a number
   above 0 for its id (`{ "files": 3 }`; 99+ above 99). A mod declares its
   button as `"button": { "label": "PRs", "icon": "pr.svg", "order": 50,
   "action": … }`: `icon` a path relative to the mod's folder, `order` among
-  the others (Files 10, Changes 20, Board 30, a mod's default 100, then by
+  the others (Files 10, Changes 20, Lasso 30, a mod's default 100, then by
   label), and
   `action` one of `"panel"` (shows or hides the block of the layout's
   `panel-body` stack that shows the mod; without one a notice says so),
@@ -348,7 +348,7 @@ by that run. Which files of the package git tracks is set in the root
   after a restart or a layout switch; when they cannot be looked up, a
   notice says so, and until the next start a drag or a pin leaves the ids
   of the mods' buttons in `order` where they are. A click runs a button on
-  its release, Board's with any mouse button; a left press held 400 ms
+  its release, Lasso's with any mouse button; a left press held 400 ms
   that moves 12 px is a drag instead, as it is on the tabs, which then move
   with herdr's `tab.move`. While a tab or a button is dragged, a line
   beside the one under the pointer (on the first or last tab, on its edge)
@@ -362,7 +362,7 @@ by that run. Which files of the package git tracks is set in the root
   `~/.config/herdr-app/tab-bar/settings.json`, outside the dotfiles, and
   may be edited by hand: `{ "order": ["changes", "files"], "hidden":
   ["lasso"], "buttons": { "files": { "label": "Dateien", "icon": "git" } }
-  }`. Buttons are named by id: `files`, `changes`, `lasso` for Board, and
+  }`. Buttons are named by id: `files`, `changes`, `lasso` for Lasso, and
   a mod's folder name. `order` puts the buttons it names first, in its
   order, the others after them as above; a drag moves the ids of buttons
   the bar does not know to its end. `buttons` gives a button another
@@ -393,7 +393,7 @@ by that run. Which files of the package git tracks is set in the root
   run it after changing a mod or a key. It needs python3, a herdr app that
   has started once, since herdr writes the files it reads into
   `~/.config/herdr-app`, and lasso installed (below), since the tab bar's
-  Board button and the leader open its mod. The header of
+  Lasso button and the leader open its mod. The header of
   `tests/herdr-app/check-commands.py` says what it checks in detail; `mise
   run herdr-app-check --test` runs the check's own tests.
 - **tmux inside herdr keeps `ctrl-space` as its prefix.** `ctrl-space
@@ -434,7 +434,7 @@ by that run. Which files of the package git tracks is set in the root
   `~/.config/herdr-app/lasso/settings.json`, are this machine's alone and
   outside the dotfiles. In the personal layout the board is a layer of the
   work area, not a tab: a stack in the layout with the shown tab's content
-  and a board block whose props say `layer`. The tab bar's Board button (a
+  and a board block whose props say `layer`. The tab bar's Lasso button (a
   click of any mouse button) and the leader's `b` show the board in
   place of the tab's content and send it the board's focus command
   (`lasso.focus`); a second click on the button or `b` brings the tab's

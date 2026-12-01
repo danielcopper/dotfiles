@@ -414,7 +414,7 @@ test("UI: a click on the board button whose switch throws says so", async () => 
     throw new Error("panes broke");
   };
   click("right", right);
-  assert.deepEqual(host.notes.map((n) => [n.title, n.body, n.level]), [["Board button failed", "panes broke", "error"]]);
+  assert.deepEqual(host.notes.map((n) => [n.title, n.body, n.level]), [["Lasso button failed", "panes broke", "error"]]);
 });
 
 test("UI: the board button is on the accent while the board layer shows the board, as the tab row then marks no tab, and plain otherwise", async () => {
@@ -443,7 +443,7 @@ test("UI: the board button shows its icon and Board beside it, named Board for t
   const { host, render } = await boardButton();
   host.panes = () => [];
   const el = byId(render(), "board-open");
-  assert.deepEqual([el.with.tooltip, el.with.accessibility_label], [["Board"], ["Board"]]);
+  assert.deepEqual([el.with.tooltip, el.with.accessibility_label], [["Lasso"], ["Lasso"]]);
   const presses = el.calls.filter((c) => c[0] === "on_mouse_down");
   assert.deepEqual(presses.map((c) => c[1]), ["left", "right", "middle"]);
   assert.deepEqual(el.calls.filter((c) => c[0] === "on_mouse_up").map((c) => c[1]), ["left", "right", "middle"]);
@@ -453,7 +453,7 @@ test("UI: the board button shows its icon and Board beside it, named Board for t
     assert.equal(cx.stopped, 1, `a ${button} press starts no window drag`);
   }
   assert.deepEqual(host.runs, [], "a press alone switches nothing");
-  assert.deepEqual(el.kids.map((k) => (typeof k === "string" ? k : k.with.path?.[0])), ["mods/tab-bar/board.svg", "Board"]);
+  assert.deepEqual(el.kids.map((k) => (typeof k === "string" ? k : k.with.path?.[0])), ["mods/tab-bar/board.svg", "Lasso"]);
   assert.match(readFileSync(join(tabsDir, "board.svg"), "utf8"), /^<svg [^>]*stroke="currentColor"/, "tinted with the text color");
 });
 
@@ -835,7 +835,7 @@ test("UI: the tab bar shows Files, Changes and Board, then a button per mod whos
   const { render } = await buttonsBar({ host });
   assert.deepEqual(buttonIds(render()), ["button-files", "button-changes", "board-open", "button-alpha", "button-beta", "buttons-more"]);
   assert.deepEqual(["button-files", "button-changes", "board-open", "button-alpha", "button-beta"].map((id) => shows(byId(render(), id))), [
-    ["mods/files/file.svg", "Files"], ["mods/changes/changes.svg", "Changes"], ["mods/tab-bar/board.svg", "Board"], ["mods/alpha/z.svg", "Zeta"], ["mods/beta/b.svg", "Beta"],
+    ["mods/files/file.svg", "Files"], ["mods/changes/changes.svg", "Changes"], ["mods/tab-bar/board.svg", "Lasso"], ["mods/alpha/z.svg", "Zeta"], ["mods/beta/b.svg", "Beta"],
   ]);
   assert.deepEqual(notices(host), [[MOD_PROBLEMS, [
     'mods/broken/mod.json, "button": "action" is neither "panel" nor "open" nor { "command", "args" }; no button',

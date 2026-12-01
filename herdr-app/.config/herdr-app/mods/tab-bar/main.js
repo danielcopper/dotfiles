@@ -162,7 +162,7 @@ function builtInButtons() {
   return [
     { id: "files", label: "Files", icon: "mods/files/file.svg", action: { panel: "files" }, order: 10, builtIn: true },
     { id: "changes", label: "Changes", icon: "mods/changes/changes.svg", action: { panel: "changes" }, order: 20, builtIn: true },
-    { id: BOARD, label: "Board", icon: "mods/tab-bar/board.svg", action: { board: true }, order: 30, builtIn: true },
+    { id: BOARD, label: "Lasso", icon: "mods/tab-bar/board.svg", action: { board: true }, order: 30, builtIn: true },
   ];
 }
 
@@ -428,7 +428,7 @@ function act(b) {
     }
   } catch (e) {
     console.log(e?.stack ?? String(e));
-    notify({ title: b.action.board ? "Board button failed" : `Button "${b.label}" failed`, body: message(e), level: "error" });
+    notify({ title: b.action.board ? "Lasso button failed" : `Button "${b.label}" failed`, body: message(e), level: "error" });
   }
 }
 
