@@ -492,9 +492,12 @@ by that run. Which files of the package git tracks is set in the root
   `↑` and `↓` to the upstream (`↑- ↓-` without one), then `●` staged, `▲`
   modified and `?` untracked files. It asks `git` in the pane's folder, on
   the pane's machine, when the focus moves to another folder and every 10 s,
-  and nothing while the window is not seen. Outside a repo it shows no git;
-  git that fails there otherwise shows none either and is said once on the
-  console for that folder. That folder may be a repo you do
+  and nothing while the window is not seen. Outside a repo it shows no git.
+  Where `rev-parse` refuses the folder (as it does for a config git cannot
+  read) or `git status` or `symbolic-ref` fails, it shows none either and
+  says so once on the console for that folder; a failed `for-each-ref`
+  shows as no upstream and a failed `rev-list` as nothing ahead or behind,
+  and neither is said. That folder may be a repo you do
   not trust. Every git call runs as `git --no-optional-locks
   --no-lazy-fetch -c core.fsmonitor=false -c core.untrackedCache=false -c
   safe.bareRepository=explicit …`: it takes no optional lock, fetches no
@@ -507,9 +510,10 @@ by that run. Which files of the package git tracks is set in the root
   `git status`; where the repo's own config (or a file it includes) names
   one, the bar runs no status and shows no file counts but a dim `●?`,
   whose tooltip says why, beside the git state and how far the branch is
-  from its upstream (`symbolic-ref`, `for-each-ref`, `rev-list`). A config
-  git cannot read counts as one that names a filter, and is said once on
-  the console. Filters in the system's config or yours, such as git-lfs,
+  from its upstream (`symbolic-ref`, `for-each-ref`, `rev-list`). Should
+  that check (`git config`) fail while `rev-parse` works, the repo counts
+  as one that names a filter, and the failure is said once on the
+  console. Filters in the system's config or yours, such as git-lfs,
   count as yours. A
   submodule's own config may name one too, so the status does not look at
   the files in a submodule (`--ignore-submodules=dirty`): one on another

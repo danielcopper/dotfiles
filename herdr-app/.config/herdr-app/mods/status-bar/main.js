@@ -226,7 +226,7 @@ function lookAtGit(view, cx, key) {
     let info = null, problem = null;
     try {
       info = await readGit(on, cwd);
-      if (info?.unread?.why === "config") problem = `cannot read the repo's config: ${info.unread.said}`;
+      if (info?.unread?.why === "config") problem = `failed in its filter check: ${info.unread.said}`;
     } catch (e) {
       problem = `failed: ${String(e?.message ?? e).split("\n")[0]}`;
     }
@@ -310,7 +310,7 @@ function gitParts(view, t) {
   if (g.state) bits.push([g.state, t.blocked]);
   if (g.branch && !g.upstream) bits.push(["↑- ↓-", t.dim]);
   else if (g.branch && (g.ahead || g.behind)) bits.push([`↑${g.ahead}`, g.ahead ? t.done : null], [`↓${g.behind}`, g.behind ? t.working : null]);
-  if (g.unread) bits.push(["●?", t.dim, `counts not read: ${g.unread.why === "filter" ? "this repo's git config names a filter command" : "git cannot read this repo's config"}`]);
+  if (g.unread) bits.push(["●?", t.dim, `counts not read: ${g.unread.why === "filter" ? "this repo's git config names a filter command" : "git's filter check failed"}`]);
   if (g.staged) bits.push([`●${g.staged}`, t.done]);
   if (g.modified) bits.push([`▲${g.modified}`, t.working]);
   if (g.untracked) bits.push([`?${g.untracked}`, t.dim]);

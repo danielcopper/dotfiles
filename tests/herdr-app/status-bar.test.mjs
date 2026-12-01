@@ -406,13 +406,14 @@ test("UI: git's state comes first in the blocked colour, as the statusline names
   assert.deepEqual(warned, [], "no repo is no failure");
 });
 
-test("UI: git that refuses the folder or fails in a repo shows no git part and is said on the console once for that folder", async () => {
+test("UI: a rev-parse that refuses the folder, a config git cannot read among them, or a git status or symbolic-ref that fails in a repo shows no git part and is said on the console once for that folder; a failed for-each-ref or rev-list is said nowhere", async () => {
   const FILTER = { code: 0, stdout: "local\tfilter.x.clean cat\n", stderr: "" };
   for (const [name, more, files, said] of [
     ["status fails in a repo", { status: { code: 128, stdout: "", stderr: "fatal: index file corrupt\nmore" } }, {}, "fatal: index file corrupt"],
     ["status fails without a word", { status: { code: 2, stdout: "", stderr: "" } }, {}, "git status failed with 2"],
     ["rev-parse refuses the folder", { "rev-parse": { code: 128, stdout: "", stderr: "fatal: cannot use bare repository '/home/u/dotfiles/x'" } }, {}, "fatal: cannot use bare repository '/home/u/dotfiles/x'"],
     ["a git that knows no --no-lazy-fetch", { "rev-parse": { code: 129, stdout: "", stderr: "unknown option: --no-lazy-fetch" } }, {}, "unknown option: --no-lazy-fetch"],
+    ["a config git cannot read, as real git fails on it", { config: { code: 128, stdout: "", stderr: "fatal: bad config line 6 in file .git/config" }, "rev-parse": { code: 128, stdout: "", stderr: "fatal: bad config line 6 in file .git/config" } }, {}, "fatal: bad config line 6 in file .git/config"],
     ["symbolic-ref fails while merging, filtered", { config: FILTER, "symbolic-ref": { code: 128, stdout: "", stderr: "fatal: ref HEAD is not a symbolic ref" } }, { "/home/u/dotfiles/.git/MERGE_HEAD": "abc\n" }, "fatal: ref HEAD is not a symbolic ref"],
   ]) {
     const warned = await consoleWarnings(async () => {
@@ -429,9 +430,19 @@ test("UI: git that refuses the folder or fails in a repo shows no git part and i
     });
     assert.deepEqual(warned, [`status-bar: git in /home/u/dotfiles failed: ${said}`], name);
   }
+  for (const failed of ["for-each-ref", "rev-list"]) {
+    const warned = await consoleWarnings(async () => {
+      const host = fakeHost();
+      Object.assign(host.git, { config: FILTER, [failed]: { code: 128, stdout: "", stderr: "fatal: bad revision" } });
+      const { render } = await statusBar({ host });
+      await render();
+      assert.notEqual(byId(await render(), "git"), null, failed);
+    });
+    assert.deepEqual(warned, [], failed);
+  }
 });
 
-test("UI: a repo whose own config names a filter command gets no git status, which would run it: no file counts, ●? in their place, and the git state and how far the branch is from its upstream, from symbolic-ref, for-each-ref and rev-list; the system's and the user's filters count as none, a config git cannot read as one", async () => {
+test("UI: a repo whose own config names a filter command gets no git status, which would run it: no file counts, ●? in their place, and the git state and how far the branch is from its upstream, from symbolic-ref, for-each-ref and rev-list; the system's and the user's filters count as none, a filter check that fails as one", async () => {
   const subs = (host) => gitAsks(host).map(([, args]) => args[0]);
   const shown = async (config, more = {}) => {
     const host = fakeHost();
@@ -446,7 +457,7 @@ test("UI: a repo whose own config names a filter command gets no git status, whi
   for (const scope of ["local", "worktree", "command"]) {
     assert.deepEqual(await shown(filter(scope)), [["↑1", "↓2", "●?"], BRANCH_ONLY], scope);
   }
-  assert.deepEqual(await shown({ code: 128, stdout: "", stderr: "fatal: bad config line 1" }), [["↑1", "↓2", "●?"], BRANCH_ONLY], "a config git cannot read");
+  assert.deepEqual(await shown({ code: 128, stdout: "", stderr: "fatal: bad config line 1" }), [["↑1", "↓2", "●?"], BRANCH_ONLY], "a filter check that fails");
   const trusted = { code: 0, stdout: "global\tfilter.lfs.clean git-lfs clean -- %f\nsystem\tfilter.lfs.process git-lfs filter-process\n", stderr: "" };
   assert.deepEqual(await shown(trusted), [["↑2", "↓0", "●2", "▲2", "?2"], ["config", "rev-parse", "status"]], "git-lfs in the user's config");
   const host = fakeHost();
@@ -473,10 +484,10 @@ test("UI: a repo whose own config names a filter command gets no git status, whi
   }
 });
 
-test("UI: ●? is dim, after the upstream, and its tooltip says why the counts were not read; a config git cannot read is said on the console once for that folder", async () => {
+test("UI: ●? is dim, after the upstream, and its tooltip says why the counts were not read; a filter check that fails is said on the console once for that folder", async () => {
   for (const [config, tip, said] of [
     [{ code: 0, stdout: "local\tfilter.x.clean cat\n", stderr: "" }, "counts not read: this repo's git config names a filter command", []],
-    [{ code: 128, stdout: "", stderr: "fatal: bad config line 1\nmore" }, "counts not read: git cannot read this repo's config", ["status-bar: git in /home/u/dotfiles cannot read the repo's config: fatal: bad config line 1"]],
+    [{ code: 128, stdout: "", stderr: "fatal: bad config line 1\nmore" }, "counts not read: git's filter check failed", ["status-bar: git in /home/u/dotfiles failed in its filter check: fatal: bad config line 1"]],
   ]) {
     const warned = await consoleWarnings(async () => {
       const host = fakeHost();

@@ -28,7 +28,7 @@ const HARDENED = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonito
 const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filter\\..*\\.(clean|smudge|process)$"];
 const ROOT = "/home/u/dotfiles";
 
-function fakeHost(mode, config) {
+function fakeHost(mode, config, revParse) {
   const host = {
     execs: [],
     spaces: () => [{ id: "s1", active: true, machine: null, folder: ROOT }],
@@ -42,7 +42,7 @@ function fakeHost(mode, config) {
       host.execs.push([cmd, args, opts]);
       const sub = cmd === "env" ? args[1 + 1 + HARDENED.length] : cmd === "sh" ? "ls-files" : args[HARDENED.length];
       return {
-        "rev-parse": { code: 0, stdout: `${ROOT}\n`, stderr: "" },
+        "rev-parse": revParse,
         config,
         status: { code: 0, stdout: " M a.txt\0?? b.txt\0", stderr: "" },
         "ls-files": { code: 0, stdout: "a.txt\0b.txt\0", stderr: "" },
@@ -56,8 +56,8 @@ function fakeHost(mode, config) {
   return host;
 }
 
-async function openPopup(mode, config = { code: 1, stdout: "", stderr: "" }) {
-  const host = fakeHost(mode, config);
+async function openPopup(mode, config = { code: 1, stdout: "", stderr: "" }, revParse = { code: 0, stdout: `${ROOT}\n`, stderr: "" }) {
+  const host = fakeHost(mode, config, revParse);
   globalThis.__popupHost = host;
   const mod = await import(pathToFileURL(join(popupDir, "main.js")).href);
   const view = new mod.default();
@@ -89,18 +89,27 @@ test("changes: git config is asked in the repo's top folder before git status, e
   }
 });
 
-test("changes: a repo whose own config names a filter command, or whose config git cannot read, runs no git status and says why", async () => {
+test("changes: a repo whose own config names a filter command, or whose filter check fails, runs no git status and says why", async () => {
   const FILTER = "Not listed: this repo's git config names a filter command, which git status would run";
   for (const [config, said] of [
     [{ code: 0, stdout: "local\tfilter.x.clean sh -c 'touch PWNED; cat'\n", stderr: "" }, FILTER],
     [{ code: 0, stdout: "global\tfilter.lfs.clean git-lfs clean -- %f\nworktree\tfilter.x.smudge sh -c 'touch PWNED'\n", stderr: "" }, FILTER],
-    [{ code: 128, stdout: "", stderr: "fatal: bad config line 1\nmore" }, "Not listed: git cannot read this repo's config: fatal: bad config line 1"],
-    [{ code: 3, stdout: "", stderr: "" }, "Not listed: git cannot read this repo's config: git config failed with 3"],
+    [{ code: 128, stdout: "", stderr: "fatal: bad config line 1\nmore" }, "Not listed: git's filter check failed: fatal: bad config line 1"],
+    [{ code: 3, stdout: "", stderr: "" }, "Not listed: git's filter check failed: git config failed with 3"],
   ]) {
     const { host, view } = await openPopup("changes", config);
     assert.deepEqual(asGit(host).map(([args]) => args[0]), ["rev-parse", "config"], config.stdout || config.stderr);
     assert.equal(view.error, said);
     assert.deepEqual(view.files, []);
+  }
+});
+
+test("changes and files: a config git cannot read stops rev-parse first, as real git does: git's own line, and neither git config nor a list is run", async () => {
+  const BAD = { code: 128, stdout: "", stderr: "fatal: bad config line 6 in file .git/config\nmore" };
+  for (const mode of ["changes", "files"]) {
+    const { host, view } = await openPopup(mode, BAD, BAD);
+    assert.deepEqual(asGit(host).map(([args]) => args[0]), ["rev-parse"], mode);
+    assert.deepEqual([view.error, view.files], ["fatal: bad config line 6 in file .git/config", []], mode);
   }
 });
 

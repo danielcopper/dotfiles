@@ -101,7 +101,7 @@ async function listChanges(cwd, on, limit) {
   if (!root) return { root: null, repo: false, files: [], limited: false, note: null };
   const kept = await repoFilter(root, on);
   if (kept?.why === "filter") throw new Error("Not listed: this repo's git config names a filter command, which git status would run");
-  if (kept) throw new Error(`Not listed: git cannot read this repo's config: ${kept.said}`);
+  if (kept) throw new Error(`Not listed: git's filter check failed: ${kept.said}`);
   const r = await exec("git", [...READ, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=dirty"], { cwd: root, on });
   if (r.code !== 0) throw gitFailed("status", r);
   const entries = r.stdout.split("\0").filter(Boolean);
