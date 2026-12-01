@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# Global mise task: run the tests of the shell startup, the Claude Code
-# status line, preview-serve, image-page, agent-env and worktree-new from the
-# dotfiles repo; what they check is in the headers of
-# tests/statusline/width.sh, tests/bash/startup.sh, tests/bash/preview-serve.sh,
-# tests/bash/image-page.sh, tests/bash/agent-env.sh and
-# tests/bash/worktree-new.sh.
+# Global mise task: run the shell tests of the dotfiles repo; what each file
+# checks is in its header.
 #
 # Usage: mise run shell-test [case...]   (defaults to all)
 #   Each case runs from the test file that lists it.

@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Global mise task: create a worktree for branch <type>/<slug> at
-# <repo>/.worktrees/<type>/<slug> and, if the repo uses mise, trust the fresh
-# worktree's config and run its `setup` task, since its per-directory .venv
-# starts empty. The creating session stays in the main checkout and hands
-# subagents the worktree's absolute path (see the `worktree` skill).
+# <repo>/.worktrees/<type>/<slug>, after the mise ceiling (worktree-ceiling),
+# and, if the repo uses mise, trust the fresh worktree's config and run its own
+# `setup` task, since its per-directory .venv starts empty.
 #
 # Usage: mise run worktree-new <type> <slug> [base]   (base defaults to current branch)
 set -euo pipefail
@@ -29,30 +28,8 @@ worktrees="$repo_root/.worktrees"
 wt_parent="$worktrees/${type}"
 wt="$wt_parent/${slug}"
 
-refuse() {
-  echo "worktree-new: not writing the mise ceiling: $1" >&2
-  exit 1
-}
-# A checked-out repo may commit these paths, as symlinks out of the repo too.
-[ ! -L "$worktrees" ] || refuse "$worktrees is a symlink"
-[ ! -L "$worktrees/.miserc.toml" ] || refuse "$worktrees/.miserc.toml is a symlink"
-tracked="$(git -C "$repo_root" ls-files -- .worktrees)"
-if grep -qxF .worktrees/.miserc.toml <<<"$tracked"; then
-  refuse "$worktrees/.miserc.toml is tracked by git"
-elif [ -n "$tracked" ]; then
-  refuse "$worktrees is tracked by git"
-fi
-
+bash "$(dirname "$(readlink -f "$0")")/worktree-ceiling" "$repo_root"
 mkdir -p "$wt_parent"
-# Without a ceiling, mise in a nested worktree also loads the main checkout's
-# mise.toml (its .venv on PATH, its [env]); it is read only from .miserc.toml.
-ceiling="${worktrees//\\/\\\\}"
-tmp="$(mktemp "$worktrees/.miserc.toml.XXXXXX")"
-printf 'ceiling_paths = ["%s"]\n' "${ceiling//\"/\\\"}" >"$tmp"
-mv -T -f "$tmp" "$worktrees/.miserc.toml" || {
-  rm -f "$tmp"
-  exit 1
-}
 # --no-track: a remote base (origin/release/x) would otherwise become the new
 # branch's upstream, so `git pull` merges the base and `git status` compares
 # against it; the first `git push -u origin <branch>` sets the real upstream.
@@ -61,8 +38,16 @@ git -C "$repo_root" worktree add --no-track "$wt" -b "${type}/${slug}" "$base"
 # mise reads .miserc.toml from its working directory, not from a -C target.
 if [ -f "$wt/mise.toml" ] || [ -f "$wt/.mise.toml" ] || [ -f "$wt/.config/mise/config.toml" ]; then
   cd "$wt"
-  mise trust >/dev/null 2>&1 || true
-  if mise tasks 2>/dev/null | grep -qw setup; then
+  by_hand() {
+    echo "worktree-new: $1 in $wt, which is created; finish by hand: cd $wt && mise trust, then mise run setup where the repo has that task" >&2
+    exit 1
+  }
+  if ! trust_out="$(mise trust 2>&1)"; then
+    printf '%s\n' "$trust_out" >&2
+    by_hand "mise trust failed"
+  fi
+  local_tasks="$(mise tasks ls --local --json)" || by_hand "mise could not list the tasks"
+  if [ "$(jq -r 'any(.[]; .name == "setup")' <<<"$local_tasks")" = true ]; then
     mise run setup
   fi
 fi

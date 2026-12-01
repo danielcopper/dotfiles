@@ -95,8 +95,8 @@ recommend dropping with its reason. The user's ruling on that list replaces step
 1. Running PR code needs the user's yes, asked once before the review worktree exists: name the install command and
    the test or probe commands, and say that the install runs the PR's own scripts. On the yes, create the worktree
    once from the head commit, detached —
-   `git worktree add --detach <repo>/.worktrees/review/<PR#>-<short-slug> "$HEAD_SHA"`, after writing the mise ceiling
-   the `worktree` skill describes — and install dependencies once. Without the yes, validate by reading.
+   `git worktree add --detach <repo>/.worktrees/review/<PR#>-<short-slug> "$HEAD_SHA"`, after `mise run
+   worktree-ceiling` in the main checkout succeeded — and install dependencies once. Without the yes, validate by reading.
 2. **Validate empirically**: run, mutate and probe (with step 1's yes), cite source lines and exit codes; read the
    installed library source rather than trusting memory — without the yes, the version the lockfile pins, read from
    the upstream source. `cmd | tail` returns `tail`'s exit code (use

@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Tests for mise/.config/mise/tasks/worktree-new and
 # claude/.claude/hooks/worktree_create.sh, which create a worktree at
-# <repo>/.worktrees/<name> and write <repo>/.worktrees/.miserc.toml, whose
+# <repo>/.worktrees/<name>, and for mise/.config/mise/tasks/worktree-ceiling,
+# which both run first to write <repo>/.worktrees/.miserc.toml, whose
 # ceiling_paths keeps mise from reading the main checkout's config inside it.
 # Each case runs in a clean environment (env -i) whose HOME is a directory of
 # the test, on a scratch repository "repo" with one commit. A stand-in mise on
-# PATH logs its working directory and arguments to $ROOT/mise.log, lists a
-# setup task and, on `run setup`, logs the content of the ceiling file two
-# levels up as seen at that moment.
+# PATH logs its working directory and arguments to $ROOT/mise.log; it fails
+# `trust` when $ROOT/mise.trust-fails exists, prints $ROOT/mise.tasks.json
+# (default: one local task "setup") for `tasks ls --local --json` and, on
+# `run setup`, logs the content of the ceiling file two levels up as seen at
+# that moment.
 #   w1  from the main checkout: the worktree at <repo>/.worktrees/feat/x on
 #       branch feat/x, the ready line names it, the ceiling file holds
 #       ceiling_paths = ["<repo>/.worktrees"]; no mise call without a
@@ -18,22 +21,31 @@
 #       .worktrees/: the new worktree lands in the main checkout's .worktrees/
 #   w4  a repo path with a blank, a double quote and a backslash: the ceiling
 #       file parses as TOML to that path
-#   w5  a repo with mise.toml: mise trusts, lists and runs the setup task
-#       from inside the worktree, since mise reads the ceiling file from its
-#       working directory and not from a -C target; the ceiling file is in
-#       place by then
+#   w5  a repo with mise.toml: mise trusts, lists the local tasks and runs
+#       the setup task from inside the worktree; the ceiling file is in place
+#       by then
+#   w6  mise trust fails: exit 1, a stderr line naming the worktree and the
+#       steps to finish by hand, no ready line, no setup run
+#   w7  the local tasks hold none named exactly "setup", only names and
+#       descriptions with the word in them: no setup run, the ready line
+#   c1  the ceiling task by hand, without an argument from a subdirectory of
+#       the main checkout, and with a sibling worktree as argument: the ceiling
+#       file in the main checkout's .worktrees/, nothing on stdout
 #   h1  the WorktreeCreate hook with name feat/y: its last stdout line is
 #       <repo>/.worktrees/feat/y, the worktree is there on branch feat/y, the
 #       ceiling file is written
 #   h2  the hook with a name without "/", agent-1: <repo>/.worktrees/agent-1
 #       on branch agent-1, the ceiling file is written
 #   r1  <repo>/.worktrees is a symlink to a directory outside the repo: the
-#       task and the hook (name agent-1) exit 1 with one stderr line naming
-#       it, write nothing through it and add no worktree
+#       ceiling task, the task and the hook (names feat/z and agent-1) each
+#       exit 1 with one stderr line naming it and the next step, write nothing
+#       through it and add no worktree
 #   r2  the same where <repo>/.worktrees/.miserc.toml is a symlink to a file
 #       outside the repo: that file is left as it was
 #   r3  the same where git tracks <repo>/.worktrees/.miserc.toml: the file
 #       keeps its committed content
+#   r4  the same where git tracks another path under <repo>/.worktrees, a
+#       symlink feat to a directory outside: no ceiling file, nothing outside
 # usage: worktree-new.sh [case ...]
 #        worktree-new.sh --list
 # Prints "PASS <case>" or "FAIL <case>: <check>" per case; exits 1 when any
@@ -41,7 +53,8 @@
 set -uo pipefail
 
 CASES=(w1_main_checkout w2_ceiling_rewritten w3_from_other_worktrees w4_toml_escaping w5_ceiling_before_setup
-  h1_hook_type_slug h2_hook_flat_name r1_symlinked_dir_refused r2_symlinked_file_refused r3_tracked_file_refused)
+  w6_trust_failure_visible w7_setup_only_local_exact c1_ceiling_by_hand h1_hook_type_slug h2_hook_flat_name
+  r1_symlinked_dir_refused r2_symlinked_file_refused r3_tracked_file_refused r4_tracked_dir_refused)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
   exit 0
@@ -50,6 +63,7 @@ fi
 HERE=$(dirname "$(readlink -f "$0")")
 REPO_DIR=$(readlink -f "$HERE/../..")
 TASK=$REPO_DIR/mise/.config/mise/tasks/worktree-new
+CEILING_TASK=$REPO_DIR/mise/.config/mise/tasks/worktree-ceiling
 HOOK=$REPO_DIR/claude/.claude/hooks/worktree_create.sh
 PYTHON=$(command -v python3)
 ROOT=$(readlink -f "$(mktemp -d "${TMPDIR:-/tmp}/worktree-new-test.XXXXXX")")
@@ -62,7 +76,8 @@ cat >"$ROOT/bin/mise" <<EOF
 #!$BASH_BIN
 printf '%s: %s\n' "\$PWD" "\$*" >>"$ROOT/mise.log"
 case "\$*" in
-  tasks) echo "setup  Install the dependencies" ;;
+  trust) [ ! -e "$ROOT/mise.trust-fails" ] || { echo "mise ERROR trust refused" >&2; exit 1; } ;;
+  "tasks ls --local --json") cat "$ROOT/mise.tasks.json" 2>/dev/null || echo '[{"name": "setup"}]' ;;
   "run setup") printf 'ceiling at setup: %s\n' "\$(cat ../../.miserc.toml 2>/dev/null || echo missing)" >>"$ROOT/mise.log" ;;
 esac
 EOF
@@ -111,6 +126,14 @@ task() {
   shift
   RC=0
   OUT=$(cd "$HOME" && in_env MISE_ORIGINAL_CWD="$cwd" -- "$BASH_BIN" "$TASK" "$@" 2>"$ROOT/stderr") || RC=$?
+}
+
+# ceiling_task <cwd> [arg]: the ceiling task, as mise runs it; like task.
+ceiling_task() {
+  local cwd=$1
+  shift
+  RC=0
+  OUT=$(cd "$HOME" && in_env MISE_ORIGINAL_CWD="$cwd" -- "$BASH_BIN" "$CEILING_TASK" "$@" 2>"$ROOT/stderr") || RC=$?
 }
 
 # hook <name> <cwd>: the hook with its JSON on stdin; stdout in $OUT.
@@ -181,9 +204,54 @@ w5_ceiling_before_setup() {
   check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
   local wt=$repo/.worktrees/feat/x
   check "trust, tasks, setup from the worktree (log: $(mise_log))" eq "$(grep -v '^ceiling' "$ROOT/mise.log")" \
-    "$(printf '%s\n' "$wt: trust" "$wt: tasks" "$wt: run setup")"
+    "$(printf '%s\n' "$wt: trust" "$wt: tasks ls --local --json" "$wt: run setup")"
   check "ceiling in place at setup (log: $(mise_log))" grep -qxF -- "ceiling at setup: $(expected_ceiling "$repo")" \
     "$ROOT/mise.log"
+}
+
+# with_mise_toml: the repo has a committed mise.toml.
+with_mise_toml() {
+  printf '[env]\nFROM_PARENT = "1"\n' >"$ROOT/repo/mise.toml"
+  git_clean -C "$ROOT/repo" add mise.toml
+  git_clean -C "$ROOT/repo" -c user.name=t -c user.email=t@example.invalid commit -q -m mise
+}
+
+w6_trust_failure_visible() {
+  local wt=$ROOT/repo/.worktrees/feat/x
+  with_mise_toml
+  : >"$ROOT/mise.trust-fails"
+  task "$ROOT/repo" feat x
+  check "exit 1 (got $RC)" eq "$RC" 1
+  check "the worktree is there" test -f "$wt/.git"
+  check "says what failed and how to finish (got: $(err))" grep -qF \
+    "worktree-new: mise trust failed in $wt, which is created; finish by hand: cd $wt && mise trust" "$ROOT/stderr"
+  check "no ready line (got: $OUT)" eq "$(grep -c 'worktree ready' <<<"$OUT")" 0
+  check "no setup run (log: $(mise_log))" eq "$(grep -c 'run setup' "$ROOT/mise.log")" 0
+}
+
+w7_setup_only_local_exact() {
+  with_mise_toml
+  printf '%s\n' '[{"name": "setup-deps", "description": "setup"}, {"name": "lint", "description": "run setup checks"}]' \
+    >"$ROOT/mise.tasks.json"
+  task "$ROOT/repo" feat x
+  check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
+  check "no setup run (log: $(mise_log))" eq "$(grep -c 'run setup' "$ROOT/mise.log")" 0
+  check "ready line (got: $OUT)" grep -qF "✓ worktree ready: $ROOT/repo/.worktrees/feat/x" <<<"$OUT"
+}
+
+c1_ceiling_by_hand() {
+  local repo=$ROOT/repo
+  mkdir "$repo/sub"
+  ceiling_task "$repo/sub"
+  check "from a subdirectory: exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
+  check "from a subdirectory: nothing on stdout (got: $OUT)" eq "$OUT" ""
+  check "from a subdirectory: ceiling file (got: $(ceiling "$repo"))" eq "$(ceiling "$repo")" "$(expected_ceiling "$repo")"
+  rm -f "$repo/.worktrees/.miserc.toml"
+  git_clean -C "$repo" worktree add -q -b fix/old "$ROOT/repo.worktrees/fix/old"
+  ceiling_task "$HOME" "$ROOT/repo.worktrees/fix/old"
+  check "from a sibling: exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
+  check "from a sibling: ceiling file (got: $(ceiling "$repo"))" eq "$(ceiling "$repo")" "$(expected_ceiling "$repo")"
+  check "from a sibling: none beside it" test ! -e "$ROOT/repo.worktrees/fix/old/.worktrees"
 }
 
 h1_hook_type_slug() {
@@ -206,12 +274,18 @@ h2_hook_flat_name() {
   check "ceiling file (got: $(ceiling "$repo"))" eq "$(ceiling "$repo")" "$(expected_ceiling "$repo")"
 }
 
-# expect_refused <text>: the task (feat x) and the hook (agent-1) each exit 1
-# with one stderr line that holds <text>, and add no worktree.
+# expect_refused <text>: the ceiling task, the task (feat x) and the hook
+# (feat/z, agent-1) each exit 1 with one stderr line that holds <text>, and
+# add no worktree.
 expect_refused() {
   local repo=$ROOT/repo who
-  for who in task hook; do
-    if [ "$who" = task ]; then task "$repo" feat x; else hook agent-1 "$repo"; fi
+  for who in ceiling task hook-type-slug hook-flat; do
+    case $who in
+      ceiling) ceiling_task "$repo" ;;
+      task) task "$repo" feat x ;;
+      hook-type-slug) hook feat/z "$repo" ;;
+      hook-flat) hook agent-1 "$repo" ;;
+    esac
     check "$who: exit 1 (got $RC; stdout: $OUT)" eq "$RC" 1
     check "$who: one stderr line naming it (got: $(err))" eq "$(grep -c '' "$ROOT/stderr")/$(grep -cF -- "$1" "$ROOT/stderr")" 1/1
     check "$who: no worktree added" eq "$(git_clean -C "$repo" worktree list --porcelain | grep -c '^worktree ')" 1
@@ -221,7 +295,7 @@ expect_refused() {
 r1_symlinked_dir_refused() {
   mkdir "$ROOT/outside"
   ln -s "$ROOT/outside" "$ROOT/repo/.worktrees"
-  expect_refused "$ROOT/repo/.worktrees is a symlink"
+  expect_refused "worktree-ceiling: no worktree created: $ROOT/repo/.worktrees is a symlink; remove the link"
   check "nothing written outside (got: $(entries "$ROOT/outside"))" eq "$(entries "$ROOT/outside")" ""
 }
 
@@ -229,7 +303,7 @@ r2_symlinked_file_refused() {
   mkdir "$ROOT/repo/.worktrees"
   printf 'outside\n' >"$ROOT/outside.toml"
   ln -s "$ROOT/outside.toml" "$ROOT/repo/.worktrees/.miserc.toml"
-  expect_refused "$ROOT/repo/.worktrees/.miserc.toml is a symlink"
+  expect_refused "worktree-ceiling: no worktree created: $ROOT/repo/.worktrees/.miserc.toml is a symlink; remove the link"
   check "the file outside unchanged" eq "$(cat "$ROOT/outside.toml")" outside
   check "still the link" test -L "$ROOT/repo/.worktrees/.miserc.toml"
 }
@@ -240,8 +314,19 @@ r3_tracked_file_refused() {
   printf 'committed = true\n' >"$repo/.worktrees/.miserc.toml"
   git_clean -C "$repo" add -f .worktrees/.miserc.toml
   git_clean -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q -m tracked
-  expect_refused "$repo/.worktrees/.miserc.toml is tracked by git"
+  expect_refused "worktree-ceiling: no worktree created: $repo/.worktrees/.miserc.toml is tracked by git; take it out"
   check "the file keeps its content" eq "$(cat "$repo/.worktrees/.miserc.toml")" "committed = true"
+}
+
+r4_tracked_dir_refused() {
+  local repo=$ROOT/repo
+  mkdir "$ROOT/outside" "$repo/.worktrees"
+  ln -s "$ROOT/outside" "$repo/.worktrees/feat"
+  git_clean -C "$repo" add -f .worktrees/feat
+  git_clean -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q -m tracked
+  expect_refused "worktree-ceiling: no worktree created: $repo/.worktrees is tracked by git; take it out"
+  check "no ceiling file" test ! -e "$repo/.worktrees/.miserc.toml"
+  check "nothing written outside (got: $(entries "$ROOT/outside"))" eq "$(entries "$ROOT/outside")" ""
 }
 
 # in_cases <name>: the name is in CASES.
@@ -269,6 +354,7 @@ for CASE in "${all[@]}"; do
   find "$ROOT" -mindepth 1 -maxdepth 1 ! -name bin -exec rm -rf {} +
   mkdir -p "$HOME/.config/mise/tasks"
   ln -s "$TASK" "$HOME/.config/mise/tasks/worktree-new"
+  ln -s "$CEILING_TASK" "$HOME/.config/mise/tasks/worktree-ceiling"
   if ! in_cases "$CASE"; then
     fail "no such case"
   elif ! new_repo "$ROOT/repo"; then

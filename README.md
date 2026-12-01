@@ -705,9 +705,9 @@ images and refuses a directory it did not fill itself, and which secrets
 `agent-env` and the harness functions of `.bashrc` hand a stand-in harness,
 from a throwaway `~/.bashrc.secrets` of dummy values, and that `bash -x`
 shows none of them. It checks where `worktree-new` and the `WorktreeCreate`
-hook put a worktree and the mise ceiling they write beside it, and that
-they refuse to write it through a symlink or over a file git tracks, in a
-scratch repository with a stand-in mise.
+hook put a worktree and the mise ceiling they write in `.worktrees/`, and
+that they refuse to write it through a symlink or over a file git tracks,
+in a scratch repository with a stand-in mise.
 Each file's header lists its cases, `--list` prints their names, and naming
 cases runs only those. It needs git, jq, timeout, flock, setsid, python3 and
 nvim.
