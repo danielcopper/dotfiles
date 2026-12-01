@@ -25,7 +25,8 @@
 #   l10 a session that made a worktree but runs in a worktree, as Claude
 #       Code's workspace.git_worktree or git's dir says (a checkout's, a bare
 #       repo's or a .bare folder's linked worktree): no usage.worktree, as the
-#       line shows no worktree chip there
+#       line shows no worktree chip there; a main checkout in a folder named
+#       worktrees still gets it
 #   l11 fields jq cannot use (context percent and size, a reset time, a
 #       limit's percent, the model's name) in a session that made a worktree:
 #       the worktree's label is still written, those fields' left out, and
@@ -279,9 +280,13 @@ l10_in_a_worktree() {
     check "in $wt: no usage.worktree (calls: $(calls))" eq "$(grep -c 'usage.worktree' "$ROOT/calls")" 0
     quiet
   done
+  git init -q "$ROOT/worktrees"
+  input=$(jq -c --arg dir "$ROOT/worktrees" '.workspace.current_dir = $dir' <<<"$FULL")
+  status "$input"
+  check "a main checkout in a folder named worktrees: the session's worktree (calls: $(calls))" grep -q '|usage.worktree=feature/side-bar|' "$ROOT/calls"
   status "$FULL"
   check "elsewhere: the session's worktree (calls: $(calls))" grep -q '|usage.worktree=feature/side-bar|' "$ROOT/calls"
-  rm -rf "$ROOT/run/statusline-session-wt" "$main" "$ROOT/linked" "$ROOT/bare.git" "$ROOT/bare-linked" "$ROOT/project"
+  rm -rf "$ROOT/run/statusline-session-wt" "$main" "$ROOT/linked" "$ROOT/bare.git" "$ROOT/bare-linked" "$ROOT/project" "$ROOT/worktrees"
 }
 
 # bare_worktrees: a bare repo with a linked worktree at $ROOT/bare-linked,
