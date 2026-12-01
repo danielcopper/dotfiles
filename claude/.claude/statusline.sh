@@ -11,15 +11,22 @@
 
 input=$(cat)
 
+# Claude Code names some models with their context size, " (1M context)";
+# the line and the labels leave it out.
+MODEL_SUFFIX=' \([^)]*context\)'
+# STATUSLINE_DEBUG=1 logs here: what the line chose (end of the script) and,
+# in a herdr terminal, how the label write went.
+DEBUG_LOG=/tmp/statusline-debug.log
+
 ##### Parse JSON in a single jq call ##########################################
 # Use SOH (\x01) as the field separator, not tab. bash `read` treats tab as
 # whitespace and *collapses* consecutive tabs into a single separator — which
 # silently shifts every subsequent variable when an upstream field (like
 # `workspace.git_worktree`, optional and often empty) is the empty string.
 # SOH is non-whitespace, so empty fields are preserved.
-data=$(printf '%s' "$input" | jq -r '
+data=$(printf '%s' "$input" | jq -r --arg suffix "$MODEL_SUFFIX" '
   [
-    ((.model.display_name // "?") | gsub(" \\([^)]*context\\)"; "")),
+    ((.model.display_name // "?") | gsub($suffix; "")),
     (.workspace.current_dir // "."),
     (.workspace.project_dir // .workspace.current_dir // "."),
     (.workspace.git_worktree // ""),
@@ -34,6 +41,86 @@ data=$(printf '%s' "$input" | jq -r '
 ')
 IFS=$'\1' read -r MODEL DIR PROJECT_DIR JSON_WORKTREE PCT MAX_TOKENS PCT_5H PCT_7D RESET_5H RESET_7D SESSION_ID <<< "$data"
 
+##### Session worktree ########################################################
+# The worktree this session created, for the chip after the session's own
+# branch. hooks/session_worktree.py writes its path and branch per session
+# after a `mise run worktree-new`, into the same per-user directory resolved
+# here; it is read on every render, outside the per-cwd cache, so sessions
+# sharing a checkout never see each other's. Without such a record, or once
+# its worktree has been removed, there is no worktree chip.
+session_worktree() {
+    local file="${XDG_RUNTIME_DIR:-$HOME/.cache/claude}/statusline-session-wt/$SESSION_ID" path branch
+    [ -n "$SESSION_ID" ] && [ -f "$file" ] || return 0
+    { read -r path; read -r branch; } < "$file"
+    [ -d "$path" ] && printf '%s' "$branch"
+}
+
+##### In a herdr terminal: labels, no line ####################################
+# The terminal's usage.* labels carry what the line would show to herdr's
+# mods; README, "herdr app", holds the label contract. Only the labels whose
+# value changed are written, with usage.at, the time of the write: this runs
+# every 10 s and on every reply, and each write is saved and sent to every
+# herdr client. A field Claude Code sends in a shape jq cannot use empties
+# its own label only. This runs before the git status below, whose counts no
+# label carries; whether the folder is a worktree takes one rev-parse. Errors
+# stay off stderr.
+usage_labels() {
+    local have out rc label_rc=- changes=()
+    have=$(timeout 0.5 hc get "$HC_TERMINAL_ID" 2>/dev/null | jq -c '.labels // {}' 2>/dev/null)
+    [ -n "$have" ] || have='{}'
+    out=$(printf '%s' "$input" | jq -r --argjson have "$have" --arg wt "$WT_BRANCH" --arg suffix "$MODEL_SUFFIX" '
+        def obj: if type == "object" then . else {} end;
+        def number: if type == "number" then . else null end;
+        def num: if type == "number" then floor | tostring else "" end;
+        (.context_window | obj) as $c
+        | ($c.current_usage | obj) as $u
+        | ([$u.input_tokens, $u.cache_creation_input_tokens, $u.cache_read_input_tokens] | map(number // 0) | add) as $sum
+        | ($c.used_percentage | number) as $pct
+        | ($c.context_window_size | number) as $size
+        | (.rate_limits | obj) as $r
+        | ([["five_hour", "5h"], ["seven_day", "7d"]] | map(select(($r[.[0]] | obj).used_percentage != null))) as $ids
+        | {
+            "usage.provider": "claude",
+            "usage.model": ((.model | obj).display_name | if type == "string" then gsub($suffix; "") else "" end),
+            "usage.context.percent": ($pct | num),
+            "usage.context.tokens": (if $sum > 0 then $sum
+                elif $pct != null and $size != null then $pct * $size / 100 else null end | num),
+            "usage.context.size": ($size | num),
+            "usage.worktree": $wt,
+            "usage.limits": ($ids | map(.[0]) | join(","))
+          }
+          + ([$ids[] as [$id, $name] | ($r[$id] | obj) as $l | {
+              "usage.limit.\($id).name": $name,
+              "usage.limit.\($id).kind": "percent",
+              "usage.limit.\($id).percent": ($l.used_percentage | num),
+              "usage.limit.\($id).resets_at": ($l.resets_at | num)
+            }] | add // {})
+        | . as $want
+        | ($have | keys | map(select(startswith("usage.limit.") and ($want[.] == null)))) as $gone
+        | ($want + ($gone | map({(.): ""}) | add // {}))
+        | to_entries[]
+        | select(.value != (($have[.key] // "") | tostring))
+        | "\(.key)=\(.value)"
+    ' 2>/dev/null)
+    rc=$?
+    [ -n "$out" ] && mapfile -t changes <<<"$out"
+    if [ ${#changes[@]} -gt 0 ]; then
+        timeout 1 hc label "$HC_TERMINAL_ID" "${changes[@]}" "usage.at=$(date +%s)" >/dev/null 2>&1
+        label_rc=$?
+    fi
+    if [ -n "${STATUSLINE_DEBUG:-}" ]; then
+        printf '%s | herdr jq=%s changes=%s label=%s\n' "$(date '+%H:%M:%S.%3N')" "$rc" "${#changes[@]}" "$label_rc" >> "$DEBUG_LOG"
+    fi
+}
+if [ -n "${HC_TERMINAL_ID:-}" ]; then
+    WT_BRANCH=""
+    if [ -z "$JSON_WORKTREE" ] && [[ "$(git -C "$DIR" rev-parse --absolute-git-dir 2>/dev/null)" != */.git/worktrees/* ]]; then
+        WT_BRANCH=$(session_worktree)
+    fi
+    usage_labels
+    exit 0
+fi
+
 ##### Terminal width (no JSON field exposes this) #############################
 # The statusline JSON carries no terminal size, and this subprocess has no
 # controlling tty: stdin is the JSON pipe, so `tput cols` and `stty size` (also
@@ -44,7 +131,7 @@ IFS=$'\1' read -r MODEL DIR PROJECT_DIR JSON_WORKTREE PCT MAX_TOKENS PCT_5H PCT_
 #   $COLUMNS, rarely exported to this subprocess
 #   140, a conservative default
 # A herdr terminal never gets here: there the script writes labels and prints
-# no line (below). The tmux probe gives up after half a second and keeps its
+# no line (above). The tmux probe gives up after half a second and keeps its
 # errors off stderr, so a hung or missing tmux delays the line by at most half
 # a second and never prints into it.
 #
@@ -290,69 +377,8 @@ elif [ -f "$CACHE_FILE" ]; then
     IFS=$'\1' read -r BRANCH HAS_UPSTREAM AHEAD BEHIND STAGED MODIFIED UNTRACKED IS_WORKTREE GIT_STATE _ < "$CACHE_FILE"
 fi
 
-# The worktree this session created, for the chip after the session's own
-# branch. hooks/session_worktree.py writes its path and branch per session
-# after a `mise run worktree-new`, into the same per-user directory resolved
-# here; it is read on every render, outside the per-cwd cache, so sessions
-# sharing a checkout never see each other's. Without such a record, or once
-# its worktree has been removed, there is no worktree chip.
 WT_BRANCH=""
-SESSION_WT_FILE="${XDG_RUNTIME_DIR:-$HOME/.cache/claude}/statusline-session-wt/$SESSION_ID"
-if [ "$IS_WORKTREE" = "0" ] && [ -n "$SESSION_ID" ] && [ -f "$SESSION_WT_FILE" ]; then
-    { read -r SESSION_WT_PATH; read -r SESSION_WT_BRANCH; } < "$SESSION_WT_FILE"
-    if [ -d "$SESSION_WT_PATH" ]; then
-        WT_BRANCH="$SESSION_WT_BRANCH"
-    fi
-fi
-
-##### In a herdr terminal: labels, no line ####################################
-# The terminal's usage.* labels carry what the line would show to herdr's
-# mods; README, "herdr app", holds the label contract. Only the labels whose
-# value changed are written, with usage.at, the time of the write: this runs
-# every 10 s and on every reply, and each write is saved and sent to every
-# herdr client. An empty value removes a label. Errors stay off stderr.
-usage_labels() {
-    local have changes
-    have=$(timeout 0.5 hc get "$HC_TERMINAL_ID" 2>/dev/null | jq -c '.labels // {}' 2>/dev/null)
-    [ -n "$have" ] || have='{}'
-    mapfile -t changes < <(printf '%s' "$input" | jq -r --argjson have "$have" --arg wt "$WT_BRANCH" '
-        def num: if . == null then "" else floor | tostring end;
-        (.context_window // {}) as $c
-        | ($c.current_usage // {}) as $u
-        | ([$u.input_tokens, $u.cache_creation_input_tokens, $u.cache_read_input_tokens] | map(. // 0) | add) as $sum
-        | (.rate_limits // {}) as $r
-        | ([["five_hour", "5h"], ["seven_day", "7d"]] | map(select($r[.[0]].used_percentage != null))) as $ids
-        | {
-            "usage.provider": "claude",
-            "usage.model": ((.model.display_name // "") | gsub(" \\([^)]*context\\)"; "")),
-            "usage.context.percent": ($c.used_percentage | num),
-            "usage.context.tokens": (if $sum > 0 then $sum
-                elif $c.used_percentage != null and $c.context_window_size != null
-                then $c.used_percentage * $c.context_window_size / 100 else null end | num),
-            "usage.context.size": ($c.context_window_size | num),
-            "usage.worktree": $wt,
-            "usage.limits": ($ids | map(.[0]) | join(","))
-          }
-          + ([$ids[] as [$id, $name] | {
-              "usage.limit.\($id).name": $name,
-              "usage.limit.\($id).kind": "percent",
-              "usage.limit.\($id).percent": ($r[$id].used_percentage | num),
-              "usage.limit.\($id).resets_at": ($r[$id].resets_at | num)
-            }] | add // {})
-        | . as $want
-        | ($have | keys | map(select(startswith("usage.limit.") and ($want[.] == null)))) as $gone
-        | ($want + ($gone | map({(.): ""}) | add // {}))
-        | to_entries[]
-        | select(.value != (($have[.key] // "") | tostring))
-        | "\(.key)=\(.value)"
-    ' 2>/dev/null)
-    [ ${#changes[@]} -gt 0 ] || return 0
-    timeout 1 hc label "$HC_TERMINAL_ID" "${changes[@]}" "usage.at=$(date +%s)" >/dev/null 2>&1
-}
-if [ -n "${HC_TERMINAL_ID:-}" ]; then
-    usage_labels
-    exit 0
-fi
+[ "$IS_WORKTREE" = "0" ] && WT_BRANCH=$(session_worktree)
 
 term_width
 
@@ -613,5 +639,5 @@ if [ -n "${STATUSLINE_DEBUG:-}" ]; then
         "$(date '+%H:%M:%S.%3N')" \
         "$COLS_SRC" "${COLUMNS:-unset}" \
         "$COLS" "$BUDGET" "$combo" "$(visible_width "$FULL_LINE")" \
-        >> /tmp/statusline-debug.log
+        >> "$DEBUG_LOG"
 fi

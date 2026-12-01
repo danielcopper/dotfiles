@@ -57,8 +57,8 @@ BASH_BIN=$(command -v bash)
 for tool in jq timeout sleep cat; do
   ln -s "$(command -v "$tool")" "$ROOT/bin/$tool"
 done
-# stand_ins: hc and tmux, fresh for each case. Each logs its call, then acts
-# as its *_MODE variable says.
+# stand_ins: hc and tmux, fresh for each case. Each logs its call; hc then
+# prints a record, tmux acts as TMUX_MODE says.
 stand_ins() {
   cat >"$ROOT/bin/hc" <<EOF
 #!/bin/sh

@@ -2,9 +2,11 @@
 # Tests for the labels claude/.claude/statusline.sh writes in a herdr terminal
 # ($HC_TERMINAL_ID set) in place of its line: README, "herdr app", holds the
 # label contract. A stand-in hc on PATH answers `hc get` with the labels the
-# case gives it and logs every call; no herdr is asked.
+# case gives it and logs every call; no herdr is asked. A git wrapper logs
+# its calls and runs the real git.
 #   l1  in herdr: no line, `hc get` then one `hc label` that sets every label
-#       the input carries, usage.at last; no value holds the session id
+#       the input carries, usage.at last; no value holds the session id; git
+#       runs no status, only the rev-parse that tells a worktree
 #   l2  nothing changed since the labels hc reports: no `hc label`
 #   l3  some values changed: only those are written, a worktree and a limit
 #       that are gone are removed with an empty value
@@ -12,9 +14,18 @@
 #       the worktree's branch, no limit labels, tokens from the percentage
 #   l5  outside herdr: a line, as before, and hc is never asked
 #   l6  hc get failing or hanging: every label is written, within 2 s
+#   l7  in herdr with the TMUX and TMUX_PANE of a tmux pane: tmux is never
+#       asked, only `hc get` and `hc label`
+#   l8  fields of a shape jq cannot use (a size, a reset time, a token count
+#       that are text): only their own labels are left out
+#   l9  with STATUSLINE_DEBUG set, one log line per run: jq's exit code, how
+#       many labels changed and `hc label`'s exit code (- when not run)
+#   l10 a session that made a worktree but runs in a worktree, as Claude
+#       Code's workspace.git_worktree or git's dir under .git/worktrees/ says:
+#       no usage.worktree, as the line shows no worktree chip there
 # Every case also checks that nothing reaches stderr, which would land in the
-# status line. The script runs as a copy whose git cache sits in the
-# temporary directory instead of /tmp.
+# status line. The script runs as a copy whose git cache and debug log sit in
+# the temporary directory instead of /tmp.
 # usage: labels.sh [statusline] [case ...]
 #        labels.sh --list
 #   The script defaults to the repo's claude/.claude/statusline.sh, the cases
@@ -25,7 +36,7 @@
 set -uo pipefail
 
 CASES=(l1_herdr_labels l2_unchanged_not_written l3_changed_only l4_worktree_no_limits l5_outside_herdr
-  l6_hc_unusable)
+  l6_hc_unusable l7_tmux_not_asked l8_bad_fields l9_debug_log l10_in_a_worktree)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
   exit 0
@@ -45,11 +56,12 @@ mkdir -p "$HOME" "$ROOT/bin" "$ROOT/dir" "$ROOT/run"
 BASH_BIN=$(command -v bash)
 
 script=$(cat "$SUT")
-printf '%s\n' "${script//\/tmp\/statusline-cache/$ROOT\/cache}" >"$ROOT/statusline.sh"
+script=${script//\/tmp\/statusline-cache/$ROOT\/cache}
+printf '%s\n' "${script//\/tmp\/statusline-debug.log/$ROOT\/debug.log}" >"$ROOT/statusline.sh"
 
 # The stand-in hc: logs each call as one line, its arguments joined by "|";
 # `hc get` prints a record with $HC_LABELS as its labels, or fails or hangs
-# as HC_MODE says; `hc label` hangs when LABEL_MODE is hang.
+# as HC_MODE says; `hc label` hangs or fails as LABEL_MODE says.
 cat >"$ROOT/bin/hc" <<EOF
 #!/usr/bin/env bash
 (IFS='|'; echo "\$*") >>"$ROOT/calls"
@@ -58,6 +70,7 @@ case "\$1:\${HC_MODE:-ok}:\${LABEL_MODE:-ok}" in
   get:fail:*) echo "hc: no such terminal" >&2; exit 1 ;;
   get:hang:*) exec sleep 10 ;;
   label:*:hang) exec sleep 10 ;;
+  label:*:fail) exit 3 ;;
 esac
 EOF
 cat >"$ROOT/bin/tmux" <<EOF
@@ -65,7 +78,13 @@ cat >"$ROOT/bin/tmux" <<EOF
 echo "tmux \$*" >>"$ROOT/calls"
 echo 120
 EOF
-chmod +x "$ROOT/bin/hc" "$ROOT/bin/tmux"
+REAL_GIT=$(command -v git)
+cat >"$ROOT/bin/git" <<EOF
+#!/bin/sh
+echo "\$*" >>"$ROOT/git-calls"
+exec "$REAL_GIT" "\$@"
+EOF
+chmod +x "$ROOT/bin/hc" "$ROOT/bin/tmux" "$ROOT/bin/git"
 
 failures=0
 fail() { echo "FAIL $CASE: $*"; FAILED=1; }
@@ -99,6 +118,7 @@ status() {
   local input=$1 start end
   shift
   : >"$ROOT/calls"
+  : >"$ROOT/git-calls"
   local where=(HC_TERMINAL_ID=t7)
   [ -n "${OUTSIDE:-}" ] && where=("TMUX=/tmp/tmux-1000/default,1,0" TMUX_PANE=%5)
   start=$(date +%s%N)
@@ -126,6 +146,7 @@ l1_herdr_labels() {
   check "hc get first, then one hc label (calls: $(calls))" eq "$(cut -d'|' -f1,2 "$ROOT/calls" | tr '\n' ' ')" "get|t7 label|t7 "
   written "${FULL_LABELS[@]}"
   check "no value holds the session id" eq "$(grep -c "$SESSION" "$ROOT/calls")" 0
+  check "git: only rev-parse (calls: $(cat "$ROOT/git-calls"))" eq "$(cat "$ROOT/git-calls")" "-C $ROOT/dir rev-parse --absolute-git-dir"
   quiet
 }
 
@@ -163,6 +184,7 @@ l5_outside_herdr() {
   OUTSIDE=1 status "$FULL"
   check "a line with the limits (got: $OUT)" grep -q '5h · .* 7d · ' <<<"$OUT"
   check "hc not asked (calls: $(calls))" eq "$(grep -c -v '^tmux ' "$ROOT/calls")" 0
+  check "git status asked, as before (calls: $(cat "$ROOT/git-calls"))" grep -q "^-C $ROOT/dir status " "$ROOT/git-calls"
   quiet
 }
 
@@ -175,6 +197,58 @@ l6_hc_unusable() {
     [ "$mode" = LABEL_MODE=hang ] || written "${FULL_LABELS[@]}"
     quiet
   done
+}
+
+l7_tmux_not_asked() {
+  status "$FULL" "TMUX=/tmp/tmux-1000/default,1,0" TMUX_PANE=%5
+  check "no line (got: $OUT)" eq "$OUT" ""
+  check "only hc get and hc label (calls: $(calls))" eq "$(cut -d'|' -f1,2 "$ROOT/calls" | tr '\n' ' ')" "get|t7 label|t7 "
+  quiet
+}
+
+l8_bad_fields() {
+  local input
+  input=$(jq -c '.context_window.context_window_size = "big" | .rate_limits.five_hour.resets_at = "soon"
+    | .context_window.current_usage.cache_read_input_tokens = "x"' <<<"$FULL")
+  status "$input"
+  check "no line (got: $OUT)" eq "$OUT" ""
+  written usage.provider=claude "usage.model=Opus 5.5" usage.context.percent=61 usage.context.tokens=22000 \
+    "usage.limits=five_hour,seven_day" usage.limit.five_hour.name=5h usage.limit.five_hour.kind=percent \
+    usage.limit.five_hour.percent=42 usage.limit.seven_day.name=7d usage.limit.seven_day.kind=percent \
+    usage.limit.seven_day.percent=68 usage.limit.seven_day.resets_at=1900200000
+  quiet
+}
+
+l9_debug_log() {
+  local log=$ROOT/debug.log
+  rm -f "$log"
+  status "$FULL" STATUSLINE_DEBUG=1
+  status "$FULL" STATUSLINE_DEBUG=1 HC_LABELS="$HAVE"
+  status "$FULL" STATUSLINE_DEBUG=1 LABEL_MODE=fail
+  status "$FULL" STATUSLINE_DEBUG=1 HC_LABELS='"not an object"'
+  quiet
+  check "four lines (got: $(cat "$log" 2>/dev/null))" eq "$(sed 's/^[0-9:.]* | //' "$log" 2>/dev/null | tr '\n' ' ')" \
+    "herdr jq=0 changes=${#FULL_LABELS[@]} label=0 herdr jq=0 changes=0 label=- herdr jq=0 changes=${#FULL_LABELS[@]} label=3 herdr jq=5 changes=0 label=- "
+}
+
+l10_in_a_worktree() {
+  mkdir -p "$ROOT/run/statusline-session-wt" "$ROOT/wt"
+  printf '%s\n%s\n' "$ROOT/wt" feature/side-bar >"$ROOT/run/statusline-session-wt/$SESSION"
+  local main=$ROOT/main input
+  git init -q "$main"
+  git -C "$main" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+  git -C "$main" worktree add -q "$ROOT/linked" -b linked 2>/dev/null
+  input=$(jq -c '.workspace.git_worktree = "feature/x"' <<<"$FULL")
+  status "$input"
+  check "git_worktree set: no usage.worktree (calls: $(calls))" eq "$(grep -c 'usage.worktree' "$ROOT/calls")" 0
+  quiet
+  input=$(jq -c --arg dir "$ROOT/linked" '.workspace.current_dir = $dir' <<<"$FULL")
+  status "$input"
+  check "in a linked worktree: no usage.worktree (calls: $(calls))" eq "$(grep -c 'usage.worktree' "$ROOT/calls")" 0
+  quiet
+  status "$FULL"
+  check "elsewhere: the session's worktree (calls: $(calls))" grep -q '|usage.worktree=feature/side-bar|' "$ROOT/calls"
+  rm -r "$ROOT/run/statusline-session-wt" "$main" "$ROOT/linked"
 }
 
 # in_cases <name>: the name is in CASES.

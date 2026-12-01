@@ -570,8 +570,8 @@ by that run. Which files of the package git tracks is set in the root
   these labels from what Claude Code gives it (context, model, the 5-hour
   and 7-day limits once they come, after the first reply), plus the
   worktree its line would show after `→`. It writes only the labels whose
-  value changed since what `hc get` reports, with `usage.at`, since it runs
-  every 10 s and on every reply. Outside herdr its line is as before.
+  value changed since what `hc get` reports, with `usage.at`. Outside herdr
+  its line is as before.
 - **herdr's `run` answers ok for a command it does not know,** so a mod
   that runs a misspelt one fails without a word. `mise run herdr-app-check`
   checks the commands this package's mods and `keys.json` use against the
