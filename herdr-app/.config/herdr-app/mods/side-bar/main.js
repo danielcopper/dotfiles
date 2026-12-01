@@ -792,10 +792,11 @@ export const GIFS = {
 
 function figure(id, t) {
   if (id === "o-breathe") {
+    const breath = (from, to) => ({ from, to, period: 4800 });
     return svg("mods/side-bar/figures/opencode-o.svg").w(18).h(22).flex_none().text_color(t.foreground)
-      .loop("width", { from: 18, to: 15.3, period: 4800 })
-      .loop("height", { from: 22, to: 18.7, period: 4800 })
-      .loop("opacity", { from: 1, to: 0.35, period: 4800 });
+      .loop("width", breath(18, 15.3))
+      .loop("height", breath(22, 18.7))
+      .loop("opacity", breath(1, 0.35));
   }
   const gif = GIFS[id];
   const theme = gif.themed ? (settings()?.dark ? "-dark" : "-light") : "";

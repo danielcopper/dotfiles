@@ -1,12 +1,9 @@
 """Draw the side bar's animated agent figures as GIFs from their pixel grids.
 
 The side bar (herdr-app/.config/herdr-app/mods/side-bar/) shows a working
-agent's figure in place of its logo; README, "herdr app". 20 of the 21 are
-GIFs of pixel grids, drawn here into the mod's figures/ folder: one per
-figure, or one per theme (`-dark`, `-light`) where it uses a theme colour,
-taken from the copper themes. Those that swing a part (LOOPS) are sampled
-from the swing herdr's loop() runs. A grid pixel is SCALE GIF pixels; the
-mod draws it at 2 px. opencode-o.svg is the O the mod pulses with loop().
+agent's figure in place of its logo; README, "herdr app". A grid pixel is
+SCALE GIF pixels; the mod draws it at 2 px. opencode-o.svg is the O the mod
+pulses with loop().
 
 Usage: uv run --no-project --with pillow python tests/herdr-app/side-bar-figures.py [--check]
        Without --check it writes the files. With --check it writes nothing:
@@ -28,8 +25,9 @@ REPO = Path(__file__).resolve().parents[2]
 APP = REPO / "herdr-app/.config/herdr-app"
 OUT = APP / "mods/side-bar/figures"
 SCALE = 4
-STEP_MS = 120
-SAMPLE_MS = 40
+STEP_MS = 60
+SAMPLE_MS = 20
+PACE = 2
 
 
 def E(w):
@@ -275,19 +273,19 @@ def pi_stack():
     out = []
     for k, cell in enumerate(STACK):
         done = [block(c) for c in STACK[:k]]
-        out += [(pi_draw(done + [block(cell, "m", -2)]), 140), (pi_draw(done + [block(cell)]), 140)]
-    out.append((pi_draw([block(c) for c in STACK]), 1800))
+        out += [(pi_draw(done + [block(cell, "m", -2)]), 70), (pi_draw(done + [block(cell)]), 70)]
+    out.append((pi_draw([block(c) for c in STACK]), 900))
     # First placed, first taken off; the last stays until the next round places the first.
     for k in range(1, len(STACK)):
-        out.append((pi_draw([block(c) for c in STACK[k:]]), 280 if k < len(STACK) - 1 else 400))
+        out.append((pi_draw([block(c) for c in STACK[k:]]), 140 if k < len(STACK) - 1 else 200))
     return out
 
 
 def oc_build():
-    out = [(oc_pieces(lambda s, k=k: "f" if s < k else "a" if s == k else "."), 160) for k in range(12)]
-    out.append((oc_pieces(lambda s: "f"), 1800))
+    out = [(oc_pieces(lambda s, k=k: "f" if s < k else "a" if s == k else "."), 80) for k in range(12)]
+    out.append((oc_pieces(lambda s: "f"), 900))
     for k in range(1, 12):
-        out.append((oc_pieces(lambda s, k=k: "f" if s >= k else "."), 160 if k < 11 else 320))
+        out.append((oc_pieces(lambda s, k=k: "f" if s >= k else "."), 80 if k < 11 else 160))
     return out
 
 
@@ -334,13 +332,13 @@ def blend(top, under, share):
     return letter
 
 
-def looped(base, parts, cycle):
-    """`parts` swung over `base` as loop() swings them, sampled every SAMPLE_MS for one `cycle` (ms).
+def looped(base, parts):
+    """`parts` swung over `base` as loop() swings them, sampled every SAMPLE_MS until all are back where they started.
 
     left and top move a part by whole grid pixels; "_" in a part cuts a hole.
     """
     out = []
-    for t in range(0, cycle, SAMPLE_MS):
+    for t in range(0, math.lcm(*(part["period"] for part in parts)), SAMPLE_MS):
         g = [list(r) for r in base]
         for part in parts:
             v = part["from"] + (part["to"] - part["from"]) * swing(t, part["period"], part.get("easing", "ease-in-out"))
@@ -360,28 +358,25 @@ def looped(base, parts, cycle):
     return out
 
 
-# Figures whose base stands while parts of it swing: name -> (base, parts, ms of one round).
+# Figures whose base stands while parts of it swing: name -> (base, parts).
 LOOPS = {
     "c-look": (
         [E(11), E(11), CL["top"], CL["full"], CL["full"], CL["arms"], CL["full"], CL["legs"], CL["legs"], E(11)],
-        [{"rows": {3: "..._..._...", 4: "..._..._..."}, "prop": "left", "from": -1, "to": 1, "period": 4800}],
-        4800,
+        [{"rows": {3: "..._..._...", 4: "..._..._..."}, "prop": "left", "from": -1, "to": 1, "period": 2400}],
     ),
     "x-face": (
         pet(""),
         [
-            {"rows": {y: pet(">_")[y] for y in (3, 4, 5)}, "prop": "opacity", "from": 1, "to": 0, "period": 3600},
-            {"rows": {y: pet("^^")[y] for y in (3, 4, 5)}, "prop": "opacity", "from": 0, "to": 1, "period": 3600},
+            {"rows": {y: pet(">_")[y] for y in (3, 4, 5)}, "prop": "opacity", "from": 1, "to": 0, "period": 1800},
+            {"rows": {y: pet("^^")[y] for y in (3, 4, 5)}, "prop": "opacity", "from": 0, "to": 1, "period": 1800},
         ],
-        3600,
     ),
     "x-keys": (
         pet(">_", True, 0),
         [
             {"rows": {9: E(x) + "K"}, "prop": "opacity", "from": 0.1, "to": 1, "period": period, "easing": "linear"}
-            for x, period in ((3, 480), (5, 600), (7, 800))
+            for x, period in ((3, 240), (5, 300), (7, 400))
         ],
-        2400,
     ),
     "p-hop": (
         pi_grid(lambda bx, by: "." if bx == 3 else "f"),
@@ -391,15 +386,13 @@ LOOPS = {
                 "prop": "top",
                 "from": 0,
                 "to": -2,
-                "period": 1040,
+                "period": 520,
             }
         ],
-        1040,
     ),
     "o-scan": (
         oc(),
-        [{"rows": {y: "..a" for y in range(2, 9)}, "prop": "left", "from": 0, "to": 4, "period": 2200}],
-        2200,
+        [{"rows": {y: "..a" for y in range(2, 9)}, "prop": "left", "from": 0, "to": 4, "period": 1100}],
     ),
 }
 
@@ -425,7 +418,7 @@ FIGURES = {
             clawd(closed=True),
             clawd(),
         ],
-        [200, 200, 200, 200, 200, 1000, 240, 800],
+        [100, 100, 100, 100, 100, 500, 120, 400],
     ),
     "c-tap": steps(
         [
@@ -462,7 +455,7 @@ FIGURES = {
     ),
     "c-waddle": waddle(),
     "c-look": looped(*LOOPS["c-look"]),
-    "c-star": [(STAR[glyph], 240) for glyph in "·✢*✶✻✽✽✻✶*✢·"],
+    "c-star": [(STAR[glyph], 120) for glyph in "·✢*✶✻✽✽✻✶*✢·"],
     "x-type": timed(
         [
             pet(">_", True, 1),
@@ -472,7 +465,7 @@ FIGURES = {
             pet(">_", True, 1),
             pet("^^", True, 2),
         ],
-        [240] * 5 + [440],
+        [120] * 5 + [220],
     ),
     "x-run": timed(
         [
@@ -482,11 +475,11 @@ FIGURES = {
             pet_run("..BB...BB..", 0, True),
         ]
         * 2,
-        [240] * 7 + [440],
+        [120] * 7 + [220],
     ),
     "x-face": looped(*LOOPS["x-face"]),
     "x-keys": looped(*LOOPS["x-keys"]),
-    "x-think": timed([pet_think(e) for e in (">_", "||", '"', "..", ">_", "||")], [300] * 5 + [560]),
+    "x-think": timed([pet_think(e) for e in (">_", "||", '"', "..", ">_", "||")], [150] * 5 + [280]),
     "p-run": [
         (
             pi_grid(
@@ -494,17 +487,17 @@ FIGURES = {
                     "f" if PI_PATH.index((bx, by)) == k else "m" if PI_PATH.index((bx, by)) == (k + 9) % 10 else "d"
                 )
             ),
-            160,
+            80,
         )
         for k in range(10)
     ],
     "p-dots": [
-        (pi_draw([block(c, dot=True) for i, c in enumerate(PI_PATH) if i not in (k, (k + 1) % 10)]), 160)
+        (pi_draw([block(c, dot=True) for i, c in enumerate(PI_PATH) if i not in (k, (k + 1) % 10)]), 80)
         for k in range(10)
     ],
     "p-stack": pi_stack(),
     "p-hop": looped(*LOOPS["p-hop"]),
-    "o-trail": [(scan(i, x), 180) for i, x in enumerate(SCAN)],
+    "o-trail": [(scan(i, x), 90) for i, x in enumerate(SCAN)],
     "o-eyes": timed(
         [
             oc(eyes2(0)),
@@ -516,14 +509,14 @@ FIGURES = {
             oc(eyes2(0, True)),
             oc(eyes2(0)),
         ],
-        [1200, 600, 600, 320, 800, 800, 240, 600],
+        [600, 300, 300, 160, 400, 400, 120, 300],
     ),
     "o-type": timed(
         [oc_type([], (2, 3)), oc_type([]), oc_type([], (2, 3))]
         + [oc_type(L1[: i + 1], (3 + i, 3) if i < 3 else (2, 6)) for i in range(4)]
         + [oc_type(L1 + L2[: i + 1], (3 + i, 6)) for i in range(3)]
         + [oc_type(L1 + L2), oc_type(L1 + L2, (5, 6)), oc_type(L1 + L2)],
-        [800, 600, 800, 220, 220, 220, 440, 220, 220, 220, 600, 800, 1000],
+        [400, 300, 400, 110, 110, 110, 220, 110, 110, 110, 300, 400, 500],
     ),
     "o-build": oc_build(),
     "o-scan": looped(*LOOPS["o-scan"]),
@@ -541,7 +534,6 @@ def rgb(hex_color):
 
 
 def over(a, b, share):
-    """Colour `a` over colour `b` at `share` of its opacity."""
     return tuple(round(x * share + y * (1 - share)) for x, y in zip(a, b, strict=True))
 
 
@@ -627,6 +619,7 @@ def outputs():
     """{file name: (frames, colours) or SVG text} for every file figures/ holds."""
     files = {}
     for name, frames in FIGURES.items():
+        frames = [(grid, ms * PACE) for grid, ms in frames]
         if themed(name, frames):
             for theme in ("dark", "light"):
                 files[f"{name}-{theme}.gif"] = (frames, palette(name, theme))

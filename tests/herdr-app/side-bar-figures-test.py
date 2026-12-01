@@ -49,7 +49,7 @@ class Waddle(unittest.TestCase):
         rest = [(0, 10)] * 5
         walk_out = [(x, 10) for x in range(1, 11)]
         self.assertEqual([columns(g) for g, _ in frames], walk_in + rest + walk_out + [None])
-        self.assertEqual([ms for _, ms in frames], [240] * 10 + [360, 1440, 120, 480, 360] + [240] * 11)
+        self.assertEqual([ms for _, ms in frames], [120] * 10 + [180, 720, 60, 240, 180] + [120] * 11)
 
     def test_only_the_waddle_leaves_the_cell_empty(self):
         empty = {name: sum(1 for g, _ in frames if not filled(g)) for name, frames in fig.FIGURES.items()}
@@ -67,44 +67,45 @@ def shown_at(frames, t):
 
 class Rounds(unittest.TestCase):
     def test_each_figure_s_round_lasts_twice_the_mockup_s(self):
-        # x-keys: the mockup's 220, 300 and 380 ms swings, doubled to 480, 600 and 800 so they meet every 2.4 s.
-        rounds = {
-            "c-hop": 3040, "c-tap": 3600, "c-coin": 4080, "c-waddle": 7800, "c-look": 4800, "c-star": 2880,
-            "x-type": 1640, "x-run": 2120, "x-face": 3600, "x-keys": 2400, "x-think": 2060,
-            "p-run": 1600, "p-dots": 1600, "p-stack": 7240, "p-hop": 1040,
-            "o-trail": 1440, "o-eyes": 5160, "o-type": 6360, "o-build": 5640, "o-scan": 2200,
+        # x-keys: the mockup's 220, 300 and 380 ms swings, set to 240, 300 and 400 so they meet every 1.2 s; its round is that 1.2 s.
+        mockup = {
+            "c-hop": 1520, "c-tap": 1800, "c-coin": 2040, "c-waddle": 3900, "c-look": 2400, "c-star": 1440,
+            "x-type": 820, "x-run": 1060, "x-face": 1800, "x-keys": 1200, "x-think": 1030,
+            "p-run": 800, "p-dots": 800, "p-stack": 3620, "p-hop": 520,
+            "o-trail": 720, "o-eyes": 2580, "o-type": 3180, "o-build": 2820, "o-scan": 1100,
         }
-        self.assertEqual({name: sum(ms for _, ms in frames) for name, frames in fig.FIGURES.items()}, rounds)
+        self.assertEqual({name: sum(ms for _, ms in frames) for name, frames in fig.FIGURES.items()}, mockup)
+        written = {name: sum(ms for _, ms in want[0]) for name, want in fig.outputs().items() if not isinstance(want, str)}
+        figure = lambda file: file.removesuffix(".gif").removesuffix("-dark").removesuffix("-light")
+        self.assertEqual(written, {file: 2 * mockup[figure(file)] for file in written})
 
 
 class Swings(unittest.TestCase):
-    """The figures the mockup moved with loop(), as GIFs: loop()'s ease-in-out swing in whole grid pixels."""
-
     def test_clawd_looks_left_and_right_through_two_holes_in_his_face(self):
         frames = fig.FIGURES["c-look"]
         body = filled(["", "", "..ooooooo..", "..ooooooo..", "..ooooooo..", "ooooooooooo", "..ooooooo..", "..o.o.o.o..", "..o.o.o.o..", ""])
         eyes = [[(x, 3), (x + 4, 3), (x, 4), (x + 4, 4)] for x in (2, 3, 4, 3, 2)]
         self.assertEqual([body - filled(g) for g, _ in frames], [set(e) for e in eyes])
-        self.assertEqual([ms for _, ms in frames], [960, 520, 1880, 520, 920])
+        self.assertEqual([ms for _, ms in frames], [480, 260, 940, 260, 460])
 
     def test_the_scanner_s_bar_swings_across_the_o_s_hole_and_back(self):
         frames = fig.FIGURES["o-scan"]
         self.assertEqual([{x for x, _ in filled(g, "a")} for g, _ in frames], [{x} for x in (2, 3, 4, 5, 6, 5, 4, 3, 2)])
         self.assertEqual([{y for _, y in filled(g, "a")} for g, _ in frames], [set(range(2, 9))] * 9)
-        self.assertEqual([ms for _, ms in frames], [360, 160, 120, 120, 720, 120, 120, 160, 320])
+        self.assertEqual([ms for _, ms in frames], [180, 80, 60, 60, 360, 60, 60, 80, 160])
 
     def test_pi_s_i_hops_two_pixels_and_lands_while_the_p_stands(self):
         frames = fig.FIGURES["p-hop"]
         self.assertEqual([sorted({y for x, y in filled(g) if x >= 6}) for g, _ in frames], [list(range(top, top + 4)) for top in (6, 5, 4, 5, 6)])
         p = filled(["", "", "ffffff..", "ffffff..", "ff..ff..", "ff..ff..", "ffff....", "ffff....", "ff......", "ff......"])
         self.assertEqual([{(x, y) for x, y in filled(g) if x < 6} for g, _ in frames], [p] * 5)
-        self.assertEqual([ms for _, ms in frames], [240, 80, 440, 80, 200])
+        self.assertEqual([ms for _, ms in frames], [120, 40, 220, 40, 100])
 
     def test_the_codex_pet_s_visor_fades_from_one_face_to_the_other_and_back(self):
         frames = fig.FIGURES["x-face"]
         visor = lambda g: [row[2:9] for row in g[3:6]]
         self.assertEqual(visor(shown_at(frames, 0)), ["wkkkkkk", "kwkkkkk", "wkkkwwk"], ">_ at first")
-        self.assertEqual(visor(shown_at(frames, 1800)), ["kwkkkwk", "wkwkwkw", "kkkkkkk"], "^^ half a round in")
+        self.assertEqual(visor(shown_at(frames, 900)), ["kwkkkwk", "wkwkwkw", "kkkkkkk"], "^^ half a round in")
         between = {ch for g, _ in frames for row in visor(g) for ch in row} - {"w", "k"}
         self.assertTrue(between, "faded, not cut")
         rest = ["...bbbbb...", "..bbbbbbb..", ".bbbbbbbbb.", ".bbbbbbbbb.", "..bbbbbbb..", "..BB...BB..", "..........."]
@@ -113,7 +114,7 @@ class Swings(unittest.TestCase):
     def test_three_keys_glow_up_one_after_another_each_on_its_own_swing(self):
         frames = fig.FIGURES["x-keys"]
         keys = lambda t: "".join(shown_at(frames, t)[9][x] for x in (3, 5, 7))
-        self.assertEqual(keys(240)[0] + keys(300)[1] + keys(400)[2], "KKK", "each key full at half its swing: 240, 300, 400 ms")
+        self.assertEqual(keys(120)[0] + keys(150)[1] + keys(200)[2], "KKK", "each key full at half its swing: 120, 150, 200 ms")
         self.assertNotIn("K", keys(0), "dim at the round's start")
         rest = ["...bbbbb...", "..bbbbbbb..", ".bbbbbbbbb.", ".bwkkkkkkb.", ".bkwkkkkkb.", ".bwkkkwwkb.", ".bbbbbbbbb.", ".lllllllll.", ".lllllllll."]
         self.assertEqual([g[:9] for g, _ in frames], [rest] * len(frames), "the rest stands")
@@ -124,7 +125,7 @@ class Star(unittest.TestCase):
     def test_the_star_turns_through_claude_code_s_glyphs_and_back_each_around_one_centre_in_clawd_s_colour(self):
         frames = fig.FIGURES["c-star"]
         grids = [g for g, _ in frames]
-        self.assertEqual([ms for _, ms in frames], [240] * 12)
+        self.assertEqual([ms for _, ms in frames], [120] * 12)
         self.assertEqual(grids, grids[::-1], "and back")
         self.assertEqual(len({tuple(g) for g in grids}), 6, "six glyphs")
         for g in grids:
