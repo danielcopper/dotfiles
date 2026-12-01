@@ -30,7 +30,7 @@ On native Linux, any PulseAudio or ALSA setup works — `paplay` or `aplay`.
 
 ## TTS (Text-to-Speech)
 
-Hooks announce task completions, notifications, and questions via TTS.
+`stop.py`, `subagent_stop.py`, `notification.py` and `post_tool_use.py` announce task completions, questions and tool errors via TTS. While `[tts] enabled` is `false` they would only write logs, so `settings.json` does not wire them; to use TTS, set it to `true` and wire each with `--notify` under its event (Stop, SubagentStop, Notification, PostToolUse).
 
 ### Providers (configured in `hooks/config.toml`)
 
@@ -76,12 +76,7 @@ Configured in `settings.json`, toggled in `hooks/config.toml`.
 | ----------------------- | ---------------- | --------------------------------------------------- |
 | `block_pr_merge.py`     | PreToolUse (Bash) | Denies what `merge_policy` in `skills/implement/repo-config.md` describes as a merge path — see [Guard hooks](#guard-hooks) |
 | `block_disk_wipe.py`    | PreToolUse (Bash) | Denies mkfs, wipefs, dd onto a device node and redirects onto a block device — the one destruction the auto-mode classifier does not name. Every other deletion (`rm`, `git reset --hard`, `checkout -- path`, `branch -D`, force push) is the classifier's call |
-| `post_tool_use.py`      | PostToolUse      | Detect and announce errors                          |
 | `session_worktree.py`   | PostToolUse (Bash) | Records the worktree a `mise run worktree-new` call in this session reported ready in `$XDG_RUNTIME_DIR/statusline-session-wt/<session_id>` (else under `~/.cache/claude/`; a private directory, refused when a symlink or owned by someone else), so `statusline.sh` shows that branch |
-| `stop.py`               | Stop             | TTS on task completion                              |
-| `notification.py`       | Notification     | TTS when user input needed                          |
-| `subagent_stop.py`      | SubagentStop     | TTS on subagent completion                          |
-| `user_prompt_submit.py` | UserPromptSubmit | Prompt logging                                      |
 | `session_start.py`      | SessionStart     | Load context on session init                        |
 | `pre_compact.py`        | PreCompact       | Backup transcript before compaction                 |
 | `block_ai_attribution.py` | PreToolUse (Bash) | Block commits, PR/issue/release text, `gh api` writes and `az repos pr` text carrying AI attribution markers |
@@ -161,12 +156,11 @@ Three homes, laid out in `skills/implement/repo-config.md`: the global defaults 
     ├── block_pr_merge.py         # Merge guard: the owner merges every PR
     ├── merge_corpus.py           # Merge guard's acceptance run over the transcripts (repo only, not stowed)
     ├── pre_tool_use.py           # Security guard (fail-closed)
-    ├── post_tool_use.py          # Error detection
+    ├── post_tool_use.py          # Error TTS (not wired)
     ├── session_worktree.py       # Statusline: the worktree this session created
-    ├── stop.py                   # Completion TTS
-    ├── notification.py           # Input-needed TTS
-    ├── subagent_stop.py          # Subagent TTS
-    ├── user_prompt_submit.py     # Prompt logging
+    ├── stop.py                   # Completion TTS (not wired)
+    ├── notification.py           # Input-needed TTS (not wired)
+    ├── subagent_stop.py          # Subagent TTS (not wired)
     ├── session_start.py          # Context loader
     ├── pre_compact.py            # Transcript backup
     └── utils/
