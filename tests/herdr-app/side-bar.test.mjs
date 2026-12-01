@@ -954,8 +954,8 @@ test("UI: a working agent's row shows a figure in place of its logo, in the tree
   const { render, cx } = await sideBar({ host });
   clickOf(byId(render(), "agents-head"))({}, cx);
   const bar = render();
-  assert.match(logoOf(byId(bar, "pane-p1")), /^(mods\/side-bar\/figures\/c-|loop:|frames)/, "Claude Code working in the tree");
-  assert.match(logoOf(byId(bar, "ag-a1")), /^(mods\/side-bar\/figures\/c-|loop:|frames)/, "and in the agents list");
+  assert.match(logoOf(byId(bar, "pane-p1")), /^mods\/side-bar\/figures\/c-.*\.gif$/, "Claude Code working in the tree");
+  assert.match(logoOf(byId(bar, "ag-a1")), /^mods\/side-bar\/figures\/c-.*\.gif$/, "and in the agents list");
   assert.equal(logoOf(byId(bar, "ag-a1")), logoOf(byId(bar, "pane-p1")), "the same figure in both");
   assert.equal(logoOf(byId(bar, "ag-a6")), "icon:icons/claude.svg", "blocked");
   assert.equal(logoOf(byId(bar, "ag-a7")), "icon:icons/claude.svg", "done");
@@ -1034,6 +1034,20 @@ test("UI: every program's logo, an agent's or not, sits in the figure's 22 x 20 
     [20, true, "icons/gemini.svg", [20, 20]],
     [20, true, "icons/claude.svg", [20, 20]],
   ]);
+});
+
+test("UI: a pane whose program has no logo, or that has no program, holds herdr's square in the logo cell at 20 px, centred, its label lined up with the others", async () => {
+  const host = fakeHost();
+  host.paneList[1].program = null;
+  host.paneList[2].program = { key: "ed", name: "ed", tint: true, agent: false };
+  const bar = (await sideBar({ host })).render();
+  const square = (id) => {
+    const cell = byId(bar, id).kids.find((k) => typeof k !== "string" && k.with.w?.[0] === 22);
+    const pic = all(cell, (e) => e.kind === "svg" || e.kind === "image")[0];
+    return [cell.with.h[0], Boolean(cell.with.items_center && cell.with.justify_center), pic.kind, pic.with.path[0], pic.with.size];
+  };
+  assert.deepEqual(["pane-p2", "pane-p3"].map(square), Array(2).fill([20, true, "svg", "mods/workspace-chrome/square.svg", [20]]));
+  assert.deepEqual([labelX(byId(bar, "pane-p2")), labelX(byId(bar, "pane-p3"))], [39 + 13 + 22 + 9, 35 + 22 + 9]);
 });
 
 test("UI: the figures: 21 across Claude Code, Codex, Pi and OpenCode, 20 as GIFs that are in the mod's figures folder (one a theme where it needs one, picked by the theme's darkness), OpenCode's O pulsing with loop() every 4.8 s", async () => {

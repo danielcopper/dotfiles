@@ -126,8 +126,9 @@ class Star(unittest.TestCase):
         frames = fig.FIGURES["c-star"]
         grids = [g for g, _ in frames]
         self.assertEqual([ms for _, ms in frames], [120] * 12)
-        self.assertEqual(grids, grids[::-1], "and back")
+        self.assertEqual(grids, [fig.STAR[c] for c in "·✢*✶✻✽✽✻✶*✢·"], "through the glyphs and back")
         self.assertEqual(len({tuple(g) for g in grids}), 6, "six glyphs")
+        self.assertEqual(filled(fig.STAR["·"]), {(4, 3), (3, 4), (4, 4), (5, 4), (4, 5)}, "· a cross on the centre pixel")
         for g in grids:
             self.assertEqual((len(g), {len(row) for row in g}), (9, {9}))
             self.assertEqual(filled(g, "o"), filled(g), "Clawd's colour alone")
