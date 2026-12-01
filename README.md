@@ -465,7 +465,7 @@ by that run. Which files of the package git tracks is set in the root
   side bar's setting `context`: `"c"` (the default) draws a 12 px ring
   before the row's mark, its arc 5 % steps (`mods/side-bar/rings/`) on a
   raised track, and puts the worktree on a second line, `→` and its
-  branch, the row then 38 px high; `"a"` writes the percent before the
+  branch in a 16 px line, the row then 42 px high; `"a"` writes the percent before the
   mark and `"b"` draws a 2 px bar under the label and folder, as long as
   the context, its numbers in the row's tooltip; with both the worktree,
   `⑂` and its branch, takes the folder's place. Rows without usage
