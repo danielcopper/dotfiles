@@ -27,8 +27,9 @@ Each holds in every repo unless its profile departs from it under `defaults`.
 - **`merge_policy: user`** — the owner merges every PR, and this policy has no departure. A session leaves its PR
   open, reports its state and what is left, and stops; after a refusal it does not look for another way to merge,
   complete or auto-complete the PR. `hooks/block_pr_merge.py` refuses the explicit forms; what it refuses and what it
-  cannot see: `~/.claude/README.md`, "Guard hooks". The settings `deny` list matches merge commands as plain text, so
-  a Bash call that only mentions one is denied too: write such text with an edit tool, never in a commit message.
+  cannot see: `~/.claude/README.md`, "Merge hook" under "Guard hooks". The settings `deny` list matches merge
+  commands as plain text, so a Bash call that only mentions one is denied too: write such text with an edit tool,
+  never in a commit message.
 - **`green_definition`** — every required CI check passes; where the repo runs SonarCloud, its quality gate passes with
   0 unresolved issues the PR introduced.
 - **`public_text_drafts: always`** — every public text is drafted for the owner's approval before posting. Two
