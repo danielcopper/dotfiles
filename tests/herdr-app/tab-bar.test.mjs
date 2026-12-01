@@ -830,6 +830,7 @@ test("UI: the tab bar shows Files, Changes and Board, then a button per mod whos
     nolabel: { action: "open" },
     lasso: { label: "Lasso's own", action: "open" },
     "tab-bar": { label: "Me", action: "open" },
+    blank: { label: "C", action: { command: " " } },
   });
   const { render } = await buttonsBar({ host });
   assert.deepEqual(buttonIds(render()), ["button-files", "button-changes", "board-open", "button-alpha", "button-beta", "buttons-more"]);
@@ -839,6 +840,7 @@ test("UI: the tab bar shows Files, Changes and Board, then a button per mod whos
   assert.deepEqual(notices(host), [[MOD_PROBLEMS, [
     'mods/broken/mod.json, "button": "action" is neither "panel" nor "open" nor { "command", "args" }; no button',
     'mods/nolabel/mod.json, "button": "label" is empty or not text; no button',
+    'mods/blank/mod.json, "button": "action" is neither "panel" nor "open" nor { "command", "args" }; no button',
   ].join("\n"), "warning"]]);
   host.sharedValues["workspace.panels"] = ["changes"];
   assert.deepEqual(buttonIds(render()), ["button-changes", "board-open", "button-alpha", "button-beta", "buttons-more"], "Files left out where the welcome left it out");
