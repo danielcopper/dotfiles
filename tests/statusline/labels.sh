@@ -26,8 +26,10 @@
 #       Code's workspace.git_worktree or git's dir says (a checkout's, a bare
 #       repo's or a .bare folder's linked worktree): no usage.worktree, as the
 #       line shows no worktree chip there
-#   l11 a context percent jq cannot use, in a session that made a worktree:
-#       the worktree's label is still written, the percent's left out
+#   l11 fields jq cannot use (context percent and size, a reset time, a
+#       limit's percent, the model's name) in a session that made a worktree:
+#       the worktree's label is still written, those fields' left out, and
+#       outside herdr the line still shows the worktree's branch after →
 #   l12 outside herdr, a session that made a worktree with a model named with
 #       its context size: the line shows the worktree's branch after → and
 #       the model without " (1M context)"
@@ -297,11 +299,19 @@ bare_worktrees() {
 l11_bad_percent_keeps_worktree() {
   mkdir -p "$ROOT/run/statusline-session-wt" "$ROOT/wt"
   printf '%s\n%s\n' "$ROOT/wt" feature/side-bar >"$ROOT/run/statusline-session-wt/$SESSION"
-  local input
-  input=$(jq -c '.context_window.used_percentage = "x"' <<<"$FULL")
+  local input line key
+  input=$(jq -c '.context_window.used_percentage = "x" | .context_window.context_window_size = "big"
+    | .rate_limits.five_hour.resets_at = "soon" | .rate_limits.seven_day.used_percentage = "x"
+    | .model.display_name = 5' <<<"$FULL")
   status "$input"
   check "the worktree written (calls: $(calls))" grep -q '|usage.worktree=feature/side-bar|' "$ROOT/calls"
-  check "no percent written (calls: $(calls))" eq "$(grep -c 'usage.context.percent' "$ROOT/calls")" 0
+  for key in usage.context.percent usage.context.size usage.model usage.limit.five_hour.resets_at usage.limit.seven_day.percent; do
+    check "no $key written (calls: $(calls))" eq "$(grep -c "$key=" "$ROOT/calls")" 0
+  done
+  quiet
+  OUTSIDE=1 status "$input"
+  line=${OUT//$'\e['*([0-9;])m/}
+  check "outside herdr: → and the worktree's branch (got: $line)" grep -q '→ .*feature/side-bar' <<<"$line"
   quiet
   rm -r "$ROOT/run/statusline-session-wt"
 }
