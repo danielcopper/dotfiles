@@ -14,11 +14,11 @@ const popupDir = resolve(here, "../../herdr-app/.config/herdr-app/mods/file-popu
 const realHome = process.env.HOME;
 installHerdr("__popupHost");
 
-// mise run herdr-leader-test sets LEADER_TEST_PERMISSION; then node must run
-// under its permission model, and this test fails rather than skips.
-const underTask = Boolean(process.env.LEADER_TEST_PERMISSION);
-test("under mise run herdr-leader-test the file popup's reads stay in the repo and nothing is written", { skip: !underTask && !process.permission && "node runs without --permission" }, () => {
-  assert.ok(process.permission, "LEADER_TEST_PERMISSION is set but node runs without --permission");
+// mise run herdr-file-popup-test sets FILE_POPUP_TEST_PERMISSION; then node
+// must run under its permission model, and this test fails rather than skips.
+const underTask = Boolean(process.env.FILE_POPUP_TEST_PERMISSION);
+test("under mise run herdr-file-popup-test the file popup's reads stay in the repo and nothing is written", { skip: !underTask && !process.permission && "node runs without --permission" }, () => {
+  assert.ok(process.permission, "FILE_POPUP_TEST_PERMISSION is set but node runs without --permission");
   assert.equal(process.permission.has("fs.read", join(realHome, ".bashrc")), false);
   assert.equal(process.permission.has("fs.write", realHome), false);
   assert.equal(process.permission.has("fs.read", join(popupDir, "main.js")), true);

@@ -12,7 +12,7 @@ cd ~/dotfiles
 
 Where `<class>` is one of `arch`, `debian`, `steamdeck`, `wsl-arch`. A `debian` host clones over HTTPS and has steps of its own ("Debian server" below).
 
-The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-side-bar-test`, `herdr-status-bar-test`, `herdr-leader-test`, `memex-sync-test`, `install-dotfiles-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
+The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-side-bar-test`, `herdr-status-bar-test`, `herdr-leader-test`, `herdr-file-popup-test`, `memex-sync-test`, `install-dotfiles-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
 
 `bootstrap.sh` is the only command needed — same call on a fresh machine and after pulling changes. The whole pipeline is idempotent: pacman runs with `--needed`, apt leaves installed packages alone unless a newer version is available, brew skips already-installed packages and `upgrade`s new versions, flatpak's `--noninteractive` is a no-op on installed apps, and stow re-links while moving what is in the way of a package file into a timestamped backup under `~/.dotfiles-pre-stow.<ts>/`, as below.
 
@@ -618,11 +618,12 @@ by that run. Which files of the package git tracks is set in the root
 - **The leader binds Tab, shift-Tab and Esc itself.** herdr's own bindings
   would take Tab and shift-Tab first; the comment above `BOUND_KEYS` in
   `mods/leader/main.js` says how and why. `mise run herdr-leader-test`
-  (without mise, `node --test tests/herdr-app/leader.test.mjs
-  tests/herdr-app/file-popup.test.mjs` from the repo) tests what the leader
-  binds and what Tab, shift-Tab and Esc then do, in the leader and on their
-  way to tmux, what focus-history records for Tab, and the git the file
-  popup runs. It needs node.
+  (without mise, `node --test tests/herdr-app/leader.test.mjs` from the
+  repo) tests what the leader binds and what Tab, shift-Tab and Esc then
+  do, in the leader and on their way to tmux, and what focus-history
+  records for Tab. It needs node. `mise run herdr-file-popup-test` (without
+  mise, `node --test tests/herdr-app/file-popup.test.mjs` from the repo)
+  tests the git the leader's file popup runs. It needs node.
 - **The board is the lasso mod, from its own repo.** lasso lives in
   [herdr-lasso](https://github.com/danielcopper/herdr-lasso), whose README
   says what it shows and how it works. It is installed from a checkout by a
@@ -874,11 +875,12 @@ Without mise, run `tests/memex-sync/scenarios.sh` and
 
 ## Tests
 
-Six runners are described beside what they check: `mise run
+Seven runners are described beside what they check: `mise run
 memex-sync-test` under "memex sync", in its "Tests" part, and `mise run
 herdr-app-check`, `mise run herdr-tab-bar-test`, `mise run
-herdr-side-bar-test`, `mise run herdr-status-bar-test` and `mise run
-herdr-leader-test` under "herdr app".
+herdr-side-bar-test`, `mise run herdr-status-bar-test`, `mise run
+herdr-leader-test` and `mise run herdr-file-popup-test` under "herdr
+app".
 
 `mise run install-dotfiles-test` (without mise,
 `tests/install-dotfiles/memory-link.sh` and `shared-dirs.sh`) checks the
