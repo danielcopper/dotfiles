@@ -75,12 +75,11 @@ Branches live as git worktrees inside the repo, at
 
 ```bash
 mise run worktree-new feature oauth     # → <repo>/.worktrees/feature/oauth
+mise run worktree-done feature/oauth    # once the PR is merged: worktree, branch, empty directories
 ```
 
 - Types: `feature/`, `fix/`, `refactor/`, `chore/`, `docs/`
 - Switch inside Neovim: `<leader>gw` (picker via `lua/worktree.lua`)
-- Remove, only after the PR is merged (squash merge, so `git branch -d` refuses):
-  `git worktree remove .worktrees/feature/oauth && git branch -D feature/oauth`
 
 ## Keybinding conventions
 

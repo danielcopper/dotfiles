@@ -709,9 +709,10 @@ hook put a worktree and the mise ceiling they write in `.worktrees/`, and
 that they refuse to write it through a symlink or over a file git tracks,
 in a scratch repository with a stand-in mise. In such a repository, with
 stand-ins for gh and az, it checks when `pr-wait` ends and with which line
-and exit code, and that `worktree-done` refuses a PR not merged and a
-worktree with changes, and otherwise removes the worktree, its branch and
-empty directories and archives the issue's working files.
+and exit code, and that `worktree-done` refuses a PR not merged, a branch
+with commits the PR lacks and a worktree with changes, and otherwise
+removes the worktree, its branch and empty directories and archives the
+issue's working files.
 Each file's header lists its cases, `--list` prints their names, and naming
 cases runs only those. It needs git, jq, timeout, flock, setsid, python3 and
 nvim.

@@ -115,22 +115,18 @@ sentence by sentence against the final branch. *(convention)* Where the branch i
 body, also compare the PR title and body with that message (`git -C <wt> log -1 --format=%B`), word by word, and bring
 them in line. Then hand the PR over to the owner, who merges it (`merge_policy`, `repo-config.md`), start `mise run
 pr-wait <PR#>` from the main checkout as a background command (Claude Code: Bash with `run_in_background`, which wakes
-the session when the command exits), and stop. The watcher checks the PR every 5 minutes and ends when it is merged or
-closed, or after 7 days.
+the session when the command exits), and stop.
 
 *Done when:* green, the user gate passed *(convention)* with its result in the PR body, the user's list ruled with its
 fixes in, the body re-read against the final branch, the PR handed over, and its watcher running.
 
 ## 10. Close the loop
 
-This step starts when the watcher's line says the PR is merged, or when the owner says so. Its other endings go to the
-owner with that line, and the session stops: the PR closed without a merge, still open after 7 days, or an error.
+This step starts when the watcher's line says the PR is merged, or when the owner says so, and runs once: a watcher
+line after the owner's word changes nothing. Any other line of the watcher goes to the owner, and the session stops.
 
-From the main checkout, run `mise run worktree-done <type>/<N>-<slug>`. It confirms the merge itself, removes worktree,
-branch and the empty `<type>` directory, and moves the issue's working files
-(`~/Memory/<repo>/<kind>-<N>[-<suffix>].md`) to `archive/<N>-<slug>/`, each with the line `Historical — working notes
-for #N, merged <date>. …` after its front matter. When it refuses (the PR not merged, uncommitted or untracked files in the worktree, an archive file already
-there), tell the owner what it said and remove nothing by hand.
+From the main checkout, run `mise run worktree-done <type>/<N>-<slug>`, as the `worktree` skill's "Merge and cleanup"
+says; when it refuses or fails, its output goes to the owner.
 
 Check the issue closed and, where there is a board, reached Done (the epic stays In Progress while siblings are open).
 Delete, by name, each subdirectory of the session scratchpad that an agent of this change worked in. File the issues

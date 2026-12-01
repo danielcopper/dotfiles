@@ -34,7 +34,7 @@ Move the **epic** to In Progress on the board (once), as implement step 4 does. 
 
 ## 4. Per sub-issue
 
-Execute implement steps 2–9 per sub-issue with these epic-mode adjustments. Step 10 runs for a sub-issue once its watcher (step 9) or the owner reports its merge, while later sub-issues go on.
+Execute implement steps 2–9 per sub-issue with these epic-mode adjustments. Step 9 starts the sub-issue's watcher, and the line goes on instead of stopping. Step 10 runs for a sub-issue once its watcher or the owner reports its merge, while later sub-issues go on. Any other line of a watcher goes to the owner for that sub-issue only, and the line continues with the sub-issues that do not depend on it.
 
 - **Align (step 3)** collapses to questions-only: the epic-level alignment already happened, so a sub-issue with no open questions proceeds directly; one with questions stops for the user. In a convention repo "no open questions" means no open question under `## To decide`. Step 3's `/grill-with-docs` offer still applies to the sub-issue.
 - **Merge between issues**: the owner merges each sub-issue's PR (`merge_policy`). A sub-issue that depends on an earlier one starts only after that merge, its worktree branching from updated main; meanwhile the line moves on to sub-issues that do not depend on it. PRs stay small; every merge leaves main runnable.
@@ -43,7 +43,7 @@ Execute implement steps 2–9 per sub-issue with these epic-mode adjustments. St
 
 Between issues: reconcile the board where there is one, give the user a one-line status ("#N handed over, next: #M"), and continue.
 
-*Done when (per issue):* PR handed over to the owner, the board, where there is one, consistent, user gate passed if due.
+*Done when (per issue):* PR handed over to the owner, its watcher running, the board, where there is one, consistent, user gate passed if due.
 
 ## 5. Close the epic
 
