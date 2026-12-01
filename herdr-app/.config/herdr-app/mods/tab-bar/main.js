@@ -490,6 +490,18 @@ function dropLine(t, { first = false, last = false } = {}) {
 // from its left.
 const tabTarget = (view, el, t, id, i, count) => dropTarget(view, el, "tab", id, (from) => (from.tab === i ? null : from.tab < i), dropLine(t, { first: i === 0, last: i === count - 1 }));
 
+const releasedOutside = (e) => Boolean(e?.local_position && e.bounds) && (e.local_position.x < 0 || e.local_position.y < 0 || e.local_position.x >= e.bounds.width || e.local_position.y >= e.bounds.height);
+
+// herdr hands a release to the window's observers before the elements under
+// the pointer, which still need the press.
+function endPresses(view, el) {
+  return ["left", "right", "middle"].reduce((el, mouse) => el
+    .on_mouse_up(mouse, (_e, cx) => released(view, cx))
+    .on_window_mouse_up(mouse, (e, cx) => {
+      if (releasedOutside(e)) released(view, cx);
+    }), el);
+}
+
 // Buttons run on the release: their press may begin a drag.
 function release(view, target, e, cx, all, mouse = "left") {
   const from = view.pressed;
@@ -746,7 +758,7 @@ export default class Tabs extends View {
     this.syncPanel(space, panel, body, [...enabled, ...buttons.panels]);
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .id("tab-bar").on_size_change((size, cx) => { if (trackWidth(this, size)) cx.notify(); })
-      .on_mouse_up("left", () => { this.pressed = null; })
+      .map(el => endPresses(this, el))
       .on_scroll_wheel(e => this.wheel(e))
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().track_scroll(this.scroll)
         .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })

@@ -538,11 +538,12 @@ test("UI: the tab bar marks no tab as the shown one while the board layer shows 
   assert.deepEqual(looks(), [PLAIN, MARKED], "the tab's content again");
 });
 
-// A drawn bar without the kids of these ids, and without the size it
-// measures for its buttons.
+// A drawn bar without the kids of these ids, without the size it measures
+// for its buttons and without the releases it ends a press on beside
+// herdr's left one.
 const without = (bar, ids) => ({
   ...bar,
-  calls: bar.calls.filter(([name, arg]) => name !== "on_size_change" && !(name === "id" && arg === "tab-bar")),
+  calls: bar.calls.filter(([name, arg]) => !["on_size_change", "on_window_mouse_up"].includes(name) && !(name === "on_mouse_up" && arg !== "left") && !(name === "id" && arg === "tab-bar")),
   kids: bar.kids.filter((k) => !ids.includes(k.calls?.find((c) => c[0] === "id")?.[1])),
 });
 // A button as drawn, without its id, its names and its handlers.
@@ -635,7 +636,9 @@ const BAR_LINES = [
   ["-", "    };"],
   ["+", "    const buttons = buttonGroup(this, { t, panel, body, enabled, reserved: lightsPadding + (w?.buttons ? 87 : 0) });"],
   ["+", "    this.syncPanel(space, panel, body, [...enabled, ...buttons.panels]);"],
+  ["-", "      .on_mouse_up(\"left\", () => { this.pressed = null; })"],
   ["+", "      .id(\"tab-bar\").on_size_change((size, cx) => { if (trackWidth(this, size)) cx.notify(); })"],
+  ["+", "      .map(el => endPresses(this, el))"],
   ["-", "      .when(enabled.includes(\"files\"), el => el.child(panelButton(\"files\", \"Files\", \"mods/files/file.svg\")))"],
   ["-", "      .when(enabled.includes(\"changes\"), el => el.child(panelButton(\"changes\", \"Changes\", \"mods/changes/changes.svg\")))"],
   ["+", "      .child(buttons.element)"],
@@ -775,28 +778,36 @@ const clickOf = (el) => el.calls.find((c) => c[0] === "on_click")?.[1];
 const shows = (el) => el.kids.map((k) => (typeof k === "string" ? k : k.with.path?.[0] ?? k.kids[0]));
 const savedSettings = (host) => JSON.parse(host.files[SETTINGS_FILE]);
 
-// A left press frozen in time: `at(ms)` moves the clock, `over(id, …)` the
-// pointer over the element of that id, `dx` px from the press and at `x` of
-// its 100 px width, with the left button still held unless `held` is false.
-// `release` answers how often the release itself asked for a redraw.
-async function heldDrag(render, from, body) {
+// A press of `mouse` frozen in time: `at(ms)` moves the clock, `over(id, …)`
+// the pointer over the element of that id, `dx` px from the press and at `x`
+// of its 100 px width, with `held` the button held (the pressed one unless
+// given, false for none). `release(id, …)` lets go over the element of that
+// id, or over the bar's background for null, as herdr passes it on: to the
+// bar's window observer first, then to the element, then to the bar; with
+// `outside`, a point against the bar's box, the observer alone hears it.
+// `release` answers how often it asked for a redraw.
+const BAR_BOX = { x: 0, y: 0, width: 1000, height: 42 };
+async function heldDrag(render, from, body, mouse = "left") {
   let now = 1_000_000;
   const realNow = Date.now;
   Date.now = () => now;
   try {
-    handlerOf(byId(render(), from), "on_mouse_down")({ button: "left", click_count: 1, position: { x: 100, y: 10 } }, fakeCx());
-    const over = (id, { dx = 40, x = 10, held = true } = {}) => {
+    handlerOf(byId(render(), from), "on_mouse_down", mouse)({ button: mouse, click_count: 1, position: { x: 100, y: 10 } }, fakeCx());
+    const over = (id, { dx = 40, x = 10, held = mouse } = {}) => {
       const move = byId(render(), id).calls.find((c) => c[0] === "on_mouse_move")?.[1];
       assert.ok(move, `${id} follows the pointer`);
-      move({ position: { x: 100 + dx, y: 10 }, local_position: { x, y: 5 }, bounds: { x: 0, y: 0, width: 100, height: 26 }, pressed_button: held ? "left" : undefined }, fakeCx());
+      move({ position: { x: 100 + dx, y: 10 }, local_position: { x, y: 5 }, bounds: { x: 0, y: 0, width: 100, height: 26 }, pressed_button: held || undefined }, fakeCx());
     };
     const leave = (id) => byId(render(), id).calls.find((c) => c[0] === "on_hover")[1](false, fakeCx());
-    const release = (id, { dx = 40, x = 10 } = {}) => {
+    const release = (id, { dx = 40, x = 10, outside = null } = {}) => {
       const bar = render();
-      const up = { button: "left", click_count: 1, position: { x: 100 + dx, y: 10 }, local_position: { x, y: 5 }, bounds: { x: 0, y: 0, width: 100, height: 26 } };
+      const position = outside ?? { x: 100 + dx, y: 10 };
+      const up = { button: mouse, click_count: 1, position };
       const cx = fakeCx();
-      handlerOf(byId(bar, id), "on_mouse_up")(up, cx);
-      handlerOf(bar, "on_mouse_up")(up, cx);
+      handlerOf(bar, "on_window_mouse_up", mouse)({ ...up, local_position: position, bounds: BAR_BOX }, cx);
+      if (outside) return cx.notified;
+      if (id !== null) handlerOf(byId(bar, id), "on_mouse_up", mouse)?.({ ...up, local_position: { x, y: 5 }, bounds: { x: 0, y: 0, width: 100, height: 26 } }, cx);
+      handlerOf(bar, "on_mouse_up", mouse)({ ...up, local_position: position, bounds: BAR_BOX }, cx);
       return cx.notified;
     };
     await body({ at: (ms) => (now = 1_000_000 + ms), over, leave, release });
@@ -1240,6 +1251,8 @@ test("the scripts that list the mods and look for the icons do so under a real s
   assert.deepEqual(["button-files", "button-changes", "board-open"].map((id) => shows(byId(render(), id))[0]), ["mods/tab-bar/board.svg", "mods/changes/changes.svg", "mods/tab-bar/board.svg"]);
 });
 
+const follows = (render, id) => byId(render(), id).calls.some((c) => c[0] === "on_mouse_move");
+
 // Where the bar draws the drop line: the id of the element that holds it,
 // the side and how far out.
 function dropLines(bar) {
@@ -1315,4 +1328,40 @@ test("UI: while a tab is dragged a line shows where it would land: after the tab
     over("tab-t1");
     assert.deepEqual(dropLines(render()), [["tab-t1", "relative", ["before", 0], "absolute"]], "the first tab");
   });
+});
+
+test("UI: a press let go over the bar's background or outside the bar ends there: its drop line goes, and a later move or release over the bar that the bar saw no press for marks, moves and runs nothing", async () => {
+  const { host, render } = await buttonsBar();
+  for (const [name, where] of [["the background", null], ["below the bar", { x: 300, y: 42 }], ["left of the bar", { x: -1, y: 10 }]]) {
+    await heldDrag(render, "button-beta", async ({ at, over, release }) => {
+      at(500);
+      over("button-files");
+      assert.equal(dropLines(render()).length, 1, name);
+      assert.equal(release(null, { outside: where }), 1, `${name}: the release draws the bar again`);
+      assert.deepEqual(dropLines(render()), [], name);
+      assert.equal(follows(render, "button-alpha"), false, `${name}: nothing follows the pointer`);
+      release("button-alpha", { x: 90 });
+    });
+    assert.deepEqual([host.runs, host.writes, host.notes], [[], [], []], name);
+  }
+});
+
+test("UI: a right or middle press on the board button that is held and moved stays a click: let go on Board it shows the board, elsewhere it marks, moves and runs nothing and ends there", async () => {
+  for (const mouse of ["right", "middle"]) {
+    const { host, render } = await buttonsBar({ tree: () => layerLayout("main") });
+    await heldDrag(render, "board-open", async ({ at, over, release }) => {
+      at(500);
+      over("button-files");
+      assert.deepEqual(dropLines(render()), [], mouse);
+      release("button-files");
+      assert.equal(follows(render, "button-changes"), false, `${mouse}: the press ended`);
+    }, mouse);
+    assert.deepEqual([host.runs, host.writes], [[], []], mouse);
+    await heldDrag(render, "board-open", async ({ at, over, release }) => {
+      at(500);
+      over("button-files");
+      release("board-open");
+    }, mouse);
+    assert.deepEqual(host.runs.splice(0), SHOW_BOARD, mouse);
+  }
 });
