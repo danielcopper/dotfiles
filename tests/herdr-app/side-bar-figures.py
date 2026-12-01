@@ -1,17 +1,17 @@
 """Draw the side bar's animated agent figures as GIFs from their pixel grids.
 
 The side bar (herdr-app/.config/herdr-app/mods/side-bar/) shows a working
-agent's figure in place of its logo; README, "herdr app". The figures that
-change their picture are GIFs, drawn here into the mod's figures/ folder:
-one per figure, or one per theme (`-dark`, `-light`) where it uses a theme
-colour, taken from the copper themes. A grid pixel is SCALE GIF pixels; the
+agent's figure in place of its logo; README, "herdr app". The figures drawn
+frame by frame from pixel grids (14 of the 21) are GIFs, drawn here into the
+mod's figures/ folder: one per figure, or one per theme (`-dark`, `-light`)
+where it uses a theme colour, taken from the copper themes. A grid pixel is SCALE GIF pixels; the
 mod draws it at 2 px. opencode-o.svg is the O the mod pulses with loop().
 
 Usage: uv run --no-project --with pillow python tests/herdr-app/side-bar-figures.py [--check]
        Without --check it writes the files. With --check it writes nothing:
        it compares the files in figures/ with what it would write, frame by
-       frame and their durations, checks that no frame is empty, prints each
-       problem and exits 1 on one.
+       frame and their durations, checks that no frame is empty (but
+       MAY_EMPTY's), prints each problem as it finds it and exits 1 on one.
 """
 
 import io
@@ -260,11 +260,11 @@ def walk(dxs):
 
 
 def waddle():
-    """In from the left and out to the right, part of Clawd always in the cell."""
+    """In from the left, a rest, out to the right until the cell is empty for a frame."""
     return steps(
-        walk(range(-6, 0))
+        walk(range(-10, 0))
         + [(clawd("eR"), 3), (clawd(), 12), (clawd(closed=True), 1), (clawd(), 4), (clawd("eR"), 3)]
-        + walk(range(1, 7))
+        + walk(range(1, 12))
     )
 
 
@@ -413,6 +413,9 @@ FIGURES = {
     "o-build": oc_build(),
 }
 
+# The most frames in a row a figure may leave the logo cell empty, its loop's end and start joined.
+MAY_EMPTY = {"c-waddle": 2}
+
 CLAWD = {"o": "#D77757"}
 PET = {"b": "#5B74F6", "B": "#3D52C9", "k": "#1B2140", "w": "#DDE4FF", "l": "#2A2F4F", "L": "#7F8FD8", "K": "#F5F7FF"}
 
@@ -472,6 +475,11 @@ def gif_bytes(frames, colours):
                 if ch != ".":
                     im.paste(index[colours[ch]], (x * SCALE, y * SCALE, (x + 1) * SCALE, (y + 1) * SCALE))
         im.info["transparency"] = 0
+        if not im.getbbox():
+            # Pillow writes a frame equal to the background as a second GIF header:
+            # fill it with a colour this frame alone makes transparent.
+            im.paste(1, (0, 0, *im.size))
+            im.info["transparency"] = 1
         images.append(im)
     out = io.BytesIO()
     images[0].save(
@@ -482,7 +490,6 @@ def gif_bytes(frames, colours):
         duration=[ms for _, ms in frames],
         loop=0,
         disposal=2,
-        transparency=0,
         optimize=False,
     )
     return out.getvalue()
@@ -530,34 +537,53 @@ def read_gif(path):
         return frames, im.info.get("loop")
 
 
-def check():
+def empty_run(frames):
+    """The most frames in a row that draw nothing, the last frame followed by the first."""
+    empty = [not any(ch != "." for row in grid for ch in row) for grid, _ in frames]
+    if all(empty):
+        return len(empty)
+    run = longest = 0
+    for e in empty + empty:
+        run = run + 1 if e else 0
+        longest = max(longest, run)
+    return longest
+
+
+def check(out=OUT):
     problems = []
-    expected = outputs()
-    there = {p.name for p in OUT.iterdir()} if OUT.is_dir() else set()
-    for name in sorted(there - set(expected)):
-        problems.append(f"{name}: not drawn by this script")
+
+    def fail(problem):
+        problems.append(problem)
+        print(f"FAIL {problem}", flush=True)
+
     for name, frames in FIGURES.items():
         empty = [i for i, (grid, _) in enumerate(frames) if not any(ch != "." for row in grid for ch in row)]
-        if empty:
-            problems.append(f"{name}: frames {empty} leave the logo cell empty")
+        if empty_run(frames) > MAY_EMPTY.get(name, 0):
+            fail(f"{name}: frames {empty} leave the logo cell empty")
+    expected = outputs()
+    there = {p.name for p in out.iterdir()} if out.is_dir() else set()
+    for name in sorted(there - set(expected)):
+        fail(f"{name}: not drawn by this script")
     for name, want in sorted(expected.items()):
-        path = OUT / name
+        path = out / name
         if name not in there:
-            problems.append(f"{name}: missing")
+            fail(f"{name}: missing")
         elif isinstance(want, str):
             if path.read_text() != want:
-                problems.append(f"{name}: differs")
+                fail(f"{name}: differs")
         else:
             frames, colours = want
-            got, loop = read_gif(path)
+            try:
+                got, loop = read_gif(path)
+            except (OSError, ValueError, EOFError, SyntaxError, Image.DecompressionBombError) as e:
+                fail(f"{name}: cannot be read ({e})")
+                continue
             if loop != 0:
-                problems.append(f"{name}: does not loop for ever (loop {loop})")
+                fail(f"{name}: does not loop for ever (loop {loop})")
             if timeline(got) != timeline([(rgba_frame(g, colours), ms) for g, ms in frames]):
-                problems.append(f"{name}: its frames or durations differ")
-    for p in problems:
-        print(f"FAIL {p}")
+                fail(f"{name}: its frames or durations differ")
     if not problems:
-        print(f"PASS {len(expected)} files in {OUT.relative_to(REPO)}")
+        print(f"PASS {len(expected)} files in {out.relative_to(REPO) if out.is_relative_to(REPO) else out}")
     return 1 if problems else 0
 
 

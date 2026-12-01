@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Global mise task: run the tests of the herdr side bar (mods/side-bar) from
 # the dotfiles repo with node's test runner, then check its GIF figures
-# against tests/herdr-app/side-bar-figures.py (uv with pillow); README,
-# "herdr app", says what they cover. The node tests run under node's
-# permission model: reads only in the repo, no writes. Child processes are
-# allowed (the runner starts each test file as one, under the same limits).
+# against tests/herdr-app/side-bar-figures.py and run that script's tests
+# (uv with pillow); README, "herdr app", says what they cover. The node
+# tests run under node's permission model: reads only in the repo, no
+# writes. Child processes are allowed (the runner starts each test file as
+# one, under the same limits).
 # SIDE_BAR_TEST_PERMISSION tells the tests they must run under those limits.
 #
 # Usage: mise run herdr-side-bar-test [node --test option...]
@@ -21,4 +22,5 @@ cd "$dotfiles"
 export SIDE_BAR_TEST_PERMISSION=1
 env -u TMUX -u TMUX_PANE -u HC_TERMINAL_ID node --permission --allow-fs-read="$dotfiles" \
   --allow-child-process --test "$@" tests/herdr-app/side-bar.test.mjs
-exec uv run --no-project --with pillow python -I -W error tests/herdr-app/side-bar-figures.py --check
+uv run --no-project --with pillow python -I -W error tests/herdr-app/side-bar-figures.py --check
+exec uv run --no-project --with pillow python -I -W error tests/herdr-app/side-bar-figures-test.py

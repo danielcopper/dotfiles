@@ -434,11 +434,12 @@ by that run. Which files of the package git tracks is set in the root
   `loop()` and `frames()`; only the change of figure renders. The GIFs in
   `mods/side-bar/figures/` come from `tests/herdr-app/side-bar-figures.py`
   (`uv run --no-project --with pillow python
-  tests/herdr-app/side-bar-figures.py` writes them, `--check` compares; the
-  test task runs the check, and it needs uv): one a figure, or a `-dark`
-  and a `-light` where it uses a theme colour, in the copper themes'
-  colours, picked by whether the shown theme is dark. No figure leaves its
-  cell empty.
+  tests/herdr-app/side-bar-figures.py` writes them, `--check` compares):
+  one a figure, or a `-dark` and a `-light` where it uses a theme colour,
+  in the copper themes' colours, picked by whether the shown theme is dark.
+  No figure leaves its cell empty but Claude Code's waddle: Clawd walks out
+  to the right, the cell stays empty for a frame, and he walks in from the
+  left.
 - **The side bar's settings are this machine's alone.** They live in
   `~/.config/herdr-app/side-bar/settings.json`, outside the dotfiles, and
   are edited by hand: `{ "rotation": 45 }` sets the seconds between two
@@ -446,7 +447,9 @@ by that run. Which files of the package git tracks is set in the root
   use (no JSON, an unknown key, a rotation that is no number of 1 or more)
   is named in one notice a start and 20 s hold. The side bar reads it at
   its start and never writes it. `mise run herdr-side-bar-test` tests the
-  side bar and checks its figures; it needs node and uv.
+  side bar, its settings and its comparisons with herdr's mods, checks its
+  figures with `side-bar-figures.py --check` and runs that script's tests
+  (`tests/herdr-app/side-bar-figures-test.py`); it needs node and uv.
 - **herdr's `run` answers ok for a command it does not know,** so a mod
   that runs a misspelt one fails without a word. `mise run herdr-app-check`
   checks the commands this package's mods and `keys.json` use against the
