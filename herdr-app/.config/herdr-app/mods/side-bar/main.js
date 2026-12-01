@@ -145,6 +145,12 @@ export function usageByTerminal() {
 }
 // ---- end usage ----
 
+// ---- read: the same in side-bar/main.js, status-bar/main.js and file-popup/main.js ----
+// The folder may be a repo you do not trust: README, "herdr app", says what
+// these rule out.
+const READ = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];
+// ---- end read ----
+
 // ---- tree: side-bar/main.js alone ----
 // Under a space's row its tabs and panes; README, "herdr app", says what
 // the rows show.
@@ -1171,8 +1177,8 @@ export default class Spaces extends View {
       // Ref-only reads avoid scanning the worktree or waking its index watch.
       // Two reads: a folder name may itself contain a newline.
       const [r, common] = await both(
-        exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on }),
-        exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on }),
+        exec("git", [...READ, "rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on }),
+        exec("git", [...READ, "rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on }),
       );
       if (r.code !== 0 || common.code !== 0) {
         // Only git's own "no" is remembered as no repo; anything else is asked again.
@@ -1185,8 +1191,8 @@ export default class Spaces extends View {
       // The repo's own .git folder names it; a worktree's top differs from it.
       const top = r.stdout.replace(/\n$/, ""), repo = common.stdout.replace(/\n$/, "");
       const [branch, counts] = await both(
-        exec("git", ["symbolic-ref", "-q", "HEAD"], { cwd, on }),
-        exec("git", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"], { cwd, on }),
+        exec("git", [...READ, "symbolic-ref", "-q", "HEAD"], { cwd, on }),
+        exec("git", [...READ, "rev-list", "--left-right", "--count", "HEAD...@{upstream}"], { cwd, on }),
       );
       const name = repoName(repo);
       const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];

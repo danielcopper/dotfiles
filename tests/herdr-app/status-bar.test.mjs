@@ -232,7 +232,7 @@ const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filte
 
 // ---- The copy of herdr's workspace-status mod ----
 
-const BLOCKS = ["compare", "usage", "git", "bar"];
+const BLOCKS = ["compare", "usage", "read", "git", "bar"];
 
 // What the status bar changes in herdr's workspace-status mod besides its
 // marked blocks: a port applies these to herdr's new main.js.
@@ -274,6 +274,12 @@ test("the side bar and the status bar hold the same usage block", () => {
   const block = markedCopy(join(barDir, "main.js"), "usage");
   assert.ok(block?.includes("export function readUsage(labels) {"), "the status bar has the usage block");
   assert.equal(markedCopy(join(modsDir, "side-bar/main.js"), "usage"), block);
+});
+
+test("the side bar, the status bar and the file popup hold the same read block", () => {
+  const block = markedCopy(join(barDir, "main.js"), "read");
+  assert.ok(block?.includes(`const READ = ${JSON.stringify(HARDENED).replaceAll(",", ", ")};`), "the status bar's read block holds the overrides its git calls carry");
+  for (const mod of ["side-bar", "file-popup"]) assert.equal(markedCopy(join(modsDir, `${mod}/main.js`), "read"), block, mod);
 });
 
 test("the status bar and the file popup hold the same git block", () => {

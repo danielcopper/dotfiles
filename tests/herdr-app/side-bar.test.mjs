@@ -202,7 +202,7 @@ async function sideBar({ Side, host = fakeHost(), keep = false } = {}) {
 
 const sideBase = join(sideDir, "upstream/main.js");
 
-const BLOCKS = ["compare", "usage", "tree", "agents", "figures", "settings"];
+const BLOCKS = ["compare", "usage", "read", "tree", "agents", "figures", "settings"];
 
 // What the side bar changes in herdr's spaces mod besides its marked blocks:
 // a port applies these to herdr's new main.js.
@@ -225,6 +225,14 @@ const SIDE_LINES = [
   ["+", "        cx.notify();"],
   ["+", "      }"],
   ["+", "    });"],
+  ["-", "        exec(\"git\", [\"rev-parse\", \"--path-format=absolute\", \"--show-toplevel\"], { cwd, on }),"],
+  ["-", "        exec(\"git\", [\"rev-parse\", \"--path-format=absolute\", \"--git-common-dir\"], { cwd, on }),"],
+  ["+", "        exec(\"git\", [...READ, \"rev-parse\", \"--path-format=absolute\", \"--show-toplevel\"], { cwd, on }),"],
+  ["+", "        exec(\"git\", [...READ, \"rev-parse\", \"--path-format=absolute\", \"--git-common-dir\"], { cwd, on }),"],
+  ["-", "        exec(\"git\", [\"symbolic-ref\", \"-q\", \"HEAD\"], { cwd, on }),"],
+  ["-", "        exec(\"git\", [\"rev-list\", \"--left-right\", \"--count\", \"HEAD...@{upstream}\"], { cwd, on }),"],
+  ["+", "        exec(\"git\", [...READ, \"symbolic-ref\", \"-q\", \"HEAD\"], { cwd, on }),"],
+  ["+", "        exec(\"git\", [...READ, \"rev-list\", \"--left-right\", \"--count\", \"HEAD...@{upstream}\"], { cwd, on }),"],
   ["-", "    const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));"],
   ["+", "    const draw = (r) => (collapsed ? this.compact(r, t) : withTabs(this, r, t, this.row(r, t)));"],
   ["-", "          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),"],
@@ -534,6 +542,28 @@ test("UI: under herdr-app check the side bar compares nothing and reads nothing"
   host.checking = () => true;
   const lines = await warnLines(() => sideBar({ host }));
   assert.deepEqual([host.reads, lines, host.notes], [[], [], []]);
+});
+
+// ---- A space's git ----
+
+test("a space's git runs with the status bar's overrides, in its folder on its machine, and reads its branch and how far it is from its upstream", async () => {
+  const HARDENED = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];
+  const answers = { "--show-toplevel": "/srv/app\n", "--git-common-dir": "/srv/app/.git\n", HEAD: "refs/heads/main\n", "HEAD...@{upstream}": "2\t1\n" };
+  const host = fakeHost();
+  const asked = [];
+  host.exec = async (cmd, args, opts) => (asked.push([cmd, args, opts]), { code: 0, stdout: answers[args.at(-1)], stderr: "" });
+  const { view, cx } = await sideBar({ host });
+  asked.length = 0;
+  const key = JSON.stringify(["vps", "/srv/app/src"]);
+  await view.check(key, cx);
+  const where = { cwd: "/srv/app/src", on: "vps" };
+  assert.deepEqual(asked, [
+    ["git", [...HARDENED, "rev-parse", "--path-format=absolute", "--show-toplevel"], where],
+    ["git", [...HARDENED, "rev-parse", "--path-format=absolute", "--git-common-dir"], where],
+    ["git", [...HARDENED, "symbolic-ref", "-q", "HEAD"], where],
+    ["git", [...HARDENED, "rev-list", "--left-right", "--count", "HEAD...@{upstream}"], where],
+  ]);
+  assert.deepEqual([view.git[key].branch, view.git[key].ahead, view.git[key].behind], ["main", 2, 1]);
 });
 
 // ---- The tree: spaces, tabs and panes ----

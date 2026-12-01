@@ -14,10 +14,13 @@ import { spaces, panes, focused, exec, run, notify, theme, props, closeOverlay, 
 
 // One file on purpose: README, "herdr app", says why a mod here is one main.js.
 
-// ---- git: the same in status-bar/main.js and file-popup/main.js ----
+// ---- read: the same in side-bar/main.js, status-bar/main.js and file-popup/main.js ----
 // The folder may be a repo you do not trust: README, "herdr app", says what
 // these rule out.
 const READ = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];
+// ---- end read ----
+
+// ---- git: the same in status-bar/main.js and file-popup/main.js ----
 const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filter\\..*\\.(clean|smudge|process)$"];
 
 // `status` runs a filter's command; the repo's own config may name one, the

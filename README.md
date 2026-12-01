@@ -421,7 +421,8 @@ by that run. Which files of the package git tracks is set in the root
   for `agent.next` and `agent.prev`, folded too. The palette's "Side bar:
   jump to the oldest waiting agent" gives the keyboard to the agent that
   has needed you longest; it works while the side bar is shown, and no key
-  is bound to it. Both mods are herdr's, Apache-2.0; `LICENSE` in the
+  is bound to it. The git it asks for a space's branch and ahead/behind
+  runs with the status bar's overrides (below). Both mods are herdr's, Apache-2.0; `LICENSE` in the
   copy's folder is herdr's. The `agents` block holds herdr's agents mod
   nearly as it is, its class drawn by the side bar. Like the tab bar, the
   copy compares herdr's
@@ -430,7 +431,7 @@ by that run. Which files of the package git tracks is set in the root
   every start and says in a notice when they differ or one is missing; to
   port, do as for the tab bar, with `mise run herdr-side-bar-test`, whose
   tests list the lines in which `main.js` differs from `upstream/main.js`
-  beside its marked blocks (`compare`, `usage`, `tree`, `agents`,
+  beside its marked blocks (`compare`, `usage`, `read`, `tree`, `agents`,
   `figures`, `settings`), and
   those in which the `agents` block differs from `upstream/agents.js`.
 - **A working agent's row shows a moving figure in place of its logo.**
@@ -526,10 +527,10 @@ by that run. Which files of the package git tracks is set in the root
   `upstream/main.js` at every start; to port, do as for the tab bar, with
   `mise run herdr-status-bar-test`, whose test lists the lines in which
   `main.js` differs from `upstream/main.js` beside its marked blocks
-  (`compare`, `usage`, `git`, `bar`). The `usage` block, which reads the
-  labels, is the same in the side bar, and the `git` block, git's overrides
-  and the filter check below, the same in `mods/file-popup/`; the test
-  checks both. herdr's mods are
+  (`compare`, `usage`, `read`, `git`, `bar`). The `usage` block, which
+  reads the labels, is the same in the side bar, the `read` block, git's
+  overrides, in the side bar and `mods/file-popup/`, and the `git` block,
+  the filter check, in `mods/file-popup/`; the test checks all three. herdr's mods are
   Apache-2.0; `LICENSE` in the copy's folder is herdr's.
 - **The status bar's settings are this machine's alone.** They live in
   `~/.config/herdr-app/status-bar/settings.json`, outside the dotfiles, and
