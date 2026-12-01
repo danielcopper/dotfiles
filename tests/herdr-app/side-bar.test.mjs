@@ -202,7 +202,7 @@ async function sideBar({ Side, host = fakeHost(), keep = false } = {}) {
 
 const sideBase = join(sideDir, "upstream/main.js");
 
-const BLOCKS = ["compare", "tree", "agents", "figures"];
+const BLOCKS = ["compare", "usage", "tree", "agents", "figures"];
 
 // What the side bar changes in herdr's spaces mod besides its marked blocks:
 // a port applies these to herdr's new main.js.
@@ -1167,6 +1167,8 @@ test("UI: the interval comes from side-bar/settings.json, hand-edited; without i
     ["unknown key", '{ "rotation": 50, "speed": 2 }', 45000, 'unknown key "speed"'],
     ["no number", '{ "rotation": "50" }', 45000, '"rotation" is not a number of seconds, 1 or more'],
     ["under a second", '{ "rotation": 0.5 }', 45000, '"rotation" is not a number of seconds, 1 or more'],
+    ["a context beside it", '{ "rotation": 50, "context": "a" }', 50000, null],
+    ["a context it cannot use", '{ "rotation": 50, "context": "d" }', 50000, '"context" is not "a", "b" or "c"'],
     ["unreadable", new Error("read broke"), 45000, "cannot be read (read broke)"],
   ]) {
     const host = fakeHost();
@@ -1178,7 +1180,7 @@ test("UI: the interval comes from side-bar/settings.json, hand-edited; without i
     else {
       assert.equal(notes.length, 1, name);
       assert.ok(notes[0].body.startsWith(`${FIGURE_SETTINGS}: ${said}`), `${name}: ${notes[0].body}`);
-      assert.ok(notes[0].body.endsWith("the figures change every 45 s."), notes[0].body);
+      assert.ok(notes[0].body.endsWith(ms === 45000 ? "the figures change every 45 s." : 'pane rows show the context as "c".'), notes[0].body);
       assert.equal(notes[0].level, "error");
     }
     assert.deepEqual(host.writes, [], `${name}: never written`);
@@ -1195,4 +1197,127 @@ test("UI: the interval comes from side-bar/settings.json, hand-edited; without i
   host.checking = () => true;
   const { cx } = await sideBar({ host });
   assert.deepEqual([timers(cx), host.reads], [[], []]);
+});
+
+// ---- Context and worktree of a pane whose terminal has usage labels ----
+
+const LIMITS = {
+  "usage.limits": "five_hour,seven_day",
+  "usage.limit.five_hour.name": "5h", "usage.limit.five_hour.kind": "percent", "usage.limit.five_hour.percent": "42", "usage.limit.five_hour.resets_at": "1900000000",
+  "usage.limit.seven_day.name": "7d", "usage.limit.seven_day.kind": "percent", "usage.limit.seven_day.percent": "68", "usage.limit.seven_day.resets_at": "1900200000",
+};
+const usageLabels = (percent, extra = {}) => ({
+  "herdr.space": "s1", "usage.provider": "claude", "usage.model": "Opus 5.5", "usage.context.percent": String(percent),
+  "usage.context.tokens": String(percent * 2000), "usage.context.size": "200000", "usage.at": "1800000000", ...LIMITS, ...extra,
+});
+
+test("a terminal's usage labels read as its provider, model, context, worktree and limits in their listed order; without usage.provider as none", async () => {
+  const { readUsage } = await import(`${pathToFileURL(join(sideDir, "main.js")).href}?start=${++imports}`);
+  assert.deepEqual(readUsage(usageLabels(61, { "usage.worktree": "feature/side-bar" })), {
+    provider: "claude", model: "Opus 5.5", context: { percent: 61, tokens: 122000, size: 200000 }, worktree: "feature/side-bar", at: 1800000000,
+    limits: [
+      { id: "five_hour", name: "5h", kind: "percent", percent: 42, resetsAt: 1900000000, amount: null },
+      { id: "seven_day", name: "7d", kind: "percent", percent: 68, resetsAt: 1900200000, amount: null },
+    ],
+  });
+  assert.equal(readUsage({ "usage.model": "Opus 5.5", "usage.context.percent": "61" }), null);
+  assert.equal(readUsage(undefined), null);
+  assert.deepEqual(readUsage({ "usage.provider": "openrouter", "usage.limits": "credits", "usage.limit.credits.kind": "amount", "usage.limit.credits.amount": "$4.20 left", "usage.context.percent": "6.5" }), {
+    provider: "openrouter", model: null, context: null, worktree: null, at: 0,
+    limits: [{ id: "credits", name: "credits", kind: "amount", percent: null, resetsAt: null, amount: "$4.20 left" }],
+  }, "an amount, a name taken from the id, a percent that is no whole number left out");
+});
+
+// homelab's Claude (a1, p1, under t1 with a shell) at 61 % with a worktree,
+// dotfiles' Claude (a6, p6, its tab's only pane) at 87 %, the shell (a2) at 23 %.
+function usageHost(context) {
+  const host = agentsHost();
+  host.terminals = () => [
+    { address: "a1", state: "live", labels: usageLabels(61, { "usage.worktree": "feature/side-bar" }) },
+    { address: "a2", state: "live", labels: usageLabels(23) },
+    { address: "a3", state: "live", labels: { "herdr.space": "s1" } },
+    { address: "a6", state: "live", labels: usageLabels(87) },
+  ];
+  if (context) host.files[FIGURE_SETTINGS] = JSON.stringify({ context });
+  return host;
+}
+const ringOf = (row) => {
+  const box = all(row, (e) => e.with.size?.[0] === 12 && e.with.relative)[0];
+  return box && box.kids.map((k) => [k.with.path[0], k.with.text_color[0], k.with.absolute ? "absolute" : ""]);
+};
+const markIndex = (kids) => kids.findIndex((k) => typeof k !== "string" && k.with.w?.[0] === 14);
+
+test("UI: by default (c) a pane with usage labels shows its context as a 12 px ring before its mark, its arc in the colour of its level (under 50 done, under 80 working, else blocked) on a raised track, its folder kept; a worktree goes on a second line, → and its branch, and the row is 38 px", async () => {
+  const { render } = await sideBar({ host: usageHost() });
+  const bar = render();
+  const p1 = byId(bar, "pane-p1"), p2 = byId(bar, "pane-p2"), p6 = byId(bar, "pane-p6");
+  assert.deepEqual([ringOf(p1), ringOf(p2), ringOf(p6)], [
+    [["mods/side-bar/rings/ring.svg", "#raised", "absolute"], ["mods/side-bar/rings/ring-60.svg", "#working", "absolute"]],
+    [["mods/side-bar/rings/ring.svg", "#raised", "absolute"], ["mods/side-bar/rings/ring-25.svg", "#done", "absolute"]],
+    [["mods/side-bar/rings/ring.svg", "#raised", "absolute"], ["mods/side-bar/rings/ring-85.svg", "#blocked", "absolute"]],
+  ]);
+  const top = p1.kids.at(-1).kids[0];
+  const at = markIndex(top.kids);
+  assert.equal(ringOf(top.kids[at - 1]).length, 2, "the ring right before the mark");
+  assert.deepEqual([p1.with.h, top.with.h, p1.with.items_start], [[38], [26], []], "two lines, the first 26 px as a row is");
+  assert.deepEqual(texts(p1.kids.at(-1).kids[1]), ["→ feature/side-bar"]);
+  assert.deepEqual([p2.with.h, texts(p2)[1], p6.with.h], [[26], "ansible", [26]], "no worktree: one line, the folder kept");
+  assert.deepEqual([labelX(p1), labelX(p2), labelX(p6)], [39 + 13 + 22 + 9, 39 + 13 + 22 + 9, 35 + 22 + 9], "the labels stay put");
+  assert.deepEqual(p1.kids.find((k) => typeof k !== "string" && k.with.w?.[0] === 22).with.mt, [3], "the logo centred on the first line");
+  assert.equal(ringOf(byId(bar, "pane-p3")), undefined, "a pane without usage labels: no ring");
+  const unusable = (await sideBar({ host: usageHost("d") })).render();
+  assert.equal(ringOf(byId(unusable, "pane-p1")).length, 2, "a context it cannot use: c");
+});
+
+test("UI: with context a a pane with usage labels shows its percent before its mark in the colour of its level, and a worktree, ⑂ and its branch, in place of its folder", async () => {
+  const { render } = await sideBar({ host: usageHost("a") });
+  const bar = render();
+  const pct = (id) => {
+    const row = byId(bar, id);
+    const el = row.kids[markIndex(row.kids) - 1];
+    return [texts(el)[0], el.with.text_color[0]];
+  };
+  assert.deepEqual([pct("pane-p1"), pct("pane-p2"), pct("pane-p6")], [["61%", "#working"], ["23%", "#done"], ["87%", "#blocked"]]);
+  assert.deepEqual([texts(byId(bar, "pane-p1"))[1], texts(byId(bar, "pane-p2"))[1]], ["⑂ feature/side-bar", "ansible"]);
+  assert.deepEqual(["pane-p1", "pane-p6"].map((id) => byId(bar, id).with.h), [[26], [26]]);
+  assert.equal(all(bar, (e) => e.with.path?.[0]?.startsWith("mods/side-bar/rings/")).length, 0, "no ring");
+});
+
+test("UI: with context b a pane with usage labels has a 2 px bar under its label and folder, as long as its context, in the colour of its level, the numbers in its tooltip; a worktree as with a", async () => {
+  const { render } = await sideBar({ host: usageHost("b") });
+  const bar = render();
+  const under = (id) => {
+    const row = byId(bar, id);
+    const track = row.kids.find((k) => typeof k !== "string" && k.with.absolute);
+    return [Boolean(row.with.relative), track.with.left[0], track.with.right[0], track.with.bottom[0], track.with.h[0], track.kids[0].with.w[0], track.kids[0].with.bg[0], row.with.tooltip[0]];
+  };
+  assert.deepEqual(under("pane-p1"), [true, labelX(byId(bar, "pane-p1")), 28, 2, 2, "61%", "#working", "Context 61% · 122k/200k"]);
+  assert.deepEqual(under("pane-p6"), [true, labelX(byId(bar, "pane-p6")), 28, 2, 2, "87%", "#blocked", "Context 87% · 174k/200k"]);
+  assert.equal(texts(byId(bar, "pane-p1"))[1], "⑂ feature/side-bar");
+  assert.equal(byId(bar, "pane-p3").kids.find((k) => typeof k !== "string" && k.with.absolute), undefined, "no bar without usage labels");
+});
+
+test("UI: usage labels change no row without them and nothing in the agents list", async () => {
+  await withRandom(0, async () => {
+    const plain = await sideBar({ host: agentsHost() });
+    clickOf(byId(plain.render(), "agents-head"))({}, plain.cx);
+    for (const context of ["a", "b", "c"]) {
+      const labelled = await sideBar({ host: usageHost(context) });
+      clickOf(byId(labelled.render(), "agents-head"))({}, labelled.cx);
+      const [one, two] = [plain.render(), labelled.render()];
+      for (const id of ["pane-p3", "pane-p4", "pane-p5", "tab-t1", "ag-list"]) assert.deepEqual(drawn(byId(two, id)), drawn(byId(one, id)), `${context}: ${id}`);
+    }
+  });
+});
+
+test("the rings: a track and an arc a 5 % step from 5 to 100, each a stroke on a 12 px circle starting at the top, drawn in the text colour", () => {
+  const n = (x) => String(Math.round(x * 1000) / 1000);
+  const head = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.4">';
+  const want = { "ring.svg": `${head}<circle cx="6" cy="6" r="4.5"/></svg>\n` };
+  for (let p = 5; p <= 100; p += 5) {
+    const a = (2 * Math.PI * p) / 100;
+    want[`ring-${p}.svg`] = `${head}${p === 100 ? '<circle cx="6" cy="6" r="4.5"/>' : `<path d="M6 1.5A4.5 4.5 0 ${p > 50 ? 1 : 0} 1 ${n(6 + 4.5 * Math.sin(a))} ${n(6 - 4.5 * Math.cos(a))}"/>`}</svg>\n`;
+  }
+  const dir = join(sideDir, "rings");
+  assert.deepEqual(Object.fromEntries(readdirSync(dir).sort().map((f) => [f, readFileSync(join(dir, f), "utf8")])), Object.fromEntries(Object.entries(want).sort()));
 });

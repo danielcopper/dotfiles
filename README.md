@@ -12,7 +12,7 @@ cd ~/dotfiles
 
 Where `<class>` is one of `arch`, `debian`, `steamdeck`, `wsl-arch`. A `debian` host clones over HTTPS and has steps of its own ("Debian server" below).
 
-The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-side-bar-test`, `herdr-leader-test`, `memex-sync-test`, `install-dotfiles-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
+The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-side-bar-test`, `herdr-status-bar-test`, `herdr-leader-test`, `memex-sync-test`, `install-dotfiles-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
 
 `bootstrap.sh` is the only command needed — same call on a fresh machine and after pulling changes. The whole pipeline is idempotent: pacman runs with `--needed`, apt leaves installed packages alone unless a newer version is available, brew skips already-installed packages and `upgrade`s new versions, flatpak's `--noninteractive` is a no-op on installed apps, and stow re-links while moving what is in the way of a package file into a timestamped backup under `~/.dotfiles-pre-stow.<ts>/`, as below.
 
@@ -231,7 +231,9 @@ folder, or with the repo's changed files, that opens the picked one in nvim
 in a new pane on the right), `mods/tab-bar/` (the tab bar, a copy of
 herdr's with a row of buttons after the tabs, the board's among them, see
 below), `mods/side-bar/` (the sidebar's spaces with their tabs and panes
-and the agents list below them, a copy of herdr's spaces mod, see below) and
+and the agents list below them, a copy of herdr's spaces mod, see below),
+`mods/status-bar/` (the bar at the bottom, a copy of herdr's
+workspace-status mod with git, context and limits, see below) and
 `mods/claude-resume/` (v0.3.0 of
 [aolmosj/herdr-claude-resume](https://github.com/aolmosj/herdr-claude-resume),
 Apache-2.0, unchanged: after a reboot or core restart, herdr gives each
@@ -241,7 +243,8 @@ shell; a Claude that never reports to herdr's Agents list gets a warning
 toast), the layout `layouts/personal.json` (herdr's `main`, cloned, plus
 empty blocks that keep focus-history and claude-resume running, the tab
 bar's block on `tab-bar` in place of herdr's `tabs`, one block on
-`side-bar` in place of herdr's `spaces` and `agents`, and the work area as a
+`side-bar` in place of herdr's `spaces` and `agents`, the `status` block on
+`status-bar` in place of herdr's `workspace-status`, and the work area as a
 stack of
 the shown tab and the board; its right panel has no maximum width)
 and the themes: `themes/copper-light.json` and `themes/copper-dark.json`,
@@ -250,8 +253,8 @@ which `settings.json` picks by the system's light or dark mode, plus
 copper-design release `v0.4.0` (`ports/herdr/`); on a new release, copy both
 files from its tag and update the tag here.
 Everything else in `~/.config/herdr-app` is herdr's own, except the board's
-mod and its settings (below) and the tab bar's and the side bar's settings
-(below). `stow-packages.sh`
+mod and its settings (below) and the tab bar's, the side bar's and the
+status bar's settings (below). `stow-packages.sh`
 stows the package without folding (the reason is in its comment on
 `no_folding_pkgs`), so relink it
 with `mise run dotfiles-relink herdr-app` rather than a bare `stow -R
@@ -313,7 +316,8 @@ by that run. Which files of the package git tracks is set in the root
   shows, let a tab move only after the drag threshold (below), draw the
   line where a dragged tab would land, ignore a button's release over a tab
   and end a press wherever it is released, plus its marked blocks:
-  `compare` (the comparison with herdr's file, the same in the side bar),
+  `compare` (the comparison with herdr's file, the same in the side bar and
+  the status bar),
   `layer` and `board` (the board layer's) and `buttons`. Its tabs draw as
   herdr's while the board does not show and no tab is dragged, in a layout
   without a board layer too. The tabs' icons are herdr's own files in herdr's mod folders; the buttons'
@@ -424,7 +428,8 @@ by that run. Which files of the package git tracks is set in the root
   every start and says in a notice when they differ or one is missing; to
   port, do as for the tab bar, with `mise run herdr-side-bar-test`, whose
   tests list the lines in which `main.js` differs from `upstream/main.js`
-  beside its marked blocks (`compare`, `tree`, `agents`, `figures`), and
+  beside its marked blocks (`compare`, `usage`, `tree`, `agents`,
+  `figures`), and
   those in which the `agents` block differs from `upstream/agents.js`.
 - **A working agent's row shows a moving figure in place of its logo.**
   Claude Code, Codex, Pi and OpenCode have 21 figures between them, drawn
@@ -447,16 +452,103 @@ by that run. Which files of the package git tracks is set in the root
   from the swing herdr's `loop()` runs. No figure leaves its cell empty
   but Claude Code's waddle: Clawd walks out to the right, the cell stays
   empty for a frame, and he walks in from the left.
+- **A pane row shows its agent's context and worktree.** Where the pane's
+  terminal has usage labels (below), its row shows how full the context is,
+  in the colour of its level: under 50 % done's, under 80 % working's,
+  else blocked's; and the worktree the session made, if any. How is the
+  side bar's setting `context`: `"c"` (the default) draws a 12 px ring
+  before the row's mark, its arc 5 % steps (`mods/side-bar/rings/`) on a
+  raised track, and puts the worktree on a second line, `→` and its
+  branch, the row then 38 px high; `"a"` writes the percent before the
+  mark and `"b"` draws a 2 px bar under the label and folder, as long as
+  the context, its numbers in the row's tooltip; with both the worktree,
+  `⑂` and its branch, takes the folder's place. Rows without usage
+  labels and the agents list stay as they are.
 - **The side bar's settings are this machine's alone.** They live in
   `~/.config/herdr-app/side-bar/settings.json`, outside the dotfiles, and
-  are edited by hand: `{ "rotation": 60 }` sets the seconds between two
-  figures, 1 or more. A missing file means 45 s; a file the side bar cannot
-  use (no JSON, an unknown key, a rotation that is no number of 1 or more)
-  is named in one notice a start and 45 s hold. The side bar reads it at
+  are edited by hand: `{ "rotation": 60, "context": "a" }`. `rotation` sets
+  the seconds between two figures, 1 or more, 45 s without it; `context`
+  is `"a"`, `"b"` or `"c"`, `"c"` without it. A file the side bar cannot
+  use (no JSON, an unknown key) is named in one notice a start and the
+  defaults hold; a value it cannot use is named the same way and only that
+  setting's default holds. The side bar reads it at
   its start and never writes it. `mise run herdr-side-bar-test` tests the
-  side bar, its settings and its comparisons with herdr's mods, checks its
+  side bar, its settings, the rings and its comparisons with herdr's mods,
+  checks its
   figures with `side-bar-figures.py --check` and runs that script's tests
   (`tests/herdr-app/side-bar-figures-test.py`); it needs node and uv.
+- **The status bar (`mods/status-bar/`) is a copy of herdr's workspace-status
+  mod.** The personal layout shows it in the `status` block. It keeps what
+  herdr's shows (machine, the space's branch, the agents and who needs you,
+  the palette hint) and adds, after the branch, the focused pane's git
+  state as the Claude Code status line shows it: the state of a merge,
+  rebase (`REBASE 2/5`), cherry-pick, revert or bisect in blocked's colour,
+  `↑` and `↓` to the upstream (`↑- ↓-` without one), then `●` staged, `▲`
+  modified and `?` untracked files. It asks `git` in the pane's folder, on
+  the pane's machine, when the focus moves to another folder and every 10 s,
+  and nothing while the window is not seen. After the agents, where the
+  focused pane's terminal has usage labels: the provider's logo, the model,
+  the context as `61% · 122k/200k` in the colour of its level and `→` the
+  worktree. On the right the limits of the focused pane's provider, from
+  the newest of its terminals that carries limits (they are the account's);
+  with a shell or nvim focused the provider shown last stays. Each limit
+  shows its name and the time to its reset, counted in the bar from the
+  reset time and drawn anew once a minute while the window is seen; one
+  whose reset time has passed shows `reset` and 0 %. `+N` follows when N
+  other providers have usage labels, in blocked's colour when one of them
+  is at 80 % or more; a click opens a popup with every provider, its
+  limits and the account logged in. Claude's account is the `email` of
+  `claude auth status`, else its `authMethod`; the bar asks at its start
+  and when the popup opens, never more often, and reads no credential file.
+  Like the side bar, the copy compares herdr's
+  `~/.config/herdr-app/mods/workspace-status/main.js` with its
+  `upstream/main.js` at every start; to port, do as for the tab bar, with
+  `mise run herdr-status-bar-test`, whose test lists the lines in which
+  `main.js` differs from `upstream/main.js` beside its marked blocks
+  (`compare`, `usage`, `bar`). The `usage` block, which reads the labels,
+  is the same in the side bar; the test checks that too. herdr's mods are
+  Apache-2.0; `LICENSE` in the copy's folder is herdr's.
+- **The status bar's settings are this machine's alone.** They live in
+  `~/.config/herdr-app/status-bar/settings.json`, outside the dotfiles, and
+  are edited by hand: `{ "limits": "bars" }` draws each limit as its name,
+  a 54 px bar, its percent and the time to reset; `"text"` leaves the bar
+  out; `"chips"`, the default, draws a 116 px chip filled to the percent
+  with the name and the time to reset in it, as the status line does. A
+  missing file means chips; a file the bar cannot use (no JSON, an unknown
+  key, another value) is named in one notice a start and chips hold. The
+  bar reads it at its start and never writes it. `mise run
+  herdr-status-bar-test` (without mise, `node --test
+  tests/herdr-app/status-bar.test.mjs` from the repo) tests the status bar,
+  its settings, its git, its popup and its comparison with herdr's mod. It
+  needs node.
+- **Usage labels are the contract between the agents and the bars.** A
+  supplier writes them on its agent's terminal (`hc label <terminal>
+  k=v`), the side bar and the status bar read them from `terminals()`; no
+  file is involved. Every value is text, numbers are whole, times are Unix
+  seconds, an empty value removes the label:
+
+  - `usage.provider`: who meters it (`claude`; later `codex`,
+    `antigravity`, `openrouter`). Without it the others are ignored.
+  - `usage.model`: the model's name for people (`Opus 5.5`).
+  - `usage.context.percent`, `usage.context.tokens`, `usage.context.size`:
+    how full the context is, in percent and tokens, and its size in tokens.
+  - `usage.worktree`: the branch of the worktree the session made, if any.
+  - `usage.limits`: the ids of its limits, comma-separated, in the order
+    they show (`five_hour,seven_day`); for each id
+    `usage.limit.<id>.name` (`5h`), `.kind` (`percent` or `amount`),
+    `.percent` (used), `.resets_at` and, for an amount, `.amount` (text to
+    show, such as `$4.20 left`).
+  - `usage.at`: when the supplier last wrote them; the newest terminal of
+    a provider that carries limits gives that provider's limits.
+
+  Nothing secret goes into a label: no token, key, session id or account.
+  Claude Code's supplier is its status line, `claude/.claude/statusline.sh`:
+  in a herdr terminal (`$HC_TERMINAL_ID` set) it prints no line and writes
+  these labels from what Claude Code gives it (context, model, the 5-hour
+  and 7-day limits once they come, after the first reply), plus the
+  worktree its line would show after `→`. It writes only the labels whose
+  value changed since what `hc get` reports, with `usage.at`, since it runs
+  every 10 s and on every reply. Outside herdr its line is as before.
 - **herdr's `run` answers ok for a command it does not know,** so a mod
   that runs a misspelt one fails without a word. `mise run herdr-app-check`
   checks the commands this package's mods and `keys.json` use against the
@@ -524,7 +616,7 @@ by that run. Which files of the package git tracks is set in the root
   `node --test tests/herdr-app/tab-bar.test.mjs` from the repo) tests the
   tab bar with its buttons, settings and drags, its place in the personal
   layout, and that the mods' copies of the layer's blocks and the tab
-  bar's and side bar's compare blocks match; where a herdr-lasso checkout
+  bar's, side bar's and status bar's compare blocks match; where a herdr-lasso checkout
   exists (`HERDR_LASSO_DIR`, by default `~/Repos/herdr-lasso`; a set one
   must exist), it compares that checkout's layer block's code too. It
   needs node.
@@ -748,10 +840,11 @@ Without mise, run `tests/memex-sync/scenarios.sh` and
 
 ## Tests
 
-Five runners are described beside what they check: `mise run
+Six runners are described beside what they check: `mise run
 memex-sync-test` under "memex sync", in its "Tests" part, and `mise run
 herdr-app-check`, `mise run herdr-tab-bar-test`, `mise run
-herdr-side-bar-test` and `mise run herdr-leader-test` under "herdr app".
+herdr-side-bar-test`, `mise run herdr-status-bar-test` and `mise run
+herdr-leader-test` under "herdr app".
 
 `mise run install-dotfiles-test` (without mise,
 `tests/install-dotfiles/memory-link.sh` and `shared-dirs.sh`) checks the

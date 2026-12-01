@@ -1,0 +1,582 @@
+// Tests for the herdr status bar (mods/status-bar/); README, "herdr app", says
+// what they cover and how to run them.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import process from "node:process";
+import { setImmediate } from "node:timers";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { element, installHerdr, lineDiff, markedCopy } from "./herdr-stub.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const appDir = resolve(here, "../../herdr-app/.config/herdr-app");
+const modsDir = join(appDir, "mods");
+const barDir = join(modsDir, "status-bar");
+const realHome = process.env.HOME;
+installHerdr("__barHost");
+
+// mise run herdr-status-bar-test sets STATUS_BAR_TEST_PERMISSION; then node
+// must run under its permission model, and this test fails rather than skips.
+const underTask = Boolean(process.env.STATUS_BAR_TEST_PERMISSION);
+test("under mise run herdr-status-bar-test reads stay in the repo and nothing is written", { skip: !underTask && !process.permission && "node runs without --permission" }, () => {
+  assert.ok(process.permission, "STATUS_BAR_TEST_PERMISSION is set but node runs without --permission");
+  assert.equal(process.permission.has("fs.read", join(realHome, ".bashrc")), false);
+  assert.equal(process.permission.has("fs.read", join(realHome, ".claude.json")), false);
+  assert.equal(process.permission.has("fs.write", realHome), false);
+  assert.equal(process.permission.has("fs.write", modsDir), false);
+  assert.equal(process.permission.has("fs.read", join(barDir, "main.js")), true);
+});
+
+const COLORS = ["chrome", "border", "muted", "foreground", "hover", "raised", "dim", "popover", "working", "blocked", "done"];
+const THEME = Object.fromEntries(COLORS.map((c) => [c, `#${c}`]));
+const SHIPPED = "/fake-home/mods/workspace-status/main.js";
+const BASE = "/fake-home/mods/status-bar/upstream/main.js";
+const SETTINGS = "/fake-home/status-bar/settings.json";
+const UPSTREAM = readFileSync(join(barDir, "upstream/main.js"), "utf8");
+const NOW = 1800000000;
+
+const limits = (five, seven, extra = {}) => ({
+  "usage.limits": "five_hour,seven_day",
+  "usage.limit.five_hour.name": "5h", "usage.limit.five_hour.kind": "percent", "usage.limit.five_hour.percent": String(five), "usage.limit.five_hour.resets_at": String(NOW + 2 * 3600 + 10 * 60),
+  "usage.limit.seven_day.name": "7d", "usage.limit.seven_day.kind": "percent", "usage.limit.seven_day.percent": String(seven), "usage.limit.seven_day.resets_at": String(NOW + 3 * 86400 + 4 * 3600),
+  ...extra,
+});
+const usage = (provider, at, extra = {}) => ({ "herdr.space": "s1", "usage.provider": provider, "usage.at": String(at), ...extra });
+
+// dotfiles (s1): a Claude at 61 % with a worktree (t1, focused), an older
+// Claude whose limits are older (t2), a shell (t3); Codex (t4) and
+// Antigravity (t5) in homelab (s2, on the machine vps).
+function world() {
+  return {
+    spaces: [
+      { id: "s1", name: "dotfiles", machine: null, branch: "main", active: true, tabs: [{ id: "tab1" }] },
+      { id: "s2", name: "homelab", machine: "vps", branch: "main", active: false, tabs: [{ id: "tab2" }] },
+    ],
+    terminals: [
+      { address: "t1", labels: usage("claude", NOW - 60, { "usage.model": "Opus 5.5", "usage.context.percent": "61", "usage.context.tokens": "122000", "usage.context.size": "200000", "usage.worktree": "feature/side-bar", ...limits(42, 68) }) },
+      { address: "t2", labels: usage("claude", NOW - 600, { "usage.context.percent": "23", ...limits(30, 60) }) },
+      { address: "t3", labels: { "herdr.space": "s1" } },
+      { address: "vps/t4", labels: usage("codex", NOW - 300, { "usage.limits": "five_hour", "usage.limit.five_hour.name": "5h", "usage.limit.five_hour.kind": "percent", "usage.limit.five_hour.percent": "12", "usage.limit.five_hour.resets_at": String(NOW + 4 * 3600 + 120) }) },
+      { address: "vps/t5", labels: usage("antigravity", NOW - 900, { "usage.limits": "day", "usage.limit.day.name": "day", "usage.limit.day.kind": "percent", "usage.limit.day.percent": "40", "usage.limit.day.resets_at": String(NOW + 6 * 3600 + 2400) }) },
+    ],
+  };
+}
+
+const STATUS_OK = "# branch.oid abc\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +2 -0\n1 M. N... 100644 100644 100644 a b staged.txt\n1 .M N... 100644 100644 100644 a b one.txt\n1 MM N... 100644 100644 100644 a b both.txt\n? new1\n? new2\n";
+
+function fakeHost() {
+  const w = world();
+  const host = {
+    spaceList: w.spaces,
+    terminalList: w.terminals,
+    focusedValue: { space: "s1", tab: "tab1", pane: "p1", terminal: "t1", cwd: "/home/u/dotfiles" },
+    notes: [],
+    runs: [],
+    overlays: [],
+    reads: [],
+    execs: [],
+    files: { [SHIPPED]: UPSTREAM, [BASE]: UPSTREAM },
+    git: { status: { code: 0, stdout: STATUS_OK, stderr: "" }, dir: { code: 0, stdout: "/home/u/dotfiles/.git\n", stderr: "" } },
+    auth: { code: 0, stdout: '{"loggedIn":true,"authMethod":"claude.ai","email":"someone@example.com"}', stderr: "" },
+    spaces: () => host.spaceList,
+    agents: () => [],
+    terminals: () => host.terminalList,
+    focused: () => host.focusedValue,
+    theme: () => THEME,
+    run: (name, args) => host.runs.push([name, args]),
+    keys: () => [{ section: "global", keys: "ctrl-shift-p", action: "app.palette" }],
+    windowValue: { platform: "linux", visible: true },
+    window: () => host.windowValue,
+    exec: async (cmd, args, opts) => {
+      host.execs.push([cmd, args, opts ?? null]);
+      if (cmd === "claude") return host.auth;
+      if (args[0] === "status") return host.git.status;
+      return host.git.dir;
+    },
+    readTextFile: async (path, opts) => {
+      host.reads.push([path, opts?.on ?? null]);
+      const now = host.files[path];
+      if (now instanceof Error) throw now;
+      return now ?? null;
+    },
+    writeTextFile: async () => {
+      throw new Error("the status bar writes no file");
+    },
+    appHome: () => "/fake-home",
+    checking: () => false,
+    notify: (n) => host.notes.push(n),
+    openOverlay: (spec) => (host.overlays.push(spec), `overlay-${host.overlays.length}`),
+    propsValue: {},
+    props: () => host.propsValue,
+    settingsValue: { font_family: "Mono" },
+    settings: () => host.settingsValue,
+    div: () => element("div"),
+    h_flex: () => element("h_flex"),
+    v_flex: () => element("v_flex"),
+    svg: (path) => element("svg").path(path),
+    image: (path) => element("image").path(path),
+  };
+  return host;
+}
+
+async function settle() {
+  for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
+}
+
+function fakeCx() {
+  const cx = { notified: 0, timers: [] };
+  return Object.assign(cx, {
+    spawn: (fn) => Promise.resolve().then(() => fn(cx)),
+    notify: () => {
+      cx.notified++;
+    },
+    stop_propagation() {},
+    timer: {
+      every: (ms, fn) => (cx.timers.push({ ms, fn }), { cancel() {} }),
+      after: (ms, fn) => (cx.timers.push({ ms, fn, once: true }), { cancel() {} }),
+    },
+  });
+}
+
+let imports = 0;
+const barModule = async (file = join(barDir, "main.js")) => import(`${pathToFileURL(file).href}?start=${++imports}`);
+
+async function withClock(seconds, fn) {
+  const now = Date.now;
+  Date.now = () => seconds * 1000;
+  try {
+    return await fn();
+  } finally {
+    Date.now = now;
+  }
+}
+
+// A started status bar at NOW; `render` draws it and lets what it started settle.
+async function statusBar({ host = fakeHost(), mod } = {}) {
+  mod ??= await barModule();
+  globalThis.__barHost = host;
+  const view = new mod.default();
+  const cx = fakeCx();
+  await withClock(NOW, async () => {
+    view.init({}, cx);
+    await settle();
+  });
+  // A drawn element answers every property, then() too: it would pass for a promise.
+  const render = async () => {
+    const { out } = await withClock(NOW, async () => {
+      const drawn = view.render(cx);
+      await settle();
+      return { out: drawn };
+    });
+    out.then = undefined;
+    return out;
+  };
+  return { host, view, cx, render, mod };
+}
+
+function chainTo(el, pick) {
+  if (!el || typeof el === "string") return null;
+  if (pick(el)) return [el];
+  for (const kid of el.kids) {
+    const below = chainTo(kid, pick);
+    if (below) return [el, ...below];
+  }
+  return null;
+}
+const byId = (el, id) => chainTo(el, (e) => e.with.id?.[0] === id)?.at(-1) ?? null;
+const idOf = (el) => (typeof el === "string" ? null : el.with.id?.[0] ?? null);
+const texts = (el) => (typeof el === "string" ? [el] : el.kids.flatMap(texts));
+const all = (el, pick) => (typeof el === "string" ? [] : [...(pick(el) ? [el] : []), ...el.kids.flatMap((k) => all(k, pick))]);
+const clickOf = (el) => el.calls.find((c) => c[0] === "on_click")?.[1];
+const drawn = (el) => (typeof el === "string" ? el : {
+  kind: el.kind,
+  calls: el.calls.map(([name, ...args]) => [name, ...args.map((a) => (typeof a === "function" ? "fn" : a))]),
+  kids: el.kids.map(drawn),
+});
+const gitAsks = (host) => host.execs.filter(([cmd]) => cmd === "git");
+
+// ---- The copy of herdr's workspace-status mod ----
+
+const BLOCKS = ["compare", "usage", "bar"];
+
+// What the status bar changes in herdr's workspace-status mod besides its
+// marked blocks: a port applies these to herdr's new main.js.
+const STATUS_LINES = [
+  ["-", "import { View, div, svg } from \"gpui-kit\";"],
+  ["-", "import { h_flex } from \"gpui-base\";"],
+  ["-", "import { spaces, agents, theme, run, window, keys } from \"herdr\";"],
+  ["+", "import { View, div, svg, image } from \"gpui-kit\";"],
+  ["+", "import { h_flex, v_flex } from \"gpui-base\";"],
+  ["+", "import { spaces, agents, theme, run, window, keys, focused, terminals, exec, readTextFile, appHome, checking, notify, openOverlay, props, settings } from \"herdr\";"],
+  ["+", "  init(_props, cx) {"],
+  ["+", "    startBar(this, cx);"],
+  ["+", "  }"],
+  ["+", ""],
+  ["-", "  render() {"],
+  ["+", "  render(cx) {"],
+  ["+", "    if (props()?.providers) return providersPopup(t);"],
+  ["+", "    const use = usageByTerminal().get(focused()?.terminal) ?? null;"],
+  ["+", "    seeGit(this, cx);"],
+  ["+", "      .children(gitParts(this, t))"],
+  ["+", "      .children(paneParts(t, use))"],
+  ["+", "      .children(limitParts(this, t, use))"],
+];
+
+test("the status bar is herdr's workspace-status mod as upstream/main.js holds it, with its lines and its marked blocks alone, and its mod.json names herdr's workspace-status mod and a version as what it is cloned from", () => {
+  const copy = readFileSync(join(barDir, "main.js"), "utf8");
+  const blocks = BLOCKS.map((name) => markedCopy(join(barDir, "main.js"), name));
+  assert.ok(blocks.every(Boolean), BLOCKS.join(", "));
+  const rest = blocks.reduce((text, block) => text.replace(`${block}// ---- end ${block.match(/^\/\/ ---- ([^:]+):/)[1]} ----\n\n`, ""), copy);
+  assert.equal(rest.match(/^\/\/ ---- /gm), null, "no other marked block");
+  assert.deepEqual(lineDiff(UPSTREAM.split("\n"), rest.split("\n")), STATUS_LINES);
+  const { name, version } = JSON.parse(readFileSync(join(barDir, "mod.json"), "utf8")).cloned_from;
+  assert.equal(name, "workspace-status");
+  assert.ok(typeof version === "string" && version.trim() !== "", `a version: ${version}`);
+});
+
+test("the side bar and the status bar hold the same usage block", () => {
+  const block = markedCopy(join(barDir, "main.js"), "usage");
+  assert.ok(block?.includes("export function readUsage(labels) {"), "the status bar has the usage block");
+  assert.equal(markedCopy(join(modsDir, "side-bar/main.js"), "usage"), block);
+});
+
+test("the personal layout shows the status bar in the status block, in place of herdr's workspace-status", () => {
+  const layout = JSON.parse(readFileSync(join(appDir, "layouts/personal.json"), "utf8"));
+  const mods = [];
+  const walk = (n) => {
+    if (n.id === "status") assert.deepEqual([n.content, n.size], [{ mod: "status-bar" }, { px: 28 }]);
+    if (n.content?.mod) mods.push(n.content.mod);
+    (n.children ?? []).forEach(walk);
+  };
+  walk(layout);
+  assert.ok(mods.includes("status-bar"));
+  assert.ok(!mods.includes("workspace-status"));
+});
+
+const notices = (host) => host.notes.map((n) => [n.title, n.body, n.level]);
+const SAID = {
+  changed: ["herdr changed its workspace-status mod", 'Port the change to the copy (mods/status-bar): README, "herdr app".', "warning"],
+  shipped: ["herdr has no workspace-status mod at mods/workspace-status any more", 'Check the copy (mods/status-bar): README, "herdr app".', "warning"],
+  base: ["The copy of herdr's workspace-status mod (mods/status-bar) has lost its base", 'Without upstream/main.js it cannot compare itself with herdr\'s workspace-status mod: README, "herdr app".', "warning"],
+};
+
+test("UI: at start the status bar says when herdr's workspace-status mod is no longer its base or one of the two is missing, once a start, and nothing while it is", async () => {
+  for (const [name, files, said] of [
+    ["the same", { [SHIPPED]: UPSTREAM, [BASE]: UPSTREAM }, []],
+    ["herdr's changed", { [SHIPPED]: `${UPSTREAM}// next\n`, [BASE]: UPSTREAM }, [SAID.changed]],
+    ["herdr's missing", { [BASE]: UPSTREAM }, [SAID.shipped]],
+    ["the base missing", { [SHIPPED]: UPSTREAM }, [SAID.base]],
+  ]) {
+    const host = fakeHost();
+    host.files = files;
+    const { mod } = await statusBar({ host });
+    assert.deepEqual(notices(host), said, name);
+    const again = fakeHost();
+    again.files = files;
+    await statusBar({ host: again, mod });
+    assert.deepEqual(notices(again), [], `${name}: a second copy of the same start`);
+  }
+});
+
+test("UI: under herdr-app check the status bar reads nothing, runs nothing and starts no timer", async () => {
+  const host = fakeHost();
+  host.checking = () => true;
+  host.windowValue = null;
+  const { cx, render } = await statusBar({ host });
+  await render();
+  assert.deepEqual([host.reads, host.execs, cx.timers, host.notes], [[], [], [], []]);
+});
+
+test("UI: with no usage labels and the focus on no terminal the status bar draws as herdr's workspace-status mod draws it", async () => {
+  const host = fakeHost();
+  host.terminalList = [];
+  host.focusedValue = { space: "s1", tab: "tab1", pane: "m1", terminal: null, cwd: null };
+  const mine = await (await statusBar({ host })).render();
+  const herdrs = await barModule(join(barDir, "upstream/main.js"));
+  globalThis.__barHost = fakeHost();
+  const theirs = new herdrs.default().render();
+  assert.deepEqual(drawn(mine), drawn(theirs));
+  assert.deepEqual(gitAsks(host), [], "no git for a pane that is no terminal");
+});
+
+// ---- Git ----
+
+test("UI: after herdr's branch the focused pane's git: ahead and behind, staged, modified and untracked, in the statusline's colours, asked in the pane's folder on its machine", async () => {
+  const { host, render } = await statusBar();
+  let bar = await render();
+  bar = await render();
+  const git = byId(bar, "git");
+  assert.deepEqual(git.kids.map((k) => [texts(k)[0], k.with.text_color?.[0] ?? null]), [["↑2", "#done"], ["↓0", null], ["●2", "#done"], ["▲2", "#working"], ["?2", "#dim"]]);
+  assert.deepEqual([git.with.text_size, git.with.font_family, git.with.gap], [[11], ["Mono"], [6]]);
+  const at = bar.kids.indexOf(git);
+  assert.ok(texts(bar.kids[at - 1]).includes("main") && texts(bar.kids[at + 1]).some((x) => x.includes("agent")), "between the branch and the agents");
+  assert.deepEqual(gitAsks(host), [
+    ["git", ["status", "--porcelain=v2", "--branch"], { cwd: "/home/u/dotfiles", on: null }],
+    ["git", ["rev-parse", "--absolute-git-dir"], { cwd: "/home/u/dotfiles", on: null }],
+  ]);
+  host.focusedValue = { space: "s2", tab: "tab2", pane: "p4", terminal: "vps/t4", cwd: "/srv/homelab" };
+  await render();
+  assert.deepEqual(gitAsks(host).slice(2).map(([, args, opts]) => [args[0], opts]), [["status", { cwd: "/srv/homelab", on: "vps" }], ["rev-parse", { cwd: "/srv/homelab", on: "vps" }]]);
+  assert.ok(host.reads.some(([path, on]) => path === "/home/u/dotfiles/.git/MERGE_HEAD" && on === null));
+});
+
+test("UI: git's state comes first in the blocked colour, as the statusline names it; no upstream shows ↑- ↓-, a detached HEAD neither, nothing in a folder that is no repo", async () => {
+  const cases = [
+    [{ "/g/MERGE_HEAD": "abc\n" }, STATUS_OK, ["MERGING", "↑2", "↓0", "●2", "▲2", "?2"]],
+    [{ "/g/rebase-merge/head-name": "refs/heads/x\n", "/g/rebase-merge/msgnum": "2\n", "/g/rebase-merge/end": "5\n" }, "# branch.head (detached)\n", ["REBASE 2/5"]],
+    [{ "/g/rebase-apply/next": "1\n", "/g/rebase-apply/last": "3\n" }, "# branch.head (detached)\n", ["REBASE 1/3"]],
+    [{ "/g/rebase-merge/head-name": "refs/heads/x\n" }, "# branch.head (detached)\n", ["REBASE"]],
+    [{ "/g/CHERRY_PICK_HEAD": "x" }, "# branch.head main\n", ["CHERRY-PICK", "↑- ↓-"]],
+    [{ "/g/REVERT_HEAD": "x" }, "# branch.head main\n# branch.upstream o/main\n# branch.ab +0 -0\n", ["REVERT"]],
+    [{ "/g/BISECT_LOG": "x" }, "# branch.head main\n# branch.upstream o/main\n# branch.ab +0 -3\n", ["BISECT", "↑0", "↓3"]],
+  ];
+  for (const [files, status, want] of cases) {
+    const host = fakeHost();
+    Object.assign(host.files, files);
+    host.git = { status: { code: 0, stdout: status, stderr: "" }, dir: { code: 0, stdout: "/g\n", stderr: "" } };
+    const { render } = await statusBar({ host });
+    await render();
+    const git = byId(await render(), "git");
+    assert.deepEqual(git.kids.map((k) => texts(k)[0]), want, JSON.stringify(files));
+    assert.equal(git.kids[0].with.text_color[0], want[0].startsWith("↑") ? "#done" : "#blocked");
+  }
+  const host = fakeHost();
+  host.git.status = { code: 128, stdout: "", stderr: "fatal: not a git repository" };
+  const { render } = await statusBar({ host });
+  await render();
+  assert.equal(byId(await render(), "git"), null);
+});
+
+test("UI: git is asked again when the focus moves to another folder and every 10 s while the window is seen; not while it is not seen, nor on a render within the 10 s", async () => {
+  const { host, cx, render } = await statusBar();
+  await render();
+  await render();
+  const statusAsks = () => gitAsks(host).filter(([, args]) => args[0] === "status").length;
+  assert.equal(statusAsks(), 1, "once for the focused folder");
+  const timer = cx.timers.find((t) => t.ms === 10000);
+  assert.ok(timer, "a 10 s timer");
+  const fire = async () => {
+    await withClock(NOW + 10, async () => {
+      timer.fn(cx);
+      await settle();
+    });
+  };
+  await fire();
+  assert.equal(statusAsks(), 2, "the timer while seen");
+  host.windowValue = { platform: "linux", visible: false };
+  await fire();
+  host.focusedValue = { ...host.focusedValue, cwd: "/home/u/notes" };
+  await render();
+  assert.equal(statusAsks(), 2, "not seen: neither the timer nor a focus move asks");
+  host.windowValue = { platform: "linux", visible: true };
+  await render();
+  assert.equal(statusAsks(), 3, "seen again: the place it has not asked about");
+  assert.equal(gitAsks(host).at(-1)[2].cwd, "/home/u/notes");
+});
+
+test("UI: a git answer that changes nothing renders nothing; one that changes what shows renders once", async () => {
+  const { host, cx, render } = await statusBar();
+  await render();
+  const timer = cx.timers.find((t) => t.ms === 10000);
+  const before = cx.notified;
+  await withClock(NOW + 10, async () => {
+    timer.fn(cx);
+    await settle();
+  });
+  assert.equal(cx.notified, before, "the same answer");
+  host.git.status = { code: 0, stdout: "# branch.head main\n# branch.upstream o/main\n# branch.ab +3 -0\n", stderr: "" };
+  await withClock(NOW + 20, async () => {
+    timer.fn(cx);
+    await settle();
+  });
+  assert.equal(cx.notified, before + 1);
+});
+
+// ---- The focused pane's usage ----
+
+test("UI: where the focused pane's terminal has usage labels, after the agents: a divider, its provider's logo, the model, context % · tokens/size in the colour of its level and → its worktree", async () => {
+  const { host, render } = await statusBar();
+  const bar = await render();
+  const pane = byId(bar, "pane-usage");
+  const at = bar.kids.indexOf(pane);
+  assert.deepEqual([bar.kids[at - 1].with.w, bar.kids[at - 1].with.h, bar.kids[at - 1].with.bg], [[1], [14], ["#border"]], "a divider before it");
+  assert.ok(texts(bar.kids[at - 2]).some((x) => x.includes("agent")), "after the agents");
+  assert.deepEqual(pane.kids[0].with.path, ["icons/claude.svg"]);
+  assert.deepEqual(pane.kids.slice(1).map((k) => [texts(k)[0], typeof k === "string" ? null : k.with.text_color?.[0] ?? null]), [
+    ["Opus 5.5", null], ["61% · 122k/200k", "#working"], ["→ feature/side-bar", "#dim"],
+  ]);
+  host.focusedValue = { ...host.focusedValue, terminal: "t2" };
+  assert.deepEqual(texts(byId(await render(), "pane-usage")), ["23%"], "no model, sizes or worktree: left out; 23 % done");
+  assert.equal(byId(await render(), "pane-usage").kids[1].with.text_color[0], "#done");
+  host.focusedValue = { ...host.focusedValue, terminal: "t3" };
+  const shell = await render();
+  assert.equal(byId(shell, "pane-usage"), null, "a shell: no usage part");
+  assert.equal(all(shell, (e) => e.with.w?.[0] === 1 && e.with.h?.[0] === 14).length, 0, "and no divider");
+});
+
+// ---- Limits ----
+
+const limitIds = (bar) => all(bar, (e) => idOf(e)?.startsWith("limit-")).map(idOf);
+const chip = (bar, id) => {
+  const el = byId(bar, id);
+  const fill = el.kids.find((k) => k.with.opacity);
+  return [texts(el)[0], fill?.with.w[0] ?? null, fill?.with.bg[0] ?? null, el.with.w[0], el.with.h[0]];
+};
+
+test("UI: on the right the limits of the focused pane's provider, as chips by default: name · time to reset, filled to the percent in the colour of its level, from the newest terminal of that provider that has limits", async () => {
+  const { render } = await statusBar();
+  const bar = await render();
+  assert.deepEqual(limitIds(bar), ["limit-five_hour", "limit-seven_day"]);
+  assert.deepEqual(chip(bar, "limit-five_hour"), ["5h · 2h 10m", "42%", "#done", 116, 16]);
+  assert.deepEqual(chip(bar, "limit-seven_day"), ["7d · 3d 4h", "68%", "#working", 116, 16]);
+  const right = bar.kids.slice(bar.kids.findIndex((k) => typeof k !== "string" && k.calls.length === 1 && k.calls[0][0] === "flex_1"));
+  assert.equal(idOf(right.at(-1)), "palette", "the hint stays last");
+  assert.deepEqual(right.slice(1, 3).map(idOf), ["limit-five_hour", "limit-seven_day"]);
+});
+
+test("UI: a limit whose reset time has passed shows as reset, empty; the time to reset counts down locally and the bar renders once a minute for it while seen", async () => {
+  const host = fakeHost();
+  host.terminalList[0].labels["usage.limit.five_hour.resets_at"] = String(NOW - 5);
+  const { cx, render } = await statusBar({ host });
+  const bar = await render();
+  assert.deepEqual(chip(bar, "limit-five_hour").slice(0, 3), ["5h · reset", "0%", "#done"]);
+  const timer = cx.timers.find((t) => t.ms === 10000);
+  const fire = async (at) => {
+    const before = cx.notified;
+    await withClock(at, async () => {
+      timer.fn(cx);
+      await settle();
+    });
+    return cx.notified - before;
+  };
+  assert.equal(await fire(NOW + 30), 0, "the same minute");
+  assert.equal(await fire(NOW + 90), 1, "the next minute");
+  host.windowValue = { platform: "linux", visible: false };
+  assert.equal(await fire(NOW + 200), 0, "not seen");
+});
+
+test("UI: \"limits\" in status-bar/settings.json draws them as bars (name, a 54 px bar, percent, time) or text (name, percent, time); a file it cannot use is said once a start and chips hold; it is never written", async () => {
+  for (const [name, text, style, said] of [
+    ["missing", undefined, "chips", null],
+    ["bars", '{ "limits": "bars" }', "bars", null],
+    ["text", '{ "limits": "text" }', "text", null],
+    ["not JSON", "{ limits: 1 }", "chips", "not valid JSON"],
+    ["no object", '["bars"]', "chips", "not a JSON object"],
+    ["unknown key", '{ "limits": "bars", "size": 2 }', "chips", 'unknown key "size"'],
+    ["unknown style", '{ "limits": "rings" }', "chips", '"limits" is not "bars", "chips" or "text"'],
+    ["unreadable", new Error("read broke"), "chips", "cannot be read (read broke)"],
+  ]) {
+    const host = fakeHost();
+    if (text !== undefined) host.files[SETTINGS] = text;
+    const { render } = await statusBar({ host });
+    const bar = await render();
+    const five = byId(bar, "limit-five_hour");
+    if (style === "chips") assert.deepEqual(chip(bar, "limit-five_hour")[0], "5h · 2h 10m", name);
+    else {
+      const track = five.kids.find((k) => typeof k !== "string" && k.with.w?.[0] === 54);
+      assert.deepEqual(texts(five), ["5h", "42%", "2h 10m"], name);
+      assert.equal(Boolean(track), style === "bars", `${name}: a bar only with bars`);
+      if (track) assert.deepEqual([track.with.h[0], track.kids[0].with.w[0], track.kids[0].with.bg[0]], [5, "42%", "#done"]);
+      assert.equal(five.kids.find((k) => texts(k)[0] === "42%").with.text_color[0], "#done");
+    }
+    const notes = host.notes.filter((n) => n.title === "Status bar: settings unusable");
+    if (!said) assert.deepEqual(notes, [], name);
+    else {
+      assert.equal(notes.length, 1, name);
+      assert.ok(notes[0].body.startsWith(`${SETTINGS}: ${said}`), notes[0].body);
+      assert.ok(notes[0].body.endsWith("the limits show as chips."), notes[0].body);
+    }
+  }
+  const { mod } = await statusBar({ host: Object.assign(fakeHost(), { files: { [SHIPPED]: UPSTREAM, [BASE]: UPSTREAM, [SETTINGS]: "[]" } }) });
+  const second = Object.assign(fakeHost(), { files: { [SHIPPED]: UPSTREAM, [BASE]: UPSTREAM, [SETTINGS]: "[]" } });
+  await statusBar({ host: second, mod });
+  assert.equal(second.notes.length, 0, "once a start: not for a second copy");
+});
+
+test("UI: a shell or nvim focused keeps the provider shown last; with nothing shown yet, the provider whose usage labels came last", async () => {
+  const { host, render } = await statusBar();
+  host.focusedValue = { space: "s2", tab: "tab2", pane: "p4", terminal: "vps/t4", cwd: "/srv" };
+  assert.deepEqual(limitIds(await render()), ["limit-five_hour"], "Codex focused: its one limit");
+  assert.equal(chip(await render(), "limit-five_hour")[0], "5h · 4h 2m");
+  host.focusedValue = { space: "s1", tab: "tab1", pane: "p3", terminal: "t3", cwd: "/home/u" };
+  assert.equal(chip(await render(), "limit-five_hour")[0], "5h · 4h 2m", "a shell: still Codex");
+  const fresh = fakeHost();
+  fresh.focusedValue = { space: "s1", tab: "tab1", pane: "p3", terminal: "t3", cwd: "/home/u" };
+  const first = await (await statusBar({ host: fresh })).render();
+  assert.deepEqual(chip(first, "limit-five_hour").slice(0, 2), ["5h · 2h 10m", "42%"], "the newest: Claude, from t1");
+});
+
+// ---- Other providers ----
+
+test("UI: +N after the limits counts the other providers with usage labels; it turns blocked when one of them is at 80 % or more; with no other none", async () => {
+  const { host, render } = await statusBar();
+  let more = byId(await render(), "providers-more");
+  assert.deepEqual([texts(more), more.with.text_color[0], more.with.border_color[0]], [["+2"], "#muted", "#border"]);
+  host.terminalList[4].labels["usage.limit.day.percent"] = "86";
+  more = byId(await render(), "providers-more");
+  assert.deepEqual([more.with.text_color[0], more.with.border_color[0]], ["#blocked", "#blocked"]);
+  host.terminalList[0].labels["usage.limit.five_hour.percent"] = "95";
+  host.terminalList[4].labels["usage.limit.day.percent"] = "40";
+  assert.equal(byId(await render(), "providers-more").with.text_color[0], "#muted", "the shown one's own 95 % does not count");
+  host.terminalList = host.terminalList.slice(0, 3);
+  assert.equal(byId(await render(), "providers-more"), null);
+});
+
+test("UI: a click on +N opens the status bar's popup, which lists every provider with usage labels, its logo, name, limits as the bar draws them and the account logged in, Claude's from claude auth status", async () => {
+  const { host, render, mod } = await statusBar();
+  clickOf(byId(await render(), "providers-more"))({}, fakeCx());
+  const spec = host.overlays.at(-1);
+  assert.deepEqual([spec.mod, spec.kind, spec.props], ["status-bar", "popup", { providers: true, style: "chips" }]);
+  const popupHost = fakeHost();
+  popupHost.propsValue = spec.props;
+  const popup = await statusBar({ host: popupHost, mod });
+  const list = await popup.render();
+  assert.deepEqual(list.kids.map(idOf), ["provider-claude", "provider-codex", "provider-antigravity"]);
+  const claude = byId(list, "provider-claude");
+  assert.deepEqual(claude.kids[0].with.path, ["icons/claude.svg"]);
+  assert.deepEqual([texts(claude.kids[1]), claude.kids[1].with.w], [["Claude"], [84]]);
+  assert.deepEqual(all(claude, (e) => idOf(e)?.startsWith("limit-")).map((e) => texts(e)[0]), ["5h · 2h 10m", "7d · 3d 4h"]);
+  assert.equal(texts(claude.kids.at(-1))[0], "someone@example.com");
+  assert.deepEqual(texts(byId(list, "provider-antigravity")).slice(0, 2), ["Antigravity", "day · 6h 40m"]);
+  assert.deepEqual(popupHost.execs.map(([cmd, args]) => [cmd, ...args]), [["claude", "auth", "status"]], "asked when the popup opens, and no git");
+  assert.equal(popupHost.notes.length, 0);
+});
+
+test("UI: the account: claude auth status at the start and when the popup opens, never on a render or a timer; authMethod where the JSON names no account; nothing where it gives no JSON; no credential file read", async () => {
+  const { host, cx, render, mod } = await statusBar();
+  await render();
+  await withClock(NOW + 10, async () => {
+    cx.timers.find((t) => t.ms === 10000).fn(cx);
+    await settle();
+  });
+  await render();
+  assert.equal(host.execs.filter(([cmd]) => cmd === "claude").length, 1, "once at the start");
+  assert.deepEqual(host.reads.map(([path]) => path).filter((p) => !p.startsWith("/home/u/dotfiles/.git/")).sort(), [BASE, SHIPPED, SETTINGS].sort(), "the compare, its settings and git's state alone");
+  assert.equal(texts(byId(await (await statusBar({ host: Object.assign(fakeHost(), { propsValue: { providers: true } }), mod })).render(), "provider-claude").kids.at(-1))[0], "someone@example.com");
+  for (const [stdout, want] of [['{"loggedIn":false,"authMethod":"none"}', "none"], ['{"loggedIn":true,"authMethod":"api_key"}', "api_key"], ["not json", null]]) {
+    const popupHost = fakeHost();
+    popupHost.auth = { code: 1, stdout, stderr: "" };
+    popupHost.propsValue = { providers: true, style: "text" };
+    const popup = await statusBar({ host: popupHost });
+    const last = byId(await popup.render(), "provider-claude").kids.at(-1);
+    if (want === null) assert.equal(idOf(last), "limit-seven_day", `${stdout}: no account`);
+    else assert.deepEqual(texts(last), [want], stdout);
+  }
+});
+
+test("UI: the popup draws a provider without limits as such", async () => {
+  const host = fakeHost();
+  host.terminalList.push({ address: "t9", labels: usage("openrouter", NOW - 5) });
+  host.propsValue = { providers: true, style: "text" };
+  const list = await (await statusBar({ host })).render();
+  const row = byId(list, "provider-openrouter");
+  assert.deepEqual(texts(row).slice(0, 2), ["OpenRouter", "no limits reported"]);
+  assert.deepEqual(row.kids[0].with.path, ["mods/workspace-chrome/square.svg"]);
+});
+
+test("the time to reset reads as the statusline's: days and hours from a day on, else hours and minutes", async () => {
+  const { timeLeft } = await barModule();
+  assert.deepEqual([timeLeft(59), timeLeft(3600 + 120), timeLeft(86399), timeLeft(86400), timeLeft(3 * 86400 + 4 * 3600 + 59)], ["0h 0m", "1h 2m", "23h 59m", "1d 0h", "3d 4h"]);
+});

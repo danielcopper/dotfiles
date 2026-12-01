@@ -182,10 +182,11 @@ test("herdr-lasso's src/ui/layer.js holds the code of the tab bar's layer block 
   }
 });
 
-test("the tab bar and the side bar hold the same compare block", () => {
+test("the tab bar, the side bar and the status bar hold the same compare block", () => {
   const compare = markedCopy(join(tabsDir, "main.js"), "compare");
   assert.ok(compare?.includes("function compareWithHerdr(cx, shipped, copy) {"), "the tab bar has the compare block");
-  assert.equal(markedCopy(join(modsDir, "side-bar/main.js"), "compare"), compare);
+  assert.ok(compare.startsWith("// ---- compare: the same in tab-bar/main.js, side-bar/main.js and status-bar/main.js ----\n"), "its head names the three");
+  for (const mod of ["side-bar", "status-bar"]) assert.equal(markedCopy(join(modsDir, `${mod}/main.js`), "compare"), compare, mod);
 });
 
 // ---- The board button (mods/tab-bar/) ----

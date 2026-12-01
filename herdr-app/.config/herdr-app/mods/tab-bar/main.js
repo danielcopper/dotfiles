@@ -2,7 +2,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { appHome, checking, closeOverlay, exec, focused, notify, props, readTextFile, setShared, writeTextFile, spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
 
-// ---- compare: the same in tab-bar/main.js and side-bar/main.js ----
+// ---- compare: the same in tab-bar/main.js, side-bar/main.js and status-bar/main.js ----
 // A copy of a herdr mod: herdr's file as it was (under upstream/) plus the
 // copy's marked blocks and the lines its test lists. At start it says when
 // herdr's file is no longer that base; README, "herdr app", says how to port.

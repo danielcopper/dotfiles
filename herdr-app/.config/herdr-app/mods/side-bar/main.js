@@ -77,7 +77,7 @@ export function tone(t, status) {
   return t[status] ?? t.unknown;
 }
 
-// ---- compare: the same in tab-bar/main.js and side-bar/main.js ----
+// ---- compare: the same in tab-bar/main.js, side-bar/main.js and status-bar/main.js ----
 // A copy of a herdr mod: herdr's file as it was (under upstream/) plus the
 // copy's marked blocks and the lines its test lists. At start it says when
 // herdr's file is no longer that base; README, "herdr app", says how to port.
@@ -108,6 +108,41 @@ function compareWithHerdr(cx, shipped, copy) {
   });
 }
 // ---- end compare ----
+
+// ---- usage: the same in side-bar/main.js and status-bar/main.js ----
+// What a terminal's usage.* labels say: its provider, model, context,
+// worktree and limits. README, "herdr app", holds the label contract.
+
+const whole = (v) => (/^\d+$/.test(v ?? "") ? Number(v) : null);
+
+export function readUsage(labels) {
+  const at = (key) => labels?.[`usage.${key}`] || null;
+  const context = (key) => whole(at(`context.${key}`));
+  const provider = at("provider");
+  if (!provider) return null;
+  const percent = context("percent");
+  const limits = (at("limits") ?? "").split(",").filter(Boolean).map((id) => {
+    const of = (key) => at(`limit.${id}.${key}`);
+    return { id, name: of("name") ?? id, kind: of("kind") === "amount" ? "amount" : "percent", percent: whole(of("percent")), resetsAt: whole(of("resets_at")), amount: of("amount") };
+  });
+  return {
+    provider,
+    model: at("model"),
+    context: percent === null ? null : { percent, tokens: context("tokens"), size: context("size") },
+    worktree: at("worktree"),
+    at: whole(at("at")) ?? 0,
+    limits,
+  };
+}
+
+export const usageLevel = (percent) => (percent >= 80 ? "blocked" : percent >= 50 ? "working" : "done");
+
+export const tokenCount = (n) => (n >= 1e6 ? `${Math.round(n / 1e5) / 10}m` : `${Math.round(n / 1000)}k`);
+
+export function usageByTerminal() {
+  return new Map(terminals().map((t) => [t.address, readUsage(t.labels)]).filter(([, u]) => u));
+}
+// ---- end usage ----
 
 // ---- tree: side-bar/main.js alone ----
 // Under a space's row its tabs and panes; README, "herdr app", says what
@@ -197,21 +232,52 @@ function treeLine(t, line) {
     .when(line === "└" || line === "├", (el) => el.border_b(1.5).rounded_bl(6));
 }
 
-function paneRow(view, t, w, p, { label, pad, line, at }) {
+export const CONTEXTS = ["a", "b", "c"];
+const CONTEXT = "c";
+const RING_STEP = 5;
+
+function ring(t, percent, color) {
+  const step = Math.min(100, Math.round(percent / RING_STEP) * RING_STEP);
+  const layer = (path, c) => svg(path).size(12).absolute().left(0).top(0).text_color(c);
+  return div().relative().size(12).flex_none().ml(6)
+    .child(layer("mods/side-bar/rings/ring.svg", t.raised))
+    .when(step > 0, (el) => el.child(layer(`mods/side-bar/rings/ring-${step}.svg`, color)));
+}
+
+function paneRow(view, t, w, p, { label, pad, line, at, use }) {
   const on = p.focused;
-  const where = relPlace(w, p.cwd, at);
+  const style = view.context ?? CONTEXT;
+  const ctx = use?.context ?? null;
+  const tree = use?.worktree ?? null;
+  const folder = relPlace(w, p.cwd, at);
+  const where = tree && style !== "c" ? `⑂ ${tree}` : folder;
+  const tall = style === "c" && Boolean(tree);
   const mono = settings()?.font_family;
-  return h_flex().id(`pane-${p.pane}`).h(26).flex_none().pl(pad).pr(8).rounded(8).items_center().text_size(12.5)
+  const monoText = (el) => el.text_size(11).when(typeof mono === "string", (e) => e.font_family(mono));
+  const color = ctx ? t[usageLevel(ctx.percent)] : null;
+  const top = [
+    div().flex_initial().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(label),
+    where ? monoText(div().flex_1().min_w(0).ml(6).truncate().text_color(t.dim)).child(where) : div().flex_1(),
+    ...(ctx && style === "a" ? [monoText(div().flex_none().ml(6).font_medium().text_color(color)).child(`${ctx.percent}%`)] : []),
+    ...(ctx && style === "c" ? [ring(t, ctx.percent, color)] : []),
+    markCell(t, p.status).ml(6),
+  ];
+  const cell = programCell(view, p.terminal, p.program, p.status, t, paneIcon(t, p)).mr(9);
+  return h_flex().id(`pane-${p.pane}`).h(tall ? 38 : 26).flex_none().pl(pad).pr(8).rounded(8).text_size(12.5)
+    .when(!tall, (el) => el.items_center())
+    .when(tall, (el) => el.items_start())
     .when(on, (el) => el.bg(t.raised))
     .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
     .on_click(() => run("pane.focus", { pane: p.pane }))
     .when(Boolean(line), (el) => el.child(treeLine(t, line)))
-    .child(programCell(view, p.terminal, p.program, p.status, t, paneIcon(t, p)).mr(9))
-    .child(div().flex_initial().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(label))
-    .child(where
-      ? div().flex_1().min_w(0).ml(6).truncate().text_size(11).text_color(t.dim).when(typeof mono === "string", (el) => el.font_family(mono)).child(where)
-      : div().flex_1())
-    .child(markCell(t, p.status).ml(6));
+    .when(!tall, (el) => el.child(cell).children(top))
+    .when(tall, (el) => el.child(cell.mt(3)).child(v_flex().flex_1().min_w(0)
+      .child(h_flex().h(26).items_center().children(top))
+      .child(monoText(div().h(12).truncate().text_color(t.dim)).child(`→ ${tree}`))))
+    .when(Boolean(ctx) && style === "b", (el) => el.relative()
+      .tooltip(`Context ${ctx.percent}%${ctx.tokens !== null && ctx.size !== null ? ` · ${tokenCount(ctx.tokens)}/${tokenCount(ctx.size)}` : ""}`)
+      .child(div().absolute().left(pad + (line ? 13 : 0) + 22 + 9).right(28).bottom(2).h(2).rounded(1).bg(`${t.border}80`)
+        .child(div().h(2).w(`${Math.min(100, ctx.percent)}%`).rounded(1).bg(color))));
 }
 
 function tabHead(t, w, tab, label, n) {
@@ -231,12 +297,13 @@ function tabRows(view, w, t) {
   const ps = view.panesNow ?? panes();
   const leads = leadPanes(ps);
   const at = place(w, ps);
+  const usage = usageByTerminal();
   return w.tabs.flatMap((tab) => {
     const mine = ps.filter((p) => p.tab === tab.id);
     const label = tabLabel(tab, leads.get(tab.id));
-    if (mine.length === 1) return [paneRow(view, t, w, mine[0], { label, pad: 35, at })];
+    if (mine.length === 1) return [paneRow(view, t, w, mine[0], { label, pad: 35, at, use: usage.get(mine[0].terminal) })];
     return [tabHead(t, w, tab, label, mine.length), ...mine.map((p, i) => paneRow(view, t, w, p, {
-      label: p.name || p.program?.name || p.title || p.mod || p.pane, pad: 39, line: i === mine.length - 1 ? "└" : "├", at,
+      label: p.name || p.program?.name || p.title || p.mod || p.pane, pad: 39, line: i === mine.length - 1 ? "└" : "├", at, use: usage.get(p.terminal),
     }))];
   });
 }
@@ -757,7 +824,7 @@ function agentCounts(t, counts) {
 // "herdr app". tests/herdr-app/side-bar-figures.py draws the GIFs; the O
 // pulses with loop(), as AGENTS.md wants: never on a timer.
 
-const FIGURE_SETTINGS = "side-bar/settings.json";
+const SETTINGS = "side-bar/settings.json";
 const ROTATION = 45;
 const PX = 2;
 const FIGURES = {
@@ -806,43 +873,62 @@ function figure(id, t) {
 function startFigures(view, cx) {
   view.figures = new Map();
   view.rotation = ROTATION;
+  view.context = CONTEXT;
   if (checking()) return;
   cx.spawn(async (cx) => {
-    view.rotation = await readRotation();
+    const read = await readSettings();
+    view.rotation = read.rotation;
+    view.context = read.context;
+    cx.notify();
     rotateAfter(view, cx, view.rotation * 1000);
   });
 }
 
-function parseFigureSettings(text) {
-  if (text === null) return { value: {}, problem: null };
+export function parseSettings(text) {
+  if (text === null) return { value: {}, problems: [], dropped: [] };
+  const whole = (problem) => ({ value: {}, problems: [problem], dropped: ["context", "rotation"] });
   let v;
   try {
     v = JSON.parse(text);
   } catch (e) {
-    return { problem: `not valid JSON (${String(e?.message ?? e).split("\n")[0]})` };
+    return whole(`not valid JSON (${String(e?.message ?? e).split("\n")[0]})`);
   }
-  if (!v || typeof v !== "object" || Array.isArray(v)) return { problem: "not a JSON object" };
-  const unknown = Object.keys(v).filter((k) => k !== "rotation");
-  if (unknown.length) return { problem: `unknown key ${unknown.map((k) => `"${k}"`).join(", ")}` };
-  if (v.rotation !== undefined && !(Number.isFinite(v.rotation) && v.rotation >= 1)) return { problem: '"rotation" is not a number of seconds, 1 or more' };
-  return { value: v, problem: null };
+  if (!v || typeof v !== "object" || Array.isArray(v)) return whole("not a JSON object");
+  const unknown = Object.keys(v).filter((k) => k !== "rotation" && k !== "context");
+  if (unknown.length) return whole(`unknown key ${unknown.map((k) => `"${k}"`).join(", ")}`);
+  const value = { ...v }, problems = [], dropped = [];
+  if (v.context !== undefined && !CONTEXTS.includes(v.context)) {
+    problems.push(`"context" is not ${CONTEXTS.map((c) => `"${c}"`).join(", ").replace(/, ([^,]*)$/, " or $1")}`);
+    dropped.push("context");
+    delete value.context;
+  }
+  if (v.rotation !== undefined && !(Number.isFinite(v.rotation) && v.rotation >= 1)) {
+    problems.push('"rotation" is not a number of seconds, 1 or more');
+    dropped.push("rotation");
+    delete value.rotation;
+  }
+  return { value, problems, dropped };
 }
 
 let settingsSaid = false;
 
-async function readRotation() {
-  const path = `${appHome()}/${FIGURE_SETTINGS}`;
+async function readSettings() {
+  const path = `${appHome()}/${SETTINGS}`;
   let read;
   try {
-    read = parseFigureSettings(await readTextFile(path));
+    read = parseSettings(await readTextFile(path));
   } catch (e) {
-    read = { problem: `cannot be read (${String(e?.message ?? e).split("\n")[0]})` };
+    read = { value: {}, problems: [`cannot be read (${String(e?.message ?? e).split("\n")[0]})`], dropped: ["context", "rotation"] };
   }
-  if (!read.problem) return read.value.rotation ?? ROTATION;
-  if (settingsSaid) return ROTATION;
-  settingsSaid = true;
-  notify({ title: "Side bar: settings unusable", body: `${path}: ${read.problem}. Until it is fixed and the side bar starts again, the figures change every ${ROTATION} s.`, level: "error" });
-  return ROTATION;
+  if (read.problems.length && !settingsSaid) {
+    settingsSaid = true;
+    const held = [
+      ...(read.dropped.includes("context") ? [`pane rows show the context as "${CONTEXT}"`] : []),
+      ...(read.dropped.includes("rotation") ? [`the figures change every ${ROTATION} s`] : []),
+    ];
+    notify({ title: "Side bar: settings unusable", body: `${path}: ${read.problems.join("; ")}. Until it is fixed and the side bar starts again, ${held.join(" and ")}.`, level: "error" });
+  }
+  return { rotation: read.value.rotation ?? ROTATION, context: read.value.context ?? CONTEXT };
 }
 
 function pickFigure(key, not) {
