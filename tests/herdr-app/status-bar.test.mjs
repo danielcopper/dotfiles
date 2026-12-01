@@ -406,7 +406,7 @@ test("UI: git's state comes first in the blocked colour, as the statusline names
   assert.deepEqual(warned, [], "no repo is no failure");
 });
 
-test("UI: git that fails in a folder git can read, or in a repo, shows no git part and is said on the console once for that folder", async () => {
+test("UI: git that refuses the folder or fails in a repo shows no git part and is said on the console once for that folder", async () => {
   const FILTER = { code: 0, stdout: "local\tfilter.x.clean cat\n", stderr: "" };
   for (const [name, more, files, said] of [
     ["status fails in a repo", { status: { code: 128, stdout: "", stderr: "fatal: index file corrupt\nmore" } }, {}, "fatal: index file corrupt"],
