@@ -22,9 +22,10 @@ const HERDR_GLOBALS = new Set([
   "console", "process", "fetch", "window", "localStorage", "sessionStorage",
 ]);
 
-// Leaves herdr's globals alone, with a localStorage over `memory`, and
-// resolves the three modules to calls of `globalThis[host]`'s function of
-// the same name ("ScrollHandle.new" for ScrollHandle.new()).
+// Leaves only herdr's globals, `process` cut down to what herdr grants and
+// a localStorage over `memory`, and resolves the three modules to calls of
+// `globalThis[host]`'s function of the same name ("ScrollHandle.new" for
+// ScrollHandle.new()).
 export function installHerdr(host) {
   for (const name of Object.getOwnPropertyNames(globalThis)) if (!HERDR_GLOBALS.has(name)) delete globalThis[name];
   const real = globalThis.process;
@@ -102,7 +103,7 @@ export const markedCopy = (file, block) => {
 };
 
 // The lines of `a` and `b` that differ, in order, as ["-", line of a] and
-// ["+", line of b], from their longest common run of lines.
+// ["+", line of b], from their longest common subsequence of lines.
 export function lineDiff(a, b) {
   const common = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
   for (let i = a.length - 1; i >= 0; i--) {
