@@ -1306,7 +1306,7 @@ test("UI: while a button is dragged a line shows where it would land, before or 
   assert.deepEqual(savedSettings(host).order, ["files", "changes", "lasso", "alpha", "beta"], "where the line showed");
 });
 
-test("UI: while a tab is dragged a line shows where it would land: after the tab under the pointer when it came from its left, before it from its right, inside the first and the last tab, where the tab row clips; buttons take no tab", async () => {
+test("UI: while a tab is dragged a line shows where it would land: after the tab under the pointer when it came from its left, before it from its right, inside the first and the last tab, where the tab row can clip; buttons take no tab", async () => {
   const { host, render } = await buttonsBar();
   host.spaceList[0].tabs.push({ id: "t3", name: "three", named: true, active: false });
   assert.equal(byId(render(), "tab-t1").calls.some((c) => c[0] === "on_mouse_move"), false, "no press, nothing follows the pointer");

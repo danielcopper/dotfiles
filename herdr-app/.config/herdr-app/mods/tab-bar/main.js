@@ -143,8 +143,9 @@ const BOARD = "lasso";
 const MORE = "more";
 const MOD_ICON = "mods/tab-bar/mod.svg";
 // A press becomes a drag only after this long and this far, as in
-// better-tabs (munza/herdr-mods, Apache-2.0); a press older than
-// DRAG_STALE_MS was released where the bar did not see it.
+// better-tabs (munza/herdr-mods, Apache-2.0); a press held longer than
+// DRAG_STALE_MS is not taken as a drag (its release may have fallen
+// outside the window).
 const DRAG_MS = 400;
 const DRAG_PX = 12;
 const DRAG_STALE_MS = 15000;
@@ -479,7 +480,8 @@ function dropTarget(view, el, kind, id, after, mark) {
 }
 
 // better-tabs' DropLine (munza/herdr-mods, Apache-2.0), in the bar's 3 px
-// gap; tab-scroll clips what lies outside its first and last tab.
+// gap; tab-scroll clips what lies outside it: before the first tab, and
+// after the last one once the tabs fill the row.
 function dropLine(t, { first = false, last = false } = {}) {
   return (el, after) => el.relative().child(div().id("drop-line").absolute().top(2).bottom(2).w(2).rounded(1).bg(t.accent)
     .when(after, (el) => el.right(last ? 0 : -2.5))

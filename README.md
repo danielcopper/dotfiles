@@ -350,13 +350,14 @@ by that run. Which files of the package git tracks is set in the root
   of the mods' buttons in `order` where they are. A click runs a button on
   its release, Board's with any mouse button; a left press held 400 ms
   that moves 12 px is a drag instead, as it is on the tabs, which then move
-  with herdr's `tab.move`. While a tab or a button is dragged, a line in
-  the gap beside the one under the pointer shows where it would land, and
-  `⋮` is marked while a button is over it. A tab lands at the place of the
-  tab it is dropped on; a button dragged onto another lands before or
-  after it, by the half it is dropped on; dropped on `⋮` it is hidden. A
-  click on `⋮` lists the hidden buttons and those the bar has no room for;
-  a click there runs one, its pin brings it back to the front.
+  with herdr's `tab.move`. While a tab or a button is dragged, a line
+  beside the one under the pointer (on the first or last tab, on its edge)
+  shows where it would land, and `⋮` is marked while a button is over it.
+  A tab lands at the place of the tab it is dropped on; a button dragged
+  onto another lands before or after it, by the half it is dropped on;
+  dropped on `⋮` it is hidden. A click on `⋮` lists the hidden buttons and
+  those the bar has no room for; a click there runs one, its pin brings it
+  back to the front.
 - **The tab bar's settings are this machine's alone.** They live in
   `~/.config/herdr-app/tab-bar/settings.json`, outside the dotfiles, and
   may be edited by hand: `{ "order": ["changes", "files"], "hidden":
