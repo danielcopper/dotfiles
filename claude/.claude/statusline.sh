@@ -17,8 +17,8 @@ MODEL_SUFFIX=' \([^)]*context\)'
 # STATUSLINE_DEBUG=1 logs here: what the line chose (end of the script) and,
 # in a herdr terminal, how the label write went.
 DEBUG_LOG=/tmp/statusline-debug.log
-# A field Claude Code sends in a shape jq cannot use counts as missing.
-JQ_DEFS='def obj: if type == "object" then . else {} end; def number: if type == "number" then . else null end;'
+JQ_DEFS='def obj: if type == "object" then . else {} end; def number: if type == "number" then . else null end;
+  def text(d): if type == "string" then . else d end;'
 
 ##### Parse JSON in a single jq call ##########################################
 # Use SOH (\x01) as the field separator, not tab. bash `read` treats tab as
@@ -27,7 +27,6 @@ JQ_DEFS='def obj: if type == "object" then . else {} end; def number: if type ==
 # `workspace.git_worktree`, optional and often empty) is the empty string.
 # SOH is non-whitespace, so empty fields are preserved.
 data=$(printf '%s' "$input" | jq -r --arg suffix "$MODEL_SUFFIX" "$JQ_DEFS"'
-  def text(d): if type == "string" then . else d end;
   def whole(d): number // d | floor;
   obj
   | (.workspace | obj) as $w
@@ -95,7 +94,7 @@ usage_labels() {
         | ([["five_hour", "5h"], ["seven_day", "7d"]] | map(select(($r[.[0]] | obj).used_percentage != null))) as $ids
         | {
             "usage.provider": "claude",
-            "usage.model": ((.model | obj).display_name | if type == "string" then gsub($suffix; "") else "" end),
+            "usage.model": ((.model | obj).display_name | text("") | gsub($suffix; "")),
             "usage.context.percent": ($pct | num),
             "usage.context.tokens": (if $sum == null then null elif $sum > 0 then $sum
                 elif $pct != null and $size != null then $pct * $size / 100 else null end | num),
