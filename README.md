@@ -689,8 +689,8 @@ names, and naming cases runs only those. It needs stow, git and tar.
 
 `mise run shell-test` (without mise, `tests/statusline/width.sh`,
 `tests/bash/startup.sh`, `tests/bash/preview-serve.sh`,
-`tests/bash/image-page.sh`, `tests/bash/agent-env.sh` and
-`tests/bash/worktree-new.sh`) checks how the
+`tests/bash/image-page.sh`, `tests/bash/agent-env.sh`,
+`tests/bash/worktree-new.sh` and `tests/bash/pr-wait.sh`) checks how the
 Claude Code status line finds the terminal's width, and the startup of an
 interactive bash: the greeter, the TMUX variables a herdr terminal drops and,
 on wsl-arch, how a shell finds or starts the keyring daemon, and the one line
@@ -707,7 +707,11 @@ from a throwaway `~/.bashrc.secrets` of dummy values, and that `bash -x`
 shows none of them. It checks where `worktree-new` and the `WorktreeCreate`
 hook put a worktree and the mise ceiling they write in `.worktrees/`, and
 that they refuse to write it through a symlink or over a file git tracks,
-in a scratch repository with a stand-in mise.
+in a scratch repository with a stand-in mise. In such a repository, with
+stand-ins for gh and az, it checks when `pr-wait` ends and with which line
+and exit code, and that `worktree-done` refuses a PR not merged and a
+worktree with changes, and otherwise removes the worktree, its branch and
+empty directories and archives the issue's working files.
 Each file's header lists its cases, `--list` prints their names, and naming
 cases runs only those. It needs git, jq, timeout, flock, setsid, python3 and
 nvim.

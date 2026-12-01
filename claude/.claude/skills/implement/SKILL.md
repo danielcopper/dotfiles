@@ -4,9 +4,9 @@ description: "Implement a GitHub issue end-to-end — align, worktree, board, im
 disable-model-invocation: true
 ---
 
-Run one GitHub issue through the pipeline: understand → align → implement → review → PR → green → handoff. You are the
-lead: you orchestrate and own push and PR; agents work in the issue's worktree by its absolute path while you stay in
-the main checkout. Keep going between steps.
+Run one GitHub issue through the pipeline: understand → align → implement → review → PR → green → handoff → merge →
+close-out. You are the lead: you orchestrate and own push and PR; agents work in the issue's worktree by its absolute
+path while you stay in the main checkout. Keep going between steps.
 
 A **convention repo** has `## Where decisions live` in its `CLAUDE.md`; steps marked *(convention)* apply only there.
 
@@ -113,18 +113,29 @@ and without another `prose-reviewer` pass: update `~/Memory/<repo>/pr-body-<N>.m
 Once the user gate has passed and the user has ruled on the user's list (step 6), its fixes in, re-read the PR body
 sentence by sentence against the final branch. *(convention)* Where the branch is one commit whose message is the PR
 body, also compare the PR title and body with that message (`git -C <wt> log -1 --format=%B`), word by word, and bring
-them in line. Then hand the PR over to the owner, who merges it (`merge_policy`, `repo-config.md`), and stop.
+them in line. Then hand the PR over to the owner, who merges it (`merge_policy`, `repo-config.md`), start `mise run
+pr-wait <PR#>` from the main checkout as a background command (Claude Code: Bash with `run_in_background`, which wakes
+the session when the command exits), and stop. The watcher checks the PR every 5 minutes and ends when it is merged or
+closed, or after 7 days.
 
 *Done when:* green, the user gate passed *(convention)* with its result in the PR body, the user's list ruled with its
-fixes in, the body re-read against the final branch, and the PR handed over.
+fixes in, the body re-read against the final branch, the PR handed over, and its watcher running.
 
 ## 10. Close the loop
 
-This step runs once the owner says the PR is merged. Check the issue closed and, where there is a board, reached Done
-(the epic stays In Progress while siblings are open); remove worktree and branch per the `worktree` skill; move the issue's working files
-(`~/Memory/<repo>/<kind>-<N>[-<suffix>].md`) to `archive/<N>-<slug>/`, each with this line first after its front matter:
-`Historical — working notes for #N, merged <date>. Not current. What holds now: the issue, the PR body, docs/ and ADRs.`
-File the issues the user chose for large by-catch as `public_text_drafts` says, in the Planned change shape (`## Today`,
-`## Wanted`, `## To decide`, `## Done when`), with generic data shapes and glossary terms.
+This step starts when the watcher's line says the PR is merged, or when the owner says so. Its other endings go to the
+owner with that line, and the session stops: the PR closed without a merge, still open after 7 days, or an error.
 
-*Done when:* the board is consistent, those issues are filed, and the working files are archived.
+From the main checkout, run `mise run worktree-done <type>/<N>-<slug>`. It confirms the merge itself, removes worktree,
+branch and the empty `<type>` directory, and moves the issue's working files
+(`~/Memory/<repo>/<kind>-<N>[-<suffix>].md`) to `archive/<N>-<slug>/`, each with the line `Historical — working notes
+for #N, merged <date>. …` after its front matter. When it refuses (the PR not merged, uncommitted or untracked files in the worktree, an archive file already
+there), tell the owner what it said and remove nothing by hand.
+
+Check the issue closed and, where there is a board, reached Done (the epic stays In Progress while siblings are open).
+Delete, by name, each subdirectory of the session scratchpad that an agent of this change worked in. File the issues
+the user chose for large by-catch as `public_text_drafts` says, in the Planned change shape (`## Today`, `## Wanted`,
+`## To decide`, `## Done when`), with generic data shapes and glossary terms.
+
+*Done when:* `worktree-done` has run, the board is consistent, the scratchpad directories are gone, and those issues
+are filed.
