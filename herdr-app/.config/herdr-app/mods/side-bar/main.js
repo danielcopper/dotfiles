@@ -342,12 +342,6 @@ class Agents {
     cx.timer.every(30000, (cx) => {
       if (this.open) cx.notify();
     });
-    cx.spawn(async (cx) => {
-      for (;;) {
-        if ((await nextCommand()) === JUMP) this.jumpOldestWaiting();
-        cx.notify();
-      }
-    });
   }
 
   jumpOldestWaiting() {
@@ -953,6 +947,12 @@ export default class Spaces extends View {
     compareWithHerdr(cx, "spaces/main.js", "side-bar/upstream/main.js");
     startTree(this);
     startFigures(this, cx);
+    cx.spawn(async (cx) => {
+      for (;;) {
+        if ((await nextCommand()) === JUMP) this.agentsView.jumpOldestWaiting();
+        cx.notify();
+      }
+    });
     this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
     this.checked = {}; // where() -> when it was last looked at
     this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
