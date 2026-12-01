@@ -12,7 +12,7 @@ Match the current situation against this index and recommend the right skill(s).
 - `/next [hint]` — what to work on next: reads board + PRs + commits, commits to one recommendation
 - `/implement <N> [--go]` — one GitHub issue end-to-end: align → worktree + board → implementer → review agents → PR (prose-reviewed body) → watch CI to green → user gate → hand-over to the owner
 - `/epic <N>` — assembly line over an epic's native sub-issues; a dependent sub-issue waits for the owner's merge, fresh worktree from updated main
-- `/handoff` — compact the session into a handoff doc (context nearly full, or the work continues in a fresh session)
+- `/handoff` — compact the session into a handoff doc when the work continues in a fresh session
 
 ## Planning & design
 
@@ -30,7 +30,7 @@ Match the current situation against this index and recommend the right skill(s).
 - `/diagnose` — disciplined loop for hard bugs and perf regressions: reproduce → minimise → hypothesise → instrument → fix
 - `/tdd` — red-green test-first development
 - `/pr-review` — collaborative Azure DevOps or GitHub PR review with empirical finding validation
-- Bundled, worth remembering: `/code-review` (review the current diff), `/simplify` (cleanup pass on changed code), `/verify` (drive the change end-to-end in the real app)
+- Bundled, worth remembering: `/code-review` (review the current diff), `/verify` (drive the change end-to-end in the real app)
 
 ## Memory
 
@@ -43,11 +43,9 @@ Match the current situation against this index and recommend the right skill(s).
 - `/deps-triage` — classify open dependency/chore PRs: SAFE / LOOK / STUCK, with reasoning; hands the safe ones the user ruled to the owner to merge
 - `/find-session <term>` — find past sessions by issue number or topic, with resume commands
 
-## Meta & recurring
+## Meta
 
 - `/writing-for-agents` - how to write what agents read: skills, CLAUDE.md, docs reached by a pointer; model-invoked, so it also fires on its own
 - `/retro` - after a session, propose improvements to the environment: checks, pointers, standards, CLAUDE.md, memory
-- `/loop <interval> <prompt|skill>` — run something on a recurring interval (e.g. `/loop 1h /deps-triage`)
 - `/research <question>` — a background agent researches primary sources and writes a cited note to memory; model-invoked, so it also fires when you ask for research
 - `/wait-what` — re-pitch the last message in plain German with the glossary's terms
-- `/deep-research <question>` — multi-source, fact-checked research report
