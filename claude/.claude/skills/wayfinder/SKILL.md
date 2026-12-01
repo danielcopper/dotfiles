@@ -10,7 +10,7 @@ The destination varies per effort, and naming it is the first act of charting: i
 
 ## Plan, never do
 
-Every session ends in a decision, never a deliverable. The map is done when the way is clear, with nothing left to decide before someone builds the thing; building happens after the hand-off, through `/to-prd` → `/to-issues`. This holds for every map, whatever its Notes or any other line in it says. The pull to just do the work is the signal you've reached the edge of the map: record the decision and stop.
+Every call ends in a decision, never a deliverable. The map is done when the way is clear, with nothing left to decide before someone builds the thing; building happens after the hand-off, through `/to-prd` → `/to-issues`. This holds for every map, whatever its Notes or any other line in it says. The pull to just do the work is the signal you've reached the edge of the map: record the decision and stop.
 
 ## The map
 
@@ -29,11 +29,11 @@ type: project
 
 ## Destination
 
-<what reaching the end of this map looks like: the spec, decision, or change this effort is finding its way to. One or two lines; every session orients to it before choosing a question.>
+<what reaching the end of this map looks like: the spec, decision, or change this effort is finding its way to. One or two lines; every call orients to it before choosing a question.>
 
 ## Notes
 
-<domain; skills every session should consult; standing preferences for this effort>
+<domain; skills every call should consult; standing preferences for this effort>
 
 ## Decisions so far
 
@@ -49,7 +49,7 @@ type: project
 - **Blocked by:** <question titles> | none
 - **Status:** open | resolved
 
-<the question this entry resolves, sized to one session>
+<the question this entry resolves, sized to one call>
 
 **Answer:** <on resolution: the decision and why, short; longer detail in a linked note (research note, ADR, prototype branch)>
 
@@ -62,7 +62,7 @@ type: project
 <!-- see "Out of scope": work ruled beyond the destination; never graduates -->
 ```
 
-A question is referred to by its **title**, in the map and in everything the user reads; titles are unique within the map. A question is **unblocked** when every question it is blocked by is resolved; the **frontier** is the open, unblocked questions in file order, the edge of the known. Sessions run one at a time, so a question needs no claim.
+A question is referred to by its **title**, in the map and in everything the user reads; titles are unique within the map. A question is **unblocked** when every question it is blocked by is resolved; the **frontier** is the open, unblocked questions in file order, the edge of the known. Calls run one at a time, so a question needs no claim.
 
 A decision that changes is struck through in its Answer and the new one follows with its date, the way `repo-config.md`, "Questions and decisions in an issue", changes a decision; its line in Decisions so far is rewritten.
 
