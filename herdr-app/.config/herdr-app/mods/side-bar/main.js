@@ -941,7 +941,7 @@ function figureCell(view, address, program, status, t, rowBg) {
 }
 
 function agentCell(view, address, program, status, t, rowBg, logo) {
-  if (!FIGURES[program?.key]) return null;
+  if (!FIGURES[program?.key] && !program?.agent) return null;
   return figureCell(view, address, program, status, t, rowBg) ?? logoCell().when(Boolean(logo), (el) => el.child(logo));
 }
 // ---- end figures ----

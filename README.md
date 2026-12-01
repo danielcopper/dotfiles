@@ -428,9 +428,10 @@ by that run. Which files of the package git tracks is set in the root
 - **A working agent's row shows a moving figure in place of its logo.**
   Claude Code, Codex, Pi and OpenCode have 21 figures between them, drawn
   after the agents' own looks; any other agent, and an agent that does not
-  work, shows its logo. In the tree the logo of these four sits in the
+  work, shows its logo. In the tree every agent's logo sits in the
   figure's cell, so a row's name does not move when its agent starts or
-  stops working; other programs keep herdr's smaller icon. When an agent
+  stops working and agents' names line up; other programs keep herdr's
+  smaller icon. When an agent
   starts working the side bar draws one of its figures at random, and while
   it works it changes to another exactly an interval (20 s by default) after
   it came, each figure on its own clock, never the same twice in a row;

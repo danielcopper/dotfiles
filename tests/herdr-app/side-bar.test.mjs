@@ -951,7 +951,7 @@ test("UI: an agent's label in the tree stays put when it starts or stops working
   assert.deepEqual([cell.with.items_center, cell.with.justify_center, logoOf(byId(render(), "pane-p1"))], [[], [], "icon:icons/claude.svg"], "the logo centred in the cell");
 });
 
-test("UI: where no agent is involved a tree row's label starts where herdr's agents mod starts a sub-agent's, after its 14 px icon and 8 px", async () => {
+test("UI: every agent's label in the tree starts after the 22 px cell and 9 px, one without figures too; where no agent is involved a row's label starts where herdr's agents mod starts a sub-agent's, after its 14 px icon and 8 px", async () => {
   const GEMINI = prog("gemini", "Gemini", { agent: true, tint: false });
   const host = agentsHost();
   host.terminals = () => [{ address: "a1", state: "live" }, { address: "g1", parent: "a1", state: "live", status: "working", program: GEMINI }];
@@ -961,7 +961,7 @@ test("UI: where no agent is involved a tree row's label starts where herdr's age
   const mine = await sideBar({ host });
   clickOf(byId(mine.render(), "agents-head"))({}, mine.cx);
   const bar = mine.render();
-  assert.equal(labelX(byId(bar, "sub-g1")), theirs, "a sub-agent without figures");
+  assert.equal(labelX(byId(bar, "sub-g1")), 39 + 13 + 22 + 9, "a sub-agent without figures");
   assert.equal(labelX(byId(bar, "pane-p2")), theirs, "a shell's pane row");
 });
 
