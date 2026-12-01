@@ -87,7 +87,6 @@ Configured in `settings.json`, toggled in `hooks/config.toml`.
 | `block_ai_attribution.py` | PreToolUse (Bash) | Block commits, PR/issue/release text, `gh api` writes and `az repos pr` text carrying AI attribution markers |
 | `lint_published_markdown.py` | PreToolUse (Bash) | Block PR/issue/comment/release text and `gh api` writes whose markdown GitHub would render differently than intended — so far an issue reference (`#N`, `owner/repo#N`, `GH-N`, an issue, PR or discussion URL) inside a list item, which renders as a large title card. Reads the text through `hooks/utils/published_text.py` |
 | `block_commit_on_main.py` | PreToolUse (Bash) | Refuses writes to a protected branch — see [Guard hooks](#guard-hooks) |
-| `block_plugin_code_reviewer.py` | PreToolUse (Agent) | Deny pr-review-toolkit's code-reviewer and its test, silent-failure and type-design analyzers — names the own agent replacing each |
 | `worktree_create.sh`    | WorktreeCreate   | Creates worktrees at `<repo-parent>/<repo>.worktrees/<name>` instead of `.claude/worktrees/`; a `<type>/<slug>` name runs the `worktree-new` task script (branch + setup) |
 
 ### Debounce
@@ -140,7 +139,6 @@ Three homes, laid out in `skills/implement/repo-config.md`: the global defaults 
 | `block_ai_attribution.py` | global (`settings.json`)                          | `git commit`, `gh pr`/`issue`/`release`, `gh api` and `az repos pr` commands whose message or published text carries AI attribution markers |
 | `block_commit_on_main.py` | global (`settings.json`)                          | `git commit`, `rebase`, `cherry-pick` and `revert` while a protected branch (main/master, develop, release/*) is checked out, unless the repo is listed in `~/.githooks/commit-on-main-allowed` — denied; a line that only names one in quoted text it hands `echo`, `cat`, a `gh pr`/`issue`/`release` publishing verb or `az repos pr create`/`update`, runs nothing else but `cd` or a bare assignment, and carries no backtick, `${`, `$$` or `$'` outside single quotes passes |
 | `block_pr_merge.py`       | global (`settings.json`)                          | Merging or completing a pull request from a session: the explicit merge forms wherever they stand in the command, as `merge_policy` in `skills/implement/repo-config.md` describes; the settings' text deny rules are the second layer, `merge_corpus.py` the local acceptance run over the transcripts, its docstring saying what it counts |
-| `block_plugin_code_reviewer.py` | global (`settings.json`)                    | Spawning pr-review-toolkit's code-reviewer, test, silent-failure or type-design analyzer — denied with a redirect to `reviewer`, `test-reviewer`, `failure-reviewer` or `type-reviewer` |
 
 ## Directory Structure
 
@@ -162,7 +160,6 @@ Three homes, laid out in `skills/implement/repo-config.md`: the global defaults 
     ├── block_commit_on_main.py   # Commit guard: worktree branches only
     ├── block_pr_merge.py         # Merge guard: the owner merges every PR
     ├── merge_corpus.py           # Merge guard's acceptance run over the transcripts (repo only, not stowed)
-    ├── block_plugin_code_reviewer.py  # Agent guard: route retired plugin reviewers to own agents
     ├── pre_tool_use.py           # Security guard (fail-closed)
     ├── post_tool_use.py          # Error detection
     ├── session_worktree.py       # Statusline: the worktree this session created

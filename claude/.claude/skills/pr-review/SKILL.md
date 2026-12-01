@@ -68,8 +68,7 @@ agent gets the repo path; `architecture-reviewer` and `prose-reviewer` also get 
 `architecture-reviewer` per decision the old behaviour it replaces; `test-reviewer` also gets the repo's test command
 where the repo's `CLAUDE.md` `## Pipeline`, or a foreign repo's profile, names one (`implement/repo-config.md`). A
 judging agent gets its threads (anchor, text, replies, status) and gives a
-verdict per thread in the shape of `reviewer.md`, "## Re-review". `code-simplifier` does not run: simplification
-reaches the PR as `architecture-reviewer` findings.
+verdict per thread in the shape of `reviewer.md`, "## Re-review".
 
 **The PR's code runs only on the user's yes.** The first pass is read-only: every prompt says the user has not allowed
 running the PR's code, so `reviewer`, `test-reviewer` and `failure-reviewer` report their runs as not run. Once the

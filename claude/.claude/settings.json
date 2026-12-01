@@ -212,16 +212,6 @@
             "timeout": 10
           }
         ]
-      },
-      {
-        "matcher": "Agent|Task",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 $HOME/.claude/hooks/block_plugin_code_reviewer.py",
-            "timeout": 10
-          }
-        ]
       }
     ],
     "SessionStart": [
@@ -324,9 +314,9 @@
     "csharp-lsp@claude-plugins-official": true,
     "frontend-design@claude-plugins-official": false,
     "lua-lsp@claude-plugins-official": false,
-    "pr-review-toolkit@claude-plugins-official": true,
+    "pr-review-toolkit@claude-plugins-official": false,
     "pyright-lsp@claude-plugins-official": true,
-    "security-guidance@claude-plugins-official": true,
+    "security-guidance@claude-plugins-official": false,
     "sonarqube@claude-plugins-official": false,
     "typescript-lsp@claude-plugins-official": true,
     "tmux-agent-sidebar@hiroppy": false
