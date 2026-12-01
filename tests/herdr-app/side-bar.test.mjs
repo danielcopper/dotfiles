@@ -193,7 +193,7 @@ const sideBase = join(sideDir, "upstream/main.js");
 const SHIPPED = "/fake-home/mods/spaces/main.js";
 const BASE = "/fake-home/mods/side-bar/upstream/main.js";
 
-const BLOCKS = ["upstream", "tree", "agents", "figures"];
+const BLOCKS = ["compare", "tree", "agents", "figures"];
 
 // What the side bar changes in herdr's spaces mod besides its marked blocks:
 // a port applies these to herdr's new main.js.
@@ -205,7 +205,7 @@ const SIDE_LINES = [
   ["-", "import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from \"herdr\";"],
   ["+", "import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, notify, readTextFile, appHome, checking, settings, home, agents, terminals, focused, setAgentOrder, closeOverlay, props, nextCommand } from \"herdr\";"],
   ["+", "    if (props()?.sortMenu) return;"],
-  ["+", "    compareWithHerdr(cx);"],
+  ["+", "    compareWithHerdr(cx, \"spaces/main.js\", \"side-bar/upstream/main.js\");"],
   ["+", "    startTree(this);"],
   ["+", "    startAgents(this, cx);"],
   ["+", "    startFigures(this, cx);"],
@@ -235,7 +235,13 @@ test("the side bar is herdr's spaces mod as upstream/main.js holds it, with its 
   assert.ok(typeof version === "string" && version.trim() !== "", `a version: ${version}`);
 });
 
-const UPSTREAM_NOTICE = ["herdr changed its spaces mod", 'Port the change to the copy (mods/side-bar): README, "herdr app".', "warning"];
+test("the side bar and the tab bar hold the same compare block", () => {
+  const compare = markedCopy(join(sideDir, "main.js"), "compare");
+  assert.ok(compare?.includes("function compareWithHerdr(cx, shipped, copy) {"), "the side bar has the compare block");
+  assert.equal(markedCopy(join(modsDir, "tab-bar/main.js"), "compare"), compare);
+});
+
+const UPSTREAM_NOTICE =["herdr changed its spaces mod", 'Port the change to the copy (mods/side-bar): README, "herdr app".', "warning"];
 const SHIPPED_MISSING = ["herdr has no spaces mod at mods/spaces any more", 'Check the copy (mods/side-bar): README, "herdr app".', "warning"];
 const BASE_MISSING = ["The copy of herdr's spaces mod (mods/side-bar) has lost its base", 'Without upstream/main.js it cannot compare itself with herdr\'s spaces mod: README, "herdr app".', "warning"];
 const notices = (host) => host.notes.map((n) => [n.title, n.body, n.level]);

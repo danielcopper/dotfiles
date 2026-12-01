@@ -313,10 +313,10 @@ by that run. Which files of the package git tracks is set in the root
   shows, let a tab move only after the drag threshold (below), draw the
   line where a dragged tab would land, ignore a button's release over a tab
   and end a press wherever it is released, plus its marked blocks:
-  `upstream` (the comparison with herdr's file), `layer` and `board` (the
-  board layer's) and `buttons`. Its tabs draw as herdr's while the board
-  does not show and no tab is dragged, in a layout without a board layer
-  too. The tabs' icons are herdr's own files in herdr's mod folders; the buttons'
+  `compare` (the comparison with herdr's file, the same in the side bar),
+  `layer` and `board` (the board layer's) and `buttons`. Its tabs draw as
+  herdr's while the board does not show and no tab is dragged, in a layout
+  without a board layer too. The tabs' icons are herdr's own files in herdr's mod folders; the buttons'
   own icons (`board.svg`, `mod.svg`, `pin.svg`) live in the copy's folder.
   `upstream/main.js` is the
   herdr file it is based on, `cloned_from` in its `mod.json` that file's
@@ -419,7 +419,7 @@ by that run. Which files of the package git tracks is set in the root
   every start and says in a notice when they differ or one is missing; to
   port, do as for the tab bar, with `mise run herdr-side-bar-test`, whose
   test lists the lines in which `main.js` differs from `upstream/main.js`
-  beside its marked blocks (`upstream`, `tree`, `agents`, `figures`).
+  beside its marked blocks (`compare`, `tree`, `agents`, `figures`).
 - **A working agent's row shows a moving figure in place of its logo.**
   Claude Code, Codex, Pi and OpenCode have 21 figures between them, drawn
   after the agents' own looks; any other agent, and an agent that does not

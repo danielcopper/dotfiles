@@ -77,36 +77,37 @@ export function tone(t, status) {
   return t[status] ?? t.unknown;
 }
 
-// ---- upstream: side-bar/main.js alone ----
-// herdr's spaces mod (upstream/main.js), changed: its lines side-bar.test.mjs
-// lists and its marked blocks (upstream, tree, agents, figures), the agents
-// block built from herdr's agents mod. Both are herdr's, Apache-2.0
-// (LICENSE). README, "herdr app", says how to port.
+// ---- compare: the same in tab-bar/main.js and side-bar/main.js ----
+// A copy of a herdr mod: herdr's file as it was (under upstream/) plus the
+// copy's marked blocks and the lines its test lists. At start it says when
+// herdr's file is no longer that base; README, "herdr app", says how to port.
 
 // Module code runs once per source version, shared by every copy.
-let compared = false;
+const compared = new Set();
 
-function compareWithHerdr(cx) {
-  if (compared || checking()) return;
-  compared = true;
+// `shipped`: herdr's file, `copy`: the copy's base of it, both under mods/.
+function compareWithHerdr(cx, shipped, copy) {
+  if (compared.has(copy) || checking()) return;
+  compared.add(copy);
+  const mod = shipped.split("/")[0], folder = copy.split("/")[0], base = copy.slice(folder.length + 1);
   const read = async (path) => {
     try {
       return await readTextFile(`${appHome()}/mods/${path}`);
     } catch (e) {
-      console.warn(`side-bar: cannot compare with herdr's spaces mod: ${path}: ${e?.message ?? e}`);
+      console.warn(`${folder}: cannot compare with herdr's ${mod} mod: ${path}: ${e?.message ?? e}`);
       return undefined;
     }
   };
   cx.spawn(async () => {
-    const [shipped, base] = await Promise.all([read("spaces/main.js"), read("side-bar/upstream/main.js")]);
-    if (shipped === null) notify({ title: "herdr has no spaces mod at mods/spaces any more", body: 'Check the copy (mods/side-bar): README, "herdr app".', level: "warning" });
-    if (base === null) notify({ title: "The copy of herdr's spaces mod (mods/side-bar) has lost its base", body: 'Without upstream/main.js it cannot compare itself with herdr\'s spaces mod: README, "herdr app".', level: "warning" });
-    if (typeof shipped === "string" && typeof base === "string" && shipped !== base) {
-      notify({ title: "herdr changed its spaces mod", body: 'Port the change to the copy (mods/side-bar): README, "herdr app".', level: "warning" });
+    const [now, kept] = await Promise.all([read(shipped), read(copy)]);
+    if (now === null) notify({ title: `herdr has no ${mod} mod at mods/${mod} any more`, body: `Check the copy (mods/${folder}): README, "herdr app".`, level: "warning" });
+    if (kept === null) notify({ title: `The copy of herdr's ${mod} mod (mods/${folder}) has lost its base`, body: `Without ${base} it cannot compare itself with herdr's ${mod} mod: README, "herdr app".`, level: "warning" });
+    if (typeof now === "string" && typeof kept === "string" && now !== kept) {
+      notify({ title: `herdr changed its ${mod} mod`, body: `Port the change to the copy (mods/${folder}): README, "herdr app".`, level: "warning" });
     }
   });
 }
-// ---- end upstream ----
+// ---- end compare ----
 
 // ---- tree: side-bar/main.js alone ----
 // Under a space's row its tabs and panes; README, "herdr app", says what
@@ -916,7 +917,7 @@ function figureCell(view, address, program, status, t, rowBg) {
 export default class Spaces extends View {
   init(_props, cx) {
     if (props()?.sortMenu) return;
-    compareWithHerdr(cx);
+    compareWithHerdr(cx, "spaces/main.js", "side-bar/upstream/main.js");
     startTree(this);
     startAgents(this, cx);
     startFigures(this, cx);

@@ -2,35 +2,37 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { appHome, checking, closeOverlay, exec, focused, notify, props, readTextFile, setShared, writeTextFile, spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
 
-// ---- upstream: tab-bar/main.js alone ----
-// herdr's tabs mod (upstream/main.js) plus its marked blocks (upstream,
-// layer, board, buttons) and the lines tab-bar.test.mjs lists; README,
-// "herdr app", says how to port.
+// ---- compare: the same in tab-bar/main.js and side-bar/main.js ----
+// A copy of a herdr mod: herdr's file as it was (under upstream/) plus the
+// copy's marked blocks and the lines its test lists. At start it says when
+// herdr's file is no longer that base; README, "herdr app", says how to port.
 
 // Module code runs once per source version, shared by every copy.
-let compared = false;
+const compared = new Set();
 
-function compareWithHerdr(cx) {
-  if (compared || checking()) return;
-  compared = true;
+// `shipped`: herdr's file, `copy`: the copy's base of it, both under mods/.
+function compareWithHerdr(cx, shipped, copy) {
+  if (compared.has(copy) || checking()) return;
+  compared.add(copy);
+  const mod = shipped.split("/")[0], folder = copy.split("/")[0], base = copy.slice(folder.length + 1);
   const read = async (path) => {
     try {
       return await readTextFile(`${appHome()}/mods/${path}`);
     } catch (e) {
-      console.warn(`tab-bar: cannot compare with herdr's tabs mod: ${path}: ${e?.message ?? e}`);
+      console.warn(`${folder}: cannot compare with herdr's ${mod} mod: ${path}: ${e?.message ?? e}`);
       return undefined;
     }
   };
   cx.spawn(async () => {
-    const [shipped, base] = await Promise.all([read("tabs/main.js"), read("tab-bar/upstream/main.js")]);
-    if (shipped === null) notify({ title: "herdr has no tabs mod at mods/tabs any more", body: 'Check the copy (mods/tab-bar): README, "herdr app".', level: "warning" });
-    if (base === null) notify({ title: "The copy of herdr's tabs mod (mods/tab-bar) has lost its base", body: 'Without upstream/main.js it cannot compare itself with herdr\'s tabs mod: README, "herdr app".', level: "warning" });
-    if (typeof shipped === "string" && typeof base === "string" && shipped !== base) {
-      notify({ title: "herdr changed its tabs mod", body: 'Port the change to the copy (mods/tab-bar): README, "herdr app".', level: "warning" });
+    const [now, kept] = await Promise.all([read(shipped), read(copy)]);
+    if (now === null) notify({ title: `herdr has no ${mod} mod at mods/${mod} any more`, body: `Check the copy (mods/${folder}): README, "herdr app".`, level: "warning" });
+    if (kept === null) notify({ title: `The copy of herdr's ${mod} mod (mods/${folder}) has lost its base`, body: `Without ${base} it cannot compare itself with herdr's ${mod} mod: README, "herdr app".`, level: "warning" });
+    if (typeof now === "string" && typeof kept === "string" && now !== kept) {
+      notify({ title: `herdr changed its ${mod} mod`, body: `Port the change to the copy (mods/${folder}): README, "herdr app".`, level: "warning" });
     }
   });
 }
-// ---- end upstream ----
+// ---- end compare ----
 
 // ---- layer: the same in leader/main.js and tab-bar/main.js, its code in herdr-lasso's src/ui/layer.js ----
 // (a mod here is one main.js: README, "herdr app"; tab-bar.test.mjs checks
@@ -648,7 +650,7 @@ function label(tab, lead) {
 
 export default class Tabs extends View {
   init(_props, cx) {
-    compareWithHerdr(cx);
+    compareWithHerdr(cx, "tabs/main.js", "tab-bar/upstream/main.js");
     startButtons(this, cx);
     this.pressed = null;
     this.scroll = ScrollHandle.new();

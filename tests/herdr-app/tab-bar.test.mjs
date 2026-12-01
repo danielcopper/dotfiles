@@ -491,7 +491,7 @@ test("UI: the tab bar draws as herdr's tabs mod does, but for its buttons, in a 
 });
 
 // What the tab bar changes in herdr's tabs mod besides its marked blocks
-// (upstream, layer, board, buttons): a port applies these to herdr's new
+// (compare, layer, board, buttons): a port applies these to herdr's new
 // main.js.
 const BAR_LINES = [
   ["-", "import { h_flex, ScrollHandle } from \"gpui-base\";"],
@@ -500,7 +500,7 @@ const BAR_LINES = [
   ["+", "import { appHome, checking, closeOverlay, exec, focused, notify, props, readTextFile, setShared, writeTextFile, spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from \"herdr\";"],
   ["-", "  init() {"],
   ["+", "  init(_props, cx) {"],
-  ["+", "    compareWithHerdr(cx);"],
+  ["+", "    compareWithHerdr(cx, \"tabs/main.js\", \"tab-bar/upstream/main.js\");"],
   ["+", "    startButtons(this, cx);"],
   ["+", "    if (this.menu) return renderMenu(this);"],
   ["+", "    const boardShown = Boolean(boardLayer(layout())?.shown);"],
@@ -542,8 +542,8 @@ const BAR_LINES = [
 
 test("the tab bar is herdr's tabs mod as upstream/main.js holds it, with its lines and its four marked blocks alone, and its mod.json names herdr's tabs mod and a version as what it is cloned from", () => {
   const copy = readFileSync(join(tabsDir, "main.js"), "utf8");
-  const blocks = ["upstream", "layer", "board", "buttons"].map((name) => markedCopy(join(tabsDir, "main.js"), name));
-  assert.ok(blocks.every(Boolean), "the upstream, layer, board and buttons blocks");
+  const blocks = ["compare", "layer", "board", "buttons"].map((name) => markedCopy(join(tabsDir, "main.js"), name));
+  assert.ok(blocks.every(Boolean), "the compare, layer, board and buttons blocks");
   const rest = blocks.reduce((text, block) => text.replace(`${block}// ---- end ${block.match(/^\/\/ ---- ([^:]+):/)[1]} ----\n\n`, ""), copy);
   assert.equal(rest.match(/^\/\/ ---- /gm), null, "no other marked block");
   assert.deepEqual(lineDiff(readFileSync(tabsBase, "utf8").split("\n"), rest.split("\n")), BAR_LINES);
