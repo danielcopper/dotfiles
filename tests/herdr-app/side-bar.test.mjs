@@ -948,6 +948,22 @@ test("UI: the figures: 21 across Claude Code, Codex, Pi and OpenCode, as GIFs th
   for (const f of files) if (f.endsWith(".gif")) assert.ok(used.has(f.replace(/-(dark|light)\.gif$/, ".gif")), `${f} is drawn`);
 });
 
+test("the side bar draws its figures in the generator's colours and sizes: Clawd's and the Codex pet's colours, each GIF's size and which come a theme", async () => {
+  const side = await import(`${pathToFileURL(join(sideDir, "main.js")).href}?start=${++imports}`);
+  const py = readFileSync(join(here, "side-bar-figures.py"), "utf8");
+  const dict = (name) => JSON.parse(py.match(new RegExp(`^${name} = (\\{.*\\})$`, "m"))[1]);
+  assert.deepEqual(dict("CLAWD"), { o: side.CLAWD_COLOR });
+  assert.deepEqual(dict("PET"), side.PET_COLORS);
+  const scale = Number(py.match(/^SCALE = (\d+)$/m)[1]);
+  const gifs = readdirSync(join(sideDir, "figures")).filter((f) => f.endsWith(".gif"));
+  const sizes = Object.fromEntries(gifs.map((f) => {
+    const bytes = readFileSync(join(sideDir, "figures", f));
+    return [f, { w: bytes.readUInt16LE(6) / scale, h: bytes.readUInt16LE(8) / scale }];
+  }));
+  const drawn = Object.entries(side.GIFS).flatMap(([id, { w, h, themed }]) => (themed ? ["-dark", "-light"] : [""]).map((theme) => [`${id}${theme}.gif`, { w, h }]));
+  assert.deepEqual(sizes, Object.fromEntries(drawn));
+});
+
 test("UI: Clawd's eyes in the look-around figure take the row's ground, raised on the focused pane's row", async () => {
   const host = fakeHost();
   const eyes = async (focused) => {

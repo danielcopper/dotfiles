@@ -773,15 +773,26 @@ const FIGURES = {
   pi: ["p-hop", "p-run", "p-dots", "p-stack"],
   opencode: ["o-scan", "o-trail", "o-eyes", "o-breathe", "o-type", "o-build"],
 };
-// Grid width and height, and whether the GIF comes in a -dark and a -light.
-const GIFS = {
-  "c-hop": [11, 10, true], "c-tap": [11, 10, false], "c-coin": [11, 10, true], "c-waddle": [11, 10, false],
-  "x-type": [11, 10, false], "x-run": [11, 10, false], "x-think": [11, 10, false],
-  "p-run": [8, 10, true], "p-dots": [8, 10, true], "p-stack": [8, 10, true],
-  "o-trail": [9, 11, true], "o-eyes": [9, 11, true], "o-type": [9, 11, true], "o-build": [9, 11, true],
+// w and h in grid pixels; themed: the GIF comes in a -dark and a -light.
+export const GIFS = {
+  "c-hop": { w: 11, h: 10, themed: true },
+  "c-tap": { w: 11, h: 10, themed: false },
+  "c-coin": { w: 11, h: 10, themed: true },
+  "c-waddle": { w: 11, h: 10, themed: false },
+  "x-type": { w: 11, h: 10, themed: false },
+  "x-run": { w: 11, h: 10, themed: false },
+  "x-think": { w: 11, h: 10, themed: false },
+  "p-run": { w: 8, h: 10, themed: true },
+  "p-dots": { w: 8, h: 10, themed: true },
+  "p-stack": { w: 8, h: 10, themed: true },
+  "o-trail": { w: 9, h: 11, themed: true },
+  "o-eyes": { w: 9, h: 11, themed: true },
+  "o-type": { w: 9, h: 11, themed: true },
+  "o-build": { w: 9, h: 11, themed: true },
 };
 const STAR = ["·", "✢", "*", "✶", "✻", "✽", "✽", "✻", "✶", "*", "✢", "·"];
-const PET_COLORS = { b: "#5B74F6", B: "#3D52C9", k: "#1B2140", w: "#DDE4FF", l: "#2A2F4F", L: "#7F8FD8", K: "#F5F7FF" };
+export const CLAWD_COLOR = "#D77757";
+export const PET_COLORS = { b: "#5B74F6", B: "#3D52C9", k: "#1B2140", w: "#DDE4FF", l: "#2A2F4F", L: "#7F8FD8", K: "#F5F7FF" };
 const OC = ["fffffffff", "fffffffff", ...Array(7).fill("ff.....ff"), "fffffffff", "fffffffff"];
 const LOOPS = {
   "c-look": {
@@ -810,7 +821,7 @@ const LOOPS = {
 };
 
 function figureColors(id, t, rowBg) {
-  if (id.startsWith("c-")) return { o: "#D77757", g: t.dim, c: rowBg };
+  if (id.startsWith("c-")) return { o: CLAWD_COLOR, g: t.dim, c: rowBg };
   if (id.startsWith("x-")) return PET_COLORS;
   return { f: t.foreground, a: t.accent };
 }
@@ -831,10 +842,10 @@ function pixels(rows, colors) {
 function figure(id, t, rowBg) {
   const gif = GIFS[id];
   if (gif) {
-    const theme = gif[2] ? (settings()?.dark ? "-dark" : "-light") : "";
-    return image(`mods/side-bar/figures/${id}${theme}.gif`).w(gif[0] * PX).h(gif[1] * PX).flex_none();
+    const theme = gif.themed ? (settings()?.dark ? "-dark" : "-light") : "";
+    return image(`mods/side-bar/figures/${id}${theme}.gif`).w(gif.w * PX).h(gif.h * PX).flex_none();
   }
-  if (id === "c-star") return div().w(22).h(20).flex().items_center().justify_center().text_size(17).text_color("#D77757").frames(STAR, 120);
+  if (id === "c-star") return div().w(22).h(20).flex().items_center().justify_center().text_size(17).text_color(CLAWD_COLOR).frames(STAR, 120);
   if (id === "o-breathe") {
     return svg("mods/side-bar/figures/opencode-o.svg").w(18).h(22).flex_none().text_color(t.foreground)
       .loop("width", { from: 18, to: 15.3, period: 2400 })
