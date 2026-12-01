@@ -86,6 +86,7 @@ test("changes: git config is asked in the repo's top folder before git status, e
       [["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=dirty"], ROOT],
     ]);
     assert.deepEqual([view.error, view.files.map((f) => f.path)], [null, ["a.txt", "b.txt"]], config.stdout);
+    assert.deepEqual([host.execs[0][0], ...host.execs[0][1].slice(0, 2)], ["env", "LC_ALL=C", "git"], "rev-parse in the C locale");
   }
 });
 
@@ -111,6 +112,15 @@ test("changes and files: a config git cannot read stops rev-parse first, as real
     assert.deepEqual(asGit(host).map(([args]) => args[0]), ["rev-parse"], mode);
     assert.deepEqual([view.error, view.files], ["fatal: bad config line 6 in file .git/config", []], mode);
   }
+});
+
+test("without git on the machine (env's 127) files lists the folder and changes says what env said", async () => {
+  const NO_GIT = { code: 127, stdout: "", stderr: "env: 'git': No such file or directory" };
+  const files = await openPopup("files", undefined, NO_GIT);
+  assert.deepEqual([files.view.error, files.view.repo, files.view.files.map((f) => f.path)], [null, false, ["a.txt", "b.txt"]]);
+  assert.equal(files.host.execs.at(-1)[1][4], "find", "the folder's files from find");
+  const changes = await openPopup("changes", undefined, NO_GIT);
+  assert.deepEqual([changes.view.error, changes.view.files], ["env: 'git': No such file or directory", []]);
 });
 
 test("files: rev-parse and ls-files run with the overrides, and no git config is asked", async () => {
