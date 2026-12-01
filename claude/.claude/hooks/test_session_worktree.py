@@ -55,7 +55,10 @@ class Record(unittest.TestCase):
 
     def test_worktree_new_output_writes_path_and_branch(self):
         stdout = "Preparing worktree (new branch 'feat/session-chip')\n" + READY + NEXT
-        self.assertEqual(self.recorded(payload("mise run worktree-new feat session-chip", stdout)), f"{WT}\nfeat/session-chip\n")
+        self.assertEqual(
+            self.recorded(payload("mise run worktree-new feat session-chip", stdout)),
+            f"{WT}\nfeat/session-chip\n",
+        )
 
     def test_mise_dash_c_call_is_recognised(self):
         command = "mise -C /home/someone/repo run worktree-new feat session-chip main"
@@ -63,29 +66,43 @@ class Record(unittest.TestCase):
 
     def test_prefixed_task_output_is_recognised(self):
         stdout = f"[worktree-new] {READY}"
-        self.assertEqual(self.recorded(payload("mise run worktree-new feat session-chip", stdout)), f"{WT}\nfeat/session-chip\n")
+        self.assertEqual(
+            self.recorded(payload("mise run worktree-new feat session-chip", stdout)),
+            f"{WT}\nfeat/session-chip\n",
+        )
 
     def test_path_with_spaces_is_kept_whole(self):
         wt = "/home/someone/my repo/.worktrees/fix/x"
         stdout = f"✓ worktree ready: {wt}  (branch fix/x, base develop)\n"
-        self.assertEqual(self.recorded(payload("mise run worktree-new fix x", stdout)), f"{wt}\nfix/x\n")
+        self.assertEqual(
+            self.recorded(payload("mise run worktree-new fix x", stdout)), f"{wt}\nfix/x\n"
+        )
 
     def test_other_bash_writes_nothing(self):
-        for command in ("git worktree add ../wt -b feat/x", f"echo '{READY.strip()}'", "mise run setup"):
+        for command in (
+            "git worktree add ../wt -b feat/x",
+            f"echo '{READY.strip()}'",
+            "mise run setup",
+        ):
             with self.subTest(command=command):
                 self.assertIsNone(self.recorded(payload(command, READY)))
         self.assertFalse(self.dir.exists())
 
     def test_failed_task_writes_nothing(self):
         data = payload("mise run worktree-new feat session-chip", "")
-        data["tool_response"]["stderr"] = "fatal: a branch named 'feat/session-chip' already exists\n"
+        data["tool_response"]["stderr"] = (
+            "fatal: a branch named 'feat/session-chip' already exists\n"
+        )
         self.assertIsNone(self.recorded(data))
 
     def test_last_worktree_of_the_session_wins(self):
         self.recorded(payload("mise run worktree-new feat session-chip", READY))
         second = "/home/someone/repo/.worktrees/fix/later"
         stdout = f"✓ worktree ready: {second}  (branch fix/later, base main)\n"
-        self.assertEqual(self.recorded(payload("mise run worktree-new fix later", stdout)), f"{second}\nfix/later\n")
+        self.assertEqual(
+            self.recorded(payload("mise run worktree-new fix later", stdout)),
+            f"{second}\nfix/later\n",
+        )
 
     def test_last_ready_line_in_one_call_wins(self):
         second = "/home/someone/repo/.worktrees/fix/later"
@@ -96,7 +113,9 @@ class Record(unittest.TestCase):
     def test_session_id_that_is_not_a_plain_name_writes_nothing(self):
         for session in ("", "../escape", "a/b"):
             with self.subTest(session=session):
-                hook.record(payload("mise run worktree-new feat session-chip", READY, session), self.dir)
+                hook.record(
+                    payload("mise run worktree-new feat session-chip", READY, session), self.dir
+                )
                 self.assertFalse(self.dir.exists())
 
 
@@ -120,14 +139,24 @@ class Directory(unittest.TestCase):
     def test_xdg_runtime_dir_holds_the_session_files_when_set(self):
         with patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(self.root)}):
             hook.record(self.data)
-        self.assertEqual((self.root / "statusline-session-wt" / SESSION).read_text(), f"{WT}\nfeat/session-chip\n")
+        self.assertEqual(
+            (self.root / "statusline-session-wt" / SESSION).read_text(),
+            f"{WT}\nfeat/session-chip\n",
+        )
 
     def test_home_cache_holds_them_without_xdg_runtime_dir(self):
         for runtime in ({}, {"XDG_RUNTIME_DIR": ""}):
             with self.subTest(runtime=runtime):
-                env = {k: v for k, v in os.environ.items() if k != "XDG_RUNTIME_DIR"} | runtime | {"HOME": str(self.root)}
+                env = (
+                    {k: v for k, v in os.environ.items() if k != "XDG_RUNTIME_DIR"}
+                    | runtime
+                    | {"HOME": str(self.root)}
+                )
                 with patch.dict(os.environ, env, clear=True):
-                    self.assertEqual(hook.session_wt_dir(), self.root / ".cache" / "claude" / "statusline-session-wt")
+                    self.assertEqual(
+                        hook.session_wt_dir(),
+                        self.root / ".cache" / "claude" / "statusline-session-wt",
+                    )
 
     def test_directory_and_file_are_private(self):
         out = self.root / "statusline-session-wt"
@@ -193,7 +222,14 @@ class Process(unittest.TestCase):
             base.mkdir(mode=0o500)
             env = os.environ | {"XDG_RUNTIME_DIR": str(base / "missing")}
             data = payload("mise run worktree-new feat session-chip", READY)
-            proc = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(data), capture_output=True, text=True, env=env)
+            proc = subprocess.run(
+                [sys.executable, str(HOOK)],
+                input=json.dumps(data),
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
         self.assertEqual((proc.returncode, proc.stderr), (0, ""))
         self.assertIn("could not record the worktree", json.loads(proc.stdout)["systemMessage"])
 
