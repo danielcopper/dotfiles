@@ -19,7 +19,7 @@
 #       asked, only `hc get` and `hc label`
 #   l8  fields of a shape jq cannot use (a size, a reset time, a token count
 #       that are text): only their own labels are left out, the token count
-#       not taken as 0
+#       neither taken as 0 nor worked out from the percent
 #   l9  with STATUSLINE_DEBUG set, one log line per run: jq's exit code, how
 #       many labels changed and `hc label`'s exit code (- when not run)
 #   l10 a session that made a worktree but runs in a worktree, as Claude
@@ -229,6 +229,11 @@ l8_bad_fields() {
     "usage.limits=five_hour,seven_day" usage.limit.five_hour.name=5h usage.limit.five_hour.kind=percent \
     usage.limit.five_hour.percent=42 usage.limit.seven_day.name=7d usage.limit.seven_day.kind=percent \
     usage.limit.seven_day.percent=68 usage.limit.seven_day.resets_at=1900200000
+  quiet
+  input=$(jq -c '.context_window.current_usage.cache_read_input_tokens = "x"' <<<"$FULL")
+  status "$input"
+  check "a token part of another shape, size and percent usable: no tokens (calls: $(calls))" \
+    eq "$(grep -c 'usage.context.tokens' "$ROOT/calls")" 0
   quiet
 }
 
