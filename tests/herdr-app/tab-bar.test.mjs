@@ -1,6 +1,6 @@
 // Tests for the herdr tab bar (mods/tab-bar/) and the copies of the board
-// layer's blocks; README, "herdr app", says what they cover and how to run
-// them.
+// layer's blocks and of the compare block; README, "herdr app", says what
+// they cover and how to run them.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -146,7 +146,7 @@ const SHOW_BOARD = [["layout.select", { stack: "work-stack", child: "board" }], 
 // host's p1).
 const SHOW_TAB = [["layout.select", { stack: "work-stack", child: "main" }], ["pane.focus", { pane: "p1" }]];
 
-// ---- The copies of the board layer's blocks ----
+// ---- The copies of the board layer's blocks and of the compare block ----
 
 // Comment lines left out: each repo words its copy's comments for itself.
 const codeOf = (block) => block?.split("\n").filter((line) => !line.trimStart().startsWith("//")).join("\n") ?? null;
@@ -180,6 +180,12 @@ test("herdr-lasso's src/ui/layer.js holds the code of the tab bar's layer block 
     assert.ok(code?.includes("function boardLayer(root) {"), `the tab bar's ${block} block`);
     assert.equal(codeOf(markedCopy(lassoLayer, block)), code, block);
   }
+});
+
+test("the tab bar and the side bar hold the same compare block", () => {
+  const compare = markedCopy(join(tabsDir, "main.js"), "compare");
+  assert.ok(compare?.includes("function compareWithHerdr(cx, shipped, copy) {"), "the tab bar has the compare block");
+  assert.equal(markedCopy(join(modsDir, "side-bar/main.js"), "compare"), compare);
 });
 
 // ---- The board button (mods/tab-bar/) ----

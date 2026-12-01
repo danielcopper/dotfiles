@@ -437,12 +437,6 @@ test("the side bar's agents block is herdr's agents mod as upstream/agents.js ho
   assert.deepEqual(lineDiff(COMPARED.agents.text.split("\n"), body.split("\n")), AGENTS_LINES);
 });
 
-test("the side bar and the tab bar hold the same compare block", () => {
-  const compare = markedCopy(join(sideDir, "main.js"), "compare");
-  assert.ok(compare?.includes("function compareWithHerdr(cx, shipped, copy) {"), "the side bar has the compare block");
-  assert.equal(markedCopy(join(modsDir, "tab-bar/main.js"), "compare"), compare);
-});
-
 const SAID = {
   spaces: {
     changed: ["herdr changed its spaces mod", 'Port the change to the copy (mods/side-bar): README, "herdr app".', "warning"],

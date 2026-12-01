@@ -517,10 +517,11 @@ by that run. Which files of the package git tracks is set in the root
   README, "Showing the board". `mise run herdr-tab-bar-test` (without mise,
   `node --test tests/herdr-app/tab-bar.test.mjs` from the repo) tests the
   tab bar with its buttons, settings and drags, its place in the personal
-  layout, and that the mods' copies of the layer's blocks match; where a
-  herdr-lasso checkout exists (`HERDR_LASSO_DIR`, by default
-  `~/Repos/herdr-lasso`; a set one must exist), it compares that checkout's
-  layer block's code too. It needs node.
+  layout, and that the mods' copies of the layer's blocks and the tab
+  bar's and side bar's compare blocks match; where a herdr-lasso checkout
+  exists (`HERDR_LASSO_DIR`, by default `~/Repos/herdr-lasso`; a set one
+  must exist), it compares that checkout's layer block's code too. It
+  needs node.
 - **herdr writes `layouts/personal.json` itself.** `layout.set` saves the
   whole tree, in herdr's key order, through the link into this repo, so such
   a change shows up in `git diff`; clicks (sizes, shown or hidden, the child a
