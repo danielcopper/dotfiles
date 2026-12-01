@@ -23,11 +23,7 @@ global store, there's nothing repo-local to dream over.
 
 ## Phase 1 — Dream pass (dailies → durable, plus archive)
 
-Do everything `/memory-dream` does — read `~/.claude/skills/memory-dream/SKILL.md` for full behaviour. Briefly:
-- Read dailies as source; read durables (global + repo) as reference.
-- Plan: promote recurring/durable bullets, archive old dailies (>30d default), skip not-yet-durable.
-- **Wait for approval.**
-- Apply (promote, archive, refresh the `MEMORY.md` index).
+Do everything `/memory-dream` does — read `~/.claude/skills/memory-dream/SKILL.md` and follow it.
 
 ## Phase 2 — Durable sweep
 
