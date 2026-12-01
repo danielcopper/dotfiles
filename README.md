@@ -489,7 +489,9 @@ by that run. Which files of the package git tracks is set in the root
   `↑` and `↓` to the upstream (`↑- ↓-` without one), then `●` staged, `▲`
   modified and `?` untracked files. It asks `git` in the pane's folder, on
   the pane's machine, when the focus moves to another folder and every 10 s,
-  and nothing while the window is not seen. That folder may be a repo you do
+  and nothing while the window is not seen. Outside a repo it shows no git;
+  git that fails there otherwise shows none either and is said once on the
+  console for that folder. That folder may be a repo you do
   not trust. Every git call runs as `git --no-optional-locks
   --no-lazy-fetch -c core.fsmonitor=false -c core.untrackedCache=false -c
   safe.bareRepository=explicit …`: it takes no optional lock, fetches no

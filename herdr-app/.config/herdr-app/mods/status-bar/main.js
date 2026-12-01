@@ -225,13 +225,14 @@ function lookAtGit(view, cx, key) {
 }
 
 const git = (args, opts) => exec("git", [...READ, ...args], opts);
+const gitFailed = (name, r) => new Error(r.stderr.trim().split("\n")[0] || `git ${name} failed with ${r.code}`);
 
 const noChanges = () => ({ branch: true, upstream: false, ahead: 0, behind: 0, staged: 0, modified: 0, untracked: 0, unread: null, state: null });
 
 // Read as claude/.claude/statusline.sh reads it, so both name the same.
 async function readStatus(on, cwd) {
   const status = await git(["status", "--porcelain=v2", "--branch", "--ignore-submodules=dirty"], { cwd, on });
-  if (status.code !== 0) return null;
+  if (status.code !== 0) throw gitFailed("status", status);
   const g = noChanges();
   for (const line of status.stdout.split("\n")) {
     const f = line.split(" ");
@@ -249,8 +250,9 @@ async function readStatus(on, cwd) {
 // The branch and how far it is from its upstream, without a look at the files.
 async function readBranch(on, cwd) {
   const head = await git(["symbolic-ref", "-q", "HEAD"], { cwd, on });
+  if (head.code !== 0 && head.code !== 1) throw gitFailed("symbolic-ref", head);
   const g = { ...noChanges(), branch: head.code === 0 };
-  if (!g.branch) return head.code === 1 ? g : null;
+  if (!g.branch) return g;
   const ref = await git(["for-each-ref", "--format=%(upstream)", head.stdout.trim()], { cwd, on });
   const upstream = ref.code === 0 ? ref.stdout.trim() : "";
   if (!upstream) return g;
@@ -261,10 +263,11 @@ async function readBranch(on, cwd) {
 }
 
 async function readGit(on, cwd) {
-  const [kept, dir] = await Promise.all([repoFilter(cwd, on), git(["rev-parse", "--absolute-git-dir"], { cwd, on })]);
-  if (dir.code !== 0) return null;
+  // git's messages follow the locale; LC_ALL=C keeps "not a git repository" English.
+  const [kept, dir] = await Promise.all([repoFilter(cwd, on), exec("env", ["LC_ALL=C", "git", ...READ, "rev-parse", "--absolute-git-dir"], { cwd, on })]);
+  if (dir.code === 128 && dir.stderr.includes("not a git repository")) return null;
+  if (dir.code !== 0) throw gitFailed("rev-parse", dir);
   const g = await (kept ? readBranch : readStatus)(on, cwd);
-  if (!g) return null;
   g.unread = kept;
   g.state = await gitState(dir.stdout.trim(), on);
   return g;

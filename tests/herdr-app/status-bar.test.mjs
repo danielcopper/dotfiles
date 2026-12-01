@@ -101,7 +101,7 @@ function fakeHost() {
     exec: async (cmd, args, opts) => {
       host.execs.push([cmd, args, opts ?? null]);
       if (cmd === "claude") return host.auth;
-      return host.git[args[HARDENED.length]];
+      return host.git[(cmd === "env" ? args.slice(2) : args)[HARDENED.length]];
     },
     readTextFile: async (path, opts) => {
       host.reads.push([path, opts?.on ?? null]);
@@ -225,8 +225,9 @@ const drawn = (el) => (typeof el === "string" ? el : {
 // git as the status bar runs it, its hardening taken off and checked.
 const HARDENED = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];
 const gitAsks = (host) => host.execs.filter(([cmd]) => cmd !== "claude").map(([cmd, args, opts]) => {
-  assert.deepEqual([cmd, ...args.slice(0, HARDENED.length)], ["git", ...HARDENED], "every git call: no fsmonitor, no untracked cache, no optional locks, no lazy fetch, no bare repo it was not pointed at");
-  return ["git", args.slice(HARDENED.length), opts];
+  const argv = cmd === "env" && args[0] === "LC_ALL=C" ? args.slice(1) : [cmd, ...args];
+  assert.deepEqual(argv.slice(0, HARDENED.length + 1), ["git", ...HARDENED], "every git call: no fsmonitor, no untracked cache, no optional locks, no lazy fetch, no bare repo it was not pointed at");
+  return ["git", argv.slice(HARDENED.length + 1), opts];
 });
 const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filter\\..*\\.(clean|smudge|process)$"];
 
@@ -360,9 +361,9 @@ test("UI: after herdr's branch the focused pane's git: ahead and behind, staged,
   assert.ok(texts(bar.kids[at - 1]).includes("main") && texts(bar.kids[at + 1]).some((x) => x.includes("agent")), "between the branch and the agents");
   assert.deepEqual(host.execs.filter(([cmd]) => cmd !== "claude").map(([cmd, args]) => [cmd, ...args]), [
     ["git", ...HARDENED, ...FILTERS],
-    ["git", ...HARDENED, "rev-parse", "--absolute-git-dir"],
+    ["env", "LC_ALL=C", "git", ...HARDENED, "rev-parse", "--absolute-git-dir"],
     ["git", ...HARDENED, "status", "--porcelain=v2", "--branch", "--ignore-submodules=dirty"],
-  ], "git with its config overrides, nothing else is run");
+  ], "git with its config overrides, rev-parse in the C locale, nothing else is run");
   assert.deepEqual(gitAsks(host), [
     ["git", FILTERS, { cwd: "/home/u/dotfiles", on: null }],
     ["git", ["rev-parse", "--absolute-git-dir"], { cwd: "/home/u/dotfiles", on: null }],
@@ -394,12 +395,40 @@ test("UI: git's state comes first in the blocked colour, as the statusline names
     assert.deepEqual(git.kids.map((k) => texts(k)[0]), want, JSON.stringify(files));
     assert.equal(git.kids[0].with.text_color[0], want[0].startsWith("↑") ? "#done" : "#blocked");
   }
-  const host = fakeHost();
-  host.git.status = { code: 128, stdout: "", stderr: "fatal: not a git repository" };
-  host.git["rev-parse"] = { code: 128, stdout: "", stderr: "fatal: not a git repository" };
-  const { render } = await statusBar({ host });
-  await render();
-  assert.equal(byId(await render(), "git"), null);
+  const warned = await consoleWarnings(async () => {
+    const host = fakeHost();
+    host.git.status = { code: 128, stdout: "", stderr: "fatal: not a git repository" };
+    host.git["rev-parse"] = { code: 128, stdout: "", stderr: "fatal: not a git repository (or any of the parent directories): .git" };
+    const { render } = await statusBar({ host });
+    await render();
+    assert.equal(byId(await render(), "git"), null);
+  });
+  assert.deepEqual(warned, [], "no repo is no failure");
+});
+
+test("UI: git that fails in a folder git can read, or in a repo, shows no git part and is said on the console once for that folder", async () => {
+  const FILTER = { code: 0, stdout: "local\tfilter.x.clean cat\n", stderr: "" };
+  for (const [name, more, files, said] of [
+    ["status fails in a repo", { status: { code: 128, stdout: "", stderr: "fatal: index file corrupt\nmore" } }, {}, "fatal: index file corrupt"],
+    ["status fails without a word", { status: { code: 2, stdout: "", stderr: "" } }, {}, "git status failed with 2"],
+    ["rev-parse refuses the folder", { "rev-parse": { code: 128, stdout: "", stderr: "fatal: cannot use bare repository '/home/u/dotfiles/x'" } }, {}, "fatal: cannot use bare repository '/home/u/dotfiles/x'"],
+    ["a git that knows no --no-lazy-fetch", { "rev-parse": { code: 129, stdout: "", stderr: "unknown option: --no-lazy-fetch" } }, {}, "unknown option: --no-lazy-fetch"],
+    ["symbolic-ref fails while merging, filtered", { config: FILTER, "symbolic-ref": { code: 128, stdout: "", stderr: "fatal: ref HEAD is not a symbolic ref" } }, { "/home/u/dotfiles/.git/MERGE_HEAD": "abc\n" }, "fatal: ref HEAD is not a symbolic ref"],
+  ]) {
+    const warned = await consoleWarnings(async () => {
+      const host = fakeHost();
+      Object.assign(host.git, more);
+      Object.assign(host.files, files);
+      const { cx, render } = await statusBar({ host });
+      await render();
+      assert.equal(byId(await render(), "git"), null, name);
+      await withClock(NOW + 10, async () => {
+        cx.timers.find((t) => t.ms === 10000).fn(cx);
+        await settle();
+      });
+    });
+    assert.deepEqual(warned, [`status-bar: git in /home/u/dotfiles failed: ${said}`], name);
+  }
 });
 
 test("UI: a repo whose own config names a filter command gets no git status, which would run it: no file counts, ●? in their place, and the git state and how far the branch is from its upstream, from symbolic-ref, for-each-ref and rev-list; the system's and the user's filters count as none, a config git cannot read as one", async () => {
@@ -500,7 +529,7 @@ test("UI: git that cannot be run drops the git part it showed, said on the conso
     await render();
     assert.notEqual(byId(await render(), "git"), null);
     const exec = host.exec;
-    host.exec = async (cmd, args, opts) => (cmd === "git" ? Promise.reject(new Error("spawn git ENOENT")) : exec(cmd, args, opts));
+    host.exec = async (cmd, args, opts) => (cmd === "git" || cmd === "env" ? Promise.reject(new Error("spawn git ENOENT")) : exec(cmd, args, opts));
     const timer = cx.timers.find((t) => t.ms === 10000);
     for (const at of [NOW + 10, NOW + 20]) {
       await withClock(at, async () => {
