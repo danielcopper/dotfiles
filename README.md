@@ -12,7 +12,7 @@ cd ~/dotfiles
 
 Where `<class>` is one of `arch`, `debian`, `steamdeck`, `wsl-arch`. A `debian` host clones over HTTPS and has steps of its own ("Debian server" below).
 
-The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-board-test`, `herdr-leader-test`, `memex-sync-test`, `install-dotfiles-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
+The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-leader-test`, `memex-sync-test`, `install-dotfiles-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
 
 `bootstrap.sh` is the only command needed — same call on a fresh machine and after pulling changes. The whole pipeline is idempotent: pacman runs with `--needed`, apt leaves installed packages alone unless a newer version is available, brew skips already-installed packages and `upgrade`s new versions, flatpak's `--noninteractive` is a no-op on installed apps, and stow re-links while moving what is in the way of a package file into a timestamped backup under `~/.dotfiles-pre-stow.<ts>/`, as below.
 
@@ -228,9 +228,9 @@ is for a tmux in the focused terminal, see below),
 `Tab`: a pane, or the board while the personal layout shows it),
 `mods/file-popup/` (a popup with the files of the focused pane's repo or
 folder, or with the repo's changed files, that opens the picked one in nvim
-in a new pane on the right), `mods/board-button/` (a button at the start
-of the tab row that shows the board, as the leader's `b` does, see below),
-`mods/board-tabs/` (the tab bar, a copy of herdr's, see below) and
+in a new pane on the right), `mods/tab-bar/` (the tab bar, a copy of
+herdr's with a row of buttons after the tabs, the board's among them, see
+below) and
 `mods/claude-resume/` (v0.3.0 of
 [aolmosj/herdr-claude-resume](https://github.com/aolmosj/herdr-claude-resume),
 Apache-2.0, unchanged: after a reboot or core restart, herdr gives each
@@ -238,9 +238,9 @@ terminal a bare shell, and this types `cd '<folder>' && claude --resume <id>`
 into each local terminal that lost a Claude session and sits idle at its
 shell; a Claude that never reports to herdr's Agents list gets a warning
 toast), the layout `layouts/personal.json` (herdr's `main`, cloned, plus
-empty blocks that keep focus-history and claude-resume running, the board
-button's block left of the tab bar, the tab bar's block on `board-tabs` in
-place of herdr's `tabs`, and the work area as a stack of
+empty blocks that keep focus-history and claude-resume running, the tab
+bar's block on `tab-bar` in place of herdr's `tabs`, and the work area as a
+stack of
 the shown tab and the board; its right panel has no maximum width)
 and the themes: `themes/copper-light.json` and `themes/copper-dark.json`,
 which `settings.json` picks by the system's light or dark mode, plus
@@ -248,7 +248,7 @@ which `settings.json` picks by the system's light or dark mode, plus
 copper-design release `v0.4.0` (`ports/herdr/`); on a new release, copy both
 files from its tag and update the tag here.
 Everything else in `~/.config/herdr-app` is herdr's own, except the board's
-mod and its settings (below). `stow-packages.sh`
+mod and its settings (below) and the tab bar's settings (below). `stow-packages.sh`
 stows the package without folding (the reason is in its comment on
 `no_folding_pkgs`), so relink it
 with `mise run dotfiles-relink herdr-app` rather than a bare `stow -R
@@ -295,14 +295,14 @@ by that run. Which files of the package git tracks is set in the root
   stow's link, but refuses a module that `main.js` imports when that module
   is a link out of the mod folder, which every stowed file is, as it refuses
   one from another mod's folder. So `mods/file-popup/` keeps its listers in
-  `main.js` rather than in a `./list.js`, and `mods/board-button/` keeps its
+  `main.js` rather than in a `./list.js`, and `mods/tab-bar/` keeps its
   own marked copies of the leader's board layer block and board toggle; the
   board's `src/ui/layer.js` (in herdr-lasso, below) holds the layer block's
-  code too, `mods/focus-history/` the part of it that finds the layer and a
-  copy of the leader's place block (the place the focus is in, for `Tab`),
-  and `mods/board-tabs/` that part too. An icon is no module:
-  `mods/board-button/board.svg` draws through its link.
-- **The tab bar (`mods/board-tabs/`) is a copy of herdr's tabs mod.**
+  code too, and `mods/focus-history/` the part of it that finds the layer
+  and a copy of the leader's place block (the place the focus is in, for
+  `Tab`). An icon is no module: `mods/tab-bar/board.svg` draws through its
+  link.
+- **The tab bar (`mods/tab-bar/`) is a copy of herdr's tabs mod.**
   herdr's marks the shown tab as shown also while the board layer shows the
   board in its place, and no setting changes that; its shipped mods are
   read-only, written anew on every start. So the personal layout shows this
@@ -317,17 +317,59 @@ by that run. Which files of the package git tracks is set in the root
   ~/.config/herdr-app/mods/tabs/main.js` in the copy's folder shows herdr's
   change; copy herdr's file over `upstream/main.js`, set `cloned_from`'s
   version to herdr's, make the same change in `main.js` and run `mise run
-  herdr-board-test`, whose test lists the lines in which `main.js` differs
-  from `upstream/main.js` beside its two marked blocks, so it fails where a
-  board line no longer fits. The notice is gone at the next start.
+  herdr-tab-bar-test`, whose test lists the lines in which `main.js` differs
+  from `upstream/main.js` beside its four marked blocks, so it fails where
+  one of them no longer fits. The notice is gone at the next start.
+- **The tab bar's buttons follow its tabs.** Files and Changes (as far as
+  herdr's shared `workspace.panels` lists them), Board (below), one button
+  per installed mod whose `mod.json` declares one, and last `⋮`. Each shows
+  an icon and a label, and a count where shared `mod-badges` holds a number
+  above 0 for its id (`{ "files": 3 }`; 99+ above 99). A mod declares its
+  button as `"button": { "label": "PRs", "icon": "pr.svg", "order": 50,
+  "action": … }`: `icon` a file in its folder, `order` among the others
+  (Files 10, Changes 20, Board 30, a mod's default 100, then by label), and
+  `action` one of `"panel"` (shows or hides the block of the layout's
+  `panel-body` stack that shows the mod; without one a notice says so),
+  `"open"` (`mod.open`) or `{ "command": "tab.new", "args": { … } }`. A
+  declaration the bar cannot use is named in a notice and gets no button.
+  The mods are looked up at the bar's start, so a new mod's button shows
+  after a restart or a layout switch. A click runs a button on its
+  release; a press held 400 ms that moves 12 px is a drag instead, as it
+  is on the tabs, which then move with herdr's `tab.move`. A button dragged
+  onto another lands before or after it, by the half it is dropped on;
+  dropped on `⋮` it is hidden. A click on `⋮` lists the hidden buttons and
+  those the bar has no room for; a click there runs one, its pin brings it
+  back to the front. Board keeps switching on the press, so dragging it
+  shows or hides the board too.
+- **The tab bar's settings are this machine's alone.** They live in
+  `~/.config/herdr-app/tab-bar/settings.json`, outside the dotfiles, and
+  may be edited by hand: `{ "order": ["changes", "files"], "hidden":
+  ["lasso"], "buttons": { "files": { "label": "Dateien", "icon": "git" } }
+  }`. Buttons are named by id: `files`, `changes`, `lasso` for Board, and
+  a mod's folder name. `order` puts the buttons it names first, in its
+  order, the others after them as above; `buttons` gives a button another
+  label or icon. An icon is a path under `~/.config/herdr-app`
+  (`icons/claude.svg`, `mods/files/file.svg`; an SVG is drawn in the text
+  color, another picture in its own) or a bare name for one of herdr's
+  program icons in `icons/` (`git`). An icon that is not there gives way to
+  the one the mod declares, then to the button's default; an absolute path
+  or one with `..` counts as not there. A missing file means the defaults.
+  A file the bar cannot use (no JSON, an unknown key, a value of the wrong
+  type) is named in a notice at the start; the defaults hold until it is
+  fixed, and the bar never writes it. A drag or a pin writes the file: it
+  reads it again and makes its change over what it holds now, so a hand
+  edit made meanwhile stays, and tries once more if the file changes under
+  the write; what still fails is said in a notice. The bar writes it
+  indented by two spaces; a hand edit shows at the bar's next start or
+  write.
 - **herdr's `run` answers ok for a command it does not know,** so a mod
   that runs a misspelt one fails without a word. `mise run herdr-app-check`
   checks the commands this package's mods and `keys.json` use against the
   ones herdr documents, and the mods they open against the ones that exist;
   run it after changing a mod or a key. It needs python3, a herdr app that
   has started once, since herdr writes the files it reads into
-  `~/.config/herdr-app`, and lasso installed (below), since the board button
-  and the leader open its mod. The header of
+  `~/.config/herdr-app`, and lasso installed (below), since the tab bar's
+  Board button and the leader open its mod. The header of
   `tests/herdr-app/check-commands.py` says what it checks in detail; `mise
   run herdr-app-check --test` runs the check's own tests.
 - **tmux inside herdr keeps `ctrl-space` as its prefix.** `ctrl-space
@@ -368,13 +410,13 @@ by that run. Which files of the package git tracks is set in the root
   `~/.config/herdr-app/lasso/settings.json`, are this machine's alone and
   outside the dotfiles. In the personal layout the board is a layer of the
   work area, not a tab: a stack in the layout with the shown tab's content
-  and a board block whose props say `layer`. The board button left of the
-  tabs (a press of any mouse button) and the leader's `b` show the board in
+  and a board block whose props say `layer`. The tab bar's Board button (a
+  press of any mouse button) and the leader's `b` show the board in
   place of the tab's content and send it the board's focus command
   (`lasso.focus`); a second press of the button or `b` brings the tab's
   content back, with the keyboard. The button is highlighted while the board
   shows, and the tab bar then marks no tab as the shown one
-  (`mods/board-tabs/`, above). The leader's `Tab` counts the board as a
+  (`mods/tab-bar/`, above). The leader's `Tab` counts the board as a
   place, like a pane: from the board it brings the tab's content back with
   the place before the board, the pane under it too, and from there it shows
   the board again. The board layer is found by its shape, not by ids.
@@ -382,12 +424,13 @@ by that run. Which files of the package git tracks is set in the root
   except in the personal layout, where they say the layer is missing. What
   else brings the tab's content back (`Esc`, `Enter` to a session, a click
   outside the board, a focus elsewhere) is the board's own, in herdr-lasso's
-  README, "Showing the board". `mise run herdr-board-test` (without mise,
-  `node --test tests/herdr-app/board.test.mjs` from the repo) tests the
-  board button, the tab bar, their place in the personal layout, and that
-  the mods' copies of the layer's blocks match; where a herdr-lasso checkout
-  exists (`HERDR_LASSO_DIR`, by default `~/Repos/herdr-lasso`; a set one must
-  exist), it compares that checkout's layer block's code too. It needs node.
+  README, "Showing the board". `mise run herdr-tab-bar-test` (without mise,
+  `node --test tests/herdr-app/tab-bar.test.mjs` from the repo) tests the
+  tab bar with its buttons, settings and drags, its place in the personal
+  layout, and that the mods' copies of the layer's blocks match; where a
+  herdr-lasso checkout exists (`HERDR_LASSO_DIR`, by default
+  `~/Repos/herdr-lasso`; a set one must exist), it compares that checkout's
+  layer block's code too. It needs node.
 - **herdr writes `layouts/personal.json` itself.** `layout.set` saves the
   whole tree, in herdr's key order, through the link into this repo, so such
   a change shows up in `git diff`; clicks (sizes, shown or hidden, the child a
@@ -610,7 +653,7 @@ Without mise, run `tests/memex-sync/scenarios.sh` and
 
 Four runners are described beside what they check: `mise run
 memex-sync-test` under "memex sync", in its "Tests" part, and `mise run
-herdr-app-check`, `mise run herdr-board-test` and `mise run
+herdr-app-check`, `mise run herdr-tab-bar-test` and `mise run
 herdr-leader-test` under "herdr app".
 
 `mise run install-dotfiles-test` (without mise,
