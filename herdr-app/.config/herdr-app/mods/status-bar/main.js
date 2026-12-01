@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { spaces, agents, theme, run, window, keys, focused, terminals, exec, readTextFile, appHome, checking, notify, openOverlay, props, settings } from "herdr";
+import { spaces, agents, theme, run, window, keys, focused, terminals, exec, readTextFile, appHome, checking, notify, openOverlay, props, settings, shared, setShared } from "herdr";
 
 // ---- compare: the same in tab-bar/main.js, side-bar/main.js and status-bar/main.js ----
 // A copy of a herdr mod: herdr's file as it was (under upstream/) plus the
@@ -86,15 +86,15 @@ async function repoFilter(cwd, on) {
 // ---- end git ----
 
 // ---- bar: status-bar/main.js alone ----
-// After herdr's machine and branch the focused pane's git state; after its
-// agents, where the focused pane's terminal has usage labels, its model,
-// context and worktree; on the right the limits of its provider and +N for
-// the others. README, "herdr app", says what each shows.
+// README, "herdr app", says what the bar adds to herdr's.
 
 const BAR_SETTINGS = "status-bar/settings.json";
 export const STYLES = ["bars", "chips", "text"];
 const STYLE = "chips";
 const GIT_EVERY = 10000;
+const CHIP_W = 116;
+// The popup's padding, row, gap and columns; `account` is the room its account gets.
+const POPUP = { padX: 12, padY: 8, row: 28, gap: 8, icon: 16, name: 84, account: 200 };
 const PROVIDERS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", openrouter: "OpenRouter" };
 const ICONS = new Set(["claude", "codex", "antigravity"]);
 const providerName = (key) => PROVIDERS[key] ?? key;
@@ -104,14 +104,14 @@ const providerOrder = (a, b) => {
   return at(a) - at(b) || a.localeCompare(b);
 };
 
-// Module code is shared by every copy: the popup finds what the bar asked.
-const accounts = {};
+const ACCOUNTS = "status-bar.accounts";
 
 function startBar(view, cx) {
   view.style = STYLE;
   view.gitKey = null;
   view.gits = new Map();
   view.asking = new Set();
+  view.gitSaid = new Set();
   view.provider = null;
   view.minute = Math.floor(Date.now() / 60000);
   if (checking()) return;
@@ -125,16 +125,21 @@ function startBar(view, cx) {
   cx.timer.every(GIT_EVERY, (cx) => tick(view, cx));
 }
 
+let accountSaid = false;
+
 // Claude Code's documented `claude auth status` JSON; never its credential files.
 function askAccounts(cx) {
-  cx.spawn(async (cx) => {
+  cx.spawn(async () => {
+    let account = null;
     try {
       const status = JSON.parse((await exec("claude", ["auth", "status"], { timeout: 10000 })).stdout);
-      accounts.claude = status?.email || status?.authMethod || null;
-    } catch {
-      return;
+      account = status?.email || status?.authMethod || null;
+    } catch (e) {
+      if (!accountSaid) console.warn(`status-bar: claude auth status named no account: ${String(e?.message ?? e).split("\n")[0]}`);
+      accountSaid = true;
     }
-    cx.notify();
+    const known = shared(ACCOUNTS) ?? {};
+    if (known.claude !== account) setShared(ACCOUNTS, { ...known, claude: account });
   });
 }
 
@@ -202,11 +207,12 @@ function lookAtGit(view, cx, key) {
   cx.spawn(async (cx) => {
     const [on, cwd] = JSON.parse(key);
     const was = view.gits.get(key);
-    let info;
+    let info = null;
     try {
       info = await readGit(on, cwd);
-    } catch {
-      info = was?.info ?? null;
+    } catch (e) {
+      if (!view.gitSaid.has(key)) console.warn(`status-bar: git in ${cwd}${on ? ` on ${on}` : ""} failed: ${String(e?.message ?? e).split("\n")[0]}`);
+      view.gitSaid.add(key);
     }
     view.asking.delete(key);
     view.gits.set(key, { at: Date.now(), info });
@@ -311,9 +317,9 @@ function paneParts(t, use) {
 }
 
 // Limits are the account's: any of the provider's terminals may say them.
-function providersNow() {
+function providersNow(usage) {
   const by = new Map();
-  for (const use of usageByTerminal().values()) {
+  for (const use of usage.values()) {
     const p = by.get(use.provider) ?? { key: use.provider, at: -1, limits: [] };
     if (use.at > p.at) p.at = use.at;
     if (use.limits.length && (p.limitsAt === undefined || use.at > p.limitsAt)) {
@@ -345,9 +351,9 @@ function limitView(t, style, raw, now) {
   const fill = (h) => div().absolute().left(0).top(0).h(h).w(`${Math.min(100, lim.percent)}%`).bg(color);
   const id = `limit-${lim.id}`;
   if (style === "chips") {
-    return div().id(id).relative().flex_none().w(116).h(16).rounded(4).bg(t.raised).overflow_hidden()
+    return div().id(id).relative().flex_none().w(CHIP_W).h(16).rounded(4).bg(t.raised).overflow_hidden()
       .when(lim.percent !== null, (el) => el.child(fill(16).opacity(0.55)))
-      .child(monoText(h_flex().absolute().left(0).top(0).w(116).h(16).justify_center().items_center()).text_size(10.5).font_medium().text_color(t.foreground)
+      .child(monoText(h_flex().absolute().left(0).top(0).w(CHIP_W).h(16).justify_center().items_center()).text_size(10.5).font_medium().text_color(t.foreground)
         .child([lim.name, lim.kind === "amount" ? lim.amount : lim.left].filter(Boolean).join(" · ")));
   }
   return h_flex().id(id).flex_none().gap(6).items_center()
@@ -357,10 +363,12 @@ function limitView(t, style, raw, now) {
     .when(Boolean(lim.left), (el) => el.child(div().text_color(t.dim).child(lim.left)));
 }
 
-const LIMIT_W = { chips: 124, bars: 190, text: 120 };
+// A limit's width in the popup with the gap after it; bars and text as their
+// longest name and time need.
+const LIMIT_W = { chips: CHIP_W + POPUP.gap, bars: 190, text: 120 };
 
 function limitParts(view, t, use) {
-  const providers = providersNow();
+  const providers = providersNow(view.usageNow);
   if (use) view.provider = use.provider;
   if (!providers.has(view.provider)) view.provider = [...providers.values()].reduce((a, p) => (!a || p.at > a.at ? p : a), null)?.key ?? null;
   const shown = providers.get(view.provider);
@@ -374,7 +382,11 @@ function limitParts(view, t, use) {
     ...(others.length ? [monoText(div().id("providers-more").flex_none().h(16).px(6).rounded(4).bg(t.raised).border(1)
       .border_color(heat ? t.blocked : t.border).text_color(heat ? t.blocked : t.muted).flex().items_center())
       .tooltip("Every provider's limits")
-      .on_click(() => openOverlay({ mod: "status-bar", kind: "popup", width: 24 + 16 + 8 + 84 + 8 + most * LIMIT_W[view.style] + 200, height: 16 + rows * 28, props: { providers: true, style: view.style } }))
+      .on_click(() => openOverlay({
+        mod: "status-bar", kind: "popup", props: { providers: true, style: view.style },
+        width: 2 * POPUP.padX + POPUP.icon + POPUP.gap + POPUP.name + POPUP.gap + most * LIMIT_W[view.style] + POPUP.account,
+        height: 2 * POPUP.padY + rows * POPUP.row,
+      }))
       .child(`+${others.length}`)] : []),
   ];
 }
@@ -382,11 +394,12 @@ function limitParts(view, t, use) {
 function providersPopup(t) {
   const now = Math.floor(Date.now() / 1000);
   const style = STYLES.includes(props()?.style) ? props().style : STYLE;
-  const list = [...providersNow().values()].sort((a, b) => providerOrder(a.key, b.key));
-  return v_flex().px(12).py(8).bg(t.popover).text_size(11.8).text_color(t.muted)
-    .children(list.map((p) => h_flex().id(`provider-${p.key}`).h(28).gap(8).items_center()
-      .child(ICONS.has(p.key) ? image(`icons/${p.key}.svg`).w(16).h(16).flex_none() : providerGlyph(t, p.key, 16))
-      .child(div().w(84).flex_none().truncate().text_color(t.foreground).child(providerName(p.key)))
+  const list = [...providersNow(usageByTerminal()).values()].sort((a, b) => providerOrder(a.key, b.key));
+  const accounts = shared(ACCOUNTS) ?? {};
+  return v_flex().px(POPUP.padX).py(POPUP.padY).bg(t.popover).text_size(11.8).text_color(t.muted)
+    .children(list.map((p) => h_flex().id(`provider-${p.key}`).h(POPUP.row).gap(POPUP.gap).items_center()
+      .child(ICONS.has(p.key) ? image(`icons/${p.key}.svg`).w(POPUP.icon).h(POPUP.icon).flex_none() : providerGlyph(t, p.key, POPUP.icon))
+      .child(div().w(POPUP.name).flex_none().truncate().text_color(t.foreground).child(providerName(p.key)))
       .when(p.limits.length === 0, (el) => el.child(div().text_color(t.dim).child("no limits reported")))
       .children(p.limits.map((lim) => limitView(t, style, lim, now)))
       .when(Boolean(accounts[p.key]), (el) => el.child(div().min_w(0).truncate().text_color(t.dim).child(accounts[p.key])))));
@@ -412,7 +425,8 @@ export default class WorkspaceStatus extends View {
   render(cx) {
     const t = theme();
     if (props()?.providers) return providersPopup(t);
-    const use = usageByTerminal().get(focused()?.terminal) ?? null;
+    this.usageNow = usageByTerminal();
+    const use = this.usageNow.get(focused()?.terminal) ?? null;
     seeGit(this, cx);
     const space = spaces().find(s => s.active);
     const list = agents();

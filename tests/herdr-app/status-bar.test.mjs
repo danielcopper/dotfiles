@@ -118,6 +118,12 @@ function fakeHost() {
     openOverlay: (spec) => (host.overlays.push(spec), `overlay-${host.overlays.length}`),
     propsValue: {},
     props: () => host.propsValue,
+    sharedValues: {},
+    shared: (key) => host.sharedValues[key] ?? null,
+    setShared: (key, value) => {
+      host.sharedValues[key] = value;
+      return null;
+    },
     settingsValue: { font_family: "Mono" },
     settings: () => host.settingsValue,
     div: () => element("div"),
@@ -146,6 +152,19 @@ function fakeCx() {
       after: (ms, fn) => (cx.timers.push({ ms, fn, once: true }), { cancel() {} }),
     },
   });
+}
+
+// What the status bar says on the console while `fn` runs.
+async function consoleWarnings(fn) {
+  const warned = [];
+  const warn = console.warn;
+  console.warn = (...args) => warned.push(args.join(" "));
+  try {
+    await fn();
+  } finally {
+    console.warn = warn;
+  }
+  return warned;
 }
 
 let imports = 0;
@@ -223,7 +242,7 @@ const STATUS_LINES = [
   ["-", "import { spaces, agents, theme, run, window, keys } from \"herdr\";"],
   ["+", "import { View, div, svg, image } from \"gpui-kit\";"],
   ["+", "import { h_flex, v_flex } from \"gpui-base\";"],
-  ["+", "import { spaces, agents, theme, run, window, keys, focused, terminals, exec, readTextFile, appHome, checking, notify, openOverlay, props, settings } from \"herdr\";"],
+  ["+", "import { spaces, agents, theme, run, window, keys, focused, terminals, exec, readTextFile, appHome, checking, notify, openOverlay, props, settings, shared, setShared } from \"herdr\";"],
   ["+", "  init(_props, cx) {"],
   ["+", "    startBar(this, cx);"],
   ["+", "  }"],
@@ -231,7 +250,8 @@ const STATUS_LINES = [
   ["-", "  render() {"],
   ["+", "  render(cx) {"],
   ["+", "    if (props()?.providers) return providersPopup(t);"],
-  ["+", "    const use = usageByTerminal().get(focused()?.terminal) ?? null;"],
+  ["+", "    this.usageNow = usageByTerminal();"],
+  ["+", "    const use = this.usageNow.get(focused()?.terminal) ?? null;"],
   ["+", "    seeGit(this, cx);"],
   ["+", "      .children(gitParts(this, t))"],
   ["+", "      .children(paneParts(t, use))"],
@@ -445,6 +465,34 @@ test("UI: git is asked again when the focus moves to another folder and every 10
   assert.equal(gitAsks(host).at(-1)[2].cwd, "/home/u/notes");
 });
 
+test("UI: git that cannot be run drops the git part it showed, said on the console once for that folder", async () => {
+  const warned = await consoleWarnings(async () => {
+    const { host, cx, render } = await statusBar();
+    await render();
+    assert.notEqual(byId(await render(), "git"), null);
+    const exec = host.exec;
+    host.exec = async (cmd, args, opts) => (cmd === "git" ? Promise.reject(new Error("spawn git ENOENT")) : exec(cmd, args, opts));
+    const timer = cx.timers.find((t) => t.ms === 10000);
+    for (const at of [NOW + 10, NOW + 20]) {
+      await withClock(at, async () => {
+        timer.fn(cx);
+        await settle();
+      });
+    }
+    assert.equal(byId(await render(), "git"), null);
+  });
+  assert.deepEqual(warned, ["status-bar: git in /home/u/dotfiles failed: spawn git ENOENT"]);
+});
+
+test("UI: a render reads the terminals once for their usage labels", async () => {
+  const { host, render } = await statusBar();
+  const list = host.terminals;
+  let asked = 0;
+  host.terminals = () => (asked++, list());
+  await render();
+  assert.equal(asked, 1);
+});
+
 test("UI: a git answer that changes nothing renders nothing; one that changes what shows renders once", async () => {
   const { host, cx, render } = await statusBar();
   await render();
@@ -613,6 +661,37 @@ test("UI: a click on +N opens the status bar's popup, which lists every provider
   assert.equal(popupHost.notes.length, 0);
 });
 
+test("UI: the popup is as wide as its rows draw: padding, logo, name, the most limits a provider has, each with its gap, and room for the account; as high as its rows", async () => {
+  const { host, render, mod } = await statusBar();
+  clickOf(byId(await render(), "providers-more"))({}, fakeCx());
+  const spec = host.overlays.at(-1);
+  const popupHost = fakeHost();
+  popupHost.propsValue = spec.props;
+  const list = await (await statusBar({ host: popupHost, mod })).render();
+  const row = byId(list, "provider-claude");
+  const [logo, name] = row.kids;
+  const chipW = byId(row, "limit-five_hour").with.w[0], gap = row.with.gap[0];
+  assert.equal(spec.width, 2 * list.with.px[0] + logo.with.w[0] + gap + name.with.w[0] + gap + 2 * (chipW + gap) + 200);
+  assert.equal(spec.height, 2 * list.with.py[0] + list.kids.length * row.with.h[0]);
+});
+
+test("UI: the account is shared as status-bar.accounts, where the popup reads it; an ask that fails after one that worked clears it, said on the console once a start", async () => {
+  const warned = await consoleWarnings(async () => {
+    const { host, mod } = await statusBar();
+    assert.deepEqual(host.sharedValues["status-bar.accounts"], { claude: "someone@example.com" });
+    host.sharedValues["status-bar.accounts"] = { claude: "someone@example.com", codex: "kept@example.com" };
+    host.auth = { code: 1, stdout: "", stderr: "claude: not logged in" };
+    host.propsValue = { providers: true, style: "chips" };
+    const popup = await statusBar({ host, mod });
+    assert.deepEqual(host.sharedValues["status-bar.accounts"], { claude: null, codex: "kept@example.com" });
+    assert.equal(idOf(byId(await popup.render(), "provider-claude").kids.at(-1)), "limit-seven_day", "no account shown");
+    assert.equal(texts(byId(await popup.render(), "provider-codex").kids.at(-1))[0], "kept@example.com", "another provider's account from the shared value");
+    await statusBar({ host, mod });
+  });
+  assert.deepEqual(warned.length, 1, warned.join("\n"));
+  assert.ok(warned[0].startsWith("status-bar: claude auth status named no account: "), warned[0]);
+});
+
 test("UI: the account: claude auth status at the start and when the popup opens, never on a render or a timer; authMethod where the JSON names no account; nothing where it gives no JSON; no credential file read", async () => {
   const { host, cx, render, mod } = await statusBar();
   await render();
@@ -628,8 +707,12 @@ test("UI: the account: claude auth status at the start and when the popup opens,
     const popupHost = fakeHost();
     popupHost.auth = { code: 1, stdout, stderr: "" };
     popupHost.propsValue = { providers: true, style: "text" };
-    const popup = await statusBar({ host: popupHost });
-    const last = byId(await popup.render(), "provider-claude").kids.at(-1);
+    let last;
+    const warned = await consoleWarnings(async () => {
+      const popup = await statusBar({ host: popupHost });
+      last = byId(await popup.render(), "provider-claude").kids.at(-1);
+    });
+    assert.equal(warned.length, want === null ? 1 : 0, `${stdout}: ${warned}`);
     if (want === null) assert.equal(idOf(last), "limit-seven_day", `${stdout}: no account`);
     else assert.deepEqual(texts(last), [want], stdout);
   }
