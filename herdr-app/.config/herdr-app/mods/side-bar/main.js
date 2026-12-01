@@ -252,8 +252,7 @@ function withTabs(view, r, t, row) {
 // ---- agents: side-bar/main.js alone ----
 // herdr's agents mod (upstream/agents.js), changed: its lines
 // side-bar.test.mjs lists as AGENTS_LINES. Like the spaces mod, herdr's,
-// Apache-2.0 (LICENSE). At the bottom of the side bar, folded to one header
-// with its counts; README, "herdr app".
+// Apache-2.0 (LICENSE).
 
 // To the rail (on macOS wide enough for the traffic lights), or back to the width it had.
 function toggleSidebar() {
@@ -886,7 +885,6 @@ function parseFigureSettings(text) {
   return { value: v, problem: null };
 }
 
-// Module code runs once per source version, shared by every copy.
 let settingsSaid = false;
 
 async function readRotation() {
