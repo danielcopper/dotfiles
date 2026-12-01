@@ -62,13 +62,9 @@ session_worktree() {
     [ -d "$path" ] && printf '%s' "$branch"
 }
 
-# Whether the session runs in a worktree: Claude Code's workspace.git_worktree
-# when it sends one, else the absolute git dir ($1) under .git/worktrees/, the
-# layout of every git-managed worktree. Comparing --git-dir with
-# --git-common-dir is unreliable: through a symlinked cwd one side comes back
-# absolute and the other relative.
+# Not --git-dir against --git-common-dir: the --absolute-git-dir both callers already ask for answers it.
 in_worktree() {
-    [ -n "$JSON_WORKTREE" ] || [[ "$1" == */.git/worktrees/* ]]
+    [ -n "$JSON_WORKTREE" ] || { [[ ${1%/*} == */worktrees ]] && [ -f "$1/commondir" ]; }
 }
 
 ##### In a herdr terminal: labels, no line ####################################

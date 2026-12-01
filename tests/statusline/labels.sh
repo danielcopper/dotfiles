@@ -23,16 +23,18 @@
 #   l9  with STATUSLINE_DEBUG set, one log line per run: jq's exit code, how
 #       many labels changed and `hc label`'s exit code (- when not run)
 #   l10 a session that made a worktree but runs in a worktree, as Claude
-#       Code's workspace.git_worktree or git's dir under .git/worktrees/ says:
-#       no usage.worktree, as the line shows no worktree chip there
+#       Code's workspace.git_worktree or git's dir says (a checkout's, a bare
+#       repo's or a .bare folder's linked worktree): no usage.worktree, as the
+#       line shows no worktree chip there
 #   l11 a context percent jq cannot use, in a session that made a worktree:
 #       the worktree's label is still written, the percent's left out
 #   l12 outside herdr, a session that made a worktree with a model named with
 #       its context size: the line shows the worktree's branch after → and
 #       the model without " (1M context)"
 #   l13 outside herdr, that session in a worktree, as Claude Code's
-#       workspace.git_worktree or git's dir under .git/worktrees/ says: no
-#       worktree chip; in the main checkout it shows
+#       workspace.git_worktree or git's dir says (a checkout's or a bare
+#       repo's linked worktree): no worktree chip; in the main checkout it
+#       shows
 # Every case also checks that nothing reaches stderr, which would land in the
 # status line. The script runs as a copy whose git cache and debug log sit in
 # the temporary directory instead of /tmp.
@@ -264,9 +266,32 @@ l10_in_a_worktree() {
   status "$input"
   check "in a linked worktree: no usage.worktree (calls: $(calls))" eq "$(grep -c 'usage.worktree' "$ROOT/calls")" 0
   quiet
+  bare_worktrees
+  local wt
+  for wt in "$ROOT/bare-linked" "$ROOT/project/main"; do
+    input=$(jq -c --arg dir "$wt" '.workspace.current_dir = $dir' <<<"$FULL")
+    status "$input"
+    check "in $wt: no usage.worktree (calls: $(calls))" eq "$(grep -c 'usage.worktree' "$ROOT/calls")" 0
+    quiet
+  done
   status "$FULL"
   check "elsewhere: the session's worktree (calls: $(calls))" grep -q '|usage.worktree=feature/side-bar|' "$ROOT/calls"
-  rm -r "$ROOT/run/statusline-session-wt" "$main" "$ROOT/linked"
+  rm -rf "$ROOT/run/statusline-session-wt" "$main" "$ROOT/linked" "$ROOT/bare.git" "$ROOT/bare-linked" "$ROOT/project"
+}
+
+# bare_worktrees: a bare repo with a linked worktree at $ROOT/bare-linked,
+# and a project whose repo is its .bare folder, its worktree at
+# $ROOT/project/main.
+bare_worktrees() {
+  local src=$ROOT/bare-src
+  git init -q "$src"
+  git -C "$src" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+  git clone -q --bare "$src" "$ROOT/bare.git"
+  git -C "$ROOT/bare.git" worktree add -q "$ROOT/bare-linked" -b bare-linked 2>/dev/null
+  mkdir -p "$ROOT/project"
+  git clone -q --bare "$src" "$ROOT/project/.bare"
+  git -C "$ROOT/project/.bare" worktree add -q "$ROOT/project/main" -b project-main 2>/dev/null
+  rm -rf "$src"
 }
 
 l11_bad_percent_keeps_worktree() {
@@ -309,12 +334,17 @@ l13_outside_in_a_worktree() {
   OUTSIDE=1 status "$input"
   check "in a linked worktree: no worktree chip (got: $OUT)" eq "$(grep -c 'feature/side-bar' <<<"$OUT")" 0
   quiet
+  bare_worktrees
+  input=$(jq -c --arg dir "$ROOT/bare-linked" '.workspace.current_dir = $dir' <<<"$FULL")
+  OUTSIDE=1 status "$input"
+  check "in a bare repo's linked worktree: no worktree chip (got: $OUT)" eq "$(grep -c 'feature/side-bar' <<<"$OUT")" 0
+  quiet
   input=$(jq -c --arg dir "$main" '.workspace.current_dir = $dir' <<<"$FULL")
   rm -rf "$ROOT/cache"
   OUTSIDE=1 status "$input"
   check "in the main checkout, its git no longer cached: the worktree chip (got: $OUT)" grep -q 'feature/side-bar' <<<"$OUT"
   quiet
-  rm -rf "$ROOT/run/statusline-session-wt" "$main" "$ROOT/linked" "$ROOT/cache"
+  rm -rf "$ROOT/run/statusline-session-wt" "$main" "$ROOT/linked" "$ROOT/cache" "$ROOT/bare.git" "$ROOT/bare-linked" "$ROOT/project"
 }
 
 # in_cases <name>: the name is in CASES.
