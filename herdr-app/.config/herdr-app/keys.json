@@ -43,7 +43,6 @@
     "ctrl-shift-pageup": "space.prev",
     "alt-down": "agent.next",
     "alt-up": "agent.prev",
-    "ctrl-shift-a": "side-bar.jump_oldest_waiting",
     "ctrl-?": "app.help",
     "ctrl-shift-/": "app.help",
     "ctrl-shift-?": "app.help",

@@ -216,8 +216,7 @@ package carries the config that is mine: `keys.json` (the shipped defaults plus
 leader a second `ctrl-space`, and `Esc` while the leader's own bindings are
 missing: a failed bind, or `keys.json` reloaded while a leader is open; a
 `tab` entry there does not beat herdr's own Tab binding after the app starts,
-see below; and `ctrl-shift-a` for the side bar's jump to the agent that has
-waited longest, below), the mods `mods/leader/` (its `f`
+see below), the mods `mods/leader/` (its `f`
 opens a second level for files: `f f` and `f g`, the keys of nvim's
 `<leader>ff` and `<leader>fg`, open the file popup, `f e` and `f G` show the
 right panel on Files or Changes; `Z` switches that panel between its normal
@@ -411,8 +410,9 @@ by that run. Which files of the package git tracks is set in the root
   that need you (`!`), are done and work, dim at zero; a click unfolds the
   list, at most 240 px high with its own scroll, and nothing unfolds it by
   itself. It publishes its order for `agent.next` and `agent.prev`, folded
-  too. The palette's "Jump to the oldest waiting agent" and `ctrl-shift-a`
-  give the keyboard to the agent that has needed you longest. Both mods
+  too. The palette's "Side bar: jump to the oldest waiting agent" gives
+  the keyboard to the agent that has needed you longest; it works while
+  the side bar is shown, and no key is bound to it. Both mods
   are herdr's, Apache-2.0; `LICENSE` in the copy's folder is herdr's. Like
   the tab bar, the copy compares herdr's
   `~/.config/herdr-app/mods/spaces/main.js` with its `upstream/main.js` at

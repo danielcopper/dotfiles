@@ -3,6 +3,6 @@
   "title": "Side bar",
   "cloned_from": { "name": "spaces", "version": "0.1.18" },
   "palette": [
-    { "title": "Jump to the oldest waiting agent", "command": "side-bar.jump_oldest_waiting", "words": "agents blocked needs you waiting" }
+    { "title": "Side bar: jump to the oldest waiting agent", "command": "side-bar.jump_oldest_waiting", "words": "agents blocked needs you waiting" }
   ]
 }

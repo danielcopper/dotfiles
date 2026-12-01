@@ -684,13 +684,12 @@ test("UI: jump to the oldest waiting agent gives the keyboard to the agent that 
   }
 });
 
-test("the jump is in the palette and on ctrl-shift-a, as the side bar's own command", () => {
+test("the jump is in the palette as a side-bar action, the side bar's own command, and on no key", () => {
   const mod = JSON.parse(readFileSync(join(sideDir, "mod.json"), "utf8"));
-  assert.deepEqual(mod.palette, [{ title: "Jump to the oldest waiting agent", command: "side-bar.jump_oldest_waiting", words: "agents blocked needs you waiting" }]);
+  assert.deepEqual(mod.palette, [{ title: "Side bar: jump to the oldest waiting agent", command: "side-bar.jump_oldest_waiting", words: "agents blocked needs you waiting" }]);
   const keys = JSON.parse(readFileSync(join(appDir, "keys.json"), "utf8"));
-  assert.equal(keys.global["ctrl-shift-a"], "side-bar.jump_oldest_waiting");
-  const taken = Object.entries(keys).flatMap(([section, b]) => Object.keys(b).filter((k) => k === "ctrl-shift-a").map(() => section));
-  assert.deepEqual(taken, ["global"]);
+  const bound = Object.entries(keys).flatMap(([section, b]) => Object.entries(b).filter(([, action]) => String(action).startsWith("side-bar.")).map(([key]) => `${section}: ${key}`));
+  assert.deepEqual(bound, []);
 });
 
 test("UI: the sort button opens the side bar's own sort menu, a copy that starts nothing and draws the two sorts", async () => {
