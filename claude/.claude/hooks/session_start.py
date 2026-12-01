@@ -2,7 +2,7 @@
 """
 SessionStart Hook
 Triggered when a Claude Code session starts, resumes, or clears.
-Loads development context and announces session start.
+Loads development context.
 """
 
 import json
@@ -16,12 +16,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "utils"))
 from repo import main_repo_root  # noqa: E402
 
 def load_config():
-    """Load hook configuration."""
     try:
-        from config import is_hook_enabled, is_tts_enabled
-        return is_hook_enabled("session_start"), is_tts_enabled()
+        from config import is_hook_enabled
+        return is_hook_enabled("session_start")
     except ImportError:
-        return True, True
+        return True
 
 def log_session(data):
     """Log session start to JSONL file."""
@@ -88,42 +87,18 @@ def get_context_files():
 
     return "\n\n".join(context_parts) if context_parts else None
 
-def announce(message, tts_enabled):
-    """Announce message via TTS."""
-    if not tts_enabled:
-        return
-
-    try:
-        tts_script = Path.home() / ".claude" / "hooks" / "utils" / "tts" / "speak.py"
-        if tts_script.exists():
-            subprocess.run(
-                [sys.executable, str(tts_script), message],
-                timeout=15,
-                check=False,
-                capture_output=True
-            )
-    except Exception:
-        pass
-
 def main():
-    """Process session start hook."""
     try:
         data = json.load(sys.stdin)
-        enabled, tts_enabled = load_config()
 
-        if not enabled:
+        if not load_config():
             sys.exit(0)
 
-        source = data.get("source", "unknown")
-
-        # Log the session
         log_session(data)
 
-        # Build context if --load-context flag is passed
         if "--load-context" in sys.argv:
             context_parts = []
 
-            # Add git info
             branch, uncommitted = get_git_info()
             if branch:
                 git_info = f"Git branch: {branch}"
@@ -131,12 +106,10 @@ def main():
                     git_info += f" ({uncommitted} uncommitted files)"
                 context_parts.append(git_info)
 
-            # Add context files
             file_context = get_context_files()
             if file_context:
                 context_parts.append(file_context)
 
-            # Output additional context for Claude
             if context_parts:
                 print(json.dumps({
                     "hookSpecificOutput": {
@@ -144,19 +117,6 @@ def main():
                         "additionalContext": "\n\n".join(context_parts)
                     }
                 }))
-
-        # Announce if --announce flag is passed
-        if "--announce" in sys.argv:
-            cwd = Path(data.get("cwd", "")).name or "project"
-
-            if source == "new":
-                message = f"Starting new session in {cwd}"
-            elif source == "resume":
-                message = f"Resuming session in {cwd}"
-            else:
-                message = f"Session ready in {cwd}"
-
-            announce(message, tts_enabled)
 
         sys.exit(0)
 
