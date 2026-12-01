@@ -1,16 +1,8 @@
 #!/usr/bin/env bash
-# tmux-resurrect hooks for Claude Code panes and agent sidebars.
+# tmux-resurrect hooks for agent sidebars.
 #
-#   save <state-file>          @resurrect-hook-post-save-layout
 #   pre-restore                @resurrect-hook-pre-restore-all
 #   post-restore <state-file>  @resurrect-hook-post-restore-all
-#
-# Claude Code: a pane whose foreground process is `claude` and that carries
-# @claude_session_id (kept by the Claude SessionStart/SessionEnd hook) is
-# saved with the command `claude-resume <id>`; @resurrect-processes turns
-# that into `claude --resume <id>` on restore. A Claude pane without an id
-# keeps its plain saved command, which is not on the restore list, so it comes
-# back as a shell.
 #
 # Agent sidebars (tmux-agent-sidebar): their panes stay in the state file and
 # come back as shell panes in the saved layout. After the restore each of
@@ -30,39 +22,7 @@ tab=$'\t'
 . "$here/sidebar-log.sh"
 
 # State file columns of a `pane` line (tab-separated, see resurrect's save.sh):
-# 1 "pane", 2 session, 3 window index, 6 pane index, 8 ":" + directory (first
-# space escaped as "\ "), 10 pane command, 11 ":" + full command.
-#
-# The ids come from a second pane listing taken after resurrect wrote the
-# file. A window gets ids only if its panes in that listing (index, command,
-# directory, in order) are exactly the ones resurrect saved; otherwise panes
-# may have closed or moved in between, and its Claude panes keep their plain
-# command (a shell on restore beats a wrong conversation).
-save() {
-  local file="$1" live
-  live="$(tmux list-panes -a -F "#{session_name}${tab}#{window_index}${tab}#{pane_index}${tab}#{pane_current_command}${tab}#{pane_current_path}${tab}#{@claude_session_id}")" || return 0
-  awk -F '\t' -v OFS='\t' '
-    FILENAME == ARGV[1] {
-      w = $1 FS $2
-      dir = $5
-      i = index(dir, " ")
-      if (i) dir = substr(dir, 1, i - 1) "\\" substr(dir, i)
-      live[w] = live[w] "|" $3 ":" $4 ":" dir
-      if ($6 ~ /^[0-9A-Za-z-]+$/) id[w FS $3] = $6
-      next
-    }
-    FNR == 1 { pass++ }
-    pass == 1 {
-      if ($1 == "pane") saved[$2 FS $3] = saved[$2 FS $3] "|" $6 ":" $10 ":" substr($8, 2)
-      next
-    }
-    $1 == "pane" && $10 == "claude" && saved[$2 FS $3] == live[$2 FS $3] && (($2 FS $3 FS $6) in id) {
-      $11 = ":claude-resume " id[$2 FS $3 FS $6]
-    }
-    { print }
-  ' <(printf '%s\n' "$live") "$file" "$file" >"$file.tmp" && mv "$file.tmp" "$file"
-  rm -f "$file.tmp"
-}
+# 1 "pane", 2 session, 3 window index, 6 pane index, 10 pane command.
 
 pre_restore() {
   tmux set-option -g @resurrect_restore_running 1
@@ -115,7 +75,6 @@ post_restore() {
 }
 
 case "${1:-}" in
-  save) [ -f "${2:-}" ] && save "$2" ;;
   pre-restore) pre_restore ;;
   post-restore) post_restore "${2:-}" ;;
 esac
