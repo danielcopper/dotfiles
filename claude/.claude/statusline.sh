@@ -40,26 +40,19 @@ IFS=$'\1' read -r MODEL DIR PROJECT_DIR JSON_WORKTREE PCT MAX_TOKENS PCT_5H PCT_
 # with `</dev/tty`) fail or return the terminfo default of 80.
 #
 # So ask what draws the terminal; the first usable answer wins:
-#   herdr terminal ($HC_TERMINAL_ID): `hc get` reports its cols
-#   otherwise a tmux pane ($TMUX and $TMUX_PANE): tmux reports its width
+#   a tmux pane ($TMUX and $TMUX_PANE): tmux reports its width
 #   $COLUMNS, rarely exported to this subprocess
 #   140, a conservative default
-# A herdr terminal never asks tmux, not even when hc gives no answer:
-# herdr-core passes the TMUX and TMUX_PANE it was started with on to its
-# terminals. bash/.bashrc drops them in an interactive shell, but a Claude Code
-# started any other way (`hc run claude`, `bash -lc`) still carries them, and
-# they name another pane. Only one of the two probes runs. It gives up after
-# half a second and keeps its errors off stderr, so a hung or missing hc or tmux
-# delays the line by at most half a second and never prints into it.
+# A herdr terminal never gets here: there the script writes labels and prints
+# no line (below). The tmux probe gives up after half a second and keeps its
+# errors off stderr, so a hung or missing tmux delays the line by at most half
+# a second and never prints into it.
 #
-# term_width sets COLS and, for the debug log at the end, COLS_SRC: hc, tmux,
+# term_width sets COLS and, for the debug log at the end, COLS_SRC: tmux,
 # columns or default. It runs in this shell, not in $(…), so both stay set.
 term_width() {
     local num='^[1-9][0-9]*$' w=""
-    if [ -n "${HC_TERMINAL_ID:-}" ]; then
-        w=$(timeout 0.5 hc get "$HC_TERMINAL_ID" 2>/dev/null | jq -r '.cols // empty' 2>/dev/null)
-        COLS_SRC=hc
-    elif [ -n "${TMUX:-}" ] && [ -n "${TMUX_PANE:-}" ]; then
+    if [ -n "${TMUX:-}" ] && [ -n "${TMUX_PANE:-}" ]; then
         w=$(timeout 0.5 tmux display -p -t "$TMUX_PANE" '#{pane_width}' 2>/dev/null)
         COLS_SRC=tmux
     fi
@@ -73,7 +66,6 @@ term_width() {
     fi
     COLS=$w
 }
-term_width
 
 # Truncation caps used by the content-aware shrink loop further below. The
 # loop measures the rendered line's visible width and shrinks variants from
@@ -312,6 +304,57 @@ if [ "$IS_WORKTREE" = "0" ] && [ -n "$SESSION_ID" ] && [ -f "$SESSION_WT_FILE" ]
         WT_BRANCH="$SESSION_WT_BRANCH"
     fi
 fi
+
+##### In a herdr terminal: labels, no line ####################################
+# The terminal's usage.* labels carry what the line would show to herdr's
+# mods; README, "herdr app", holds the label contract. Only the labels whose
+# value changed are written, with usage.at, the time of the write: this runs
+# every 10 s and on every reply, and each write is saved and sent to every
+# herdr client. An empty value removes a label. Errors stay off stderr.
+usage_labels() {
+    local have changes
+    have=$(timeout 0.5 hc get "$HC_TERMINAL_ID" 2>/dev/null | jq -c '.labels // {}' 2>/dev/null)
+    [ -n "$have" ] || have='{}'
+    mapfile -t changes < <(printf '%s' "$input" | jq -r --argjson have "$have" --arg wt "$WT_BRANCH" '
+        def num: if . == null then "" else floor | tostring end;
+        (.context_window // {}) as $c
+        | ($c.current_usage // {}) as $u
+        | ([$u.input_tokens, $u.cache_creation_input_tokens, $u.cache_read_input_tokens] | map(. // 0) | add) as $sum
+        | (.rate_limits // {}) as $r
+        | ([["five_hour", "5h"], ["seven_day", "7d"]] | map(select($r[.[0]].used_percentage != null))) as $ids
+        | {
+            "usage.provider": "claude",
+            "usage.model": ((.model.display_name // "") | gsub(" \\([^)]*context\\)"; "")),
+            "usage.context.percent": ($c.used_percentage | num),
+            "usage.context.tokens": (if $sum > 0 then $sum
+                elif $c.used_percentage != null and $c.context_window_size != null
+                then $c.used_percentage * $c.context_window_size / 100 else null end | num),
+            "usage.context.size": ($c.context_window_size | num),
+            "usage.worktree": $wt,
+            "usage.limits": ($ids | map(.[0]) | join(","))
+          }
+          + ([$ids[] as [$id, $name] | {
+              "usage.limit.\($id).name": $name,
+              "usage.limit.\($id).kind": "percent",
+              "usage.limit.\($id).percent": ($r[$id].used_percentage | num),
+              "usage.limit.\($id).resets_at": ($r[$id].resets_at | num)
+            }] | add // {})
+        | . as $want
+        | ($have | keys | map(select(startswith("usage.limit.") and ($want[.] == null)))) as $gone
+        | ($want + ($gone | map({(.): ""}) | add // {}))
+        | to_entries[]
+        | select(.value != (($have[.key] // "") | tostring))
+        | "\(.key)=\(.value)"
+    ' 2>/dev/null)
+    [ ${#changes[@]} -gt 0 ] || return 0
+    timeout 1 hc label "$HC_TERMINAL_ID" "${changes[@]}" "usage.at=$(date +%s)" >/dev/null 2>&1
+}
+if [ -n "${HC_TERMINAL_ID:-}" ]; then
+    usage_labels
+    exit 0
+fi
+
+term_width
 
 ##### Build progress bars #####################################################
 # Width is label + 2 cells of padding. Labels vary with model and reset time.

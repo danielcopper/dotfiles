@@ -5,23 +5,18 @@
 # whose PATH holds only stand-ins for hc and tmux and the few tools the
 # function needs. d1 runs the whole script with the stand-ins ahead of the
 # real PATH. Either way neither a real herdr nor a real tmux server is asked.
-#   w1  in a herdr terminal hc's cols win over tmux and $COLUMNS; tmux is not
-#       asked
-#   w2  hc failing, printing no JSON, JSON without cols, or cols 0: $COLUMNS;
-#       tmux is not asked, the TMUX and TMUX_PANE a herdr terminal carries
-#       name another pane
-#   w3  hc hanging: given up within a second, $COLUMNS
-#   w4  hc missing: $COLUMNS
-#   w5  outside herdr hc is not asked; tmux is asked for this pane's width
+#   w1  hc is never asked, also with $HC_TERMINAL_ID set: in a herdr
+#       terminal the script prints no line (tests/statusline/labels.sh)
+#   w5  tmux is asked for this pane's width
 #   w6  tmux failing or printing no number: $COLUMNS
 #   w7  tmux hanging: given up within a second, $COLUMNS
 #   w8  TMUX_PANE without TMUX: tmux is not asked, $COLUMNS
 #   w8b TMUX without TMUX_PANE: tmux is not asked, $COLUMNS
 #   w9  nothing usable to ask and no usable $COLUMNS: 140
-#   d1  the whole script with STATUSLINE_DEBUG set logs the width and where
-#       it came from; it runs as a copy whose git cache and debug log sit in
+#   d1  the whole script outside herdr with STATUSLINE_DEBUG set logs the
+#       width and where it came from; it runs as a copy whose git cache and debug log sit in
 #       the temporary directory instead of /tmp
-#   a1  run again from a directory holding a file named w1_herdr_first, the
+#   a1  run again from a directory holding a file named w1_hc_not_asked, the
 #       suite takes that name for the case w1, not for the script
 # Every case also checks that nothing reaches stderr, which would land in the
 # status line. Before the cases, the script must define term_width once and
@@ -38,8 +33,7 @@
 # is removed at the end. Needs jq and timeout.
 set -uo pipefail
 
-CASES=(w1_herdr_first w2_hc_unusable w3_hc_hangs w4_hc_missing w5_tmux_pane w6_tmux_unusable
-  w7_tmux_hangs w8_pane_without_tmux w8b_tmux_without_pane w9_default d1_debug_log
+CASES=(w1_hc_not_asked w5_tmux_pane w6_tmux_unusable w7_tmux_hangs w8_pane_without_tmux w8b_tmux_without_pane w9_default d1_debug_log
   a1_width_case_beside_file)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
@@ -69,14 +63,7 @@ stand_ins() {
   cat >"$ROOT/bin/hc" <<EOF
 #!/bin/sh
 echo "hc \$*" >>"$ROOT/calls"
-case "\${HC_MODE:-ok}" in
-  ok) printf '{"address":"%s","cols":218,"rows":55,"state":"live"}\n' "\$2" ;;
-  fail) echo "hc: no such terminal" >&2; exit 1 ;;
-  text) echo "hc: server not running" ;;
-  nocols) echo '{"address":"t7","rows":55}' ;;
-  zero) echo '{"address":"t7","cols":0,"rows":55}' ;;
-  hang) exec sleep 10 ;;
-esac
+printf '{"address":"%s","cols":218,"rows":55,"state":"live"}\n' "\$2"
 EOF
   cat >"$ROOT/bin/tmux" <<EOF
 #!/bin/sh
@@ -123,35 +110,14 @@ width() {
 }
 quiet() { check "nothing on stderr (got: $ERR)" eq "$ERR" ""; }
 
-w1_herdr_first() {
+w1_hc_not_asked() {
   width "${HERDR[@]}" "${IN_TMUX[@]}" COLUMNS=70
-  check "hc's cols (got $OUT)" eq "$OUT" "218 hc"
-  check "hc asked about this terminal (calls: $(calls))" eq "$(calls)" "hc get t7"
+  check "tmux's width (got $OUT)" eq "$OUT" "90 tmux"
+  check "only tmux asked (calls: $(calls))" eq "$(calls)" "tmux display -p -t %5 #{pane_width}"
   quiet
-}
-
-w2_hc_unusable() {
-  local mode
-  for mode in fail text nocols zero; do
-    width HC_MODE=$mode "${HERDR[@]}" "${IN_TMUX[@]}" COLUMNS=70
-    check "hc $mode: \$COLUMNS (got $OUT)" eq "$OUT" "70 columns"
-    check "hc $mode: only hc asked (calls: $(calls))" eq "$(calls)" "hc get t7"
-    quiet
-  done
-}
-
-w3_hc_hangs() {
-  width HC_MODE=hang "${HERDR[@]}" "${IN_TMUX[@]}" COLUMNS=70
-  check "\$COLUMNS (got $OUT)" eq "$OUT" "70 columns"
-  check "within a second (took ${MS} ms)" test "$MS" -lt 1000
-  quiet
-}
-
-w4_hc_missing() {
-  rm "$ROOT/bin/hc"
-  width "${HERDR[@]}" "${IN_TMUX[@]}" COLUMNS=70
-  check "\$COLUMNS (got $OUT)" eq "$OUT" "70 columns"
-  check "tmux not asked (calls: $(calls))" eq "$(calls)" ""
+  width "${HERDR[@]}" COLUMNS=70
+  check "without tmux: \$COLUMNS (got $OUT)" eq "$OUT" "70 columns"
+  check "nothing asked (calls: $(calls))" eq "$(calls)" ""
   quiet
 }
 
@@ -199,10 +165,6 @@ w9_default() {
     check "COLUMNS='$columns': 140 (got $OUT)" eq "$OUT" "140 default"
     quiet
   done
-  width HC_MODE=fail "${HERDR[@]}" "${IN_TMUX[@]}"
-  check "hc failing in herdr: 140 (got $OUT)" eq "$OUT" "140 default"
-  check "hc failing in herdr: tmux not asked (calls: $(calls))" eq "$(calls)" "hc get t7"
-  quiet
   width TMUX_MODE=fail "${IN_TMUX[@]}"
   check "tmux failing: 140 (got $OUT)" eq "$OUT" "140 default"
   quiet
@@ -221,12 +183,12 @@ d1_debug_log() {
   printf '%s\n' "$script" >"$ROOT/statusline.sh"
   mkdir -p "$ROOT/dir"
   printf '{"model":{"display_name":"Opus"},"workspace":{"current_dir":"%s"},"session_id":"x"}' "$ROOT/dir" |
-    env -i PATH="$ROOT/bin:$PATH" HOME="$HOME" STATUSLINE_DEBUG=1 "${HERDR[@]}" "${IN_TMUX[@]}" \
+    env -i PATH="$ROOT/bin:$PATH" HOME="$HOME" STATUSLINE_DEBUG=1 "${IN_TMUX[@]}" \
       "$BASH_BIN" "$ROOT/statusline.sh" >/dev/null 2>"$ROOT/stderr"
   ERR=$(cat "$ROOT/stderr")
   quiet
   check "one log line (got: $(cat "$ROOT/debug.log" 2>/dev/null))" eq "$(wc -l <"$ROOT/debug.log" 2>/dev/null)" 1
-  check "names hc as the source" grep -q " | src=hc COLUMNS=unset COLS=218 " "$ROOT/debug.log"
+  check "names tmux as the source" grep -q " | src=tmux COLUMNS=unset COLS=90 " "$ROOT/debug.log"
 }
 
 # expect_case_beside_file <case> [arg ...]: this suite, run again from a
@@ -250,7 +212,7 @@ expect_case_beside_file() {
   check "$name beside a file of its name: exit 0 (got $rc)" eq "$rc" 0
   check "$name beside a file of its name: only its PASS line (got: $out)" eq "$out" "PASS $name"
 }
-a1_width_case_beside_file() { expect_case_beside_file w1_herdr_first; }
+a1_width_case_beside_file() { expect_case_beside_file w1_hc_not_asked; }
 
 # in_cases <name>: the name is in CASES.
 in_cases() {
