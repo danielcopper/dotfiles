@@ -307,8 +307,13 @@ by that run. Which files of the package git tracks is set in the root
   board in its place, and no setting changes that; its shipped mods are
   read-only, written anew on every start. So the personal layout shows this
   copy: herdr's `main.js` with a few lines that mark no tab while the board
-  shows, else the same, in a layout without a board layer too. Its icons
-  are herdr's own files in herdr's mod folders. `upstream/main.js` is the
+  shows and that let a tab move only after the drag threshold (below),
+  plus its marked blocks: `upstream` (the comparison with herdr's file),
+  `layer` and `board` (the board layer's) and `buttons`. Its tabs draw as
+  herdr's while the board does not show, in a layout without a board layer
+  too. The tabs' icons are herdr's own files in herdr's mod folders; the buttons'
+  own icons (`board.svg`, `mod.svg`, `pin.svg`) live in the copy's folder.
+  `upstream/main.js` is the
   herdr file it is based on, `cloned_from` in its `mod.json` that file's
   herdr version. At every start the copy compares herdr's current
   `~/.config/herdr-app/mods/tabs/main.js` with `upstream/main.js` and, when
@@ -319,49 +324,58 @@ by that run. Which files of the package git tracks is set in the root
   version to herdr's, make the same change in `main.js` and run `mise run
   herdr-tab-bar-test`, whose test lists the lines in which `main.js` differs
   from `upstream/main.js` beside its four marked blocks, so it fails where
-  one of them no longer fits. The notice is gone at the next start.
+  one of those lines no longer fits. The notice is gone at the next start.
 - **The tab bar's buttons follow its tabs.** Files and Changes (as far as
   herdr's shared `workspace.panels` lists them), Board (below), one button
   per installed mod whose `mod.json` declares one, and last `⋮`. Each shows
   an icon and a label, and a count where shared `mod-badges` holds a number
   above 0 for its id (`{ "files": 3 }`; 99+ above 99). A mod declares its
   button as `"button": { "label": "PRs", "icon": "pr.svg", "order": 50,
-  "action": … }`: `icon` a file in its folder, `order` among the others
-  (Files 10, Changes 20, Board 30, a mod's default 100, then by label), and
+  "action": … }`: `icon` a path relative to the mod's folder, `order` among
+  the others (Files 10, Changes 20, Board 30, a mod's default 100, then by
+  label), and
   `action` one of `"panel"` (shows or hides the block of the layout's
   `panel-body` stack that shows the mod; without one a notice says so),
   `"open"` (`mod.open`) or `{ "command": "tab.new", "args": { … } }`. A
-  declaration the bar cannot use is named in a notice and gets no button.
+  declaration the bar cannot use is named in a notice and gets no button,
+  and a mod whose folder is named like a built-in button's id (`files`,
+  `changes`, `lasso`) gets none: the built-in keeps the id.
   The mods are looked up at the bar's start, so a new mod's button shows
-  after a restart or a layout switch. A click runs a button on its
-  release; a press held 400 ms that moves 12 px is a drag instead, as it
-  is on the tabs, which then move with herdr's `tab.move`. A button dragged
-  onto another lands before or after it, by the half it is dropped on;
-  dropped on `⋮` it is hidden. A click on `⋮` lists the hidden buttons and
-  those the bar has no room for; a click there runs one, its pin brings it
-  back to the front. Board keeps switching on the press, so dragging it
-  shows or hides the board too.
+  after a restart or a layout switch; when they cannot be looked up, a
+  notice says so, and until the next start a drag or a pin leaves the ids
+  of the mods' buttons in `order` where they are. A click runs a button on
+  its release, Board's with any mouse button; a press held 400 ms that
+  moves 12 px is a drag instead, as it is on the tabs, which then move
+  with herdr's `tab.move`. While a tab or a button is dragged, a line in
+  the gap beside the one under the pointer shows where it would land, and
+  `⋮` is marked while a button is over it. A tab lands at the place of the
+  tab it is dropped on; a button dragged onto another lands before or
+  after it, by the half it is dropped on; dropped on `⋮` it is hidden. A
+  click on `⋮` lists the hidden buttons and those the bar has no room for;
+  a click there runs one, its pin brings it back to the front.
 - **The tab bar's settings are this machine's alone.** They live in
   `~/.config/herdr-app/tab-bar/settings.json`, outside the dotfiles, and
   may be edited by hand: `{ "order": ["changes", "files"], "hidden":
   ["lasso"], "buttons": { "files": { "label": "Dateien", "icon": "git" } }
   }`. Buttons are named by id: `files`, `changes`, `lasso` for Board, and
   a mod's folder name. `order` puts the buttons it names first, in its
-  order, the others after them as above; `buttons` gives a button another
+  order, the others after them as above; a drag moves the ids of buttons
+  the bar does not know to its end. `buttons` gives a button another
   label or icon. An icon is a path under `~/.config/herdr-app`
   (`icons/claude.svg`, `mods/files/file.svg`; an SVG is drawn in the text
   color, another picture in its own) or a bare name for one of herdr's
   program icons in `icons/` (`git`). An icon that is not there gives way to
-  the one the mod declares, then to the button's default; an absolute path
-  or one with `..` counts as not there. A missing file means the defaults.
+  the one the mod declares, then to the button's default, and a notice
+  names the icons not found. A missing file means the defaults.
   A file the bar cannot use (no JSON, an unknown key, a value of the wrong
-  type) is named in a notice at the start; the defaults hold until it is
-  fixed, and the bar never writes it. A drag or a pin writes the file: it
+  type, an icon with an absolute path or `..`) is named in a notice at the
+  start; the defaults hold until it is fixed and the bar starts again, and
+  the bar does not write it while it is unusable. A drag or a pin writes the file: it
   reads it again and makes its change over what it holds now, so a hand
   edit made meanwhile stays, and tries once more if the file changes under
   the write; what still fails is said in a notice. The bar writes it
-  indented by two spaces; a hand edit shows at the bar's next start or
-  write.
+  indented by two spaces; a hand edit shows, its icons looked up, at the
+  bar's next start or write.
 - **herdr's `run` answers ok for a command it does not know,** so a mod
   that runs a misspelt one fails without a word. `mise run herdr-app-check`
   checks the commands this package's mods and `keys.json` use against the
@@ -411,9 +425,9 @@ by that run. Which files of the package git tracks is set in the root
   outside the dotfiles. In the personal layout the board is a layer of the
   work area, not a tab: a stack in the layout with the shown tab's content
   and a board block whose props say `layer`. The tab bar's Board button (a
-  press of any mouse button) and the leader's `b` show the board in
+  click of any mouse button) and the leader's `b` show the board in
   place of the tab's content and send it the board's focus command
-  (`lasso.focus`); a second press of the button or `b` brings the tab's
+  (`lasso.focus`); a second click on the button or `b` brings the tab's
   content back, with the keyboard. The button is highlighted while the board
   shows, and the tab bar then marks no tab as the shown one
   (`mods/tab-bar/`, above). The leader's `Tab` counts the board as a
