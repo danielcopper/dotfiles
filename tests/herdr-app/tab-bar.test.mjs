@@ -949,8 +949,8 @@ test("UI: without a settings file the buttons keep their default order and nothi
     ['{"order": ["beta"], "buttons": {"files": {"label": 3}}}', '"buttons"."files"."label" is empty or not text'],
     ['{"buttons": {"files": {"label": " "}}}', '"buttons"."files"."label" is empty or not text'],
     ['{"buttons": {"files": {"color": "red"}}}', '"buttons"."files": unknown key "color"'],
-    ['{"hidden": ["files"], "buttons": {"files": {"icon": "/abs/board.svg"}}}', '"buttons"."files"."icon" is absolute or contains ".."'],
-    ['{"buttons": {"files": {"icon": "mods/../outside.svg"}}}', '"buttons"."files"."icon" is absolute or contains ".."'],
+    ['{"hidden": ["files"], "buttons": {"files": {"icon": "/abs/board.svg"}}}', '"buttons"."files"."icon" is absolute or has a ".." part'],
+    ['{"buttons": {"files": {"icon": "mods/../outside.svg"}}}', '"buttons"."files"."icon" is absolute or has a ".." part'],
   ]) {
     const host = buttonsHost();
     host.files[SETTINGS_FILE] = text;
@@ -1193,8 +1193,8 @@ test("UI: a mod's icon is a path in its own folder, never under the app's folder
   ]);
   assert.deepEqual(notices(host), [
     [MOD_PROBLEMS, [
-      'mods/gamma/mod.json, "button": "icon" is absolute or contains ".."; the icon is ignored',
-      'mods/delta/mod.json, "button": "icon" is absolute or contains ".."; the icon is ignored',
+      'mods/gamma/mod.json, "button": "icon" is absolute or has a ".." part; the icon is ignored',
+      'mods/delta/mod.json, "button": "icon" is absolute or has a ".." part; the icon is ignored',
       'mods/epsilon/mod.json, "button": "icon" is empty; the icon is ignored',
     ].join("\n"), "warning"],
     [NO_ICONS, "/fake-home/mods/beta/icons/git.svg", "warning"],
@@ -1213,7 +1213,7 @@ test("UI: icons a hand edit names are looked for at the next write, the missing 
   assert.deepEqual(shows(byId(second.render(), "button-files")), ["icons/git.svg", "Files"], "the second bar");
 });
 
-test("UI: icons the bar cannot look for are said in a warning; a button whose icon could not be looked up shows its own or the default icon, until a button is moved, hidden or pinned", async () => {
+test("UI: icons the bar cannot look for are said in a warning; a button shows an icon already found, else its own or the default one, until a button is moved, hidden or pinned", async () => {
   for (const [name, fail, said] of [
     ["sh fails", async () => {
       throw new Error("spawn sh ENOENT");
@@ -1227,7 +1227,7 @@ test("UI: icons the bar cannot look for are said in a warning; a button whose ic
     host.exec = (command, args) => (args[1].includes("basename") ? real(command, args) : fail());
     const { render } = await buttonsBar({ host });
     assert.deepEqual(["button-files", "button-alpha"].map((id) => shows(byId(render(), id))[0]), ["mods/files/file.svg", "mods/tab-bar/mod.svg"], name);
-    assert.deepEqual(notices(host), [["Tab bar: cannot look for the buttons' icons", `${said}. A button whose icon could not be looked up shows its own icon (built-in) or the default one (mod); the bar looks again when a button is moved, hidden or pinned, or when it starts.`, "warning"]], name);
+    assert.deepEqual(notices(host), [["Tab bar: cannot look for the buttons' icons", `${said}. A button shows the first of its icons already found, else its own icon (built-in) or the default one (mod); the bar looks again when a button is moved, hidden or pinned, or when it starts.`, "warning"]], name);
     host.exec = real;
     await gesture(render, "button-beta", "button-files", DRAG);
     assert.deepEqual(["button-files", "button-alpha"].map((id) => shows(byId(render(), id))[0]), ["icons/git.svg", "mods/alpha/z.svg"], `${name}: the next drag`);
