@@ -4,8 +4,9 @@ The side bar (herdr-app/.config/herdr-app/mods/side-bar/) shows a working
 agent's figure in place of its logo; README, "herdr app". The figures drawn
 frame by frame from pixel grids (14 of the 21) are GIFs, drawn here into the
 mod's figures/ folder: one per figure, or one per theme (`-dark`, `-light`)
-where it uses a theme colour, taken from the copper themes. A grid pixel is SCALE GIF pixels; the
-mod draws it at 2 px. opencode-o.svg is the O the mod pulses with loop().
+where it uses a theme colour, taken from the copper themes. A grid pixel is
+SCALE GIF pixels; the mod draws it at 2 px. opencode-o.svg is the O the mod
+pulses with loop().
 
 Usage: uv run --no-project --with pillow python tests/herdr-app/side-bar-figures.py [--check]
        Without --check it writes the files. With --check it writes nothing:
