@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -190,10 +190,12 @@ async function settle() {
 }
 
 function fakeCx() {
-  const cx = { stopped: 0 };
+  const cx = { stopped: 0, notified: 0 };
   return Object.assign(cx, {
     spawn: (fn) => Promise.resolve().then(() => fn(cx)),
-    notify: () => {},
+    notify: () => {
+      cx.notified++;
+    },
     stop_propagation: () => {
       cx.stopped++;
     },
@@ -274,59 +276,68 @@ const THEME = {
   accent: "#accent", accent_foreground: "#onaccent",
 };
 
-// The tab bar, with the panes the board button tests start from.
+// The tab bar, with the panes the board button tests start from. `click`
+// presses a mouse button on the board button and releases it there.
 async function boardButton({ tree = () => null } = {}) {
   const { host, view, render } = await tabBar({ tree });
   host.panes = () => [{ pane: "p1", mod: "lasso", tab: "t1" }];
-  const handler = (button = "left") => {
-    const found = byId(render(), "board-open").calls.find((c) => c[0] === "on_mouse_down" && c[1] === button)?.[2];
-    assert.ok(found, `a handler for a ${button} press`);
-    return found;
+  const handlers = (button = "left") => {
+    const el = byId(render(), "board-open");
+    const down = handlerOf(el, "on_mouse_down", button), up = handlerOf(el, "on_mouse_up", button);
+    assert.ok(down && up, `handlers for a ${button} press and its release`);
+    return { down, up };
   };
-  const press = (button = "left") => handler(button)({ button }, fakeCx());
-  return { host, view, render, press, handler };
+  const event = (button) => ({ button, click_count: 1, position: { x: 5, y: 5 } });
+  const click = (button = "left", { down, up } = handlers(button)) => {
+    down(event(button), fakeCx());
+    up(event(button), fakeCx());
+  };
+  return { host, view, render, click, handlers, event };
 }
 
-test("UI: in a layout without a board layer a press on the board button shows the board's tab wherever it is, else opens one named Board", async () => {
-  const { host, press } = await boardButton();
+test("UI: in a layout without a board layer a click on the board button shows the board's tab wherever it is, else opens one named Board", async () => {
+  const { host, click } = await boardButton();
   host.panes = () => [];
-  press();
+  click();
   assert.deepEqual(host.runs.splice(0), [["tab.new", { name: "Board", mod: "lasso" }]]);
   host.panes = () => [{ pane: "p1", mod: "lasso", tab: "t1" }];
-  press();
+  click();
   assert.deepEqual(host.runs.splice(0), [["pane.focus", { pane: "p1" }]]);
   host.panes = () => [{ pane: "p2", tab: "t1", zoomed: true }, { pane: "p1", mod: "lasso", tab: "t1" }];
-  press();
+  click();
   assert.deepEqual(host.runs.splice(0), [["pane.zoom", { pane: "p2" }], ["pane.focus", { pane: "p1" }]]);
 });
 
-test("UI: the personal layout without a board layer says so on a press of the board button and opens no Board tab", async () => {
-  const { host, press } = await boardButton();
+test("UI: the personal layout without a board layer says so on a click on the board button and opens no Board tab", async () => {
+  const { host, click } = await boardButton();
   host.sharedValues.layout = "personal";
   host.panes = () => [];
-  press();
+  click();
   assert.deepEqual(host.runs, []);
   assert.deepEqual(host.notes.map((n) => [n.title, n.body, n.level]), [
     ["The personal layout has no board layer", "layouts/personal.json needs a stack with the shown tab and a board block whose props say layer", "error"],
   ]);
 });
 
-test("UI: a press of any mouse button on the board button shows the layer's board and gives it the keyboard, the next the tab's content with the keyboard back", async () => {
+test("UI: a click of any mouse button on the board button shows the layer's board once and gives it the keyboard, the next the tab's content with the keyboard back; the press alone switches nothing", async () => {
   let active = "main";
-  const { host, press } = await boardButton({ tree: () => layerLayout(active) });
+  const { host, click, handlers, event } = await boardButton({ tree: () => layerLayout(active) });
   for (const button of ["left", "right", "middle"]) {
     active = "main";
-    press(button);
+    const { down, up } = handlers(button);
+    down(event(button), fakeCx());
+    assert.deepEqual(host.runs, [], `${button}: the press`);
+    up(event(button), fakeCx());
     assert.deepEqual(host.runs.splice(0), SHOW_BOARD, `${button}: no Board tab`);
     active = "board";
-    press(button);
+    click(button);
     assert.deepEqual(host.runs.splice(0), SHOW_TAB, button);
   }
   host.focus = { space: "s1", tab: "t1", pane: null, terminal: "t7" };
-  press();
+  click();
   assert.deepEqual(host.runs.splice(0), [SHOW_TAB[0], ["pane.focus", { terminal: "t7" }]], "a focused terminal outside a pane");
   host.focus = null;
-  press();
+  click();
   assert.deepEqual(host.runs.splice(0), [SHOW_TAB[0]], "without a focus, only the layer");
 });
 
@@ -342,11 +353,11 @@ test("UI: the board layer is found by its shape: a stack with a board block whos
     stack.children.reverse();
     return tree;
   };
-  const { host, press } = await boardButton({ tree: renamed });
-  press();
+  const { host, click } = await boardButton({ tree: renamed });
+  click();
   assert.deepEqual(host.runs.splice(0), [["layout.select", { stack: "s", child: "t" }], ["pane.focus", { pane: "p1" }]]);
   active = "t";
-  press();
+  click();
   assert.deepEqual(host.runs.splice(0), [["layout.select", { stack: "s", child: "b" }], ["lasso.focus", undefined]]);
   for (const broken of [
     (stack) => (stack.children[0].content = { mod: "files", props: { layer: true } }),
@@ -355,13 +366,13 @@ test("UI: the board layer is found by its shape: a stack with a board block whos
     (stack) => (stack.children[1].content = { mod: "pane" }),
     (stack) => (stack.type = "row"),
   ]) {
-    const { host: other, press: pressOther } = await boardButton({ tree: () => {
+    const { host: other, click: clickOther } = await boardButton({ tree: () => {
       const tree = renamed();
       broken(findById(tree, "s"));
       return tree;
     } });
     other.panes = () => [];
-    pressOther();
+    clickOther();
     assert.deepEqual(other.runs, [["tab.new", { name: "Board", mod: "lasso" }]], `no layer: ${broken}`);
   }
 });
@@ -369,23 +380,23 @@ test("UI: the board layer is found by its shape: a stack with a board block whos
 test("UI: a failed switch of the board layer says which stack and child; a failed hand-over of the keyboard says so apart", async () => {
   let active = "main";
   let failing = "layout.select";
-  const { host, press } = await boardButton({ tree: () => layerLayout(active) });
+  const { host, click } = await boardButton({ tree: () => layerLayout(active) });
   const run = host.run;
   host.run = (name, args) => {
     if (name === failing) throw new Error(`${name} broke`);
     run(name, args);
   };
-  press();
+  click();
   active = "board";
-  press();
+  click();
   failing = "lasso.focus";
   active = "main";
-  press();
+  click();
   failing = "pane.focus";
   active = "board";
-  press();
+  click();
   host.focus = { space: "s1", tab: "t1", pane: null, terminal: "t7" };
-  press();
+  click();
   assert.deepEqual(host.notes.map((n) => [n.title, n.body, n.level]), [
     ['Could not show "board" in "work-stack"', "layout.select broke", "error"],
     ['Could not show "main" in "work-stack"', "layout.select broke", "error"],
@@ -396,13 +407,13 @@ test("UI: a failed switch of the board layer says which stack and child; a faile
   assert.deepEqual(host.runs, [SHOW_BOARD[0], SHOW_TAB[0], SHOW_TAB[0]], "the switches that did not fail");
 });
 
-test("UI: a press on the board button whose switch throws says so", async () => {
-  const { host, handler } = await boardButton();
-  const right = handler("right");
+test("UI: a click on the board button whose switch throws says so", async () => {
+  const { host, click, handlers } = await boardButton();
+  const right = handlers("right");
   host.panes = () => {
     throw new Error("panes broke");
   };
-  right({ button: "right" }, fakeCx());
+  click("right", right);
   assert.deepEqual(host.notes.map((n) => [n.title, n.body, n.level]), [["Board button failed", "panes broke", "error"]]);
 });
 
@@ -428,20 +439,20 @@ test("UI: the board button is on the accent while the board layer shows the boar
   assert.deepEqual(look(), [null, "#muted"], "a layout without the layer");
 });
 
-test("UI: the board button shows its icon and Board beside it, named Board for the pointer and screen readers, and switches on the press of any mouse button and starts no window drag", async () => {
+test("UI: the board button shows its icon and Board beside it, named Board for the pointer and screen readers, takes the press and release of any mouse button, and its press starts no window drag", async () => {
   const { host, render } = await boardButton();
   host.panes = () => [];
   const el = byId(render(), "board-open");
   assert.deepEqual([el.with.tooltip, el.with.accessibility_label], [["Board"], ["Board"]]);
   const presses = el.calls.filter((c) => c[0] === "on_mouse_down");
   assert.deepEqual(presses.map((c) => c[1]), ["left", "right", "middle"]);
+  assert.deepEqual(el.calls.filter((c) => c[0] === "on_mouse_up").map((c) => c[1]), ["left", "right", "middle"]);
   for (const [, button, handler] of presses) {
-    let stopped = 0;
-    handler({ button }, { stop_propagation: () => stopped++ });
-    assert.equal(stopped, 1, `a ${button} press starts no window drag`);
+    const cx = fakeCx();
+    handler({ button, position: { x: 5, y: 5 } }, cx);
+    assert.equal(cx.stopped, 1, `a ${button} press starts no window drag`);
   }
-  assert.equal(host.runs.length, 3, "each press switches");
-  assert.equal(el.with.on_click, undefined, "the release does not switch back");
+  assert.deepEqual(host.runs, [], "a press alone switches nothing");
   assert.deepEqual(el.kids.map((k) => (typeof k === "string" ? k : k.with.path?.[0])), ["mods/tab-bar/board.svg", "Board"]);
   assert.match(readFileSync(join(tabsDir, "board.svg"), "utf8"), /^<svg [^>]*stroke="currentColor"/, "tinted with the text color");
 });
@@ -534,9 +545,13 @@ const without = (bar, ids) => ({
   calls: bar.calls.filter(([name, arg]) => name !== "on_size_change" && !(name === "id" && arg === "tab-bar")),
   kids: bar.kids.filter((k) => !ids.includes(k.calls?.find((c) => c[0] === "id")?.[1])),
 });
-const panelLook = (el) => [el.with.bg[0], el.with.text_color[0], el.kids.map((k) => (typeof k === "string" ? k : k.with.path?.[0]))];
+// A button as drawn, without its id, its names and its handlers.
+const buttonDrawn = (el) => {
+  const shape = drawn(el);
+  return { ...shape, calls: shape.calls.filter(([name]) => !["id", "tooltip", "accessibility_label"].includes(name) && !name.startsWith("on_")) };
+};
 
-test("UI: the tab bar draws as herdr's tabs mod does, but for its buttons, in a layout without a board layer and while the layer shows the tab's content, and Files and Changes look as herdr's", async () => {
+test("UI: the tab bar draws as herdr's tabs mod does, but for its buttons, in a layout without a board layer and while the layer shows the tab's content, and Files and Changes draw as herdr's", async () => {
   const herdrs = await tabsModule(tabsBase);
   const withoutLayer = () => {
     const tree = layerLayout("main");
@@ -554,7 +569,7 @@ test("UI: the tab bar draws as herdr's tabs mod does, but for its buttons, in a 
     const copy = (await tabBar({ tree })).render();
     const theirs = (await tabBar({ Tabs: herdrs, tree })).render();
     assert.deepEqual(without(drawn(copy), ["tab-buttons"]), without(drawn(theirs), ["panel-files", "panel-changes"]), name);
-    for (const id of ["files", "changes"]) assert.deepEqual(panelLook(byId(copy, `button-${id}`)), panelLook(byId(theirs, `panel-${id}`)), `${name}: ${id}`);
+    for (const id of ["files", "changes"]) assert.deepEqual(buttonDrawn(byId(copy, `button-${id}`)), buttonDrawn(byId(theirs, `panel-${id}`)), `${name}: ${id}`);
   }
   const copy = await tabBar({ tree: () => layerLayout("board") });
   const theirs = await tabBar({ Tabs: herdrs, tree: () => layerLayout("board") });
@@ -597,10 +612,14 @@ const BAR_LINES = [
   ["+", "        .border(1).border_color(marked ? t.border : t.chrome).bg(marked ? t.raised : t.chrome).text_color(marked ? t.foreground : t.muted)"],
   ["-", "        .on_mouse_down(\"left\", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run(\"tab.rename\", { id: c.id }); })"],
   ["-", "        .on_mouse_up(\"left\", () => {"],
-  ["+", "        .on_mouse_down(\"left\", (e, cx) => { cx.stop_propagation(); this.pressed = { tab: i, at: Date.now(), point: e.position }; if (e.click_count === 2) run(\"tab.rename\", { id: c.id }); })"],
-  ["+", "        .on_mouse_up(\"left\", (e) => {"],
+  ["-", "          const from = this.pressed; this.pressed = null;"],
   ["-", "          if (from !== null && from !== i) run(\"tab.move\", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });"],
+  ["+", "        .on_mouse_down(\"left\", (e, cx) => { cx.stop_propagation(); press(this, { tab: i }, e, cx); if (e.click_count === 2) run(\"tab.rename\", { id: c.id }); })"],
+  ["+", "        .on_mouse_up(\"left\", (e, cx) => {"],
+  ["+", "          const from = released(this, cx);"],
+  ["+", "          if (from?.button || from?.more) return;"],
   ["+", "          if (from?.tab !== undefined && from.tab !== i && dragged(from, e)) run(\"tab.move\", { id: shown[from.tab].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });"],
+  ["+", "        .map(el => tabTarget(this, el, t, c.id, i))"],
   ["-", "        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down(\"left\", stop).on_click((_e, cx) => { cx.stop_propagation(); run(\"tab.close\", { id: c.id }); }).child(svg(\"mods/pane/close.svg\").size(12))));"],
   ["+", "        .when(marked, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down(\"left\", stop).on_click((_e, cx) => { cx.stop_propagation(); run(\"tab.close\", { id: c.id }); }).child(svg(\"mods/pane/close.svg\").size(12))));"],
   ["-", "    this.syncPanel(space, panel, body, enabled);"],
@@ -634,7 +653,7 @@ test("the tab bar is herdr's tabs mod as upstream/main.js holds it, with its lin
   assert.ok(typeof version === "string" && version.trim() !== "", `a version: ${version}`);
 });
 
-const UPSTREAM_NOTICE = [["herdr hat seinen Tab-Mod geändert", "Die eigene Kopie (mods/tab-bar) nachziehen: README, „herdr app“.", "warning"]];
+const UPSTREAM_NOTICE = [["herdr changed its tabs mod", 'Port the change to the copy (mods/tab-bar): README, "herdr app".', "warning"]];
 const notices = (host) => host.notes.map((n) => [n.title, n.body, n.level]);
 
 async function warnLines(fn) {
@@ -649,7 +668,7 @@ async function warnLines(fn) {
   return lines;
 }
 
-test("UI: at start the tab bar says in German when herdr's tabs mod is no longer its base, once a start, and nothing while it is", async () => {
+test("UI: at start the tab bar says when herdr's tabs mod is no longer its base, once a start, and nothing while it is", async () => {
   const base = readFileSync(tabsBase, "utf8");
   const host = tabsHost();
   await tabBar({ host });
@@ -667,10 +686,10 @@ test("UI: at start the tab bar says in German when herdr's tabs mod is no longer
   assert.deepEqual(notices(next), UPSTREAM_NOTICE, "the next start");
 });
 
-const SHIPPED_MISSING = ["herdr hat keinen Tab-Mod mehr unter mods/tabs", "Die eigene Kopie (mods/tab-bar) prüfen: README, „herdr app“.", "warning"];
-const BASE_MISSING = ["Der eigenen Kopie (mods/tab-bar) fehlt ihre Basis", "Ohne upstream/main.js vergleicht sie herdrs Tab-Mod nicht: README, „herdr app“.", "warning"];
+const SHIPPED_MISSING = ["herdr has no tabs mod at mods/tabs any more", 'Check the copy (mods/tab-bar): README, "herdr app".', "warning"];
+const BASE_MISSING = ["The copy of herdr's tabs mod (mods/tab-bar) has lost its base", 'Without upstream/main.js it cannot compare itself with herdr\'s tabs mod: README, "herdr app".', "warning"];
 
-test("UI: at start the tab bar says in German when herdr's tabs mod or its own base is missing, and writes no warning to the log", async () => {
+test("UI: at start the tab bar says when herdr's tabs mod or its own base is missing, and writes no warning to the log", async () => {
   const base = readFileSync(tabsBase, "utf8");
   for (const [name, files, said] of [
     ["herdr's missing", { [TABS_BASE]: base }, [SHIPPED_MISSING]],
@@ -715,8 +734,9 @@ test("UI: under herdr-app check the tab bar compares nothing, looks for no mods 
 // ---- The buttons (mods/tab-bar/, its buttons block) ----
 
 const SETTINGS_FILE = "/fake-home/tab-bar/settings.json";
-const NOT_SAVED = "Tab-Leiste: Anordnung nicht gespeichert";
-const UNUSABLE = "Tab-Leiste: Einstellungen unbrauchbar";
+const NOT_SAVED = "Tab bar: arrangement not saved";
+const UNUSABLE = "Tab bar: settings unusable";
+const NO_ICONS = "Tab bar: button icons not found";
 // A long press that moved far enough to be a drag, in ms and px.
 const DRAG = { ms: 500, dx: 40 };
 
@@ -787,9 +807,9 @@ test("UI: the tab bar shows Files, Changes and Board, then a button per mod whos
   assert.deepEqual(["button-files", "button-changes", "board-open", "button-alpha", "button-beta"].map((id) => shows(byId(render(), id))), [
     ["mods/files/file.svg", "Files"], ["mods/changes/changes.svg", "Changes"], ["mods/tab-bar/board.svg", "Board"], ["mods/alpha/z.svg", "Zeta"], ["mods/beta/b.svg", "Beta"],
   ]);
-  assert.deepEqual(notices(host), [["Tab-Leiste: Knopf eines Mods nicht gezeigt", [
-    'mods/broken/mod.json, "button": "action" ist weder "panel" noch "open" noch { "command", "args" }',
-    'mods/nolabel/mod.json, "button": "label" fehlt',
+  assert.deepEqual(notices(host), [["Tab bar: mod buttons not shown", [
+    'mods/broken/mod.json, "button": "action" is neither "panel" nor "open" nor { "command", "args" }',
+    'mods/nolabel/mod.json, "button": "label" is empty or not text',
   ].join("\n"), "warning"]]);
   host.sharedValues["workspace.panels"] = ["changes"];
   assert.deepEqual(buttonIds(render()), ["button-changes", "board-open", "button-alpha", "button-beta", "buttons-more"], "Files left out where the welcome left it out");
@@ -815,14 +835,14 @@ test("UI: a click on a button runs its action: Files and Changes show or hide th
   assert.deepEqual(host.notes, []);
   await gesture(render, "button-lost", "button-lost");
   assert.deepEqual(host.runs.splice(0), []);
-  assert.deepEqual(notices(host), [["Kein Platz für „Lost“ im Seitenpanel", "Im Stack panel-body des Layouts zeigt kein Block den Mod lost.", "error"]]);
+  assert.deepEqual(notices(host), [['No place for "Lost" in the side panel', "No block of the layout's panel-body stack shows the mod lost.", "error"]]);
 });
 
 test("UI: a button shows the count shared('mod-badges') holds for it, 99+ above 99, and none at 0 or for what is no number", async () => {
   const { host, render } = await buttonsBar();
   const badge = (id) => byId(render(), id).kids[2]?.kids[0] ?? null;
-  host.sharedValues["mod-badges"] = { files: 3, lasso: 120, beta: 0, alpha: "5" };
-  assert.deepEqual(["button-files", "board-open", "button-beta", "button-alpha", "button-changes"].map(badge), ["3", "99+", null, null, null]);
+  host.sharedValues["mod-badges"] = { files: 3, lasso: 100, beta: 0, alpha: "5", changes: 99 };
+  assert.deepEqual(["button-files", "board-open", "button-beta", "button-alpha", "button-changes"].map(badge), ["3", "99+", null, null, "99"]);
   host.sharedValues["mod-badges"] = { files: 0 };
   assert.equal(badge("button-files"), null);
 });
@@ -885,18 +905,21 @@ test("UI: buttons that do not fit beside the tabs go into the ⋮ menu, in px at
   assert.deepEqual(host.overlays.at(-1).props.menu.buttons.map((b) => b.id), ["lasso", "alpha", "beta"]);
 });
 
-test("UI: without a settings file the buttons keep their default order and nothing is said; a broken one is said, its defaults hold and it is never written", async () => {
+test("UI: without a settings file the buttons keep their default order and nothing is said; a broken one is said, its defaults hold, even for what it would change, and it is never written", async () => {
   const quiet = await buttonsBar();
   assert.deepEqual([buttonIds(quiet.render()), quiet.host.notes], [["button-files", "button-changes", "board-open", "button-alpha", "button-beta", "buttons-more"], []]);
   for (const [text, problem] of [
-    ["{", "kein gültiges JSON"],
-    ["[]", "kein JSON-Objekt"],
-    ['{"order": "files"}', '"order" ist keine Liste von Knopf-Namen'],
-    ['{"hidden": [1]}', '"hidden" ist keine Liste von Knopf-Namen'],
-    ['{"hiden": []}', 'unbekannter Schlüssel "hiden"'],
-    ['{"buttons": []}', '"buttons" ist kein Objekt'],
-    ['{"buttons": {"files": {"label": 3}}}', '"buttons"."files"."label" ist kein Text'],
-    ['{"buttons": {"files": {"color": "red"}}}', '"buttons"."files": unbekannter Schlüssel "color"'],
+    ["{", "not valid JSON"],
+    ["[]", "not a JSON object"],
+    ['{"order": ["beta"], "hidden": ["files"], "buttons": {"beta": {"label": "Bee"}}, "extra": 1}', 'unknown key "extra"'],
+    ['{"order": "files"}', '"order" is not a list of button ids'],
+    ['{"order": ["beta"], "hidden": [1]}', '"hidden" is not a list of button ids'],
+    ['{"buttons": []}', '"buttons" is not an object'],
+    ['{"order": ["beta"], "buttons": {"files": {"label": 3}}}', '"buttons"."files"."label" is empty or not text'],
+    ['{"buttons": {"files": {"label": " "}}}', '"buttons"."files"."label" is empty or not text'],
+    ['{"buttons": {"files": {"color": "red"}}}', '"buttons"."files": unknown key "color"'],
+    ['{"hidden": ["files"], "buttons": {"files": {"icon": "/abs/board.svg"}}}', '"buttons"."files"."icon" is an absolute path or contains ".."'],
+    ['{"buttons": {"files": {"icon": "mods/../outside.svg"}}}', '"buttons"."files"."icon" is an absolute path or contains ".."'],
   ]) {
     const host = buttonsHost();
     host.files[SETTINGS_FILE] = text;
@@ -905,6 +928,8 @@ test("UI: without a settings file the buttons keep their default order and nothi
     assert.equal(host.notes.length, 1, text);
     assert.equal(host.notes[0].title, UNUSABLE, text);
     assert.ok(host.notes[0].body.startsWith(`${SETTINGS_FILE}: ${problem}`), `${text}: ${host.notes[0].body}`);
+    assert.ok(host.notes[0].body.endsWith(". Until it is fixed and the bar starts again, the defaults hold; while it is unusable, the bar does not write it."), host.notes[0].body);
+    assert.deepEqual(shows(byId(render(), "button-files")), ["mods/files/file.svg", "Files"], text);
     await gesture(render, "button-beta", "button-files", DRAG);
     assert.deepEqual([host.writes, host.files[SETTINGS_FILE]], [[], text], text);
     assert.equal(host.notes[1].title, NOT_SAVED, text);
@@ -948,17 +973,16 @@ test("UI: a drag after a hand edit of the settings file keeps the edit and write
   assert.deepEqual(notices(host), [[NOT_SAVED, `${SETTINGS_FILE}: disk full`, "error"]]);
 });
 
-test("UI: settings.json gives a button another label and icon, a path under the app's folder or one of herdr's program icons; an icon that is not there gives way to the declared one, then the default", async () => {
+test("UI: settings.json gives a button another label and icon, a path under the app's folder or one of herdr's program icons; an icon that is not there gives way to the declared one, then the default, and one warning names them", async () => {
   const host = withMods(buttonsHost(), { gamma: { label: "Gamma", icon: "missing.svg", action: "open" } });
   host.files["/fake-home/icons/git.svg"] = "<svg/>";
   host.files["/fake-home/mods/beta/pic.png"] = "png";
   host.files[SETTINGS_FILE] = JSON.stringify({ buttons: {
     files: { label: "Dateien", icon: "git" },
     changes: { icon: "icons/nope.svg" },
-    lasso: { label: "Brett", icon: "/abs/board.svg" },
+    lasso: { label: "Brett" },
     alpha: { icon: "mods/alpha/gone.svg" },
     beta: { label: "Bee", icon: "mods/beta/pic.png" },
-    gamma: { icon: "../outside.svg" },
   } });
   const { render } = await buttonsBar({ host });
   assert.deepEqual(["button-files", "button-changes", "board-open", "button-alpha", "button-beta", "button-gamma"].map((id) => shows(byId(render(), id))), [
@@ -970,7 +994,8 @@ test("UI: settings.json gives a button another label and icon, a path under the 
     ["mods/tab-bar/mod.svg", "Gamma"],
   ]);
   assert.equal(byId(render(), "button-beta").kids[0].kind, "image", "a picture in its own colours");
-  assert.deepEqual([byId(render(), "board-open").with.tooltip, host.notes], [["Brett"], []]);
+  assert.deepEqual(byId(render(), "board-open").with.tooltip, ["Brett"]);
+  assert.deepEqual(notices(host), [[NO_ICONS, ["/fake-home/icons/nope.svg", "/fake-home/mods/alpha/gone.svg", "/fake-home/mods/gamma/missing.svg"].join("\n"), "warning"]]);
 });
 
 test("UI: a tab dragged onto another moves there with tab.move, at that tab's place", async () => {
@@ -990,4 +1015,304 @@ test("UI: a quick press or one that hardly moves is a click, never a drag, for t
     await gesture(render, "button-beta", "button-files", gest);
     assert.deepEqual([host.runs.splice(0), host.writes], [[], []], `${name}: a click that slipped off its button runs nothing`);
   }
+});
+
+test("UI: a press held exactly 400 ms that moved exactly 12 px is a drag, for tabs and buttons alike; a ms or a px less is a click", async () => {
+  const { host, render } = await buttonsBar();
+  await gesture(render, "tab-t1", "tab-t2", { ms: 400, dx: 12 });
+  assert.deepEqual(host.runs.splice(0), [["tab.move", { id: "t1", index: 2 }]]);
+  await gesture(render, "button-beta", "button-files", { ms: 400, dx: 12 });
+  assert.deepEqual(savedSettings(host).order, ["beta", "files", "changes", "lasso", "alpha"]);
+  for (const gest of [{ ms: 399, dx: 40 }, { ms: 500, dx: 11.9 }]) {
+    await gesture(render, "tab-t1", "tab-t2", gest);
+    assert.deepEqual(host.runs.splice(0), [["tab.select", { id: "t2" }]], JSON.stringify(gest));
+    await gesture(render, "button-files", "button-alpha", gest);
+    assert.equal(host.writes.length, 1, JSON.stringify(gest));
+  }
+});
+
+test("UI: a tab dragged and dropped on itself is a click on it", async () => {
+  const { host, render } = await buttonsBar();
+  await gesture(render, "tab-t1", "tab-t1", DRAG);
+  assert.deepEqual(host.runs, [["tab.select", { id: "t1" }]]);
+});
+
+test("UI: a button pressed and released over a tab selects no tab and moves nothing; a press elsewhere released on ⋮ opens no menu", async () => {
+  const { host, render } = await buttonsBar();
+  for (const gest of [DRAG, {}]) {
+    await gesture(render, "button-beta", "tab-t1", gest);
+    assert.deepEqual([host.runs, host.writes], [[], []], JSON.stringify(gest));
+  }
+  await gesture(render, "tab-t1", "buttons-more", DRAG);
+  await gesture(render, "button-beta", "buttons-more");
+  handlerOf(byId(render(), "buttons-more"), "on_mouse_up")({ button: "left", click_count: 1, position: { x: 1, y: 1 } }, fakeCx());
+  assert.deepEqual([host.overlays, host.runs, host.writes], [[], [], []]);
+});
+
+test("UI: a drag of the board button moves it like any other button and shows or hides nothing", async () => {
+  const { host, render } = await buttonsBar({ tree: () => layerLayout("main") });
+  await gesture(render, "board-open", "button-files", DRAG);
+  assert.deepEqual(host.runs, []);
+  assert.deepEqual(savedSettings(host).order, ["lasso", "files", "changes", "alpha", "beta"]);
+  await gesture(render, "board-open", "buttons-more", DRAG);
+  assert.deepEqual([host.runs, savedSettings(host).hidden], [[], ["lasso"]]);
+});
+
+test("UI: every button's press, ⋮'s too, starts no window drag", async () => {
+  const { render } = await buttonsBar();
+  const bar = render();
+  for (const id of ["button-files", "button-changes", "board-open", "button-alpha", "button-beta", "buttons-more"]) {
+    const presses = byId(bar, id).calls.filter((c) => c[0] === "on_mouse_down");
+    assert.ok(presses.length, id);
+    for (const [, button, handler] of presses) {
+      const cx = fakeCx();
+      handler({ button, click_count: 1, position: { x: 1, y: 1 } }, cx);
+      assert.equal(cx.stopped, 1, `${id}, ${button}`);
+    }
+  }
+});
+
+test("UI: the side panel a mod's button shows is remembered per space, as Files and Changes are", async () => {
+  const host = withMods(buttonsHost(), { side: { label: "Side", action: "panel" } });
+  const tree = layerLayout("main");
+  findById(tree, "panel-body").children.push({ id: "side-block", type: "block", content: { mod: "side" } });
+  const { render } = await buttonsBar({ host, tree: () => tree });
+  const s2 = { id: "s2", name: "y", active: false, tabs: [{ id: "t9", name: "nine", named: true, active: true }] };
+  host.spaceList.push(s2);
+  await gesture(render, "button-side", "button-side");
+  assert.deepEqual(host.runs.splice(0), [["layout.select", { stack: "panel-body", child: "side-block" }], ["layout.show", { id: "panel" }]]);
+  Object.assign(findById(tree, "panel"), { hidden: false });
+  findById(tree, "panel-body").active = "side-block";
+  render();
+  [host.spaceList[0].active, s2.active] = [false, true];
+  render();
+  assert.deepEqual(host.runs.splice(0), [["layout.hide", { id: "panel" }]], "a space that never had a panel");
+  findById(tree, "panel").hidden = true;
+  render();
+  [host.spaceList[0].active, s2.active] = [true, false];
+  render();
+  assert.deepEqual(host.runs.splice(0), [["layout.select", { stack: "panel-body", child: "side-block" }], ["layout.show", { id: "panel" }]], "back where Side was open");
+});
+
+test("UI: buttons that do not fit go into the ⋮ menu in their order, a shorter one after one that did not fit too", async () => {
+  const host = buttonsHost();
+  host.files[SETTINGS_FILE] = JSON.stringify({ buttons: { alpha: { label: "A very long label" } } });
+  const { render } = await buttonsBar({ host });
+  render().calls.find((c) => c[0] === "on_size_change")[1]({ width: 611, height: 42 }, fakeCx());
+  assert.deepEqual(buttonIds(render()), ["button-files", "button-changes", "board-open", "buttons-more"]);
+  await gesture(render, "buttons-more", "buttons-more");
+  assert.deepEqual(host.overlays.at(-1).props.menu.buttons.map((b) => b.id), ["alpha", "beta"]);
+});
+
+test("UI: buttons of the same order follow their labels, not their mods' folder names", async () => {
+  const host = withMods(buttonsHost(), { zed: { label: "Aardvark", action: "open" } });
+  const { render } = await buttonsBar({ host });
+  assert.deepEqual(buttonIds(render()), ["button-files", "button-changes", "board-open", "button-alpha", "button-zed", "button-beta", "buttons-more"]);
+});
+
+test("UI: a drag keeps the ids in settings.json the bar does not know at the end of the order, in their order", async () => {
+  const host = buttonsHost();
+  host.files[SETTINGS_FILE] = '{"order": ["gone", "changes", "away"]}';
+  const { render } = await buttonsBar({ host });
+  await gesture(render, "button-beta", "button-files", DRAG);
+  assert.deepEqual(savedSettings(host).order, ["changes", "beta", "files", "lasso", "alpha", "gone", "away"]);
+});
+
+test("UI: mods that cannot be listed are said in a warning; until the next start a drag or a pin keeps the ids settings.json orders where they are", async () => {
+  for (const [name, fail, said] of [
+    ["sh fails", async () => {
+      throw new Error("spawn sh ENOENT");
+    }, "Cannot list /fake-home/mods: spawn sh ENOENT"],
+    ["sh exits 2", async () => ({ code: 2, stdout: "", stderr: "sh: 1: cannot open\n" }), "Cannot list /fake-home/mods: sh: 1: cannot open"],
+  ]) {
+    const host = buttonsHost();
+    host.files[SETTINGS_FILE] = '{"order": ["alpha", "changes", "beta"]}';
+    const real = host.exec;
+    host.exec = (command, args) => (args[1].includes("basename") ? fail() : real(command, args));
+    const { render } = await buttonsBar({ host });
+    assert.deepEqual(buttonIds(render()), ["button-changes", "button-files", "board-open", "buttons-more"], name);
+    assert.deepEqual(notices(host), [["Tab bar: mod buttons missing until the next start", said, "warning"]], name);
+    await gesture(render, "button-files", "button-changes", DRAG);
+    assert.deepEqual(savedSettings(host).order, ["alpha", "files", "changes", "beta", "lasso"], name);
+    await gesture(render, "button-files", "buttons-more", DRAG);
+    await gesture(render, "buttons-more", "buttons-more");
+    host.propsValue = { ...host.overlays.at(-1).props, overlay: "overlay-1" };
+    const menu = await tabBar({ host });
+    clickOf(byId(menu.render(), "pin-files"))({}, fakeCx());
+    await settle();
+    host.propsValue = {};
+    assert.deepEqual(savedSettings(host).order, ["files", "alpha", "changes", "beta", "lasso"], `${name}: the pin`);
+  }
+});
+
+test("UI: a mod's icon is a path in its own folder, never under the app's folder, and one that leaves it with .. or / counts as not there", async () => {
+  const host = withMods(buttonsHost(), {
+    alpha: { label: "Zeta", icon: "img/z.svg", action: "open" },
+    beta: { label: "Beta", icon: "icons/git.svg", action: "open" },
+    gamma: { label: "Gamma", icon: "../outside.svg", action: "open" },
+    delta: { label: "Delta", icon: "/abs/board.svg", action: "open" },
+  });
+  for (const path of ["/fake-home/mods/alpha/img/z.svg", "/fake-home/icons/git.svg", "/fake-home/mods/gamma/../outside.svg", "/fake-home/../outside.svg", "/fake-home/mods/delta//abs/board.svg", "/fake-home//abs/board.svg", "/abs/board.svg"]) {
+    host.files[path] = "<svg/>";
+  }
+  const { render } = await buttonsBar({ host });
+  assert.deepEqual(["button-alpha", "button-beta", "button-gamma", "button-delta"].map((id) => shows(byId(render(), id))[0]), [
+    "mods/alpha/img/z.svg", "mods/tab-bar/mod.svg", "mods/tab-bar/mod.svg", "mods/tab-bar/mod.svg",
+  ]);
+});
+
+test("UI: icons a hand edit names are looked for at the next write, the missing ones said, and a second bar takes the write over with what was found", async () => {
+  const host = buttonsHost();
+  host.files["/fake-home/icons/git.svg"] = "<svg/>";
+  const first = await buttonsBar({ host });
+  const second = await buttonsBar({ host });
+  host.files[SETTINGS_FILE] = '{ "buttons": { "files": { "icon": "git" }, "changes": { "icon": "icons/none.svg" } } }';
+  await gesture(first.render, "button-beta", "button-files", DRAG);
+  assert.deepEqual(["button-files", "button-changes"].map((id) => shows(byId(first.render(), id))[0]), ["icons/git.svg", "mods/changes/changes.svg"]);
+  assert.deepEqual(notices(host), [[NO_ICONS, "/fake-home/icons/none.svg", "warning"]]);
+  assert.deepEqual(shows(byId(second.render(), "button-files")), ["icons/git.svg", "Files"], "the second bar");
+});
+
+test("UI: icons the bar cannot look for are said in a warning, and the buttons show their default icons", async () => {
+  for (const [name, fail, said] of [
+    ["sh fails", async () => {
+      throw new Error("spawn sh ENOENT");
+    }, "spawn sh ENOENT"],
+    ["sh exits 2", async () => ({ code: 2, stdout: "", stderr: "sh: 1: cannot open\n" }), "sh: 1: cannot open"],
+  ]) {
+    const host = buttonsHost();
+    host.files["/fake-home/icons/git.svg"] = "<svg/>";
+    host.files[SETTINGS_FILE] = '{ "buttons": { "files": { "icon": "git" } } }';
+    const real = host.exec;
+    host.exec = (command, args) => (args[1].includes("basename") ? real(command, args) : fail());
+    const { render } = await buttonsBar({ host });
+    assert.deepEqual(["button-files", "button-alpha"].map((id) => shows(byId(render(), id))[0]), ["mods/files/file.svg", "mods/tab-bar/mod.svg"], name);
+    assert.deepEqual(notices(host), [["Tab bar: cannot look for the buttons' icons", `${said}. The buttons show their default icons.`, "warning"]], name);
+  }
+});
+
+test("the scripts that list the mods and look for the icons do so under a real sh, in the repo's mods folder", async () => {
+  const home = resolve(modsDir, "..");
+  const host = tabsHost();
+  host.appHome = () => home;
+  host.files[`${home}/tab-bar/settings.json`] = JSON.stringify({ buttons: {
+    files: { icon: "mods/tab-bar/board.svg" },
+    changes: { icon: "mods/tab-bar/upstream" },
+    lasso: { icon: "mods/tab-bar/no such.svg" },
+  } });
+  const outputs = [];
+  host.exec = async (command, args) => {
+    const r = spawnSync(command, args, { encoding: "utf8" });
+    outputs.push(r.stdout);
+    return { code: r.status, stdout: r.stdout, stderr: r.stderr };
+  };
+  const { render } = await buttonsBar({ host });
+  const withJson = readdirSync(modsDir).filter((d) => existsSync(join(modsDir, d, "mod.json")));
+  assert.deepEqual(outputs[0].split("\n").filter(Boolean).sort(), withJson.sort());
+  assert.deepEqual(outputs[1], `${home}/mods/tab-bar/board.svg\n`);
+  assert.deepEqual(["button-files", "button-changes", "board-open"].map((id) => shows(byId(render(), id))[0]), ["mods/tab-bar/board.svg", "mods/changes/changes.svg", "mods/tab-bar/board.svg"]);
+});
+
+// A left press frozen in time: `at(ms)` moves the clock, `over(id, …)` the
+// pointer over the element of that id, `dx` px from the press and at `x` of
+// its 100 px width, with the left button still held unless `held` is false.
+// `release` answers how often the release itself asked for a redraw.
+async function heldDrag(render, from, body) {
+  let now = 1_000_000;
+  const realNow = Date.now;
+  Date.now = () => now;
+  try {
+    handlerOf(byId(render(), from), "on_mouse_down")({ button: "left", click_count: 1, position: { x: 100, y: 10 } }, fakeCx());
+    const over = (id, { dx = 40, x = 10, held = true } = {}) => {
+      const move = byId(render(), id).calls.find((c) => c[0] === "on_mouse_move")?.[1];
+      assert.ok(move, `${id} follows the pointer`);
+      move({ position: { x: 100 + dx, y: 10 }, local_position: { x, y: 5 }, bounds: { x: 0, y: 0, width: 100, height: 26 }, pressed_button: held ? "left" : undefined }, fakeCx());
+    };
+    const leave = (id) => byId(render(), id).calls.find((c) => c[0] === "on_hover")[1](false, fakeCx());
+    const release = (id, { dx = 40, x = 10 } = {}) => {
+      const bar = render();
+      const up = { button: "left", click_count: 1, position: { x: 100 + dx, y: 10 }, local_position: { x, y: 5 }, bounds: { x: 0, y: 0, width: 100, height: 26 } };
+      const cx = fakeCx();
+      handlerOf(byId(bar, id), "on_mouse_up")(up, cx);
+      handlerOf(bar, "on_mouse_up")(up, cx);
+      return cx.notified;
+    };
+    await body({ at: (ms) => (now = 1_000_000 + ms), over, leave, release });
+  } finally {
+    Date.now = realNow;
+  }
+  await settle();
+}
+
+// Where the bar draws the drop line: the id of the element that holds it,
+// the side and how far out.
+function dropLines(bar) {
+  const found = [];
+  const walk = (el) => {
+    if (!el || typeof el === "string") return;
+    const line = el.kids.find((k) => typeof k !== "string" && k.with.id?.[0] === "drop-line");
+    if (line) found.push([el.with.id[0], el.with.relative ? "relative" : null, line.with.left ? ["before", line.with.left[0]] : ["after", line.with.right[0]], line.with.absolute ? "absolute" : null]);
+    el.kids.forEach(walk);
+  };
+  walk(bar);
+  return found;
+}
+
+test("UI: while a button is dragged a line shows where it would land, before or after the button under the pointer by its half, and ⋮ is marked when under it; nothing shows before the press is a drag, over the dragged button, without the left button held, once the pointer leaves, or after the drop", async () => {
+  const { host, render } = await buttonsBar();
+  const moreLook = () => {
+    const el = byId(render(), "buttons-more");
+    return [el.with.bg?.[0] ?? null, el.with.border_color?.[0] ?? null];
+  };
+  await heldDrag(render, "button-beta", async ({ at, over, leave, release }) => {
+    at(100);
+    over("button-files");
+    assert.deepEqual(dropLines(render()), [], "too soon");
+    at(500);
+    over("button-files", { dx: 5 });
+    assert.deepEqual(dropLines(render()), [], "too close");
+    over("button-files", { x: 10 });
+    assert.deepEqual(dropLines(render()), [["button-files", "relative", ["before", -2.5], "absolute"]]);
+    over("button-files", { x: 90 });
+    assert.deepEqual(dropLines(render()), [["button-files", "relative", ["after", -2.5], "absolute"]]);
+    over("button-beta", { x: 90 });
+    assert.deepEqual(dropLines(render()), [], "over itself");
+    over("button-alpha", { x: 90, held: false });
+    assert.deepEqual(dropLines(render()), [], "no button held");
+    over("board-open", { x: 90 });
+    assert.deepEqual(dropLines(render()), [["board-open", "relative", ["after", -2.5], "absolute"]]);
+    leave("board-open");
+    assert.deepEqual(dropLines(render()), [], "the pointer left");
+    assert.deepEqual(moreLook(), [null, null]);
+    over("buttons-more");
+    assert.deepEqual([moreLook(), dropLines(render())], [["#selected", "#accent"], []], "⋮");
+    leave("buttons-more");
+    assert.deepEqual(moreLook(), [null, null], "⋮ left");
+    over("button-alpha", { x: 90 });
+    assert.equal(release("button-alpha", { x: 90 }), 1, "the drop draws the bar again");
+  });
+  assert.deepEqual(dropLines(render()), [], "after the drop");
+  assert.deepEqual(savedSettings(host).order, ["files", "changes", "lasso", "alpha", "beta"], "where the line showed");
+});
+
+test("UI: while a tab is dragged a line shows where it would land: after the tab under the pointer when it came from its left, before it from its right; buttons take no tab", async () => {
+  const { host, render } = await buttonsBar();
+  host.spaceList[0].tabs.push({ id: "t3", name: "three", named: true, active: false });
+  assert.equal(byId(render(), "tab-t1").calls.some((c) => c[0] === "on_mouse_move"), false, "no press, nothing follows the pointer");
+  await heldDrag(render, "tab-t1", async ({ at, over, release }) => {
+    at(500);
+    over("tab-t3");
+    assert.deepEqual(dropLines(render()), [["tab-t3", "relative", ["after", -2.5], "absolute"]]);
+    over("tab-t1");
+    assert.deepEqual(dropLines(render()), [], "over itself");
+    assert.equal(byId(render(), "button-files").calls.some((c) => c[0] === "on_mouse_move"), false, "a button");
+    over("tab-t3");
+    release("tab-t3");
+  });
+  assert.deepEqual(host.runs.splice(0), [["tab.move", { id: "t1", index: 3 }]]);
+  await heldDrag(render, "tab-t3", async ({ at, over }) => {
+    at(500);
+    over("tab-t2");
+    assert.deepEqual(dropLines(render()), [["tab-t2", "relative", ["before", -2.5], "absolute"]]);
+  });
 });

@@ -3,8 +3,9 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { appHome, checking, closeOverlay, exec, focused, notify, props, readTextFile, setShared, writeTextFile, spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
 
 // ---- upstream: tab-bar/main.js alone ----
-// herdr's tabs mod (upstream/main.js) plus the lines tab-bar.test.mjs lists;
-// README, "herdr app", says how to port.
+// herdr's tabs mod (upstream/main.js) plus its marked blocks (upstream,
+// layer, board, buttons) and the lines tab-bar.test.mjs lists; README,
+// "herdr app", says how to port.
 
 // Module code runs once per source version, shared by every copy.
 let compared = false;
@@ -22,10 +23,10 @@ function compareWithHerdr(cx) {
   };
   cx.spawn(async () => {
     const [shipped, base] = await Promise.all([read("tabs/main.js"), read("tab-bar/upstream/main.js")]);
-    if (shipped === null) notify({ title: "herdr hat keinen Tab-Mod mehr unter mods/tabs", body: "Die eigene Kopie (mods/tab-bar) prüfen: README, „herdr app“.", level: "warning" });
-    if (base === null) notify({ title: "Der eigenen Kopie (mods/tab-bar) fehlt ihre Basis", body: "Ohne upstream/main.js vergleicht sie herdrs Tab-Mod nicht: README, „herdr app“.", level: "warning" });
+    if (shipped === null) notify({ title: "herdr has no tabs mod at mods/tabs any more", body: 'Check the copy (mods/tab-bar): README, "herdr app".', level: "warning" });
+    if (base === null) notify({ title: "The copy of herdr's tabs mod (mods/tab-bar) has lost its base", body: 'Without upstream/main.js it cannot compare itself with herdr\'s tabs mod: README, "herdr app".', level: "warning" });
     if (typeof shipped === "string" && typeof base === "string" && shipped !== base) {
-      notify({ title: "herdr hat seinen Tab-Mod geändert", body: "Die eigene Kopie (mods/tab-bar) nachziehen: README, „herdr app“.", level: "warning" });
+      notify({ title: "herdr changed its tabs mod", body: 'Port the change to the copy (mods/tab-bar): README, "herdr app".', level: "warning" });
     }
   });
 }
@@ -133,9 +134,7 @@ function openBoard() {
 // ---- end board ----
 
 // ---- buttons: tab-bar/main.js alone ----
-// The buttons after the tabs: Files, Changes, the board, and one per mod
-// whose mod.json declares a button; settings.json arranges and renames them.
-// README, "herdr app", describes both formats.
+// README, "herdr app", describes the mod.json "button" and settings.json.
 
 const SETTINGS = "tab-bar/settings.json";
 // Copies of this mod (the bar, its ⋮ popup) learn of a write through it.
@@ -166,31 +165,33 @@ function builtInButtons() {
   ];
 }
 
-// svg() and image() take a path under the app's folder; a bare name is one
-// of herdr's program icons (icons/<name>.svg).
+const outside = (value) => value.startsWith("/") || value.split("/").includes("..");
+
+// svg() and image() take a path under the app's folder.
 function iconPath(value, mod = null) {
-  if (typeof value !== "string" || !value.trim() || value.startsWith("/") || value.split("/").includes("..")) return null;
-  if (value.includes("/")) return value;
+  if (typeof value !== "string" || !value.trim() || outside(value)) return null;
   if (mod) return `mods/${mod}/${value}`;
+  if (value.includes("/")) return value;
   return `icons/${value.replace(/\.svg$/i, "")}.svg`;
 }
 
 const isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+const isText = (v) => typeof v === "string" && Boolean(v.trim());
 
 function declaredButton(mod, json) {
   const b = json?.button;
   if (b === undefined) return null;
   const bad = (why) => ({ problem: `mods/${mod}/mod.json, "button": ${why}` });
-  if (!isObject(b)) return bad("kein Objekt");
-  if (typeof b.label !== "string" || !b.label.trim()) return bad('"label" fehlt');
-  if (b.icon !== undefined && typeof b.icon !== "string") return bad('"icon" ist kein Text');
-  if (b.order !== undefined && !Number.isFinite(b.order)) return bad('"order" ist keine Zahl');
+  if (!isObject(b)) return bad("is not an object");
+  if (!isText(b.label)) return bad('"label" is empty or not text');
+  if (b.icon !== undefined && typeof b.icon !== "string") return bad('"icon" is not text');
+  if (b.order !== undefined && !Number.isFinite(b.order)) return bad('"order" is not a number');
   const a = b.action;
   let action;
   if (a === "panel") action = { panelMod: mod };
   else if (a === "open") action = { open: mod };
   else if (isObject(a) && typeof a.command === "string" && a.command && (a.args === undefined || isObject(a.args))) action = { command: a.command, args: a.args ?? {} };
-  else return bad('"action" ist weder "panel" noch "open" noch { "command", "args" }');
+  else return bad('"action" is neither "panel" nor "open" nor { "command", "args" }');
   return { button: { id: mod, label: b.label, icon: iconPath(b.icon, mod), action, order: b.order ?? 100 } };
 }
 
@@ -202,8 +203,7 @@ async function scanMods() {
     if (r.code !== 0) throw new Error(r.stderr.trim() || `sh exited ${r.code}`);
     names = r.stdout.split("\n").filter(Boolean);
   } catch (e) {
-    console.warn(`tab-bar: cannot list the mods: ${message(e)}`);
-    return { buttons: [], problems: [] };
+    return { buttons: [], problems: [], failed: `Cannot list ${dir}: ${message(e)}` };
   }
   const taken = new Set(["tab-bar", ...builtInButtons().map((b) => b.id)]);
   const buttons = [], problems = [];
@@ -218,7 +218,7 @@ async function scanMods() {
     if (found?.problem) problems.push(found.problem);
     else if (found) buttons.push(found.button);
   }
-  return { buttons, problems };
+  return { buttons, problems, failed: null };
 }
 
 function parseSettings(text) {
@@ -228,21 +228,22 @@ function parseSettings(text) {
   try {
     v = JSON.parse(text);
   } catch (e) {
-    return broken(`kein gültiges JSON (${message(e)})`);
+    return broken(`not valid JSON (${message(e)})`);
   }
-  if (!isObject(v)) return broken("kein JSON-Objekt");
+  if (!isObject(v)) return broken("not a JSON object");
   const unknown = Object.keys(v).filter((k) => !["order", "hidden", "buttons"].includes(k));
-  if (unknown.length) return broken(`unbekannter Schlüssel ${unknown.map((k) => `"${k}"`).join(", ")}`);
+  if (unknown.length) return broken(`unknown key ${unknown.map((k) => `"${k}"`).join(", ")}`);
   for (const key of ["order", "hidden"]) {
-    if (v[key] !== undefined && !(Array.isArray(v[key]) && v[key].every((id) => typeof id === "string"))) return broken(`"${key}" ist keine Liste von Knopf-Namen`);
+    if (v[key] !== undefined && !(Array.isArray(v[key]) && v[key].every((id) => typeof id === "string"))) return broken(`"${key}" is not a list of button ids`);
   }
   if (v.buttons !== undefined) {
-    if (!isObject(v.buttons)) return broken('"buttons" ist kein Objekt');
+    if (!isObject(v.buttons)) return broken('"buttons" is not an object');
     for (const [id, o] of Object.entries(v.buttons)) {
-      if (!isObject(o)) return broken(`"buttons"."${id}" ist kein Objekt`);
+      if (!isObject(o)) return broken(`"buttons"."${id}" is not an object`);
       const odd = Object.keys(o).filter((k) => !["label", "icon"].includes(k));
-      if (odd.length) return broken(`"buttons"."${id}": unbekannter Schlüssel ${odd.map((k) => `"${k}"`).join(", ")}`);
-      for (const k of ["label", "icon"]) if (o[k] !== undefined && (typeof o[k] !== "string" || !o[k].trim())) return broken(`"buttons"."${id}"."${k}" ist kein Text`);
+      if (odd.length) return broken(`"buttons"."${id}": unknown key ${odd.map((k) => `"${k}"`).join(", ")}`);
+      for (const k of ["label", "icon"]) if (o[k] !== undefined && !isText(o[k])) return broken(`"buttons"."${id}"."${k}" is empty or not text`);
+      if (o.icon !== undefined && outside(o.icon)) return broken(`"buttons"."${id}"."icon" is an absolute path or contains ".."`);
     }
   }
   return { value: v, problem: null };
@@ -254,7 +255,7 @@ function adoptSettings(view, text, read, at = Date.now()) {
 }
 
 function sayBroken(problem) {
-  notify({ title: "Tab-Leiste: Einstellungen unbrauchbar", body: `${settingsPath()}: ${problem}. Bis das behoben ist, gelten die Vorgaben, und die Leiste schreibt die Datei nicht.`, level: "error" });
+  notify({ title: "Tab bar: settings unusable", body: `${settingsPath()}: ${problem}. Until it is fixed and the bar starts again, the defaults hold; while it is unusable, the bar does not write it.`, level: "error" });
 }
 
 function arranged(buttons, value) {
@@ -263,26 +264,25 @@ function arranged(buttons, value) {
 }
 
 // The changes a drag or a pin makes, to the settings as the file holds them
-// at the write; ids the bar does not show now keep their place at the end.
-// moved() follows better-tabs' placeToolbarAction (munza/herdr-mods,
+// at the write. Ids of buttons the bar does not know move to the end, in
+// their order, unless the mods could not be listed: then they keep their
+// place. moved() follows better-tabs' placeToolbarAction (munza/herdr-mods,
 // Apache-2.0).
-function moved(buttons, id, target, after) {
+function moved(buttons, id, target, after, keepUnknown = false) {
   return (value) => {
     const ids = arranged(buttons, value).map((b) => b.id);
-    const order = ids.filter((x) => x !== id);
+    const unknown = (value.order ?? []).filter((x) => !ids.includes(x));
+    const order = (keepUnknown ? [...new Set([...(value.order ?? []), ...ids])] : ids).filter((x) => x !== id);
     let at = target === null ? 0 : order.indexOf(target);
     if (at < 0) at = order.length;
     else if (target !== null && after) at++;
     order.splice(at, 0, id);
-    const others = (value.order ?? []).filter((x) => !ids.includes(x));
-    return { ...value, order: [...order, ...others], hidden: (value.hidden ?? []).filter((x) => x !== id) };
+    return { ...value, order: keepUnknown ? order : [...order, ...unknown], hidden: (value.hidden ?? []).filter((x) => x !== id) };
   };
 }
 
 const hiddenToo = (id) => (value) => ({ ...value, hidden: [...new Set([...(value.hidden ?? []), id])] });
 
-// Re-reads the file and makes the change over what it holds now, so a hand
-// edit made meanwhile stays; a broken file is never written.
 async function saveSettings(view, change, cx) {
   const path = settingsPath();
   let why = null;
@@ -291,7 +291,7 @@ async function saveSettings(view, change, cx) {
     try {
       text = await readTextFile(path);
     } catch (e) {
-      why = `ließ sich nicht lesen (${message(e)})`;
+      why = `cannot be read (${message(e)})`;
       break;
     }
     const read = parseSettings(text);
@@ -303,15 +303,17 @@ async function saveSettings(view, change, cx) {
     const next = `${JSON.stringify(change(read.value), null, 2)}\n`;
     try {
       if (next !== text) await writeTextFile(path, next, text);
-      adoptSettings(view, next, parseSettings(next), Math.max(Date.now(), (shared(SETTINGS_SHARED)?.at ?? 0) + 1));
-      setShared(SETTINGS_SHARED, { text: next, at: view.settingsAt });
-      cx.notify();
-      return true;
     } catch (e) {
       why = message(e);
+      continue;
     }
+    adoptSettings(view, next, parseSettings(next), Math.max(Date.now(), (shared(SETTINGS_SHARED)?.at ?? 0) + 1));
+    await checkIcons(view, iconCandidates(view), cx);
+    setShared(SETTINGS_SHARED, { text: next, at: view.settingsAt, icons: Object.fromEntries(view.icons) });
+    cx.notify();
+    return true;
   }
-  notify({ title: "Tab-Leiste: Anordnung nicht gespeichert", body: `${path}: ${why}`, level: "error" });
+  notify({ title: "Tab bar: arrangement not saved", body: `${path}: ${why}`, level: "error" });
   cx.notify();
   return false;
 }
@@ -320,20 +322,26 @@ async function checkIcons(view, paths, cx) {
   const fresh = [...new Set(paths)].filter((p) => p && !view.icons.has(p));
   if (!fresh.length) return;
   const home = appHome();
+  let there;
   try {
     const r = await exec("sh", ["-c", FILES_THERE, "tab-bar", ...fresh.map((p) => `${home}/${p}`)]);
-    const there = new Set(r.stdout.split("\n"));
-    for (const p of fresh) view.icons.set(p, there.has(`${home}/${p}`));
+    if (r.code !== 0) throw new Error(r.stderr.trim() || `sh exited ${r.code}`);
+    there = new Set(r.stdout.split("\n"));
   } catch (e) {
-    console.warn(`tab-bar: cannot look for the buttons' icons: ${message(e)}`);
+    notify({ title: "Tab bar: cannot look for the buttons' icons", body: `${message(e)}. The buttons show their default icons.`, level: "warning" });
     return;
   }
+  for (const p of fresh) view.icons.set(p, there.has(`${home}/${p}`));
+  const missing = fresh.filter((p) => !view.icons.get(p));
+  if (missing.length) notify({ title: "Tab bar: button icons not found", body: missing.map((p) => `${home}/${p}`).join("\n"), level: "warning" });
   cx.notify();
 }
 
+const iconChoices = (b, over) => [iconPath(over?.icon), b.builtIn ? null : b.icon];
+
 function iconCandidates(view) {
   const over = view.settings.value.buttons ?? {};
-  return view.buttons.flatMap((b) => [iconPath(over[b.id]?.icon), b.builtIn ? null : b.icon]);
+  return view.buttons.flatMap((b) => iconChoices(b, over[b.id]));
 }
 
 // The ⋮ popup is another copy of this mod, with props { menu }.
@@ -341,19 +349,30 @@ function startButtons(view, cx) {
   view.buttons = builtInButtons();
   view.icons = new Map();
   view.pressed = null;
+  view.drop = null;
+  view.scanFailed = false;
   adoptSettings(view, null, { value: {}, problem: null }, 0);
   view.menu = props()?.menu ?? null;
+  if (view.menu) {
+    view.buttons = view.menu.all;
+    view.icons = new Map(Object.entries(view.menu.icons ?? {}));
+    view.scanFailed = Boolean(view.menu.scanFailed);
+  }
   if (view.menu || checking()) return;
   cx.spawn(async (cx) => {
     const [scan, text] = await Promise.all([scanMods(), readTextFile(settingsPath()).then((t) => ({ t }), (e) => ({ e }))]);
     if (text.e) {
-      adoptSettings(view, null, { value: {}, problem: `ließ sich nicht lesen (${message(text.e)})` });
+      adoptSettings(view, null, { value: {}, problem: `cannot be read (${message(text.e)})` });
     } else {
       adoptSettings(view, text.t, parseSettings(text.t));
     }
     if (view.settings.problem) sayBroken(view.settings.problem);
     view.buttons = [...builtInButtons(), ...scan.buttons];
-    if (scan.problems.length) notify({ title: "Tab-Leiste: Knopf eines Mods nicht gezeigt", body: scan.problems.join("\n"), level: "warning" });
+    if (scan.problems.length) notify({ title: "Tab bar: mod buttons not shown", body: scan.problems.join("\n"), level: "warning" });
+    if (scan.failed) {
+      view.scanFailed = true;
+      notify({ title: "Tab bar: mod buttons missing until the next start", body: scan.failed, level: "warning" });
+    }
     cx.notify();
     await checkIcons(view, iconCandidates(view), cx);
   });
@@ -377,11 +396,11 @@ function badgeOf(id) {
   return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : 0;
 }
 
-const iconElement = (path) => (/\.svg$/i.test(path) ? svg(path) : image(path)).size(14).flex_none();
+const iconElement = (path) => (/\.svg$/i.test(path) ? svg(path) : image(path)).size(14);
 
 function shownButton(view, b) {
   const over = view.settings.value.buttons?.[b.id] ?? {};
-  const icon = [iconPath(over.icon), b.builtIn ? null : b.icon].find((p) => p && view.icons.get(p) === true) ?? (b.builtIn ? b.icon : MOD_ICON);
+  const icon = iconChoices(b, over).find((p) => p && view.icons.get(p) === true) ?? (b.builtIn ? b.icon : MOD_ICON);
   return { ...b, label: over.label ?? b.label, icon };
 }
 
@@ -394,7 +413,7 @@ function act(b) {
     const root = layout(), panel = find(root, "panel"), body = find(root, "panel-body");
     const child = panelChild(body, a);
     if (!child) {
-      notify({ title: `Kein Platz für „${b.label}“ im Seitenpanel`, body: `Im Stack panel-body des Layouts zeigt kein Block den Mod ${a.panelMod}.`, level: "error" });
+      notify({ title: `No place for "${b.label}" in the side panel`, body: `No block of the layout's panel-body stack shows the mod ${a.panelMod}.`, level: "error" });
       return;
     }
     if (panel && !panel.hidden && body?.active === child) run("layout.hide", { id: "panel" });
@@ -404,16 +423,8 @@ function act(b) {
     }
   } catch (e) {
     console.log(e?.stack ?? String(e));
-    notify({ title: b.action.board ? "Board button failed" : `Knopf „${b.label}“ fehlgeschlagen`, body: message(e), level: "error" });
+    notify({ title: b.action.board ? "Board button failed" : `Button "${b.label}" failed`, body: message(e), level: "error" });
   }
-}
-
-// On a herdr before 0.1.18 the shown board leaves on any press outside it,
-// this one too (herdr-lasso's leaveOnPress); a switch on the release would
-// undo that.
-function pressBoard(board, cx) {
-  cx.stop_propagation();
-  act(board);
 }
 
 function dragged(from, e) {
@@ -422,17 +433,69 @@ function dragged(from, e) {
   return Math.hypot(e.position.x - from.point.x, e.position.y - from.point.y) >= DRAG_PX;
 }
 
-// Buttons run on the release: their press may begin a drag.
-function release(view, target, e, cx, all) {
+const afterHalf = (e) => (e?.local_position?.x ?? 0) > (e?.bounds?.width ?? Infinity) / 2;
+
+// The press is drawn again so the drop targets follow the pointer.
+function press(view, what, e, cx) {
+  view.pressed = { ...what, at: Date.now(), point: e?.position };
+  view.drop = null;
+  cx.notify();
+}
+
+function released(view, cx) {
   const from = view.pressed;
-  if (!from?.button) return false;
-  if (!dragged(from, e)) {
+  view.pressed = null;
+  if (view.drop) {
+    view.drop = null;
+    cx.notify();
+  }
+  return from;
+}
+
+// Where a drop lands while a drag of `kind` passes over `el`: `after` says
+// on which side of `id`, null for nowhere.
+function dropTarget(view, el, kind, id, after, mark) {
+  const from = view.pressed;
+  if (from?.[kind] === undefined) return el;
+  const here = () => view.drop?.kind === kind && view.drop.id === id;
+  const aim = (drop, cx) => {
+    if (drop?.kind === view.drop?.kind && drop?.id === view.drop?.id && drop?.after === view.drop?.after) return;
+    view.drop = drop;
+    cx.notify();
+  };
+  return el
+    .on_mouse_move((e, cx) => {
+      const side = view.pressed === from ? after(from, e) : null;
+      aim(side !== null && e.pressed_button === "left" && dragged(from, e) ? { kind, id, after: side } : null, cx);
+    })
+    .on_hover((over, cx) => {
+      if (!over && here()) aim(null, cx);
+    })
+    .when(here(), (el) => mark(el, view.drop.after));
+}
+
+// better-tabs' DropLine (munza/herdr-mods, Apache-2.0), in the bar's 3 px gap.
+function dropLine(t) {
+  return (el, after) => el.relative().child(div().id("drop-line").absolute().top(2).bottom(2).w(2).rounded(1).bg(t.accent)
+    .when(after, (el) => el.right(-2.5))
+    .when(!after, (el) => el.left(-2.5)));
+}
+
+// A tab lands at the dropped-on tab's place, so after it when it comes
+// from its left.
+const tabTarget = (view, el, t, id, i) => dropTarget(view, el, "tab", id, (from) => (from.tab === i ? null : from.tab < i), dropLine(t));
+
+// Buttons run on the release: their press may begin a drag.
+function release(view, target, e, cx, all, mouse = "left") {
+  const from = view.pressed;
+  if (!from?.button || from.mouse !== mouse) return false;
+  released(view, cx);
+  if (mouse !== "left" || !dragged(from, e)) {
     const b = all.find((x) => x.id === from.button);
-    if (from.button === target && b && !b.action.board) act(b);
+    if (from.button === target && b) act(b);
     return true;
   }
-  const after = (e.local_position?.x ?? 0) > (e.bounds?.width ?? Infinity) / 2;
-  const change = target === MORE ? hiddenToo(from.button) : target !== from.button ? moved(view.buttons, from.button, target, after) : null;
+  const change = target === MORE ? hiddenToo(from.button) : target !== from.button ? moved(view.buttons, from.button, target, afterHalf(e), view.scanFailed) : null;
   if (change) cx.spawn((cx) => saveSettings(view, change, cx));
   return true;
 }
@@ -443,7 +506,10 @@ function badgeElement(t, n) {
 
 function buttonGroup(view, { t, panel, body, enabled, reserved }) {
   const w = shared(SETTINGS_SHARED);
-  if (typeof w?.text === "string" && w.text !== view.settings.text && w.at >= view.settingsAt) adoptSettings(view, w.text, parseSettings(w.text), w.at);
+  if (typeof w?.text === "string" && w.text !== view.settings.text && w.at >= view.settingsAt) {
+    adoptSettings(view, w.text, parseSettings(w.text), w.at);
+    for (const [p, there] of Object.entries(w.icons ?? {})) if (!view.icons.has(p)) view.icons.set(p, there);
+  }
   const all = arranged(view.buttons, view.settings.value)
     .filter((b) => !b.action.panel || enabled.includes(b.action.panel))
     .map((b) => shownButton(view, b));
@@ -472,13 +538,13 @@ function buttonGroup(view, { t, panel, body, enabled, reserved }) {
       .when(!board, (el) => el.bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted).hover((s) => s.bg(t.hover)))
       .tooltip(b.label)
       .accessibility_label(b.label)
-      .on_mouse_down("left", (e, cx) => {
-        view.pressed = { button: b.id, at: Date.now(), point: e?.position };
-        if (board) pressBoard(b, cx);
-        else cx.stop_propagation();
-      })
-      .when(board, (el) => el.on_mouse_down("right", (_e, cx) => pressBoard(b, cx)).on_mouse_down("middle", (_e, cx) => pressBoard(b, cx)))
-      .on_mouse_up("left", (e, cx) => release(view, b.id, e, cx, all))
+      .map((el) => (board ? ["left", "right", "middle"] : ["left"]).reduce((el, mouse) => el
+        .on_mouse_down(mouse, (e, cx) => {
+          cx.stop_propagation();
+          press(view, { button: b.id, mouse }, e, cx);
+        })
+        .on_mouse_up(mouse, (e, cx) => release(view, b.id, e, cx, all, mouse)), el))
+      .map((el) => dropTarget(view, el, "button", b.id, (from, e) => (from.button === b.id ? null : afterHalf(e)), dropLine(t)))
       .child(iconElement(b.icon))
       .child(b.label)
       .when(n > 0, (el) => el.child(badgeElement(t, n)));
@@ -493,8 +559,10 @@ function buttonGroup(view, { t, panel, body, enabled, reserved }) {
     })
     .on_mouse_up("left", (e, cx) => {
       if (release(view, MORE, e, cx, all) || !view.pressed?.more) return;
-      openOverlay({ mod: "tab-bar", kind: "popup", width: 240, height: Math.min(420, Math.max(1, menu.length) * 34 + 10), props: { menu: { buttons: menu, all: view.buttons } } });
+      const icons = Object.fromEntries(view.icons);
+      openOverlay({ mod: "tab-bar", kind: "popup", width: 240, height: Math.min(420, Math.max(1, menu.length) * 34 + 10), props: { menu: { buttons: menu, all: view.buttons, icons, scanFailed: view.scanFailed } } });
     })
+    .map((el) => dropTarget(view, el, "button", MORE, () => false, (el) => el.bg(t.selected).border(1).border_color(t.accent)))
     .child("⋮");
   const panels = all.filter((b) => b.action.panelMod).map((b) => panelChild(body, b.action)).filter(Boolean);
   return { panels, element: h_flex().id("tab-buttons").flex_none().gap(3).items_center().children(bar.map(chip)).child(more) };
@@ -502,9 +570,8 @@ function buttonGroup(view, { t, panel, body, enabled, reserved }) {
 
 function renderMenu(view) {
   const t = theme();
-  const { buttons, all } = view.menu;
   const close = () => closeOverlay(props()?.overlay);
-  const rows = buttons.slice().sort((a, b) => a.label.localeCompare(b.label));
+  const rows = view.menu.buttons.slice().sort((a, b) => a.label.localeCompare(b.label));
   const row = (b) => {
     const n = badgeOf(b.id);
     return h_flex().id(`menu-${b.id}`).h(32).flex_none().px(8).gap(8).items_center().rounded(6).text_color(t.foreground)
@@ -513,7 +580,7 @@ function renderMenu(view) {
         close();
         act(b);
       })
-      .child(iconElement(b.icon))
+      .child(iconElement(b.icon).flex_none())
       .child(div().flex_1().min_w(0).truncate().child(b.label))
       .when(n > 0, (el) => el.child(badgeElement(t, n)))
       .child(div().id(`pin-${b.id}`).size(22).flex_none().flex().items_center().justify_center().rounded(5).text_color(t.dim)
@@ -523,7 +590,7 @@ function renderMenu(view) {
         .on_click((_e, cx) => {
           cx.stop_propagation();
           cx.spawn(async (cx) => {
-            await saveSettings(view, moved(all, b.id, null, false), cx);
+            await saveSettings(view, moved(view.buttons, b.id, null, false, view.scanFailed), cx);
             close();
           });
         })
@@ -648,12 +715,14 @@ export default class Tabs extends View {
         .when(i <= active, el => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
         .border(1).border_color(marked ? t.border : t.chrome).bg(marked ? t.raised : t.chrome).text_color(marked ? t.foreground : t.muted)
         .hover(s => s.bg(t.hover))
-        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = { tab: i, at: Date.now(), point: e.position }; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
-        .on_mouse_up("left", (e) => {
-          const from = this.pressed; this.pressed = null;
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); press(this, { tab: i }, e, cx); if (e.click_count === 2) run("tab.rename", { id: c.id }); })
+        .on_mouse_up("left", (e, cx) => {
+          const from = released(this, cx);
+          if (from?.button || from?.more) return;
           if (from?.tab !== undefined && from.tab !== i && dragged(from, e)) run("tab.move", { id: shown[from.tab].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
           else run("tab.select", { id: c.id });
         })
+        .map(el => tabTarget(this, el, t, c.id, i))
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
