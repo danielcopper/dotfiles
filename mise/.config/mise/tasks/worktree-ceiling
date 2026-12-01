@@ -3,7 +3,7 @@
 # Global mise task: write <repo>/.worktrees/.miserc.toml, which keeps mise in a
 # worktree below it from loading the main checkout's mise.toml, or refuse when
 # the path is not ours to write. Run before adding a worktree under
-# <repo>/.worktrees; on a refusal, add none there.
+# <repo>/.worktrees.
 #
 # Usage: mise run worktree-ceiling [dir]   (dir: any directory of the repo,
 #        default the caller's)
