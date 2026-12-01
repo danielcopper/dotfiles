@@ -298,7 +298,7 @@ function tabRows(view, w, t) {
   const ps = view.panesNow ?? panes();
   const leads = leadPanes(ps);
   const at = place(w, ps);
-  const usage = usageByTerminal();
+  const usage = view.usageNow ?? usageByTerminal();
   return w.tabs.flatMap((tab) => {
     const mine = ps.filter((p) => p.tab === tab.id);
     const label = tabLabel(tab, leads.get(tab.id));
@@ -825,7 +825,6 @@ function agentCounts(t, counts) {
 // "herdr app". tests/herdr-app/side-bar-figures.py draws the GIFs; the O
 // pulses with loop(), as AGENTS.md wants: never on a timer.
 
-const SETTINGS = "side-bar/settings.json";
 const ROTATION = 45;
 const PX = 2;
 const FIGURES = {
@@ -885,53 +884,6 @@ function startFigures(view, cx) {
   });
 }
 
-export function parseSettings(text) {
-  if (text === null) return { value: {}, problems: [], dropped: [] };
-  const whole = (problem) => ({ value: {}, problems: [problem], dropped: ["context", "rotation"] });
-  let v;
-  try {
-    v = JSON.parse(text);
-  } catch (e) {
-    return whole(`not valid JSON (${String(e?.message ?? e).split("\n")[0]})`);
-  }
-  if (!v || typeof v !== "object" || Array.isArray(v)) return whole("not a JSON object");
-  const unknown = Object.keys(v).filter((k) => k !== "rotation" && k !== "context");
-  if (unknown.length) return whole(`unknown key ${unknown.map((k) => `"${k}"`).join(", ")}`);
-  const value = { ...v }, problems = [], dropped = [];
-  if (v.context !== undefined && !CONTEXTS.includes(v.context)) {
-    problems.push(`"context" is not ${CONTEXTS.map((c) => `"${c}"`).join(", ").replace(/, ([^,]*)$/, " or $1")}`);
-    dropped.push("context");
-    delete value.context;
-  }
-  if (v.rotation !== undefined && !(Number.isFinite(v.rotation) && v.rotation >= 1)) {
-    problems.push('"rotation" is not a number of seconds, 1 or more');
-    dropped.push("rotation");
-    delete value.rotation;
-  }
-  return { value, problems, dropped };
-}
-
-let settingsSaid = false;
-
-async function readSettings() {
-  const path = `${appHome()}/${SETTINGS}`;
-  let read;
-  try {
-    read = parseSettings(await readTextFile(path));
-  } catch (e) {
-    read = { value: {}, problems: [`cannot be read (${String(e?.message ?? e).split("\n")[0]})`], dropped: ["context", "rotation"] };
-  }
-  if (read.problems.length && !settingsSaid) {
-    settingsSaid = true;
-    const held = [
-      ...(read.dropped.includes("context") ? [`pane rows show the context as "${CONTEXT}"`] : []),
-      ...(read.dropped.includes("rotation") ? [`the figures change every ${ROTATION} s`] : []),
-    ];
-    notify({ title: "Side bar: settings unusable", body: `${path}: ${read.problems.join("; ")}. Until it is fixed and the side bar starts again, ${held.join(" and ")}.`, level: "error" });
-  }
-  return { rotation: read.value.rotation ?? ROTATION, context: read.value.context ?? CONTEXT };
-}
-
 function pickFigure(key, not) {
   const ids = FIGURES[key].filter((id) => id !== not);
   return ids[Math.floor(Math.random() * ids.length)];
@@ -981,6 +933,59 @@ function programCell(view, address, program, status, t, logo) {
   return figureCell(view, address, program, status, t) ?? logoCell().when(Boolean(logo), (el) => el.child(logo));
 }
 // ---- end figures ----
+
+// ---- settings: side-bar/main.js alone ----
+// The side bar's settings.json; README, "herdr app", says what it holds.
+
+const SETTINGS = "side-bar/settings.json";
+
+export function parseSettings(text) {
+  if (text === null) return { value: {}, problems: [], dropped: [] };
+  const rejectAll = (problem) => ({ value: {}, problems: [problem], dropped: ["context", "rotation"] });
+  let v;
+  try {
+    v = JSON.parse(text);
+  } catch (e) {
+    return rejectAll(`not valid JSON (${String(e?.message ?? e).split("\n")[0]})`);
+  }
+  if (!v || typeof v !== "object" || Array.isArray(v)) return rejectAll("not a JSON object");
+  const unknown = Object.keys(v).filter((k) => k !== "rotation" && k !== "context");
+  if (unknown.length) return rejectAll(`unknown key ${unknown.map((k) => `"${k}"`).join(", ")}`);
+  const value = { ...v }, problems = [], dropped = [];
+  if (v.context !== undefined && !CONTEXTS.includes(v.context)) {
+    problems.push(`"context" is not ${CONTEXTS.map((c) => `"${c}"`).join(", ").replace(/, ([^,]*)$/, " or $1")}`);
+    dropped.push("context");
+    delete value.context;
+  }
+  if (v.rotation !== undefined && !(Number.isFinite(v.rotation) && v.rotation >= 1)) {
+    problems.push('"rotation" is not a number of seconds, 1 or more');
+    dropped.push("rotation");
+    delete value.rotation;
+  }
+  return { value, problems, dropped };
+}
+
+let settingsSaid = false;
+
+async function readSettings() {
+  const path = `${appHome()}/${SETTINGS}`;
+  let read;
+  try {
+    read = parseSettings(await readTextFile(path));
+  } catch (e) {
+    read = { value: {}, problems: [`cannot be read (${String(e?.message ?? e).split("\n")[0]})`], dropped: ["context", "rotation"] };
+  }
+  if (read.problems.length && !settingsSaid) {
+    settingsSaid = true;
+    const held = [
+      ...(read.dropped.includes("context") ? [`pane rows show the context as "${CONTEXT}"`] : []),
+      ...(read.dropped.includes("rotation") ? [`the figures change every ${ROTATION} s`] : []),
+    ];
+    notify({ title: "Side bar: settings unusable", body: `${path}: ${read.problems.join("; ")}. Until it is fixed and the side bar starts again, ${held.join(" and ")}.`, level: "error" });
+  }
+  return { rotation: read.value.rotation ?? ROTATION, context: read.value.context ?? CONTEXT };
+}
+// ---- end settings ----
 
 export default class Spaces extends View {
   init(_props, cx) {
@@ -1457,6 +1462,7 @@ export default class Spaces extends View {
     const t = theme();
     if (props()?.sortMenu) return this.agentsView.render();
     this.panesNow = panes();
+    this.usageNow = usageByTerminal();
     const collapsed = narrow();
     const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
     const sp = spaces();

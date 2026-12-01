@@ -202,7 +202,7 @@ async function sideBar({ Side, host = fakeHost(), keep = false } = {}) {
 
 const sideBase = join(sideDir, "upstream/main.js");
 
-const BLOCKS = ["compare", "usage", "tree", "agents", "figures"];
+const BLOCKS = ["compare", "usage", "tree", "agents", "figures", "settings"];
 
 // What the side bar changes in herdr's spaces mod besides its marked blocks:
 // a port applies these to herdr's new main.js.
@@ -232,6 +232,7 @@ const SIDE_LINES = [
   ["+", "          .children(spaceExtras(this, w, t)),"],
   ["+", "    if (props()?.sortMenu) return this.agentsView.render();"],
   ["+", "    this.panesNow = panes();"],
+  ["+", "    this.usageNow = usageByTerminal();"],
   ["-", "        .when(!collapsed, el => el.child(\"Spaces\"))"],
   ["+", "        .when(!collapsed, el => el.child(\"Spaces\").child(div().flex_1()).child(modeToggle(this, t)))"],
   ["-", "        .children(list));"],
@@ -1312,6 +1313,22 @@ test("UI: usage labels change no row without them, nor the row of a terminal who
       for (const id of ["pane-p3", "pane-p4", "pane-p5", "tab-t1", "ag-list"]) assert.deepEqual(drawn(byId(two, id)), drawn(byId(one, id)), `${context}: ${id}`);
     }
   });
+});
+
+test("UI: a render reads the terminals once for their usage labels, however many spaces show their panes", async () => {
+  const host = usageHost();
+  const list = host.terminals;
+  let asked = 0;
+  host.terminals = () => (asked++, list());
+  const { render, cx } = await sideBar({ host });
+  const count = () => {
+    asked = 0;
+    render();
+    return asked;
+  };
+  const open = count();
+  clickOf(byId(render(), "space-mode"))({}, cx);
+  assert.equal(count(), open, "every space folded: as often as with every space open");
 });
 
 test("the rings: a track and an arc a 5 % step from 5 to 100, each a stroke on a 12 px circle starting at the top, drawn in the text colour", () => {

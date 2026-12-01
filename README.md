@@ -431,7 +431,7 @@ by that run. Which files of the package git tracks is set in the root
   port, do as for the tab bar, with `mise run herdr-side-bar-test`, whose
   tests list the lines in which `main.js` differs from `upstream/main.js`
   beside its marked blocks (`compare`, `usage`, `tree`, `agents`,
-  `figures`), and
+  `figures`, `settings`), and
   those in which the `agents` block differs from `upstream/agents.js`.
 - **A working agent's row shows a moving figure in place of its logo.**
   Claude Code, Codex, Pi and OpenCode have 21 figures between them, drawn
