@@ -1018,13 +1018,14 @@ test("UI: every program's logo, an agent's or not, sits in the figure's 22 x 20 
   const GEMINI = prog("gemini", "Gemini", { agent: true, tint: false });
   const host = agentsHost();
   host.terminals = () => [{ address: "a1", state: "live" }, { address: "g1", parent: "a1", state: "live", status: "working", program: GEMINI }];
+  host.agentList[2].program = { key: "aider", name: "Aider", agent: true };
   const { render, cx } = await sideBar({ host });
   clickOf(byId(render(), "agents-head"))({}, cx);
   const bar = render();
   const rows = (ids) => ids.map((id) => labelX(byId(bar, id)));
   assert.deepEqual(rows(["pane-p1", "pane-p2", "pane-p4", "pane-p5", "sub-g1"]), Array(5).fill(39 + 13 + 22 + 9), "on tree lines: Claude Code working, a shell, nvim, a shell, an agent without figures");
   assert.deepEqual(rows(["pane-p3", "pane-p6"]), Array(2).fill(35 + 22 + 9), "a tab's only pane: nvim, Claude Code waiting");
-  assert.deepEqual(rows(["ag-a1", "ag-a6", "ag-a7"]), Array(3).fill(8 + 22 + 9), "the agents list");
+  assert.deepEqual(rows(["ag-a1", "ag-a6", "ag-a7"]), Array(3).fill(8 + 22 + 9), "the agents list, an agent without a logo too");
   const logo = (id) => {
     const cell = byId(bar, id).kids.find((k) => typeof k !== "string" && k.with.w?.[0] === 22);
     const pic = all(cell, (e) => e.kind === "svg" || e.kind === "image")[0];
