@@ -155,7 +155,6 @@ Three homes, laid out in `skills/implement/repo-config.md`: the global defaults 
     ├── block_commit_on_main.py   # Commit guard: worktree branches only
     ├── block_pr_merge.py         # Merge guard: the owner merges every PR
     ├── merge_corpus.py           # Merge guard's acceptance run over the transcripts (repo only, not stowed)
-    ├── pre_tool_use.py           # Security guard (fail-closed)
     ├── post_tool_use.py          # Error TTS (not wired)
     ├── session_worktree.py       # Statusline: the worktree this session created
     ├── stop.py                   # Completion TTS (not wired)
