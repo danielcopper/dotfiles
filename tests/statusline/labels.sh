@@ -30,6 +30,9 @@
 #   l12 outside herdr, a session that made a worktree with a model named with
 #       its context size: the line shows the worktree's branch after → and
 #       the model without " (1M context)"
+#   l13 outside herdr, that session in a worktree, as Claude Code's
+#       workspace.git_worktree or git's dir under .git/worktrees/ says: no
+#       worktree chip; in the main checkout it shows
 # Every case also checks that nothing reaches stderr, which would land in the
 # status line. The script runs as a copy whose git cache and debug log sit in
 # the temporary directory instead of /tmp.
@@ -45,7 +48,7 @@ shopt -s extglob
 
 CASES=(l1_herdr_labels l2_unchanged_not_written l3_changed_only l4_worktree_no_limits l5_outside_herdr
   l6_hc_unusable l7_tmux_not_asked l8_bad_fields l9_debug_log l10_in_a_worktree l11_bad_percent_keeps_worktree
-  l12_outside_worktree_and_model)
+  l12_outside_worktree_and_model l13_outside_in_a_worktree)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
   exit 0
@@ -284,6 +287,29 @@ l12_outside_worktree_and_model() {
   check "no (1M context) (got: $line)" eq "$(grep -c 'context)' <<<"$line")" 0
   quiet
   rm -r "$ROOT/run/statusline-session-wt"
+}
+
+l13_outside_in_a_worktree() {
+  mkdir -p "$ROOT/run/statusline-session-wt" "$ROOT/wt"
+  printf '%s\n%s\n' "$ROOT/wt" feature/side-bar >"$ROOT/run/statusline-session-wt/$SESSION"
+  local main=$ROOT/main input
+  git init -q "$main"
+  git -C "$main" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+  git -C "$main" worktree add -q "$ROOT/linked" -b linked 2>/dev/null
+  input=$(jq -c --arg dir "$main" '.workspace.current_dir = $dir | .workspace.git_worktree = "feature/x"' <<<"$FULL")
+  OUTSIDE=1 status "$input"
+  check "git_worktree set: no worktree chip (got: $OUT)" eq "$(grep -c 'feature/side-bar' <<<"$OUT")" 0
+  quiet
+  input=$(jq -c --arg dir "$ROOT/linked" '.workspace.current_dir = $dir' <<<"$FULL")
+  OUTSIDE=1 status "$input"
+  check "in a linked worktree: no worktree chip (got: $OUT)" eq "$(grep -c 'feature/side-bar' <<<"$OUT")" 0
+  quiet
+  input=$(jq -c --arg dir "$main" '.workspace.current_dir = $dir' <<<"$FULL")
+  rm -rf "$ROOT/cache"
+  OUTSIDE=1 status "$input"
+  check "in the main checkout, its git no longer cached: the worktree chip (got: $OUT)" grep -q 'feature/side-bar' <<<"$OUT"
+  quiet
+  rm -rf "$ROOT/run/statusline-session-wt" "$main" "$ROOT/linked" "$ROOT/cache"
 }
 
 # in_cases <name>: the name is in CASES.
