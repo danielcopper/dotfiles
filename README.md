@@ -520,9 +520,11 @@ by that run. Which files of the package git tracks is set in the root
   commit still counts as modified, one with changes of its own does not;
   the Claude Code status line counts the same way.
   After the agents, where the
-  focused pane's terminal has usage labels: the provider's logo, the model,
-  the context as `61% · 122k/200k` in the colour of its level and `→` the
-  worktree. On the right the limits of the focused pane's provider, from
+  focused pane's terminal has usage labels: the provider's logo, the
+  context as a chip drawn like the limits', filled to its percent in the
+  colour of its level, with the model and the tokens in it (`Opus 5.5 ·
+  489k/1m`; the percent alone where neither is known), and beside it `→`
+  the worktree. On the right the limits of the focused pane's provider, from
   the newest of its terminals that carries limits (they are the account's);
   with a shell or nvim focused the provider shown last stays. Each limit
   shows its name, its percent and the time to its reset, counted in the

@@ -324,16 +324,23 @@ function providerGlyph(t, key, size) {
   return ICONS.has(key) ? svg(`icons/${key}.svg`).size(size).flex_none() : svg("mods/workspace-chrome/square.svg").size(size).flex_none().text_color(t.dim);
 }
 
+// As wide as its text, unlike a limit's chip: model names differ in length.
+function contextChip(t, ctx, text) {
+  return div().id("context").relative().flex_none().h(16).rounded(4).bg(t.raised).overflow_hidden()
+    .when(Boolean(ctx), (el) => el.child(div().absolute().left(0).top(0).h(16).w(`${Math.min(100, ctx.percent)}%`).bg(t[usageLevel(ctx.percent)]).opacity(0.55)))
+    .child(monoText(h_flex().h(16).px(8).items_center()).text_size(10.5).font_medium().text_color(t.foreground).child(text));
+}
+
 function paneParts(t, use) {
   if (!use) return [];
   const ctx = use.context;
-  const sizes = ctx?.tokens !== null && ctx?.size !== null ? ` · ${tokenCount(ctx?.tokens)}/${tokenCount(ctx?.size)}` : "";
+  const sizes = ctx && ctx.tokens !== null && ctx.size !== null ? `${tokenCount(ctx.tokens)}/${tokenCount(ctx.size)}` : null;
+  const text = [use.model, sizes].filter(Boolean).join(" · ") || (ctx ? `${ctx.percent}%` : "");
   return [
     div().w(1).h(14).flex_none().bg(t.border),
     h_flex().id("pane-usage").gap(6).items_center()
       .child(providerGlyph(t, use.provider, 13))
-      .when(Boolean(use.model), (el) => el.child(use.model))
-      .when(Boolean(ctx), (el) => el.child(monoText(div().text_color(t[usageLevel(ctx.percent)])).child(`${ctx.percent}%${sizes}`)))
+      .when(Boolean(text), (el) => el.child(contextChip(t, ctx, text)))
       .when(Boolean(use.worktree), (el) => el.child(monoText(div().text_color(t.dim)).child(`→ ${use.worktree}`))),
   ];
 }

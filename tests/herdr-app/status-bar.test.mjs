@@ -582,7 +582,7 @@ test("UI: a git answer that changes nothing renders nothing; one that changes wh
 
 // ---- The focused pane's usage ----
 
-test("UI: where the focused pane's terminal has usage labels, after the agents: a divider, its provider's logo, the model, context % · tokens/size in the colour of its level and → its worktree", async () => {
+test("UI: where the focused pane's terminal has usage labels, after the agents: a divider, its provider's logo, the context as a chip in the limits' style, filled to its percent in the colour of its level, with the model · tokens/size in it, and → its worktree beside it", async () => {
   const { host, render } = await statusBar();
   const bar = await render();
   const pane = byId(bar, "pane-usage");
@@ -590,12 +590,20 @@ test("UI: where the focused pane's terminal has usage labels, after the agents: 
   assert.deepEqual([bar.kids[at - 1].with.w, bar.kids[at - 1].with.h, bar.kids[at - 1].with.bg], [[1], [14], ["#border"]], "a divider before it");
   assert.ok(texts(bar.kids[at - 2]).some((x) => x.includes("agent")), "after the agents");
   assert.deepEqual(pane.kids[0].with.path, ["icons/claude.svg"]);
-  assert.deepEqual(pane.kids.slice(1).map((k) => [texts(k)[0], typeof k === "string" ? null : k.with.text_color?.[0] ?? null]), [
-    ["Opus 5.5", null], ["61% · 122k/200k", "#working"], ["→ feature/side-bar", "#dim"],
-  ]);
+  const context = (el) => {
+    const box = byId(el, "context");
+    const fill = box.kids.find((k) => k.with.opacity);
+    const text = box.kids.at(-1);
+    return [texts(box)[0], fill?.with.w[0] ?? null, fill?.with.bg[0] ?? null, fill?.with.opacity[0] ?? null, box.with.h[0], box.with.rounded[0], box.with.bg[0], text.with.text_size.at(-1), text.with.font_family[0]];
+  };
+  assert.deepEqual(context(pane), ["Opus 5.5 · 122k/200k", "61%", "#working", 0.55, 16, 4, "#raised", 10.5, "Mono"]);
+  assert.deepEqual(pane.kids.slice(1).map(idOf), ["context", null]);
+  assert.deepEqual([texts(pane.kids[2]), pane.kids[2].with.text_color[0]], [["→ feature/side-bar"], "#dim"], "the worktree beside the chip");
   host.focusedValue = { ...host.focusedValue, terminal: "t2" };
-  assert.deepEqual(texts(byId(await render(), "pane-usage")), ["23%"], "no model, sizes or worktree: left out; 23 % done");
-  assert.equal(byId(await render(), "pane-usage").kids[1].with.text_color[0], "#done");
+  assert.deepEqual(context(await render()).slice(0, 3), ["23%", "23%", "#done"], "no model, sizes or worktree: the percent in the chip; 23 % done");
+  assert.equal(byId(await render(), "pane-usage").kids.length, 2, "no worktree");
+  host.terminalList[1].labels = usage("s1", "claude", NOW - 600, { "usage.model": "Sonnet 5" });
+  assert.deepEqual(context(await render()).slice(0, 3), ["Sonnet 5", null, null], "a model without a context: no fill");
   host.focusedValue = { ...host.focusedValue, terminal: "t3" };
   const shell = await render();
   assert.equal(byId(shell, "pane-usage"), null, "a shell: no usage part");
