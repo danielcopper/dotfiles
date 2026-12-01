@@ -10,8 +10,9 @@ mod draws it at 2 px. opencode-o.svg is the O the mod pulses with loop().
 Usage: uv run --no-project --with pillow python tests/herdr-app/side-bar-figures.py [--check]
        Without --check it writes the files. With --check it writes nothing:
        it compares the files in figures/ with what it would write, frame by
-       frame and their durations, checks that no frame is empty (but
-       MAY_EMPTY's), prints each problem as it finds it and exits 1 on one.
+       frame and their durations, checks that no figure leaves its cell
+       empty for more frames in a row than MAY_EMPTY allows (none but the
+       waddle's 2), prints each problem as it finds it and exits 1 on one.
 """
 
 import io
@@ -20,7 +21,7 @@ import math
 import sys
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageSequence
 
 REPO = Path(__file__).resolve().parents[2]
 APP = REPO / "herdr-app/.config/herdr-app"
@@ -531,9 +532,8 @@ def timeline(images):
 def read_gif(path):
     with Image.open(path) as im:
         frames = []
-        for i in range(im.n_frames):
-            im.seek(i)
-            frames.append((im.convert("RGBA"), im.info.get("duration", 0)))
+        for frame in ImageSequence.Iterator(im):
+            frames.append((frame.convert("RGBA"), frame.info.get("duration", 0)))
         return frames, im.info.get("loop")
 
 
