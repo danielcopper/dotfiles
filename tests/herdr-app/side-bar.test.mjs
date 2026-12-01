@@ -1229,6 +1229,12 @@ test("a terminal's usage labels read as its provider, model, context, worktree a
   }, "an amount, a name taken from the id, a percent that is no whole number left out");
 });
 
+test("a usage level: under 50 done, under 80 working, from 80 blocked; token counts in k under a million, else in m to one decimal", async () => {
+  const { usageLevel, tokenCount } = await import(`${pathToFileURL(join(sideDir, "main.js")).href}?start=${++imports}`);
+  assert.deepEqual([0, 49, 50, 79, 80, 100].map(usageLevel), ["done", "done", "working", "working", "blocked", "blocked"]);
+  assert.deepEqual([0, 1499, 999499, 1000000, 1250000].map(tokenCount), ["0k", "1k", "999k", "1m", "1.3m"]);
+});
+
 // homelab's Claude (a1, p1) at 61 % with a worktree and below it a Codex
 // (a2, p2) at 23 %, dotfiles' Claude (a6, p6, its tab's only pane) at 87 %;
 // the shell a5 still carries the labels of a Claude that ran in it.
@@ -1272,6 +1278,15 @@ test("UI: by default (c) a pane with usage labels shows its context as a 12 px r
   assert.equal(ringOf(byId(bar, "pane-p3")), undefined, "a pane without usage labels: no ring");
   const unusable = (await sideBar({ host: usageHost("d") })).render();
   assert.equal(ringOf(byId(unusable, "pane-p1")).length, 2, "a context it cannot use: c");
+});
+
+test("UI: a ring below its first 5 % step shows the track alone; a context over 100 % the full ring", async () => {
+  const host = usageHost();
+  const list = host.terminals();
+  host.terminals = () => list.map((t) => (t.address === "a1" ? { ...t, labels: usageLabels(2) } : t.address === "a6" ? { ...t, labels: usageLabels(110) } : t));
+  const bar = (await sideBar({ host })).render();
+  assert.deepEqual(ringOf(byId(bar, "pane-p1")), [["mods/side-bar/rings/ring.svg", "#raised", "absolute"]]);
+  assert.deepEqual(ringOf(byId(bar, "pane-p6"))[1], ["mods/side-bar/rings/ring-100.svg", "#blocked", "absolute"]);
 });
 
 test("UI: with context a a pane with usage labels shows its percent before its mark in the colour of its level, and a worktree, ⑂ and its branch, in place of its folder", async () => {

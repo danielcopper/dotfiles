@@ -553,6 +553,30 @@ test("UI: on the right the limits of the focused pane's provider, as chips by de
   assert.deepEqual(right.slice(1, 3).map(idOf), ["limit-five_hour", "limit-seven_day"]);
 });
 
+test("UI: the limits come from the newest of the provider's terminals, wherever it is in the list", async () => {
+  const host = fakeHost();
+  host.terminalList = [host.terminalList[1], host.terminalList[0], ...host.terminalList.slice(2)];
+  const bar = await (await statusBar({ host })).render();
+  assert.deepEqual([chip(bar, "limit-five_hour").slice(0, 2), chip(bar, "limit-seven_day").slice(0, 2)], [["5h · 2h 10m", "42%"], ["7d · 3d 4h", "68%"]]);
+});
+
+test("UI: a limit that is an amount shows the amount, no fill and no level: in a chip after its name, as text in the muted colour", async () => {
+  for (const style of ["chips", "text"]) {
+    const host = fakeHost();
+    host.terminalList.push({ address: "t9", program: prog("pi"), labels: usage("s1", "openrouter", NOW - 5, { "usage.limits": "credits", "usage.limit.credits.name": "credits", "usage.limit.credits.kind": "amount", "usage.limit.credits.amount": "$4.20 left" }) });
+    host.focusedValue = { ...host.focusedValue, terminal: "t9" };
+    if (style === "text") host.files[SETTINGS] = '{ "limits": "text" }';
+    const bar = await (await statusBar({ host })).render();
+    assert.deepEqual(limitIds(bar), ["limit-credits"], style);
+    const el = byId(bar, "limit-credits");
+    if (style === "chips") assert.deepEqual(chip(bar, "limit-credits"), ["credits · $4.20 left", null, null, 116, 16]);
+    else {
+      assert.deepEqual(texts(el), ["credits", "$4.20 left"]);
+      assert.equal(el.kids.find((k) => texts(k)[0] === "$4.20 left").with.text_color[0], "#muted");
+    }
+  }
+});
+
 test("UI: a limit whose reset time has passed shows as reset, empty; the time to reset counts down locally and the bar renders once a minute for it while seen", async () => {
   const host = fakeHost();
   host.terminalList[0].labels["usage.limit.five_hour.resets_at"] = String(NOW - 5);
@@ -623,6 +647,11 @@ test("UI: a shell or nvim focused keeps the provider shown last; with nothing sh
   fresh.focusedValue = { space: "s1", tab: "tab1", pane: "p3", terminal: "t3", cwd: "/home/u" };
   const first = await (await statusBar({ host: fresh })).render();
   assert.deepEqual(chip(first, "limit-five_hour").slice(0, 2), ["5h · 2h 10m", "42%"], "the newest: Claude, from t1");
+  const codexNewest = fakeHost();
+  codexNewest.focusedValue = fresh.focusedValue;
+  codexNewest.terminalList[3].labels["usage.at"] = String(NOW - 5);
+  const codex = await (await statusBar({ host: codexNewest })).render();
+  assert.deepEqual([limitIds(codex), chip(codex, "limit-five_hour").slice(0, 2)], [["limit-five_hour"], ["5h · 4h 2m", "12%"]], "the newest: Codex");
 });
 
 // ---- Other providers ----
@@ -631,9 +660,11 @@ test("UI: +N after the limits counts the other providers with usage labels; it t
   const { host, render } = await statusBar();
   let more = byId(await render(), "providers-more");
   assert.deepEqual([texts(more), more.with.text_color[0], more.with.border_color[0]], [["+2"], "#muted", "#border"]);
-  host.terminalList[4].labels["usage.limit.day.percent"] = "86";
+  host.terminalList[4].labels["usage.limit.day.percent"] = "79";
+  assert.equal(byId(await render(), "providers-more").with.text_color[0], "#muted", "79 %");
+  host.terminalList[4].labels["usage.limit.day.percent"] = "80";
   more = byId(await render(), "providers-more");
-  assert.deepEqual([more.with.text_color[0], more.with.border_color[0]], ["#blocked", "#blocked"]);
+  assert.deepEqual([more.with.text_color[0], more.with.border_color[0]], ["#blocked", "#blocked"], "80 %");
   host.terminalList[0].labels["usage.limit.five_hour.percent"] = "95";
   host.terminalList[4].labels["usage.limit.day.percent"] = "40";
   assert.equal(byId(await render(), "providers-more").with.text_color[0], "#muted", "the shown one's own 95 % does not count");
