@@ -489,12 +489,15 @@ by that run. Which files of the package git tracks is set in the root
   modified and `?` untracked files. It asks `git` in the pane's folder, on
   the pane's machine, when the focus moves to another folder and every 10 s,
   and nothing while the window is not seen. That folder may be a repo you do
-  not trust. Every git call runs as `git --no-optional-locks -c
-  core.fsmonitor=false -c core.untrackedCache=false -c
-  safe.bareRepository=explicit …`: it takes no optional lock, writes no
-  untracked cache, starts no fsmonitor command the repo's config names, and
-  refuses a bare repo it was not pointed at, such as one planted in a folder
-  of a checkout. A filter's `clean`, `smudge` or `process` command runs on
+  not trust. Every git call runs as `git --no-optional-locks
+  --no-lazy-fetch -c core.fsmonitor=false -c core.untrackedCache=false -c
+  safe.bareRepository=explicit …`: it takes no optional lock, fetches no
+  object a partial clone lacks (its promisor remote's config may name a
+  command to run), writes no untracked cache, starts no fsmonitor command
+  the repo's config names, and refuses a bare repo it was not pointed at,
+  such as one planted in a folder of a checkout. A git older than 2.44 does
+  not know `--no-lazy-fetch` and refuses every call; the bar then shows no
+  git. A filter's `clean`, `smudge` or `process` command runs on
   `git status`; where the repo's own config (or a file it includes) names
   one, the bar runs no status and shows only the branch and how far it is
   from its upstream (`symbolic-ref`, `for-each-ref`, `rev-list`). Filters in

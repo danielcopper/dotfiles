@@ -223,9 +223,9 @@ const drawn = (el) => (typeof el === "string" ? el : {
   kids: el.kids.map(drawn),
 });
 // git as the status bar runs it, its hardening taken off and checked.
-const HARDENED = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];
+const HARDENED = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];
 const gitAsks = (host) => host.execs.filter(([cmd]) => cmd !== "claude").map(([cmd, args, opts]) => {
-  assert.deepEqual([cmd, ...args.slice(0, HARDENED.length)], ["git", ...HARDENED], "every git call: no fsmonitor, no untracked cache, no optional locks, no bare repo it was not pointed at");
+  assert.deepEqual([cmd, ...args.slice(0, HARDENED.length)], ["git", ...HARDENED], "every git call: no fsmonitor, no untracked cache, no optional locks, no lazy fetch, no bare repo it was not pointed at");
   return ["git", args.slice(HARDENED.length), opts];
 });
 const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filter\\..*\\.(clean|smudge|process)$"];

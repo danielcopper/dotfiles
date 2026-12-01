@@ -24,7 +24,7 @@ test("under mise run herdr-leader-test the file popup's reads stay in the repo a
   assert.equal(process.permission.has("fs.read", join(popupDir, "main.js")), true);
 });
 
-const HARDENED = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];
+const HARDENED = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];
 const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filter\\..*\\.(clean|smudge|process)$"];
 const ROOT = "/home/u/dotfiles";
 
@@ -72,7 +72,7 @@ const gitArgs = (cmd, args) => {
   const argv = cmd === "git" ? ["git", ...args] : args;
   const at = argv.indexOf("git");
   assert.ok(at >= 0, `${cmd} runs git: ${args.join(" ")}`);
-  assert.deepEqual(argv.slice(at + 1, at + 1 + HARDENED.length), HARDENED, "every git call: no fsmonitor, no untracked cache, no optional locks, no bare repo it was not pointed at");
+  assert.deepEqual(argv.slice(at + 1, at + 1 + HARDENED.length), HARDENED, "every git call: no fsmonitor, no untracked cache, no optional locks, no lazy fetch, no bare repo it was not pointed at");
   return argv.slice(at + 1 + HARDENED.length);
 };
 const asGit = (host) => host.execs.map(([cmd, args, opts]) => [gitArgs(cmd, args), opts.cwd]);
