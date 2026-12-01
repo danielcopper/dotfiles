@@ -242,14 +242,14 @@ const STATUS_LINES = [
   ["-", "import { spaces, agents, theme, run, window, keys } from \"herdr\";"],
   ["+", "import { View, div, svg, image } from \"gpui-kit\";"],
   ["+", "import { h_flex, v_flex } from \"gpui-base\";"],
-  ["+", "import { spaces, agents, theme, run, window, keys, focused, terminals, exec, readTextFile, appHome, checking, notify, openOverlay, props, settings, shared, setShared } from \"herdr\";"],
+  ["+", "import { spaces, agents, theme, run, window, keys, focused, terminals, exec, readTextFile, appHome, checking, notify, openOverlay, props, settings } from \"herdr\";"],
   ["+", "  init(_props, cx) {"],
   ["+", "    startBar(this, cx);"],
   ["+", "  }"],
   ["+", ""],
   ["-", "  render() {"],
   ["+", "  render(cx) {"],
-  ["+", "    if (props()?.providers) return providersPopup(t);"],
+  ["+", "    if (props()?.providers) return providersPopup(this, t);"],
   ["+", "    this.usageNow = usageByTerminal();"],
   ["+", "    const use = this.usageNow.get(focused()?.terminal) ?? null;"],
   ["+", "    seeGit(this, cx);"],
@@ -712,21 +712,25 @@ test("UI: the popup is as wide as its rows draw: padding, logo, name, the most l
   assert.equal(spec.height, 2 * list.with.py[0] + list.kids.length * row.with.h[0]);
 });
 
-test("UI: the account is shared as status-bar.accounts, where the popup reads it; an ask that fails after one that worked clears it, said on the console once a start", async () => {
+test("UI: the account stays in the copy of the status bar that asked for it and reaches no shared value; a popup whose ask fails shows none, said on the console once while the mod's code is loaded", async () => {
   const warned = await consoleWarnings(async () => {
     const { host, mod } = await statusBar();
-    assert.deepEqual(host.sharedValues["status-bar.accounts"], { claude: "someone@example.com" });
-    host.sharedValues["status-bar.accounts"] = { claude: "someone@example.com", codex: "kept@example.com" };
-    host.auth = { code: 1, stdout: "", stderr: "claude: not logged in" };
-    host.propsValue = { providers: true, style: "chips" };
-    const popup = await statusBar({ host, mod });
-    assert.deepEqual(host.sharedValues["status-bar.accounts"], { claude: null, codex: "kept@example.com" });
-    assert.equal(idOf(byId(await popup.render(), "provider-claude").kids.at(-1)), "limit-seven_day", "no account shown");
-    assert.equal(texts(byId(await popup.render(), "provider-codex").kids.at(-1))[0], "kept@example.com", "another provider's account from the shared value");
-    await statusBar({ host, mod });
+    const popup = async (auth) => {
+      const popupHost = fakeHost();
+      popupHost.auth = auth;
+      popupHost.propsValue = { providers: true, style: "chips" };
+      const list = await (await statusBar({ host: popupHost, mod })).render();
+      assert.deepEqual(popupHost.sharedValues, {}, "the popup shares nothing");
+      return [byId(list, "provider-claude").kids.at(-1)];
+    };
+    assert.deepEqual(host.sharedValues, {}, "the bar shares nothing");
+    assert.equal(texts((await popup(host.auth))[0])[0], "someone@example.com");
+    const failed = { code: 1, stdout: "", stderr: "claude: not logged in" };
+    assert.equal(idOf((await popup(failed))[0]), "limit-seven_day", "a failed ask after one that worked: no account");
+    assert.equal(idOf((await popup(failed))[0]), "limit-seven_day", "and again");
   });
   assert.deepEqual(warned.length, 1, warned.join("\n"));
-  assert.ok(warned[0].startsWith("status-bar: claude auth status named no account: "), warned[0]);
+  assert.ok(warned[0].startsWith("status-bar: claude auth status failed: "), warned[0]);
 });
 
 test("UI: the account: claude auth status at the start and when the popup opens, never on a render or a timer; authMethod where the JSON names no account; nothing where it gives no JSON; no credential file read", async () => {

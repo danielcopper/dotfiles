@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { spaces, agents, theme, run, window, keys, focused, terminals, exec, readTextFile, appHome, checking, notify, openOverlay, props, settings, shared, setShared } from "herdr";
+import { spaces, agents, theme, run, window, keys, focused, terminals, exec, readTextFile, appHome, checking, notify, openOverlay, props, settings } from "herdr";
 
 // ---- compare: the same in tab-bar/main.js, side-bar/main.js and status-bar/main.js ----
 // A copy of a herdr mod: herdr's file as it was (under upstream/) plus the
@@ -96,7 +96,7 @@ export const STYLES = ["bars", "chips", "text"];
 const STYLE = "chips";
 const GIT_EVERY = 10000;
 const CHIP_W = 116;
-// The popup's padding, row, gap and columns; `account` is the room its account gets.
+// `account`: the room the account gets.
 const POPUP = { padX: 12, padY: 8, row: 28, gap: 8, icon: 16, name: 84, account: 200 };
 const PROVIDERS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", openrouter: "OpenRouter" };
 const ICONS = new Set(["claude", "codex", "antigravity"]);
@@ -107,8 +107,6 @@ const providerOrder = (a, b) => {
   return at(a) - at(b) || a.localeCompare(b);
 };
 
-const ACCOUNTS = "status-bar.accounts";
-
 function startBar(view, cx) {
   view.style = STYLE;
   view.gitKey = null;
@@ -117,8 +115,9 @@ function startBar(view, cx) {
   view.gitSaid = new Set();
   view.provider = null;
   view.minute = Math.floor(Date.now() / 60000);
+  view.accounts = {};
   if (checking()) return;
-  askAccounts(cx);
+  askAccounts(view, cx);
   if (props()?.providers) return;
   compareWithHerdr(cx, "workspace-status/main.js", "status-bar/upstream/main.js");
   cx.spawn(async (cx) => {
@@ -131,18 +130,18 @@ function startBar(view, cx) {
 let accountSaid = false;
 
 // Claude Code's documented `claude auth status` JSON; never its credential files.
-function askAccounts(cx) {
-  cx.spawn(async () => {
+function askAccounts(view, cx) {
+  cx.spawn(async (cx) => {
     let account = null;
     try {
       const status = JSON.parse((await exec("claude", ["auth", "status"], { timeout: 10000 })).stdout);
       account = status?.email || status?.authMethod || null;
     } catch (e) {
-      if (!accountSaid) console.warn(`status-bar: claude auth status named no account: ${String(e?.message ?? e).split("\n")[0]}`);
+      if (!accountSaid) console.warn(`status-bar: claude auth status failed: ${String(e?.message ?? e).split("\n")[0]}`);
       accountSaid = true;
     }
-    const known = shared(ACCOUNTS) ?? {};
-    if (known.claude !== account) setShared(ACCOUNTS, { ...known, claude: account });
+    view.accounts = { ...view.accounts, claude: account };
+    cx.notify();
   });
 }
 
@@ -394,18 +393,17 @@ function limitParts(view, t, use) {
   ];
 }
 
-function providersPopup(t) {
+function providersPopup(view, t) {
   const now = Math.floor(Date.now() / 1000);
   const style = STYLES.includes(props()?.style) ? props().style : STYLE;
   const list = [...providersNow(usageByTerminal()).values()].sort((a, b) => providerOrder(a.key, b.key));
-  const accounts = shared(ACCOUNTS) ?? {};
   return v_flex().px(POPUP.padX).py(POPUP.padY).bg(t.popover).text_size(11.8).text_color(t.muted)
     .children(list.map((p) => h_flex().id(`provider-${p.key}`).h(POPUP.row).gap(POPUP.gap).items_center()
       .child(ICONS.has(p.key) ? image(`icons/${p.key}.svg`).w(POPUP.icon).h(POPUP.icon).flex_none() : providerGlyph(t, p.key, POPUP.icon))
       .child(div().w(POPUP.name).flex_none().truncate().text_color(t.foreground).child(providerName(p.key)))
       .when(p.limits.length === 0, (el) => el.child(div().text_color(t.dim).child("no limits reported")))
       .children(p.limits.map((lim) => limitView(t, style, lim, now)))
-      .when(Boolean(accounts[p.key]), (el) => el.child(div().min_w(0).truncate().text_color(t.dim).child(accounts[p.key])))));
+      .when(Boolean(view.accounts[p.key]), (el) => el.child(div().min_w(0).truncate().text_color(t.dim).child(view.accounts[p.key])))));
 }
 // ---- end bar ----
 
@@ -427,7 +425,7 @@ export default class WorkspaceStatus extends View {
 
   render(cx) {
     const t = theme();
-    if (props()?.providers) return providersPopup(t);
+    if (props()?.providers) return providersPopup(this, t);
     this.usageNow = usageByTerminal();
     const use = this.usageNow.get(focused()?.terminal) ?? null;
     seeGit(this, cx);
