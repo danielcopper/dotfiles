@@ -320,7 +320,8 @@ by that run. Which files of the package git tracks is set in the root
   own icons (`board.svg`, `mod.svg`, `pin.svg`) live in the copy's folder.
   `upstream/main.js` is the
   herdr file it is based on, `cloned_from` in its `mod.json` that file's
-  herdr version. At every start the copy compares herdr's current
+  herdr version; herdr's mods are Apache-2.0, and `LICENSE` in the copy's
+  folder is herdr's. At every start the copy compares herdr's current
   `~/.config/herdr-app/mods/tabs/main.js` with `upstream/main.js` and, when
   they differ or one of them is missing, says so in a notice; a read that
   fails says so in herdr's log alone. To port: `diff upstream/main.js
