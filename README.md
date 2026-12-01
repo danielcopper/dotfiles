@@ -422,7 +422,10 @@ by that run. Which files of the package git tracks is set in the root
   jump to the oldest waiting agent" gives the keyboard to the agent that
   has needed you longest; it works while the side bar is shown, and no key
   is bound to it. The git it asks for a space's branch and ahead/behind
-  runs with the status bar's overrides (below). Both mods are herdr's, Apache-2.0; `LICENSE` in the
+  runs with the status bar's overrides (below). Where git refuses a
+  space's folder (a git older than 2.44, a bare repo it was not pointed
+  at, a folder of another owner), the space keeps what it showed, is asked
+  again later and is said once on the console. Both mods are herdr's, Apache-2.0; `LICENSE` in the
   copy's folder is herdr's. The `agents` block holds herdr's agents mod
   nearly as it is, its class drawn by the side bar. Like the tab bar, the
   copy compares herdr's

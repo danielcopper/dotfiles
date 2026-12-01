@@ -157,8 +157,16 @@ const READ = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=fa
 const OPEN_KEY = "spaces-open";
 
 function startTree(view) {
+  view.gitSaid = new Set();
   try { view.open = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}"); } catch { view.open = {}; }
   if (!view.open || typeof view.open !== "object" || Array.isArray(view.open)) view.open = {};
+}
+
+function sayRefused(view, key, r) {
+  if (view.gitSaid.has(key)) return;
+  view.gitSaid.add(key);
+  const [on, cwd] = JSON.parse(key);
+  console.warn(`side-bar: git in ${cwd}${on ? ` on ${on}` : ""} failed: ${r.stderr.trim().split("\n")[0] || `git rev-parse failed with ${r.code}`}`);
 }
 
 const isOpen = (view, w) => view.open[w.id] ?? true;
@@ -1176,14 +1184,15 @@ export default class Spaces extends View {
       // Ref-only reads avoid scanning the worktree or waking its index watch.
       // Two reads: a folder name may itself contain a newline.
       const [r, common] = await both(
-        exec("git", [...READ, "rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on }),
-        exec("git", [...READ, "rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on }),
+        exec("env", ["LC_ALL=C", "git", ...READ, "rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on }),
+        exec("env", ["LC_ALL=C", "git", ...READ, "rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on }),
       );
       if (r.code !== 0 || common.code !== 0) {
         // Only git's own "no" is remembered as no repo; anything else is asked again.
         if (!/not a git repository/i.test(r.code !== 0 ? r.stderr : common.stderr)) {
           this.unsure.add(key);
           this.git[key] ??= null;
+          sayRefused(this, key, r.code !== 0 ? r : common);
         } else this.git[key] = null;
         return;
       }

@@ -227,8 +227,9 @@ const SIDE_LINES = [
   ["+", "    });"],
   ["-", "        exec(\"git\", [\"rev-parse\", \"--path-format=absolute\", \"--show-toplevel\"], { cwd, on }),"],
   ["-", "        exec(\"git\", [\"rev-parse\", \"--path-format=absolute\", \"--git-common-dir\"], { cwd, on }),"],
-  ["+", "        exec(\"git\", [...READ, \"rev-parse\", \"--path-format=absolute\", \"--show-toplevel\"], { cwd, on }),"],
-  ["+", "        exec(\"git\", [...READ, \"rev-parse\", \"--path-format=absolute\", \"--git-common-dir\"], { cwd, on }),"],
+  ["+", "        exec(\"env\", [\"LC_ALL=C\", \"git\", ...READ, \"rev-parse\", \"--path-format=absolute\", \"--show-toplevel\"], { cwd, on }),"],
+  ["+", "        exec(\"env\", [\"LC_ALL=C\", \"git\", ...READ, \"rev-parse\", \"--path-format=absolute\", \"--git-common-dir\"], { cwd, on }),"],
+  ["+", "          sayRefused(this, key, r.code !== 0 ? r : common);"],
   ["-", "        exec(\"git\", [\"symbolic-ref\", \"-q\", \"HEAD\"], { cwd, on }),"],
   ["-", "        exec(\"git\", [\"rev-list\", \"--left-right\", \"--count\", \"HEAD...@{upstream}\"], { cwd, on }),"],
   ["+", "        exec(\"git\", [...READ, \"symbolic-ref\", \"-q\", \"HEAD\"], { cwd, on }),"],
@@ -546,7 +547,7 @@ test("UI: under herdr-app check the side bar compares nothing and reads nothing"
 
 // ---- A space's git ----
 
-test("a space's git runs with the status bar's overrides, in its folder on its machine, and reads its branch and how far it is from its upstream", async () => {
+test("a space's git runs with the status bar's overrides, rev-parse in the C locale, in its folder on its machine, and reads its branch and how far it is from its upstream", async () => {
   const HARDENED = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];
   const answers = { "--show-toplevel": "/srv/app\n", "--git-common-dir": "/srv/app/.git\n", HEAD: "refs/heads/main\n", "HEAD...@{upstream}": "2\t1\n" };
   const host = fakeHost();
@@ -558,12 +559,37 @@ test("a space's git runs with the status bar's overrides, in its folder on its m
   await view.check(key, cx);
   const where = { cwd: "/srv/app/src", on: "vps" };
   assert.deepEqual(asked, [
-    ["git", [...HARDENED, "rev-parse", "--path-format=absolute", "--show-toplevel"], where],
-    ["git", [...HARDENED, "rev-parse", "--path-format=absolute", "--git-common-dir"], where],
+    ["env", ["LC_ALL=C", "git", ...HARDENED, "rev-parse", "--path-format=absolute", "--show-toplevel"], where],
+    ["env", ["LC_ALL=C", "git", ...HARDENED, "rev-parse", "--path-format=absolute", "--git-common-dir"], where],
     ["git", [...HARDENED, "symbolic-ref", "-q", "HEAD"], where],
     ["git", [...HARDENED, "rev-list", "--left-right", "--count", "HEAD...@{upstream}"], where],
   ]);
   assert.deepEqual([view.git[key].branch, view.git[key].ahead, view.git[key].behind], ["main", 2, 1]);
+});
+
+test("a space's git that refuses its folder leaves the space to be asked again and is said on the console once for that place; git's own no repo is said nowhere", async () => {
+  const key = JSON.stringify(["vps", "/srv/app/src"]);
+  for (const [name, answer, said] of [
+    ["a git older than 2.44", { code: 129, stderr: "error: unknown option `no-lazy-fetch'\nusage: git [-v | --version]" }, "error: unknown option `no-lazy-fetch'"],
+    ["a bare repo it was not pointed at", { code: 128, stderr: "fatal: cannot use bare repository '/srv/app/x' (safe.bareRepository is 'explicit')" }, "fatal: cannot use bare repository '/srv/app/x' (safe.bareRepository is 'explicit')"],
+    ["a folder of another owner", { code: 128, stderr: "fatal: detected dubious ownership in repository at '/srv/app'\nTo add an exception" }, "fatal: detected dubious ownership in repository at '/srv/app'"],
+    ["without a word", { code: 2, stderr: "" }, "git rev-parse failed with 2"],
+  ]) {
+    const host = fakeHost();
+    host.exec = async () => ({ stdout: "", ...answer });
+    const { view, cx } = await sideBar({ host });
+    const lines = await warnLines(async () => {
+      await view.check(key, cx);
+      await view.check(key, cx);
+    });
+    assert.deepEqual(lines, [`side-bar: git in /srv/app/src on vps failed: ${said}`], name);
+    assert.deepEqual([view.git[key], view.unsure.has(key)], [null, true], name);
+  }
+  const host = fakeHost();
+  host.exec = async () => ({ code: 128, stdout: "", stderr: "fatal: not a git repository (or any of the parent directories): .git" });
+  const { view, cx } = await sideBar({ host });
+  const lines = await warnLines(() => view.check(key, cx));
+  assert.deepEqual([lines, view.git[key], view.unsure.has(key)], [[], null, false]);
 });
 
 // ---- The tree: spaces, tabs and panes ----
