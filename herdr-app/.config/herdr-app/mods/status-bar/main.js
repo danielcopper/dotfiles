@@ -64,7 +64,6 @@ export const usageLevel = (percent) => (percent >= 80 ? "blocked" : percent >= 5
 
 export const tokenCount = (n) => (n >= 1e6 ? `${Math.round(n / 1e5) / 10}m` : `${Math.round(n / 1000)}k`);
 
-// Labels outlive their agent: a shell left in its terminal still carries them.
 export function usageByTerminal() {
   return new Map(terminals().filter((t) => t.program?.agent).map((t) => [t.address, readUsage(t.labels)]).filter(([, u]) => u));
 }
@@ -229,7 +228,7 @@ const gitFailed = (name, r) => new Error(r.stderr.trim().split("\n")[0] || `git 
 
 const noChanges = () => ({ branch: true, upstream: false, ahead: 0, behind: 0, staged: 0, modified: 0, untracked: 0, unread: null, state: null });
 
-// Read as claude/.claude/statusline.sh reads it, so both name the same.
+// Read as claude/.claude/statusline.sh reads it.
 async function readStatus(on, cwd) {
   const status = await git(["status", "--porcelain=v2", "--branch", "--ignore-submodules=dirty"], { cwd, on });
   if (status.code !== 0) throw gitFailed("status", status);
