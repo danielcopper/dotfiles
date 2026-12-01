@@ -12,17 +12,24 @@
 #       that are gone are removed with an empty value
 #   l4  a worktree the session made, no rate limits yet and no current_usage:
 #       the worktree's branch, no limit labels, tokens from the percentage
-#   l5  outside herdr: a line, as before, and hc is never asked
+#   l5  outside herdr: a line, as before, from a git status that leaves out
+#       the files in submodules, and hc is never asked
 #   l6  hc get failing or hanging: every label is written, within 2 s
 #   l7  in herdr with the TMUX and TMUX_PANE of a tmux pane: tmux is never
 #       asked, only `hc get` and `hc label`
 #   l8  fields of a shape jq cannot use (a size, a reset time, a token count
-#       that are text): only their own labels are left out
+#       that are text): only their own labels are left out, the token count
+#       not taken as 0
 #   l9  with STATUSLINE_DEBUG set, one log line per run: jq's exit code, how
 #       many labels changed and `hc label`'s exit code (- when not run)
 #   l10 a session that made a worktree but runs in a worktree, as Claude
 #       Code's workspace.git_worktree or git's dir under .git/worktrees/ says:
 #       no usage.worktree, as the line shows no worktree chip there
+#   l11 a context percent jq cannot use, in a session that made a worktree:
+#       the worktree's label is still written, the percent's left out
+#   l12 outside herdr, a session that made a worktree with a model named with
+#       its context size: the line shows the worktree's branch after → and
+#       the model without " (1M context)"
 # Every case also checks that nothing reaches stderr, which would land in the
 # status line. The script runs as a copy whose git cache and debug log sit in
 # the temporary directory instead of /tmp.
@@ -34,9 +41,11 @@
 # case failed. HOME points into a temporary directory for the whole run, which
 # is removed at the end. Needs jq, git and timeout.
 set -uo pipefail
+shopt -s extglob
 
 CASES=(l1_herdr_labels l2_unchanged_not_written l3_changed_only l4_worktree_no_limits l5_outside_herdr
-  l6_hc_unusable l7_tmux_not_asked l8_bad_fields l9_debug_log l10_in_a_worktree)
+  l6_hc_unusable l7_tmux_not_asked l8_bad_fields l9_debug_log l10_in_a_worktree l11_bad_percent_keeps_worktree
+  l12_outside_worktree_and_model)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
   exit 0
@@ -184,7 +193,8 @@ l5_outside_herdr() {
   OUTSIDE=1 status "$FULL"
   check "a line with the limits (got: $OUT)" grep -q '5h · .* 7d · ' <<<"$OUT"
   check "hc not asked (calls: $(calls))" eq "$(grep -c -v '^tmux ' "$ROOT/calls")" 0
-  check "git status asked, as before (calls: $(cat "$ROOT/git-calls"))" grep -q "^-C $ROOT/dir status " "$ROOT/git-calls"
+  check "git status asked, submodules' files left out (calls: $(cat "$ROOT/git-calls"))" \
+    grep -qx -- "-C $ROOT/dir status --porcelain=v2 --branch --ignore-submodules=dirty" "$ROOT/git-calls"
   quiet
 }
 
@@ -212,7 +222,7 @@ l8_bad_fields() {
     | .context_window.current_usage.cache_read_input_tokens = "x"' <<<"$FULL")
   status "$input"
   check "no line (got: $OUT)" eq "$OUT" ""
-  written usage.provider=claude "usage.model=Opus 5.5" usage.context.percent=61 usage.context.tokens=22000 \
+  written usage.provider=claude "usage.model=Opus 5.5" usage.context.percent=61 \
     "usage.limits=five_hour,seven_day" usage.limit.five_hour.name=5h usage.limit.five_hour.kind=percent \
     usage.limit.five_hour.percent=42 usage.limit.seven_day.name=7d usage.limit.seven_day.kind=percent \
     usage.limit.seven_day.percent=68 usage.limit.seven_day.resets_at=1900200000
@@ -249,6 +259,31 @@ l10_in_a_worktree() {
   status "$FULL"
   check "elsewhere: the session's worktree (calls: $(calls))" grep -q '|usage.worktree=feature/side-bar|' "$ROOT/calls"
   rm -r "$ROOT/run/statusline-session-wt" "$main" "$ROOT/linked"
+}
+
+l11_bad_percent_keeps_worktree() {
+  mkdir -p "$ROOT/run/statusline-session-wt" "$ROOT/wt"
+  printf '%s\n%s\n' "$ROOT/wt" feature/side-bar >"$ROOT/run/statusline-session-wt/$SESSION"
+  local input
+  input=$(jq -c '.context_window.used_percentage = "x"' <<<"$FULL")
+  status "$input"
+  check "the worktree written (calls: $(calls))" grep -q '|usage.worktree=feature/side-bar|' "$ROOT/calls"
+  check "no percent written (calls: $(calls))" eq "$(grep -c 'usage.context.percent' "$ROOT/calls")" 0
+  quiet
+  rm -r "$ROOT/run/statusline-session-wt"
+}
+
+l12_outside_worktree_and_model() {
+  mkdir -p "$ROOT/run/statusline-session-wt" "$ROOT/wt"
+  printf '%s\n%s\n' "$ROOT/wt" feature/side-bar >"$ROOT/run/statusline-session-wt/$SESSION"
+  local line
+  OUTSIDE=1 status "$FULL"
+  line=${OUT//$'\e['*([0-9;])m/}
+  check "→ and the worktree's branch (got: $line)" grep -q '→ .*feature/side-bar' <<<"$line"
+  check "the model without its context size (got: $line)" grep -q ' Opus 5.5 200k ' <<<"$line"
+  check "no (1M context) (got: $line)" eq "$(grep -c 'context)' <<<"$line")" 0
+  quiet
+  rm -r "$ROOT/run/statusline-session-wt"
 }
 
 # in_cases <name>: the name is in CASES.

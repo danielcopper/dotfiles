@@ -510,7 +510,8 @@ by that run. Which files of the package git tracks is set in the root
   count as yours. A
   submodule's own config may name one too, so the status does not look at
   the files in a submodule (`--ignore-submodules=dirty`): one on another
-  commit still counts as modified, one with changes of its own does not.
+  commit still counts as modified, one with changes of its own does not;
+  the Claude Code status line counts the same way.
   After the agents, where the
   focused pane's terminal has usage labels: the provider's logo, the model,
   the context as `61% · 122k/200k` in the colour of its level and `→` the

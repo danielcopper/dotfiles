@@ -17,6 +17,8 @@ MODEL_SUFFIX=' \([^)]*context\)'
 # STATUSLINE_DEBUG=1 logs here: what the line chose (end of the script) and,
 # in a herdr terminal, how the label write went.
 DEBUG_LOG=/tmp/statusline-debug.log
+# A field Claude Code sends in a shape jq cannot use counts as missing.
+JQ_DEFS='def obj: if type == "object" then . else {} end; def number: if type == "number" then . else null end;'
 
 ##### Parse JSON in a single jq call ##########################################
 # Use SOH (\x01) as the field separator, not tab. bash `read` treats tab as
@@ -24,21 +26,27 @@ DEBUG_LOG=/tmp/statusline-debug.log
 # silently shifts every subsequent variable when an upstream field (like
 # `workspace.git_worktree`, optional and often empty) is the empty string.
 # SOH is non-whitespace, so empty fields are preserved.
-data=$(printf '%s' "$input" | jq -r --arg suffix "$MODEL_SUFFIX" '
-  [
-    ((.model.display_name // "?") | gsub($suffix; "")),
-    (.workspace.current_dir // "."),
-    (.workspace.project_dir // .workspace.current_dir // "."),
-    (.workspace.git_worktree // ""),
-    ((.context_window.used_percentage // 0) | floor),
-    (.context_window.context_window_size // 200000),
-    ((.rate_limits.five_hour.used_percentage // 0) | floor),
-    ((.rate_limits.seven_day.used_percentage // 0) | floor),
-    (.rate_limits.five_hour.resets_at // 0),
-    (.rate_limits.seven_day.resets_at // 0),
-    (.session_id // "")
+data=$(printf '%s' "$input" | jq -r --arg suffix "$MODEL_SUFFIX" "$JQ_DEFS"'
+  def text(d): if type == "string" then . else d end;
+  def whole(d): number // d | floor;
+  obj
+  | (.workspace | obj) as $w
+  | (.context_window | obj) as $c
+  | (.rate_limits | obj) as $r
+  | [
+    ((.model | obj).display_name | text("?") | gsub($suffix; "")),
+    ($w.current_dir | text(".")),
+    ($w.project_dir | text($w.current_dir | text("."))),
+    ($w.git_worktree | text("")),
+    ($c.used_percentage | whole(0)),
+    ($c.context_window_size | whole(200000)),
+    (($r.five_hour | obj).used_percentage | whole(0)),
+    (($r.seven_day | obj).used_percentage | whole(0)),
+    (($r.five_hour | obj).resets_at | whole(0)),
+    (($r.seven_day | obj).resets_at | whole(0)),
+    (.session_id | text(""))
   ] | join("\u0001")
-')
+' 2>/dev/null)
 IFS=$'\1' read -r MODEL DIR PROJECT_DIR JSON_WORKTREE PCT MAX_TOKENS PCT_5H PCT_7D RESET_5H RESET_7D SESSION_ID <<< "$data"
 
 ##### Session worktree ########################################################
@@ -55,26 +63,32 @@ session_worktree() {
     [ -d "$path" ] && printf '%s' "$branch"
 }
 
+# Whether the session runs in a worktree: Claude Code's workspace.git_worktree
+# when it sends one, else the absolute git dir ($1) under .git/worktrees/, the
+# layout of every git-managed worktree. Comparing --git-dir with
+# --git-common-dir is unreliable: through a symlinked cwd one side comes back
+# absolute and the other relative.
+in_worktree() {
+    [ -n "$JSON_WORKTREE" ] || [[ "$1" == */.git/worktrees/* ]]
+}
+
 ##### In a herdr terminal: labels, no line ####################################
 # The terminal's usage.* labels carry what the line would show to herdr's
 # mods; README, "herdr app", holds the label contract. Only the labels whose
 # value changed are written, with usage.at, the time of the write: this runs
 # every 10 s and on every reply, and each write is saved and sent to every
 # herdr client. A field Claude Code sends in a shape jq cannot use empties
-# its own label only. This runs before the git status below, whose counts no
-# label carries; whether the folder is a worktree takes one rev-parse. Errors
-# stay off stderr.
+# its own label only.
 usage_labels() {
     local have out rc label_rc=- changes=()
     have=$(timeout 0.5 hc get "$HC_TERMINAL_ID" 2>/dev/null | jq -c '.labels // {}' 2>/dev/null)
     [ -n "$have" ] || have='{}'
-    out=$(printf '%s' "$input" | jq -r --argjson have "$have" --arg wt "$WT_BRANCH" --arg suffix "$MODEL_SUFFIX" '
-        def obj: if type == "object" then . else {} end;
-        def number: if type == "number" then . else null end;
+    out=$(printf '%s' "$input" | jq -r --argjson have "$have" --arg wt "$WT_BRANCH" --arg suffix "$MODEL_SUFFIX" "$JQ_DEFS"'
         def num: if type == "number" then floor | tostring else "" end;
         (.context_window | obj) as $c
         | ($c.current_usage | obj) as $u
-        | ([$u.input_tokens, $u.cache_creation_input_tokens, $u.cache_read_input_tokens] | map(number // 0) | add) as $sum
+        | ([$u.input_tokens, $u.cache_creation_input_tokens, $u.cache_read_input_tokens] | map(select(. != null))) as $parts
+        | (if any($parts[]; type != "number") then null else $parts | add // 0 end) as $sum
         | ($c.used_percentage | number) as $pct
         | ($c.context_window_size | number) as $size
         | (.rate_limits | obj) as $r
@@ -83,7 +97,7 @@ usage_labels() {
             "usage.provider": "claude",
             "usage.model": ((.model | obj).display_name | if type == "string" then gsub($suffix; "") else "" end),
             "usage.context.percent": ($pct | num),
-            "usage.context.tokens": (if $sum > 0 then $sum
+            "usage.context.tokens": (if $sum == null then null elif $sum > 0 then $sum
                 elif $pct != null and $size != null then $pct * $size / 100 else null end | num),
             "usage.context.size": ($size | num),
             "usage.worktree": $wt,
@@ -114,9 +128,7 @@ usage_labels() {
 }
 if [ -n "${HC_TERMINAL_ID:-}" ]; then
     WT_BRANCH=""
-    if [ -z "$JSON_WORKTREE" ] && [[ "$(git -C "$DIR" rev-parse --absolute-git-dir 2>/dev/null)" != */.git/worktrees/* ]]; then
-        WT_BRANCH=$(session_worktree)
-    fi
+    in_worktree "$(git -C "$DIR" rev-parse --absolute-git-dir 2>/dev/null)" || WT_BRANCH=$(session_worktree)
     usage_labels
     exit 0
 fi
@@ -304,7 +316,7 @@ STAGED=0 MODIFIED=0 UNTRACKED=0 IS_WORKTREE=0 GIT_STATE=""
 # in the per-worktree git dir. The status exit code doubles as "is this a
 # git repo?".
 if cache_is_stale; then
-    if STATUS=$(git -C "$DIR" status --porcelain=v2 --branch 2>/dev/null); then
+    if STATUS=$(git -C "$DIR" status --porcelain=v2 --branch --ignore-submodules=dirty 2>/dev/null); then
         # Single-pass awk parse of porcelain v2. SOH-delimited (\x01) for
         # consistency with the jq output above — non-whitespace and not
         # permitted in git refnames, so safe against any branch name.
@@ -329,24 +341,9 @@ if cache_is_stale; then
         ' <<< "$STATUS")
         [ -n "$UPSTREAM" ] && HAS_UPSTREAM=1
 
-        # Worktree detection by path pattern of the absolute git-dir.
-        # String-comparing --git-dir against --git-common-dir is unreliable:
-        # when cwd traverses a symlink into the repo, one side comes back
-        # absolute (after git's internal physical-path resolution) and the
-        # other relative, producing a false-positive worktree even in a
-        # plain main checkout. `*/.git/worktrees/*` is the canonical layout
-        # of every git-managed worktree dir, so it's a stable marker.
-        # Absolute form also makes the in-progress state file checks below
-        # work regardless of where cwd lands.
+        # Absolute, so the in-progress state checks below work wherever cwd lands.
         GIT_DIR=$(git -C "$DIR" rev-parse --absolute-git-dir 2>/dev/null)
-        # Prefer Anthropic's official workspace.git_worktree signal when
-        # present; fall back to the path-pattern check for older Claude
-        # Code versions or any case where the JSON field is absent.
-        if [ -n "$JSON_WORKTREE" ]; then
-            IS_WORKTREE=1
-        elif [[ "$GIT_DIR" == */.git/worktrees/* ]]; then
-            IS_WORKTREE=1
-        fi
+        in_worktree "$GIT_DIR" && IS_WORKTREE=1
 
         # In-progress operation state (merge/rebase/cherry-pick/revert/bisect).
         # State files live in the per-worktree git dir, not the common dir.
