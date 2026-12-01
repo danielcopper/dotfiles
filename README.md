@@ -12,7 +12,7 @@ cd ~/dotfiles
 
 Where `<class>` is one of `arch`, `debian`, `steamdeck`, `wsl-arch`. A `debian` host clones over HTTPS and has steps of its own ("Debian server" below).
 
-The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-leader-test`, `memex-sync-test`, `install-dotfiles-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
+The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-side-bar-test`, `herdr-leader-test`, `memex-sync-test`, `install-dotfiles-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
 
 `bootstrap.sh` is the only command needed — same call on a fresh machine and after pulling changes. The whole pipeline is idempotent: pacman runs with `--needed`, apt leaves installed packages alone unless a newer version is available, brew skips already-installed packages and `upgrade`s new versions, flatpak's `--noninteractive` is a no-op on installed apps, and stow re-links while moving what is in the way of a package file into a timestamped backup under `~/.dotfiles-pre-stow.<ts>/`, as below.
 
@@ -407,10 +407,10 @@ by that run. Which files of the package git tracks is set in the root
   agent in it works and the red `!` once one needs you. Mode and chevrons
   are kept in the mod's localStorage. Below the spaces the agents list
   follows, built from herdr's agents mod (its rows, sort, pins and
-  sub-agents): folded, as it starts, one header that counts the agents
-  that need you (`!`), are done and work, dim at zero; a click unfolds the
+  sub-agents): folded at first, one header that counts the agents that
+  need you (`!`), are done and work, dim at zero; a click unfolds the
   list, at most 240 px high with its own scroll, and nothing unfolds it by
-  itself. It publishes its order for `agent.next` and `agent.prev`, folded
+  itself. It stays as you left it across starts. It publishes its order for `agent.next` and `agent.prev`, folded
   too. The palette's "Side bar: jump to the oldest waiting agent" gives
   the keyboard to the agent that has needed you longest; it works while
   the side bar is shown, and no key is bound to it. Both mods
@@ -740,10 +740,10 @@ Without mise, run `tests/memex-sync/scenarios.sh` and
 
 ## Tests
 
-Four runners are described beside what they check: `mise run
+Five runners are described beside what they check: `mise run
 memex-sync-test` under "memex sync", in its "Tests" part, and `mise run
-herdr-app-check`, `mise run herdr-tab-bar-test` and `mise run
-herdr-leader-test` under "herdr app".
+herdr-app-check`, `mise run herdr-tab-bar-test`, `mise run
+herdr-side-bar-test` and `mise run herdr-leader-test` under "herdr app".
 
 `mise run install-dotfiles-test` (without mise,
 `tests/install-dotfiles/memory-link.sh` and `shared-dirs.sh`) checks the
