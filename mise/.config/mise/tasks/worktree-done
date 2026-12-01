@@ -5,7 +5,10 @@
 #   - the path given is not a worktree of this repo, or has no branch checked out
 #   - the branch is checked out in the main checkout
 #   - pr-state cannot read the state of the branch's PR, or the PR is not merged
-#   - the local branch is not at the PR's head commit (commits not in the PR)
+#   - the PR's head commit is not in the repo and fetching it from origin by
+#     its SHA fails (a fetched head is the one change a later refusal keeps)
+#   - the local branch holds commits that head lacks; a branch behind it is
+#     closed out
 #   - the worktree has uncommitted or untracked files
 #   - the archive already holds a working file of the same name
 # Otherwise it removes the worktree, deletes the branch, and removes the
@@ -53,11 +56,19 @@ state="$(bash "$tasks/pr-state" "$repo_root" "$branch")" || refuse "could not re
 [[ $state == merged\ * ]] || refuse "the PR for $branch is $state, not merged"
 read -r _ merged_on pr_head <<<"$state"
 
-local_head=""
+local_head="" behind=false
 if git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch"; then
   local_head="$(git -C "$repo_root" rev-parse "refs/heads/$branch")"
-  [ "$local_head" = "$pr_head" ] ||
-    refuse "$branch is at ${local_head:0:12}, the PR's head is ${pr_head:0:12}: commits not in the PR would be lost"
+  if [ "$local_head" != "$pr_head" ]; then
+    if ! git -C "$repo_root" cat-file -e "$pr_head^{commit}" 2>/dev/null; then
+      # GitHub keeps a merged PR's head reachable through refs/pull/<N>/head after its branch is deleted.
+      fetch_err="$(git -C "$repo_root" fetch -q origin "$pr_head" 2>&1)" ||
+        refuse "could not fetch the PR's head ${pr_head:0:12} from origin: $(awk 'NF { last = $0 } END { print last }' <<<"$fetch_err")"
+    fi
+    git -C "$repo_root" merge-base --is-ancestor "$local_head" "$pr_head" ||
+      refuse "$branch is at ${local_head:0:12}, the PR's head is ${pr_head:0:12}: commits not in the PR would be lost"
+    behind=true
+  fi
 fi
 if [ -n "$wt" ]; then
   [ -z "$(git -C "$wt" status --porcelain)" ] ||
@@ -82,10 +93,11 @@ if [[ $branch == */* && $rest =~ ^([0-9]+)-. ]]; then
   fi
 fi
 
+! $behind || echo "$branch was behind the PR's head ${pr_head:0:12}; nothing local is lost"
 steps=()
 [ -z "$wt" ] || steps+=("remove the worktree $wt")
 [ -z "$local_head" ] || steps+=("delete the branch $branch")
-[ ${#files[@]} = 0 ] || steps+=("archive ${#files[@]} working files of #$n")
+[ ${#files[@]} = 0 ] || steps+=("archive the working files of #$n")
 done_steps=0
 failed() {
   local done_text="nothing" left_text

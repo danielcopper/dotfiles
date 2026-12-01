@@ -780,7 +780,9 @@ that they refuse to write it through a symlink or over a file git tracks,
 in a scratch repository with a stand-in mise. In such a repository, with
 stand-ins for gh and az, it checks when `pr-wait` ends and with which line
 and exit code, and that `worktree-done` refuses a PR not merged, a branch
-with commits the PR lacks and a worktree with changes, and otherwise
+with commits the PR lacks, a PR head it cannot fetch and a worktree with
+changes, closes out a branch behind the PR's head, fetching that head from
+a scratch origin by its SHA where the repository lacks it, and otherwise
 removes the worktree, its branch and empty directories and archives the
 issue's working files.
 Each file's header lists its cases, `--list` prints their names, and naming

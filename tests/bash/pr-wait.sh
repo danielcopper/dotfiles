@@ -11,10 +11,11 @@
 # line once past the end): "<state> [<merge date>|-] [<head commit>]", FAIL,
 # which exits 1 with "HTTP 502: Bad Gateway" on stderr, or EMPTY, which gives
 # az's list no PR. The head commit defaults to the local branch asked about,
-# else a fixed one. gh prints its --jq expression evaluated on the PR; az
-# prints the PR as JSON, as az does with -o json and without --query (any
-# other output option exits 2): `pr show` the PR, `pr list` it between two
-# older abandoned PRs of the branch.
+# else a fixed one. gh prints its --jq expression evaluated on the PR's
+# fields named in --json, as gh exports only those; az prints the PR as JSON,
+# as az does with -o json and without --query (--query, or an output format
+# other than json, exits 2): `pr show` the PR, `pr list` it between two older
+# abandoned PRs of the branch.
 #   p1  states open, open, merged, run from a subdirectory: exit 0, the one
 #       stdout line "pr-wait: PR 12 merged", three gh calls from that
 #       directory on PR 12 of o/repo
@@ -39,6 +40,8 @@
 #   p11 bad arguments, each exit 1 with one line naming it and no gh call:
 #       --interval 0, --interval x, --timeout 1.5, --timeout without a value,
 #       an unknown option, two PRs
+#   p12 https origins, with a trailing "/" and with ".git": gh is asked on
+#       o/repo
 #   d1  worktree-done on the merged branch feat/12-x, which holds a commit
 #       main lacks (a squash merge), from the main checkout: the worktree,
 #       the branch and .worktrees/feat are gone, .worktrees/.miserc.toml
@@ -73,6 +76,26 @@
 #   d13 absolute paths that are refused, each exit 1 with one stderr line, no
 #       gh call, everything untouched: a directory outside any repo, the main
 #       checkout of another repo, a worktree with a detached HEAD
+#   d14 the PR's head one commit ahead of the local branch, in the repo:
+#       closed out as in d1, after a line saying the branch was behind it
+#   d15 the same with the PR's head only on origin (a bare repo at a path
+#       with github.com/o/repo in it), reachable by refs/pull/12/head alone:
+#       fetched by its SHA, then closed out as in d14
+#   d16 a local commit beside a PR head only on origin: fetched, then exit 1,
+#       one stderr line saying commits not in the PR would be lost,
+#       everything untouched
+#   d17 a PR head origin does not have: exit 1, one stderr line naming the
+#       failed fetch and git's cause, everything untouched
+#   d18 the branch with no worktree, behind a PR head in the repo: the
+#       behind line, the line saying no worktree was removed, the branch
+#       deleted, the files archived
+#   m1  memory-archive by hand on a note not named <kind>-<N>, with a header
+#       of the caller's: the note moves to the archive with that header after
+#       its front matter, one line names the count and the directory
+#   m2  memory-archive on an existing and a missing note: exit 1, "no such
+#       file" on stderr, nothing moved, no archive directory
+#   m3  memory-archive --check on a free archive: exit 0, no output, nothing
+#       moved or created
 # usage: pr-wait.sh [case ...]
 #        pr-wait.sh --list
 # Prints "PASS <case>" or "FAIL <case>: <check>" per case; exits 1 when any
@@ -83,7 +106,8 @@ CASES=(p1_merged p2_closed p3_timeout p4_persistent_error p5_errors_recover p6_f
   p8_azure p9_bad_input p10_state_errors p11_argument_errors d1_merged_closed_out d2_unmerged_refused
   d3_dirty_refused d4_by_path_type_dir_kept d5_sibling_worktree d6_no_issue_number d7_main_checkout_refused
   d8_archive_clash_refused d9_azure_branch d10_unpushed_commit_refused d11_no_worktree d12_partial_failure_rerun
-  d13_path_refusals)
+  d13_path_refusals d14_behind_pr_head d15_head_fetched d16_diverged_refused d17_fetch_failure_refused
+  d18_no_worktree_behind p12_https_origin m1_archive_by_hand m2_missing_file_refused m3_check_only)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
   exit 0
@@ -118,14 +142,18 @@ fi
 [ -n "${head:-}" ] || head=$(git rev-parse --verify -q "refs/heads/$asked") ||
   head=1111111111111111111111111111111111111111
 if [ "$tool" = gh ]; then
-  jq -n --arg s "$state" --arg at "$at" --arg h "$head" \
-    '{state: $s, mergedAt: (if $at == "" then null else $at end), headRefOid: $h}' |
+  fields=$(printf '%s\n' "$@" | sed -n '/^--json$/{n;p}')
+  jq -n --arg s "$state" --arg at "$at" --arg h "$head" --arg f "$fields" \
+    '{state: $s, mergedAt: (if $at == "" then null else $at end), headRefOid: $h} |
+      with_entries(select(.key as $k | $f | split(",") | index($k)))' |
     jq -r "$(printf '%s\n' "$@" | sed -n '/^--jq$/{n;p}')"
   exit
 fi
+output=$(printf '%s\n' "$@" | sed -n '/^\(-o\|--output\)$/{n;p}')
 case " $* " in
-  *" --query "* | *" -o tsv "* | *" --output "*) echo "az stand-in: only -o json without --query" >&2; exit 2 ;;
+  *" --query "*) echo "az stand-in: only -o json without --query" >&2; exit 2 ;;
 esac
+[ "$output" = json ] || { echo "az stand-in: only -o json without --query" >&2; exit 2; }
 pr=$(jq -n --arg s "$state" --arg at "$at" --arg h "$head" '{status: $s,
   closedDate: (if $at == "" then null else $at end), creationDate: "2026-11-20T00:00:00Z",
   lastMergeSourceCommit: {commitId: $h}}')
@@ -571,8 +599,8 @@ d12_partial_failure_rerun() {
   done_task "$ROOT/repo" "$wt"
   chmod 755 "$HOME/Memory/repo/archive"
   check "exit 1 (got $RC; stdout: $OUT)" eq "$RC" 1
-  local expected="worktree-done: could not archive 3 working files of #12; done: remove the worktree $wt,"
-  expected+=" delete the branch feat/12-x; left: archive 3 working files of #12;"
+  local expected="worktree-done: could not archive the working files of #12; done: remove the worktree $wt,"
+  expected+=" delete the branch feat/12-x; left: archive the working files of #12;"
   expected+=" run \`mise run worktree-done feat/12-x\` again for the rest"
   check "names done, left and the call (got: $(err))" eq \
     "$(grep -c '^worktree-done:' "$ROOT/stderr")/$(grep -cxF "$expected" "$ROOT/stderr")" 1/1
@@ -601,6 +629,148 @@ $ROOT/other|worktree-done: $ROOT/other is not a worktree of $ROOT/repo; nothing 
 $detached|worktree-done: $detached has no branch checked out; nothing removed
 EOF
   check "no gh call (got $(calls gh))" eq "$(calls gh)" 0
+}
+
+p12_https_origin() {
+  local url
+  states gh "MERGED $MERGED_AT"
+  for url in https://github.com/o/repo/ https://github.com/o/repo.git; do
+    rm -f "$ROOT/gh.log"
+    git_clean -C "$ROOT/repo" remote set-url origin "$url"
+    pr_wait "$ROOT/repo" 12
+    check "$url: exit 0 (got $RC; stdout: $OUT)" eq "$RC" 0
+    check "$url: asked on o/repo (log: $(cat "$ROOT/gh.log"))" grep -qF "pr view 12 -R o/repo --json " "$ROOT/gh.log"
+  done
+}
+
+# closed_out <wt> <head> [first line]: exit 0, the lines saying the branch
+# was behind <head>, then <first line> or the worktree's removal, the branch
+# deleted and the three files archived.
+closed_out() {
+  check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
+  check "says what it did (got: $OUT)" eq "$OUT" "$(printf '%s\n' \
+    "feat/12-x was behind the PR's head ${2:0:12}; nothing local is lost" "${3:-removed worktree $1}" \
+    "deleted branch feat/12-x" "archived 3 files to ~/Memory/repo/archive/12-x/")"
+  check "the branch is gone" eq "$(git_clean -C "$ROOT/repo" branch --format='%(refname:short)')" main
+}
+
+d14_behind_pr_head() {
+  local wt=$ROOT/repo/.worktrees/feat/12-x ahead
+  staged_feat
+  printf 'suggestion\n' >"$wt/suggestion"
+  git_clean -C "$wt" add suggestion
+  commit_in "$wt" suggestion
+  ahead=$(git_clean -C "$wt" rev-parse HEAD)
+  git_clean -C "$wt" reset -q --hard HEAD~1
+  states gh "MERGED $MERGED_AT $ahead"
+  done_task "$ROOT/repo" feat/12-x
+  closed_out "$wt" "$ahead"
+  check "the worktree is gone" test ! -e "$wt"
+}
+
+ORIGIN=""
+# head_on_origin: a bare origin at $ROOT/github.com/o/repo.git holding a
+# commit on top of feat/12-x at refs/pull/12/head only, its SHA in $PR_HEAD;
+# the repo does not have that commit.
+head_on_origin() {
+  ORIGIN=$ROOT/github.com/o/repo.git
+  mkdir -p "$ORIGIN"
+  git_clean init -q --bare "$ORIGIN"
+  git_clean -C "$ROOT/repo" remote set-url origin "$ORIGIN"
+  git_clean -C "$ROOT/repo" push -q origin feat/12-x
+  git_clean clone -q -b feat/12-x "$ORIGIN" "$ROOT/clone"
+  printf 'suggestion\n' >"$ROOT/clone/suggestion"
+  git_clean -C "$ROOT/clone" add suggestion
+  commit_in "$ROOT/clone" suggestion
+  PR_HEAD=$(git_clean -C "$ROOT/clone" rev-parse HEAD)
+  git_clean -C "$ROOT/clone" push -q origin HEAD:refs/pull/12/head
+  git_clean -C "$ROOT/repo" push -q origin --delete feat/12-x
+}
+
+d15_head_fetched() {
+  local wt=$ROOT/repo/.worktrees/feat/12-x
+  staged_feat
+  head_on_origin
+  check "the repo lacks the head first" eq "$(git_clean -C "$ROOT/repo" cat-file -t "$PR_HEAD" 2>/dev/null)" ""
+  states gh "MERGED $MERGED_AT $PR_HEAD"
+  done_task "$ROOT/repo" feat/12-x
+  closed_out "$wt" "$PR_HEAD"
+  check "the head is fetched" eq "$(git_clean -C "$ROOT/repo" cat-file -t "$PR_HEAD" 2>/dev/null)" commit
+}
+
+d16_diverged_refused() {
+  local wt=$ROOT/repo/.worktrees/feat/12-x before expected
+  staged_feat
+  head_on_origin
+  printf 'local\n' >"$wt/local"
+  git_clean -C "$wt" add local
+  commit_in "$wt" local
+  before=$(snapshot)
+  states gh "MERGED $MERGED_AT $PR_HEAD"
+  done_task "$ROOT/repo" feat/12-x
+  expected="worktree-done: feat/12-x is at $(git_clean -C "$wt" rev-parse --short=12 HEAD), the PR's head"
+  expected+=" is ${PR_HEAD:0:12}: commits not in the PR would be lost; nothing removed"
+  expect_untouched "$expected" "$before"
+  check "the head was fetched" eq "$(git_clean -C "$ROOT/repo" cat-file -t "$PR_HEAD" 2>/dev/null)" commit
+}
+
+d17_fetch_failure_refused() {
+  local before
+  staged_feat
+  head_on_origin
+  before=$(snapshot)
+  states gh "MERGED $MERGED_AT 4444444444444444444444444444444444444444"
+  done_task "$ROOT/repo" feat/12-x
+  expect_untouched "worktree-done: could not fetch the PR's head 444444444444 from origin: " "$before"
+  check "names git's cause (got: $(err))" grep -q "444444444444 from origin: .*4444444444444444444444444444444444444444.*; nothing removed$" \
+    "$ROOT/stderr"
+}
+
+d18_no_worktree_behind() {
+  local ahead
+  git_clean -C "$ROOT/repo" branch feat/12-x
+  ahead=$(git_clean -C "$ROOT/repo" -c user.name=t -c user.email=t@example.invalid commit-tree -p main -m ahead \
+    "main^{tree}")
+  working_files
+  states gh "MERGED $MERGED_AT $ahead"
+  done_task "$ROOT/repo" feat/12-x
+  closed_out "" "$ahead" "no worktree has feat/12-x checked out; none removed"
+}
+
+# archive_task [arg...]: memory-archive by hand; stdout in $OUT, stderr in
+# $ROOT/stderr, exit code in $RC.
+archive_task() { run_task memory-archive "$HOME" "$@"; }
+
+m1_archive_by_hand() {
+  local memory=$HOME/Memory/repo
+  mkdir -p "$memory"
+  printf '%s\n' --- "name: wayfinder-x" --- "# Map" >"$memory/wayfinder-x.md"
+  archive_task "$memory/archive/30-x" "Historical — wayfinder map, published as PRD #30." "$memory/wayfinder-x.md"
+  check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
+  check "one line (got: $OUT)" eq "$OUT" "archived 1 file to ~/Memory/repo/archive/30-x/"
+  check "the header after the front matter" eq "$(cat "$memory/archive/30-x/wayfinder-x.md" 2>&1)" \
+    "$(printf '%s\n' --- "name: wayfinder-x" --- "" "Historical — wayfinder map, published as PRD #30." "" "# Map")"
+  check "the note is gone" test ! -e "$memory/wayfinder-x.md"
+}
+
+m2_missing_file_refused() {
+  local memory=$HOME/Memory/repo
+  mkdir -p "$memory"
+  printf 'kept\n' >"$memory/brief-30.md"
+  archive_task "$memory/archive/30-x" header "$memory/brief-30.md" "$memory/missing-30.md"
+  check "exit 1 (got $RC; stdout: $OUT)" eq "$RC" 1
+  check "names it (got: $(err))" eq "$(err)" "memory-archive: no such file: $memory/missing-30.md; nothing moved"
+  check "nothing moved (got: $(entries "$memory"))" eq "$(entries "$memory")" brief-30.md
+}
+
+m3_check_only() {
+  local memory=$HOME/Memory/repo
+  mkdir -p "$memory"
+  printf 'kept\n' >"$memory/brief-30.md"
+  archive_task --check "$memory/archive/30-x" header "$memory/brief-30.md"
+  check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
+  check "no output (got: $OUT)" eq "$OUT" ""
+  check "nothing moved or created (got: $(entries "$memory"))" eq "$(entries "$memory")" brief-30.md
 }
 
 in_cases() {

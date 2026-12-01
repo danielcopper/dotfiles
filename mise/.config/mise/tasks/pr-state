@@ -5,7 +5,8 @@
 # date of the merge and the PR's last source commit); exit 1 with the cause on
 # stderr when the state cannot be read. The platform comes from the URL of the
 # remote origin: github.com → gh, on the repo origin names; dev.azure.com or
-# visualstudio.com → az, on the repo az detects from the directory.
+# visualstudio.com → az, a PR number in the organization and a branch in the
+# repo, both of which az detects from the directory's origin.
 #
 # Usage: ~/.config/mise/tasks/pr-state <dir> <pr>   (dir: any directory of the
 #        repo; pr: the PR number, or its source branch)
@@ -29,7 +30,7 @@ case "$url" in
     repo="${repo%.git}"
     # -R: in a fork checkout gh would otherwise ask the upstream repo.
     fields="$(gh pr view "$pr" -R "$repo" --json state,headRefOid,mergedAt \
-      --jq '.state, .headRefOid, (.mergedAt // "")')" || die "gh pr view $pr failed"
+      --jq '.state, (.headRefOid // ""), (.mergedAt // "")')" || die "gh pr view $pr failed"
     mapfile -t field <<<"$fields"
     state=${field[0]:-} head=${field[1]:-} merged_at=${field[2]:-}
     case "$state" in
