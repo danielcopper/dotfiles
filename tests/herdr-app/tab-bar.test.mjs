@@ -737,6 +737,7 @@ const SETTINGS_FILE = "/fake-home/tab-bar/settings.json";
 const NOT_SAVED = "Tab bar: arrangement not saved";
 const UNUSABLE = "Tab bar: settings unusable";
 const NO_ICONS = "Tab bar: button icons not found";
+const MOD_PROBLEMS = "Tab bar: problems in the mods' buttons";
 // A long press that moved far enough to be a drag, in ms and px.
 const DRAG = { ms: 500, dx: 40 };
 
@@ -824,9 +825,9 @@ test("UI: the tab bar shows Files, Changes and Board, then a button per mod whos
   assert.deepEqual(["button-files", "button-changes", "board-open", "button-alpha", "button-beta"].map((id) => shows(byId(render(), id))), [
     ["mods/files/file.svg", "Files"], ["mods/changes/changes.svg", "Changes"], ["mods/tab-bar/board.svg", "Board"], ["mods/alpha/z.svg", "Zeta"], ["mods/beta/b.svg", "Beta"],
   ]);
-  assert.deepEqual(notices(host), [["Tab bar: mod buttons not shown", [
-    'mods/broken/mod.json, "button": "action" is neither "panel" nor "open" nor { "command", "args" }',
-    'mods/nolabel/mod.json, "button": "label" is empty or not text',
+  assert.deepEqual(notices(host), [[MOD_PROBLEMS, [
+    'mods/broken/mod.json, "button": "action" is neither "panel" nor "open" nor { "command", "args" }; no button',
+    'mods/nolabel/mod.json, "button": "label" is empty or not text; no button',
   ].join("\n"), "warning"]]);
   host.sharedValues["workspace.panels"] = ["changes"];
   assert.deepEqual(buttonIds(render()), ["button-changes", "board-open", "button-alpha", "button-beta", "buttons-more"], "Files left out where the welcome left it out");
@@ -1162,19 +1163,28 @@ test("UI: mods that cannot be listed are said in a warning; until the next start
   }
 });
 
-test("UI: a mod's icon is a path in its own folder, never under the app's folder, and one that leaves it with .. or / counts as not there", async () => {
+test("UI: a mod's icon is a path in its own folder, never under the app's folder; one that leaves it with .. or / or is empty is ignored, its button kept, and the warning names it", async () => {
   const host = withMods(buttonsHost(), {
     alpha: { label: "Zeta", icon: "img/z.svg", action: "open" },
     beta: { label: "Beta", icon: "icons/git.svg", action: "open" },
     gamma: { label: "Gamma", icon: "../outside.svg", action: "open" },
     delta: { label: "Delta", icon: "/abs/board.svg", action: "open" },
+    epsilon: { label: "Epsilon", icon: " ", action: "open" },
   });
   for (const path of ["/fake-home/mods/alpha/img/z.svg", "/fake-home/icons/git.svg", "/fake-home/mods/gamma/../outside.svg", "/fake-home/../outside.svg", "/fake-home/mods/delta//abs/board.svg", "/fake-home//abs/board.svg", "/abs/board.svg"]) {
     host.files[path] = "<svg/>";
   }
   const { render } = await buttonsBar({ host });
-  assert.deepEqual(["button-alpha", "button-beta", "button-gamma", "button-delta"].map((id) => shows(byId(render(), id))[0]), [
-    "mods/alpha/img/z.svg", "mods/tab-bar/mod.svg", "mods/tab-bar/mod.svg", "mods/tab-bar/mod.svg",
+  assert.deepEqual(["button-alpha", "button-beta", "button-gamma", "button-delta", "button-epsilon"].map((id) => shows(byId(render(), id))[0]), [
+    "mods/alpha/img/z.svg", "mods/tab-bar/mod.svg", "mods/tab-bar/mod.svg", "mods/tab-bar/mod.svg", "mods/tab-bar/mod.svg",
+  ]);
+  assert.deepEqual(notices(host), [
+    [MOD_PROBLEMS, [
+      'mods/gamma/mod.json, "button": "icon" leaves the mod\'s folder; the icon is ignored',
+      'mods/delta/mod.json, "button": "icon" leaves the mod\'s folder; the icon is ignored',
+      'mods/epsilon/mod.json, "button": "icon" is empty; the icon is ignored',
+    ].join("\n"), "warning"],
+    [NO_ICONS, "/fake-home/mods/beta/icons/git.svg", "warning"],
   ]);
 });
 

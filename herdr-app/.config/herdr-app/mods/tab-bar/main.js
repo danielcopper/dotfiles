@@ -180,7 +180,8 @@ function iconPath(value, mod = null) {
 function declaredButton(mod, json) {
   const b = json?.button;
   if (b === undefined) return null;
-  const bad = (why) => ({ problem: `mods/${mod}/mod.json, "button": ${why}` });
+  const said = (why) => `mods/${mod}/mod.json, "button": ${why}`;
+  const bad = (why) => ({ problem: said(`${why}; no button`) });
   if (!isObject(b)) return bad("is not an object");
   if (!isText(b.label)) return bad('"label" is empty or not text');
   if (b.icon !== undefined && typeof b.icon !== "string") return bad('"icon" is not text');
@@ -191,7 +192,9 @@ function declaredButton(mod, json) {
   else if (a === "open") action = { open: mod };
   else if (isObject(a) && isText(a.command) && (a.args === undefined || isObject(a.args))) action = { command: a.command, args: a.args ?? {} };
   else return bad('"action" is neither "panel" nor "open" nor { "command", "args" }');
-  return { button: { id: mod, label: b.label, icon: iconPath(b.icon, mod), action, order: b.order ?? 100 } };
+  const icon = iconPath(b.icon, mod);
+  const iconWrong = b.icon === undefined || icon ? null : isText(b.icon) ? '"icon" leaves the mod\'s folder' : '"icon" is empty';
+  return { button: { id: mod, label: b.label, icon, action, order: b.order ?? 100 }, problem: iconWrong && said(`${iconWrong}; the icon is ignored`) };
 }
 
 async function sh(script, args) {
@@ -219,7 +222,7 @@ async function scanMods() {
     }
     const found = declaredButton(mod, json);
     if (found?.problem) problems.push(found.problem);
-    else if (found) buttons.push(found.button);
+    if (found?.button) buttons.push(found.button);
   }
   return { buttons, problems, failed: null };
 }
@@ -369,7 +372,7 @@ function startButtons(view, cx) {
     }
     if (view.settings.problem) sayBroken(view.settings.problem);
     view.buttons = [...builtInButtons(), ...scan.buttons];
-    if (scan.problems.length) notify({ title: "Tab bar: mod buttons not shown", body: scan.problems.join("\n"), level: "warning" });
+    if (scan.problems.length) notify({ title: "Tab bar: problems in the mods' buttons", body: scan.problems.join("\n"), level: "warning" });
     if (scan.failed) {
       view.scanFailed = true;
       notify({ title: "Tab bar: mod buttons missing until the next start", body: scan.failed, level: "warning" });

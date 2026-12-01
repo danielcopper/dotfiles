@@ -337,9 +337,11 @@ by that run. Which files of the package git tracks is set in the root
   `action` one of `"panel"` (shows or hides the block of the layout's
   `panel-body` stack that shows the mod; without one a notice says so),
   `"open"` (`mod.open`) or `{ "command": "tab.new", "args": { … } }`. A
-  declaration the bar cannot use is named in a notice and gets no button,
-  and a mod whose folder is named like a built-in button's id (`files`,
-  `changes`, `lasso`) gets none: the built-in keeps the id.
+  declaration the bar cannot use is named in a notice and gets no button;
+  an `icon` that is empty or leaves the mod's folder (`/`, `..`) is named
+  there too and ignored. A mod whose folder is named like a built-in
+  button's id (`files`, `changes`, `lasso`) gets none: the built-in keeps
+  the id.
   The mods are looked up at the bar's start, so a new mod's button shows
   after a restart or a layout switch; when they cannot be looked up, a
   notice says so, and until the next start a drag or a pin leaves the ids
