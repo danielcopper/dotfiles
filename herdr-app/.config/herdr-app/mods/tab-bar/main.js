@@ -261,7 +261,7 @@ function adoptSettings(view, text, read, at = Date.now()) {
 }
 
 function sayBroken(problem) {
-  notify({ title: "Tab bar: settings unusable", body: `${settingsPath()}: ${problem}. Until it is fixed and the bar starts again, the defaults hold; while it is unusable, the bar does not write it.`, level: "error" });
+  notify({ title: "Tab bar: settings unusable", body: `${settingsPath()}: ${problem}. Until it is fixed and the bar starts again or writes it, the defaults hold; while it is unusable, the bar does not write it.`, level: "error" });
 }
 
 function arranged(buttons, value) {
@@ -332,7 +332,7 @@ async function checkIcons(view, paths, cx) {
   try {
     there = new Set((await sh(FILES_THERE, fresh.map((p) => `${home}/${p}`))).split("\n"));
   } catch (e) {
-    notify({ title: "Tab bar: cannot look for the buttons' icons", body: `${message(e)}. The buttons show their default icons.`, level: "warning" });
+    notify({ title: "Tab bar: cannot look for the buttons' icons", body: `${message(e)}. Buttons whose icons were not looked up show their declared or default icon.`, level: "warning" });
     return;
   }
   for (const p of fresh) view.icons.set(p, there.has(`${home}/${p}`));

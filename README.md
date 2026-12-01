@@ -307,10 +307,12 @@ by that run. Which files of the package git tracks is set in the root
   board in its place, and no setting changes that; its shipped mods are
   read-only, written anew on every start. So the personal layout shows this
   copy: herdr's `main.js` with a few lines that mark no tab while the board
-  shows and that let a tab move only after the drag threshold (below),
-  plus its marked blocks: `upstream` (the comparison with herdr's file),
-  `layer` and `board` (the board layer's) and `buttons`. Its tabs draw as
-  herdr's while the board does not show, in a layout without a board layer
+  shows, let a tab move only after the drag threshold (below), draw the
+  line where a dragged tab would land, ignore a button's release over a tab
+  and end a press wherever it is released, plus its marked blocks:
+  `upstream` (the comparison with herdr's file), `layer` and `board` (the
+  board layer's) and `buttons`. Its tabs draw as herdr's while the board
+  does not show and no tab is dragged, in a layout without a board layer
   too. The tabs' icons are herdr's own files in herdr's mod folders; the buttons'
   own icons (`board.svg`, `mod.svg`, `pin.svg`) live in the copy's folder.
   `upstream/main.js` is the
@@ -346,8 +348,8 @@ by that run. Which files of the package git tracks is set in the root
   after a restart or a layout switch; when they cannot be looked up, a
   notice says so, and until the next start a drag or a pin leaves the ids
   of the mods' buttons in `order` where they are. A click runs a button on
-  its release, Board's with any mouse button; a press held 400 ms that
-  moves 12 px is a drag instead, as it is on the tabs, which then move
+  its release, Board's with any mouse button; a left press held 400 ms
+  that moves 12 px is a drag instead, as it is on the tabs, which then move
   with herdr's `tab.move`. While a tab or a button is dragged, a line in
   the gap beside the one under the pointer shows where it would land, and
   `⋮` is marked while a button is over it. A tab lands at the place of the
@@ -371,8 +373,9 @@ by that run. Which files of the package git tracks is set in the root
   names the icons not found. A missing file means the defaults.
   A file the bar cannot use (no JSON, an unknown key, a value of the wrong
   type, an icon with an absolute path or `..`) is named in a notice at the
-  start; the defaults hold until it is fixed and the bar starts again, and
-  the bar does not write it while it is unusable. A drag or a pin writes the file: it
+  start; the defaults hold until it is fixed and the bar starts again or
+  writes it, and the bar does not write it while it is unusable. A drag or
+  a pin writes the file: it
   reads it again and makes its change over what it holds now, so a hand
   edit made meanwhile stays, and tries once more if the file changes under
   the write; what still fails is said in a notice. The bar writes it

@@ -957,7 +957,7 @@ test("UI: without a settings file the buttons keep their default order and nothi
     assert.equal(host.notes.length, 1, text);
     assert.equal(host.notes[0].title, UNUSABLE, text);
     assert.ok(host.notes[0].body.startsWith(`${SETTINGS_FILE}: ${problem}`), `${text}: ${host.notes[0].body}`);
-    assert.ok(host.notes[0].body.endsWith(". Until it is fixed and the bar starts again, the defaults hold; while it is unusable, the bar does not write it."), host.notes[0].body);
+    assert.ok(host.notes[0].body.endsWith(". Until it is fixed and the bar starts again or writes it, the defaults hold; while it is unusable, the bar does not write it."), host.notes[0].body);
     assert.deepEqual(shows(byId(render(), "button-files")), ["mods/files/file.svg", "Files"], text);
     await gesture(render, "button-beta", "button-files", DRAG);
     assert.deepEqual([host.writes, host.files[SETTINGS_FILE]], [[], text], text);
@@ -1211,7 +1211,7 @@ test("UI: icons a hand edit names are looked for at the next write, the missing 
   assert.deepEqual(shows(byId(second.render(), "button-files")), ["icons/git.svg", "Files"], "the second bar");
 });
 
-test("UI: icons the bar cannot look for are said in a warning, and the buttons show their default icons", async () => {
+test("UI: icons the bar cannot look for are said in a warning, and buttons whose icons were not looked up show their declared or default icon", async () => {
   for (const [name, fail, said] of [
     ["sh fails", async () => {
       throw new Error("spawn sh ENOENT");
@@ -1225,7 +1225,7 @@ test("UI: icons the bar cannot look for are said in a warning, and the buttons s
     host.exec = (command, args) => (args[1].includes("basename") ? real(command, args) : fail());
     const { render } = await buttonsBar({ host });
     assert.deepEqual(["button-files", "button-alpha"].map((id) => shows(byId(render(), id))[0]), ["mods/files/file.svg", "mods/tab-bar/mod.svg"], name);
-    assert.deepEqual(notices(host), [["Tab bar: cannot look for the buttons' icons", `${said}. The buttons show their default icons.`, "warning"]], name);
+    assert.deepEqual(notices(host), [["Tab bar: cannot look for the buttons' icons", `${said}. Buttons whose icons were not looked up show their declared or default icon.`, "warning"]], name);
   }
 });
 
