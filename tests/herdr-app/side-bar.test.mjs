@@ -61,7 +61,12 @@ function world() {
   };
 }
 
-const UPSTREAM = readFileSync(join(sideDir, "upstream/main.js"), "utf8");
+// herdr's spaces and agents mods, the side bar's bases, and where the side bar reads them at start.
+const COMPARED = {
+  spaces: { shipped: "/fake-home/mods/spaces/main.js", base: "/fake-home/mods/side-bar/upstream/main.js", text: readFileSync(join(sideDir, "upstream/main.js"), "utf8") },
+  agents: { shipped: "/fake-home/mods/agents/main.js", base: "/fake-home/mods/side-bar/upstream/agents.js", text: readFileSync(join(sideDir, "upstream/agents.js"), "utf8") },
+};
+const UNCHANGED = Object.fromEntries(Object.values(COMPARED).flatMap((m) => [[m.shipped, m.text], [m.base, m.text]]));
 
 function fakeHost() {
   const w = world();
@@ -78,8 +83,8 @@ function fakeHost() {
     focused: () => null,
     orders: [],
     setAgentOrder: (list) => (host.orders.push(list), null),
-    // herdr's spaces mod as the side bar's base holds it: no notice at start.
-    files: { "/fake-home/mods/spaces/main.js": UPSTREAM, "/fake-home/mods/side-bar/upstream/main.js": UPSTREAM },
+    // herdr's mods as the side bar's bases hold them: no notice at start.
+    files: { ...UNCHANGED },
     reads: [],
     readTextFile: async (path) => {
       host.reads.push(path);
@@ -187,11 +192,9 @@ async function sideBar({ Side, host = fakeHost(), keep = false } = {}) {
   return { host, view, cx, render: () => view.render(cx) };
 }
 
-// ---- The copy of herdr's spaces mod ----
+// ---- The copies of herdr's spaces and agents mods ----
 
 const sideBase = join(sideDir, "upstream/main.js");
-const SHIPPED = "/fake-home/mods/spaces/main.js";
-const BASE = "/fake-home/mods/side-bar/upstream/main.js";
 
 const BLOCKS = ["compare", "tree", "agents", "figures"];
 
@@ -204,23 +207,24 @@ const SIDE_LINES = [
   ["+", "import { View, div, svg, image } from \"gpui-kit\";"],
   ["-", "import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from \"herdr\";"],
   ["+", "import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, notify, readTextFile, appHome, checking, settings, home, agents, terminals, focused, setAgentOrder, closeOverlay, props, nextCommand } from \"herdr\";"],
+  ["+", "    this.agentsView = new Agents(this);"],
+  ["+", "    this.agentsView.init(_props, cx);"],
   ["+", "    if (props()?.sortMenu) return;"],
   ["+", "    compareWithHerdr(cx, \"spaces/main.js\", \"side-bar/upstream/main.js\");"],
   ["+", "    startTree(this);"],
-  ["+", "    startAgents(this, cx);"],
   ["+", "    startFigures(this, cx);"],
   ["-", "    const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));"],
   ["+", "    const draw = (r) => (collapsed ? this.compact(r, t) : withTabs(this, r, t, this.row(r, t)));"],
   ["-", "          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),"],
   ["+", "          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())"],
   ["+", "          .children(spaceExtras(this, w, t)),"],
-  ["+", "    if (props()?.sortMenu) return sortMenu(t);"],
+  ["+", "    if (props()?.sortMenu) return this.agentsView.render();"],
   ["+", "    this.panesNow = panes();"],
   ["-", "        .when(!collapsed, el => el.child(\"Spaces\"))"],
   ["+", "        .when(!collapsed, el => el.child(\"Spaces\").child(div().flex_1()).child(modeToggle(this, t)))"],
   ["-", "        .children(list));"],
   ["+", "        .children(list))"],
-  ["+", "      .child(agentsSection(this, t, collapsed));"],
+  ["+", "      .child(this.agentsView.render());"],
 ];
 
 test("the side bar is herdr's spaces mod as upstream/main.js holds it, with its lines and its marked blocks alone, and its mod.json names herdr's spaces mod and a version as what it is cloned from", () => {
@@ -235,15 +239,218 @@ test("the side bar is herdr's spaces mod as upstream/main.js holds it, with its 
   assert.ok(typeof version === "string" && version.trim() !== "", `a version: ${version}`);
 });
 
+// What the agents block, after its opening comment, changes in herdr's
+// agents mod: a port applies these to herdr's new main.js.
+const AGENTS_LINES = [
+  ["-", "// Agents in grouped or priority views; parents take their most urgent sub-agent's place."],
+  ["-", ""],
+  ["-", "import { View, div, image, svg } from \"gpui-kit\";"],
+  ["-", "import { v_flex, h_flex } from \"gpui-base\";"],
+  ["-", "import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from \"herdr\";"],
+  ["-", ""],
+  ["-", "function find(node, id) {"],
+  ["-", "  if (node?.id === id) return node;"],
+  ["-", "  for (const child of node?.children ?? []) {"],
+  ["-", "    const found = find(child, id);"],
+  ["-", "    if (found) return found;"],
+  ["-", "  }"],
+  ["-", "  return null;"],
+  ["-", "}"],
+  ["-", ""],
+  ["-", "// The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too."],
+  ["-", "const narrow = () => (find(layout(), \"sidebar\")?.size?.px ?? Infinity) < 160;"],
+  ["-", ""],
+  ["+", "const AGENTS_OPEN = \"agents-open\";"],
+  ["+", "const AGENTS_MAX = 240;"],
+  ["+", "const JUMP = \"jump_oldest_waiting\";"],
+  ["-", "export default class Agents extends View {"],
+  ["+", "class Agents {"],
+  ["+", "  constructor(side) {"],
+  ["+", "    this.side = side;"],
+  ["+", "  }"],
+  ["+", ""],
+  ["+", "    compareWithHerdr(cx, \"agents/main.js\", \"side-bar/upstream/agents.js\");"],
+  ["+", "    this.open = localStorage.getItem(AGENTS_OPEN) === \"true\";"],
+  ["-", "    cx.timer.every(30000, (cx) => cx.notify());"],
+  ["+", "    cx.timer.every(30000, (cx) => {"],
+  ["+", "      if (this.open) cx.notify();"],
+  ["+", "    });"],
+  ["+", "    cx.spawn(async (cx) => {"],
+  ["+", "      for (;;) {"],
+  ["+", "        if ((await nextCommand()) === JUMP) this.jumpOldestWaiting();"],
+  ["+", "        cx.notify();"],
+  ["+", "      }"],
+  ["+", "    });"],
+  ["+", "  jumpOldestWaiting() {"],
+  ["+", "    const list = agents();"],
+  ["+", "    this.track(list, Date.now());"],
+  ["+", "    const waiting = list.filter((a) => a.status === \"blocked\");"],
+  ["+", "    if (!waiting.length) {"],
+  ["+", "      notify({ title: \"No agent is waiting for you\", level: \"info\" });"],
+  ["+", "      return;"],
+  ["+", "    }"],
+  ["+", "    run(\"pane.focus\", { pane: waiting.reduce((o, a) => (this.since(a) < this.since(o) ? a : o)).pane });"],
+  ["+", "  }"],
+  ["+", ""],
+  ["+", "  toggle(cx) {"],
+  ["+", "    this.open = !this.open;"],
+  ["+", "    localStorage.setItem(AGENTS_OPEN, String(this.open));"],
+  ["+", "    cx.notify();"],
+  ["+", "  }"],
+  ["+", ""],
+  ["-", "      .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))"],
+  ["+", "      .map((el) => {"],
+  ["+", "        const fig = figureCell(this.side, k.address, k.program, st, t, on ? t.raised : t.chrome);"],
+  ["+", "        return fig ? el.child(fig.mr(9)) : el.when(Boolean(pic), el => el.child(div().mr(8).child(pic)));"],
+  ["+", "      })"],
+  ["-", "  // compact: a ! for blocked where a header already says \"Needs you\"."],
+  ["+", "  // compact: a ! for blocked, in a 14 px cell or where a header already says \"Needs you\"."],
+  ["+", "    pruneFigures(this.side, new Set([...list, ...all].filter((a) => kidStatus(a, this.listed) === \"working\").map((a) => a.address)));"],
+  ["+", "    const counts = { blocked: 0, done: 0, working: 0 };"],
+  ["+", "    for (const a of list) if (SECTION_STATUS[rankOf(a)]) counts[SECTION_STATUS[rankOf(a)]]++;"],
+  ["+", "    if (!this.open) return this.section(t, collapsed, list, [], counts);"],
+  ["-", "    const leads = leadPanes(panes());"],
+  ["+", "    const leads = leadPanes(this.side.panesNow);"],
+  ["-", "        .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)"],
+  ["+", "        .when(Boolean(pic), el => el.child(h_flex().id(`agent-fold-${a.address}`).w(22).h(20).flex_none().items_center().justify_center()"],
+  ["-", "          })).child(pic)))"],
+  ["+", "          })).child(figureCell(this.side, a.address, a.program, a.status, t, a.focused ? t.selected : t.chrome) ?? pic)))"],
+  ["-", "    return v_flex()"],
+  ["-", "      .size_full()"],
+  ["-", "      .min_h(0)"],
+  ["-", "      .bg(t.chrome)"],
+  ["-", "      .border_t(1)"],
+  ["-", "      .border_color(t.border)"],
+  ["-", "      .text_size(13)"],
+  ["-", "      .when(!collapsed, (el) =>"],
+  ["-", "        el.child("],
+  ["-", "          h_flex()"],
+  ["-", "            .px(16)"],
+  ["-", "            .h(41)"],
+  ["-", "            .pt(14)"],
+  ["-", "            .pb(5)"],
+  ["-", "            .flex_none()"],
+  ["-", "            .items_center()"],
+  ["-", "            .justify_between()"],
+  ["-", "            .child(div().text_size(11.5).font_medium().text_color(t.dim).child(\"Agents\"))"],
+  ["-", "            .child("],
+  ["-", "              div()"],
+  ["-", "                .id(\"ag-sort\")"],
+  ["-", "                .text_size(11)"],
+  ["-", "                .text_color(t.dim)"],
+  ["-", "                .hover((s) => s.text_color(t.foreground))"],
+  ["-", "                .on_click(() => openOverlay({ mod: \"agents\", kind: \"popup\", width: 200, height: 140, props: { sortMenu: true } }))"],
+  ["-", "                .tooltip(`Sort agents: ${sort.label}`)"],
+  ["-", "                .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)),"],
+  ["-", "            ),"],
+  ["-", "        ),"],
+  ["-", "      )"],
+  ["-", "      .when(list.length === 0 && !collapsed, (el) =>"],
+  ["-", "        el.child(div().px(12).text_size(12).text_color(t.dim).child(\"No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.\")),"],
+  ["-", "      )"],
+  ["-", "      .child(v_flex().id(\"ag-list\").flex_1().min_h(0).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode(\"always\").children(rows))"],
+  ["-", "      .when(collapsed, (el) =>"],
+  ["-", "        el.child("],
+  ["-", "          h_flex()"],
+  ["-", "            .h(28)"],
+  ["-", "            .items_center()"],
+  ["-", "            .justify_center()"],
+  ["-", "            .child("],
+  ["-", "              div()"],
+  ["-", "                .id(\"collapse\")"],
+  ["-", "                .text_size(13)"],
+  ["-", "                .text_color(t.dim)"],
+  ["-", "                .hover((s) => s.text_color(t.foreground))"],
+  ["-", "                .on_click(toggleSidebar)"],
+  ["-", "                .child(\"»\"),"],
+  ["-", "            ),"],
+  ["-", "        ),"],
+  ["-", "      );"],
+  ["+", "    return this.section(t, collapsed, list, rows, counts);"],
+  ["+", ""],
+  ["+", "  section(t, collapsed, list, rows, counts) {"],
+  ["+", "    const toggle = (_e, cx) => this.toggle(cx);"],
+  ["+", "    if (collapsed) {"],
+  ["+", "      const top = [\"blocked\", \"done\", \"working\"].find((s) => counts[s] > 0) ?? null;"],
+  ["+", "      return v_flex().flex_none().border_t(1).border_color(t.border).pt(4)"],
+  ["+", "        .child(h_flex().id(\"agents-head\").h(26).mx(6).rounded(6).flex_none().items_center().justify_center().gap(4)"],
+  ["+", "          .text_size(11).text_color(t.dim).hover((s) => s.bg(t.hover))"],
+  ["+", "          .tooltip(this.open ? \"Fold the agents\" : \"Agents\")"],
+  ["+", "          .on_click(toggle)"],
+  ["+", "          .when(!this.open, (el) => el.child(top ? this.status(t, { status: top }, true) : svg(\"mods/workspace-chrome/chevron-right.svg\").size(11)))"],
+  ["+", "          .when(this.open, (el) => el.child(svg(\"mods/workspace-chrome/chevron-down.svg\").size(11))))"],
+  ["+", "        .when(this.open, (el) => el.child(v_flex().id(\"ag-list\").flex_none().max_h(AGENTS_MAX).min_h(0).overflow_y_scrollbar().mode(\"always\").children(rows)))"],
+  ["+", "        .child(h_flex().h(28).items_center().justify_center()"],
+  ["+", "          .child(div().id(\"collapse\").text_size(13).text_color(t.dim).hover((s) => s.text_color(t.foreground)).on_click(toggleSidebar).child(\"»\")));"],
+  ["+", "    }"],
+  ["+", "    const sort = sortOf();"],
+  ["+", "    return v_flex().flex_none().border_t(1).border_color(t.border)"],
+  ["+", "      .child(h_flex().id(\"agents-head\").h(36).pl(12).pr(16).gap(7).flex_none().items_center().cursor_pointer()"],
+  ["+", "        .text_color(t.dim).hover((s) => s.text_color(t.foreground))"],
+  ["+", "        .on_click(toggle)"],
+  ["+", "        .child(svg(`mods/workspace-chrome/chevron-${this.open ? \"down\" : \"right\"}.svg`).size(11).flex_none())"],
+  ["+", "        .child(div().text_size(11.5).font_medium().child(\"Agents\"))"],
+  ["+", "        .child(div().flex_1())"],
+  ["+", "        .when(!this.open, (el) => el.child(agentCounts(t, counts)))"],
+  ["+", "        .when(this.open, (el) => el.child(div()"],
+  ["+", "          .id(\"ag-sort\")"],
+  ["+", "          .text_size(11)"],
+  ["+", "          .text_color(t.dim)"],
+  ["+", "          .hover((s) => s.text_color(t.foreground))"],
+  ["+", "          .on_click((_e, cx) => {"],
+  ["+", "            cx.stop_propagation();"],
+  ["+", "            openOverlay({ mod: \"side-bar\", kind: \"popup\", width: 200, height: 140, props: { sortMenu: true } });"],
+  ["+", "          })"],
+  ["+", "          .tooltip(`Sort agents: ${sort.label}`)"],
+  ["+", "          .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)))))"],
+  ["+", "      .when(this.open && list.length === 0, (el) =>"],
+  ["+", "        el.child(div().px(12).pb(10).text_size(12).text_color(t.dim).child(\"No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.\")))"],
+  ["+", "      .when(this.open && list.length > 0, (el) => el.child(v_flex().id(\"ag-list\").flex_none().max_h(AGENTS_MAX).min_h(0).px(8).pb(8).overflow_y_scrollbar().mode(\"always\").children(rows)));"],
+  ["+", "  }"],
+  ["+", "const statusMark = (t, status, compact) => Agents.prototype.status(t, { status }, compact);"],
+  ["+", ""],
+  ["+", "function agentCounts(t, counts) {"],
+  ["+", "  const mark = (status, n) => {"],
+  ["+", "    if (status === \"working\") return svg(\"mods/workspace-chrome/spinner.svg\").size(12).flex_none().text_color(n ? t.working : t.dim).when(n > 0, (el) => el.spin(900));"],
+  ["+", "    if (status === \"blocked\") return div().size(14).flex_none().rounded(4).bg((n ? t.blocked : t.dim) + \"26\").text_size(10.5).font_bold().text_color(n ? t.blocked : t.dim).flex().items_center().justify_center().child(\"!\");"],
+  ["+", "    return div().size(7).mx(3).flex_none().rounded(4).bg(n ? t.done : t.dim);"],
+  ["+", "  };"],
+  ["+", "  return h_flex().flex_none().gap(10).items_center().text_size(11)"],
+  ["+", "    .children([\"blocked\", \"done\", \"working\"].map((status) => h_flex().id(`agents-${status}`).gap(4).items_center()"],
+  ["+", "      .text_color(counts[status] ? t[status] : t.dim)"],
+  ["+", "      .child(mark(status, counts[status]))"],
+  ["+", "      .child(String(counts[status]))));"],
+  ["+", "}"],
+  ["+", ""],
+];
+
+test("the side bar's agents block is herdr's agents mod as upstream/agents.js holds it, with its lines alone", () => {
+  const block = markedCopy(join(sideDir, "main.js"), "agents");
+  assert.ok(block, "the agents block");
+  const body = block.slice(block.indexOf("\n\n") + 2);
+  assert.deepEqual(lineDiff(COMPARED.agents.text.split("\n"), body.split("\n")), AGENTS_LINES);
+});
+
 test("the side bar and the tab bar hold the same compare block", () => {
   const compare = markedCopy(join(sideDir, "main.js"), "compare");
   assert.ok(compare?.includes("function compareWithHerdr(cx, shipped, copy) {"), "the side bar has the compare block");
   assert.equal(markedCopy(join(modsDir, "tab-bar/main.js"), "compare"), compare);
 });
 
-const UPSTREAM_NOTICE =["herdr changed its spaces mod", 'Port the change to the copy (mods/side-bar): README, "herdr app".', "warning"];
-const SHIPPED_MISSING = ["herdr has no spaces mod at mods/spaces any more", 'Check the copy (mods/side-bar): README, "herdr app".', "warning"];
-const BASE_MISSING = ["The copy of herdr's spaces mod (mods/side-bar) has lost its base", 'Without upstream/main.js it cannot compare itself with herdr\'s spaces mod: README, "herdr app".', "warning"];
+const SAID = {
+  spaces: {
+    changed: ["herdr changed its spaces mod", 'Port the change to the copy (mods/side-bar): README, "herdr app".', "warning"],
+    shipped: ["herdr has no spaces mod at mods/spaces any more", 'Check the copy (mods/side-bar): README, "herdr app".', "warning"],
+    base: ["The copy of herdr's spaces mod (mods/side-bar) has lost its base", 'Without upstream/main.js it cannot compare itself with herdr\'s spaces mod: README, "herdr app".', "warning"],
+    failed: "side-bar: cannot compare with herdr's spaces mod: spaces/main.js: read broke",
+  },
+  agents: {
+    changed: ["herdr changed its agents mod", 'Port the change to the copy (mods/side-bar): README, "herdr app".', "warning"],
+    shipped: ["herdr has no agents mod at mods/agents any more", 'Check the copy (mods/side-bar): README, "herdr app".', "warning"],
+    base: ["The copy of herdr's agents mod (mods/side-bar) has lost its base", 'Without upstream/agents.js it cannot compare itself with herdr\'s agents mod: README, "herdr app".', "warning"],
+    failed: "side-bar: cannot compare with herdr's agents mod: agents/main.js: read broke",
+  },
+};
 const notices = (host) => host.notes.map((n) => [n.title, n.body, n.level]);
 
 async function warnLines(fn) {
@@ -258,42 +465,49 @@ async function warnLines(fn) {
   return lines;
 }
 
-function baseHost(files) {
+// The other mod's pair as the base holds it, this mod's as `files` says.
+function baseHost(mod, files) {
   const host = fakeHost();
-  host.files = { ...files };
+  const { shipped, base } = COMPARED[mod];
+  host.files = { ...UNCHANGED, ...files };
+  for (const path of [shipped, base]) if (!(path in files)) delete host.files[path];
   return host;
 }
 
-test("UI: at start the side bar says when herdr's spaces mod is no longer its base, once a start, and nothing while it is", async () => {
-  const base = readFileSync(sideBase, "utf8");
-  const same = baseHost({ [SHIPPED]: base, [BASE]: base });
-  await sideBar({ host: same });
-  assert.deepEqual(notices(same), [], "herdr's is the base");
-  const Side = await sideModule();
-  const changed = baseHost({ [SHIPPED]: `${base}// herdr's next version\n`, [BASE]: base });
-  await sideBar({ Side, host: changed });
-  assert.deepEqual(notices(changed), [UPSTREAM_NOTICE], "herdr's changed");
-  await sideBar({ Side, host: changed });
-  assert.deepEqual(notices(changed), [UPSTREAM_NOTICE], "a second copy of the same start");
-  const next = baseHost(changed.files);
-  await sideBar({ host: next });
-  assert.deepEqual(notices(next), [UPSTREAM_NOTICE], "the next start");
+test("UI: at start the side bar says when herdr's spaces mod or its agents mod is no longer its base, once a start, and nothing while it is", async () => {
+  for (const mod of ["spaces", "agents"]) {
+    const { shipped, base, text } = COMPARED[mod];
+    const same = baseHost(mod, { [shipped]: text, [base]: text });
+    await sideBar({ host: same });
+    assert.deepEqual(notices(same), [], `${mod}: herdr's is the base`);
+    const Side = await sideModule();
+    const changed = baseHost(mod, { [shipped]: `${text}// herdr's next version\n`, [base]: text });
+    await sideBar({ Side, host: changed });
+    assert.deepEqual(notices(changed), [SAID[mod].changed], `${mod}: herdr's changed`);
+    await sideBar({ Side, host: changed });
+    assert.deepEqual(notices(changed), [SAID[mod].changed], `${mod}: a second copy of the same start`);
+    const next = baseHost(mod, changed.files);
+    await sideBar({ host: next });
+    assert.deepEqual(notices(next), [SAID[mod].changed], `${mod}: the next start`);
+  }
 });
 
-test("UI: at start the side bar says when herdr's spaces mod or its own base is missing, and a read it cannot make only in herdr's log", async () => {
-  const base = readFileSync(sideBase, "utf8");
-  for (const [name, files, said] of [
-    ["herdr's missing", { [BASE]: base }, [SHIPPED_MISSING]],
-    ["the base missing", { [SHIPPED]: base }, [BASE_MISSING]],
-    ["both missing", {}, [SHIPPED_MISSING, BASE_MISSING]],
-  ]) {
-    const host = baseHost(files);
+test("UI: at start the side bar says when herdr's spaces or agents mod or its base of it is missing, and a read it cannot make only in herdr's log", async () => {
+  for (const mod of ["spaces", "agents"]) {
+    const { shipped, base, text } = COMPARED[mod];
+    for (const [name, files, said] of [
+      ["herdr's missing", { [base]: text }, [SAID[mod].shipped]],
+      ["the base missing", { [shipped]: text }, [SAID[mod].base]],
+      ["both missing", {}, [SAID[mod].shipped, SAID[mod].base]],
+    ]) {
+      const host = baseHost(mod, files);
+      const lines = await warnLines(() => sideBar({ host }));
+      assert.deepEqual([lines, notices(host)], [[], said], `${mod}: ${name}`);
+    }
+    const host = baseHost(mod, { [base]: text, [shipped]: new Error("read broke") });
     const lines = await warnLines(() => sideBar({ host }));
-    assert.deepEqual([lines, notices(host)], [[], said], name);
+    assert.deepEqual([lines, notices(host)], [[SAID[mod].failed], []], `${mod}: a read broke`);
   }
-  const host = baseHost({ [BASE]: base, [SHIPPED]: new Error("read broke") });
-  const lines = await warnLines(() => sideBar({ host }));
-  assert.deepEqual([lines, notices(host)], [["side-bar: cannot compare with herdr's spaces mod: spaces/main.js: read broke"], []]);
 });
 
 test("UI: under herdr-app check the side bar compares nothing and reads nothing", async () => {

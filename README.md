@@ -413,13 +413,16 @@ by that run. Which files of the package git tracks is set in the root
   too. The palette's "Side bar: jump to the oldest waiting agent" gives
   the keyboard to the agent that has needed you longest; it works while
   the side bar is shown, and no key is bound to it. Both mods
-  are herdr's, Apache-2.0; `LICENSE` in the copy's folder is herdr's. Like
-  the tab bar, the copy compares herdr's
-  `~/.config/herdr-app/mods/spaces/main.js` with its `upstream/main.js` at
+  are herdr's, Apache-2.0; `LICENSE` in the copy's folder is herdr's. The
+  `agents` block holds herdr's agents mod nearly as it is, its class drawn
+  by the side bar. Like the tab bar, the copy compares herdr's
+  `~/.config/herdr-app/mods/spaces/main.js` with its `upstream/main.js`,
+  and herdr's `mods/agents/main.js` with its `upstream/agents.js`, at
   every start and says in a notice when they differ or one is missing; to
   port, do as for the tab bar, with `mise run herdr-side-bar-test`, whose
-  test lists the lines in which `main.js` differs from `upstream/main.js`
-  beside its marked blocks (`compare`, `tree`, `agents`, `figures`).
+  tests list the lines in which `main.js` differs from `upstream/main.js`
+  beside its marked blocks (`compare`, `tree`, `agents`, `figures`), and
+  those in which the `agents` block differs from `upstream/agents.js`.
 - **A working agent's row shows a moving figure in place of its logo.**
   Claude Code, Codex, Pi and OpenCode have 21 figures between them, drawn
   after the agents' own looks; any other agent, and an agent that does not
