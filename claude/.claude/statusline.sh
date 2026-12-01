@@ -64,7 +64,7 @@ session_worktree() {
 
 # Not --git-dir against --git-common-dir: the --absolute-git-dir both callers already ask for answers it.
 in_worktree() {
-    [ -n "$JSON_WORKTREE" ] || { [[ ${1%/*} == */worktrees ]] && [ -f "$1/commondir" ]; }
+    [ -n "$JSON_WORKTREE" ] || [ -f "$1/commondir" ]
 }
 
 ##### In a herdr terminal: labels, no line ####################################
