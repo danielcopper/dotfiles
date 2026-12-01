@@ -371,7 +371,11 @@ by that run. Which files of the package git tracks is set in the root
   color, another picture in its own) or a bare name for one of herdr's
   program icons in `icons/` (`git`). An icon that is not there gives way to
   the one the mod declares, then to the button's default, and a notice
-  names the icons not found. A missing file means the defaults.
+  names the icons not found. When the bar cannot look for the icons, a
+  notice says so: built-in buttons show their own icon and mods' buttons
+  the default one, and icons set in `mod.json` or here show once they can
+  be looked up, at the next drag, pin or start. A missing file means the
+  defaults.
   A file the bar cannot use (no JSON, an unknown key, a value of the wrong
   type, an icon with an absolute path or `..`) is named in a notice at the
   start; the defaults hold until it is fixed and the bar starts again or

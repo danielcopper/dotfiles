@@ -1213,7 +1213,7 @@ test("UI: icons a hand edit names are looked for at the next write, the missing 
   assert.deepEqual(shows(byId(second.render(), "button-files")), ["icons/git.svg", "Files"], "the second bar");
 });
 
-test("UI: icons the bar cannot look for are said in a warning, and buttons whose icons were not looked up show their declared or default icon", async () => {
+test("UI: icons the bar cannot look for are said in a warning; built-in buttons then show their own icon and mods' buttons the default one, until the next drag looks for the icons again", async () => {
   for (const [name, fail, said] of [
     ["sh fails", async () => {
       throw new Error("spawn sh ENOENT");
@@ -1227,7 +1227,11 @@ test("UI: icons the bar cannot look for are said in a warning, and buttons whose
     host.exec = (command, args) => (args[1].includes("basename") ? real(command, args) : fail());
     const { render } = await buttonsBar({ host });
     assert.deepEqual(["button-files", "button-alpha"].map((id) => shows(byId(render(), id))[0]), ["mods/files/file.svg", "mods/tab-bar/mod.svg"], name);
-    assert.deepEqual(notices(host), [["Tab bar: cannot look for the buttons' icons", `${said}. Buttons whose icons were not looked up show their declared or default icon.`, "warning"]], name);
+    assert.deepEqual(notices(host), [["Tab bar: cannot look for the buttons' icons", `${said}. Built-in buttons show their own icon and mods' buttons the default one; icons set in mod.json or settings.json show once they can be looked up (the next drag, pin or start).`, "warning"]], name);
+    host.exec = real;
+    await gesture(render, "button-beta", "button-files", DRAG);
+    assert.deepEqual(["button-files", "button-alpha"].map((id) => shows(byId(render(), id))[0]), ["icons/git.svg", "mods/alpha/z.svg"], `${name}: the next drag`);
+    assert.equal(host.notes.length, 1, `${name}: nothing more said`);
   }
 });
 

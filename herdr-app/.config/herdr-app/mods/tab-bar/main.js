@@ -333,7 +333,7 @@ async function checkIcons(view, paths, cx) {
   try {
     there = new Set((await sh(FILES_THERE, fresh.map((p) => `${home}/${p}`))).split("\n"));
   } catch (e) {
-    notify({ title: "Tab bar: cannot look for the buttons' icons", body: `${message(e)}. Buttons whose icons were not looked up show their declared or default icon.`, level: "warning" });
+    notify({ title: "Tab bar: cannot look for the buttons' icons", body: `${message(e)}. Built-in buttons show their own icon and mods' buttons the default one; icons set in mod.json or settings.json show once they can be looked up (the next drag, pin or start).`, level: "warning" });
     return;
   }
   for (const p of fresh) view.icons.set(p, there.has(`${home}/${p}`));
