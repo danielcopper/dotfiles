@@ -340,7 +340,7 @@ by that run. Which files of the package git tracks is set in the root
   `panel-body` stack that shows the mod; without one a notice says so),
   `"open"` (`mod.open`) or `{ "command": "tab.new", "args": { … } }`. A
   declaration the bar cannot use is named in a notice and gets no button;
-  an `icon` that is empty or leaves the mod's folder (`/`, `..`) is named
+  an `icon` that is empty, absolute or contains `..` is named
   there too and ignored. A mod whose folder is named like a built-in
   button's id (`files`, `changes`, `lasso`) gets none: the built-in keeps
   the id.
@@ -372,9 +372,9 @@ by that run. Which files of the package git tracks is set in the root
   program icons in `icons/` (`git`). An icon that is not there gives way to
   the one the mod declares, then to the button's default, and a notice
   names the icons not found. When the bar cannot look for the icons, a
-  notice says so: built-in buttons show their own icon and mods' buttons
-  the default one, and icons set in `mod.json` or here show once they can
-  be looked up, at the next drag, pin or start. A missing file means the
+  notice says so: a button whose icon could not be looked up shows its own
+  icon (built-in) or the default one (mod), and the bar looks again when a
+  button is moved, hidden or pinned, or when it starts. A missing file means the
   defaults.
   A file the bar cannot use (no JSON, an unknown key, a value of the wrong
   type, an icon with an absolute path or `..`) is named in a notice at the

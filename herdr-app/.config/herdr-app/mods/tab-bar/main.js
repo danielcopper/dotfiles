@@ -168,7 +168,7 @@ function builtInButtons() {
 
 const isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 const isText = (v) => typeof v === "string" && Boolean(v.trim());
-const iconProblem = (value) => (!isText(value) ? "is empty" : value.startsWith("/") || value.split("/").includes("..") ? "leaves its folder" : null);
+const iconProblem = (value) => (!isText(value) ? "is empty" : value.startsWith("/") || value.split("/").includes("..") ? 'is absolute or contains ".."' : null);
 
 // svg() and image() take a path under the app's folder.
 function iconPath(value, mod = null) {
@@ -333,7 +333,7 @@ async function checkIcons(view, paths, cx) {
   try {
     there = new Set((await sh(FILES_THERE, fresh.map((p) => `${home}/${p}`))).split("\n"));
   } catch (e) {
-    notify({ title: "Tab bar: cannot look for the buttons' icons", body: `${message(e)}. Built-in buttons show their own icon and mods' buttons the default one; icons set in mod.json or settings.json show once they can be looked up (the next drag, pin or start).`, level: "warning" });
+    notify({ title: "Tab bar: cannot look for the buttons' icons", body: `${message(e)}. A button whose icon could not be looked up shows its own icon (built-in) or the default one (mod); the bar looks again when a button is moved, hidden or pinned, or when it starts.`, level: "warning" });
     return;
   }
   for (const p of fresh) view.icons.set(p, there.has(`${home}/${p}`));
