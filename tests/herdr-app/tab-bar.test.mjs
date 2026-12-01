@@ -1365,3 +1365,18 @@ test("UI: a right or middle press on the board button that is held and moved sta
     assert.deepEqual(host.runs.splice(0), SHOW_BOARD, mouse);
   }
 });
+
+test("UI: the ⋮ menu takes over the icons the bar looked for: a pin there looks for none again and names a missing one no second time", async () => {
+  const host = withMods(buttonsHost(), { gamma: { label: "Gamma", icon: "missing.svg", action: "open" } });
+  const { render } = await buttonsBar({ host });
+  await gesture(render, "button-gamma", "buttons-more", DRAG);
+  await gesture(render, "buttons-more", "buttons-more");
+  host.propsValue = { ...host.overlays.at(-1).props, overlay: "overlay-1" };
+  const menu = await tabBar({ host });
+  clickOf(byId(menu.render(), "pin-gamma"))({}, fakeCx());
+  await settle();
+  host.propsValue = {};
+  assert.equal(savedSettings(host).order[0], "gamma", "pinned");
+  assert.equal(host.execs.filter((x) => x[2].includes("printf")).length, 1, "one look for the icons");
+  assert.deepEqual(notices(host), [[NO_ICONS, "/fake-home/mods/gamma/missing.svg", "warning"]]);
+});
