@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+#MISE hide=true
+# Global mise task: print the state of one pull request as one line, "open",
+# "closed" (without a merge) or "merged <YYYY-MM-DD>" (the local date of the
+# merge); exit 1 with the cause on stderr when the state cannot be read. The
+# platform comes from the URL of the remote origin: github.com → gh,
+# dev.azure.com or visualstudio.com → az. pr-wait and worktree-done run it.
+#
+# Usage: ~/.config/mise/tasks/pr-state <dir> <pr>   (dir: any directory of the
+#        repo; pr: the PR number, or its source branch)
+set -euo pipefail
+
+usage="usage: pr-state <dir> <pr number or source branch>"
+dir="${1:?$usage}"
+pr="${2:?$usage}"
+
+die() {
+  echo "pr-state: $*" >&2
+  exit 1
+}
+
+url="$(git -C "$dir" remote get-url origin 2>/dev/null)" || die "no remote origin in $dir"
+cd "$dir"
+case "$url" in
+  *github.com[:/]*)
+    line="$(gh pr view "$pr" --json state,mergedAt --jq '.state + " " + (.mergedAt // "")')" ||
+      die "gh pr view $pr failed"
+    read -r state merged_at <<<"$line"
+    case "$state" in
+      MERGED) state=merged ;;
+      CLOSED) state=closed ;;
+      OPEN) state=open ;;
+      *) die "gh pr view $pr: unknown state: $line" ;;
+    esac
+    ;;
+  *dev.azure.com[:/]* | *.visualstudio.com[:/]*)
+    if [[ $pr =~ ^[0-9]+$ ]]; then
+      line="$(az repos pr show --id "$pr" --query '[status, closedDate]' -o tsv)" || die "az repos pr show --id $pr failed"
+    else
+      # A branch can carry several PRs, an abandoned one before the one that was completed.
+      line="$(az repos pr list --source-branch "$pr" --status all \
+        --query 'sort_by(@, &creationDate)[-1].[status, closedDate]' -o tsv)" ||
+        die "az repos pr list --source-branch $pr failed"
+      [ -n "$line" ] || die "no pull request with source branch $pr"
+    fi
+    read -r state merged_at <<<"$line"
+    case "$state" in
+      completed) state=merged ;;
+      abandoned) state=closed ;;
+      active) state=open ;;
+      *) die "az: PR $pr: unknown status: $line" ;;
+    esac
+    ;;
+  *) die "origin is neither GitHub nor Azure DevOps: $url" ;;
+esac
+
+if [ "$state" = merged ]; then
+  [ -n "${merged_at:-}" ] || die "PR $pr is merged, but without a merge date"
+  day="$(date -d "$merged_at" +%F)" || die "PR $pr: unreadable merge date: $merged_at"
+  echo "merged $day"
+else
+  echo "$state"
+fi

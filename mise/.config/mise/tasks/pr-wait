@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Global mise task: wait until one pull request is merged or closed, checking
+# its state every interval, and give up after the timeout. Prints exactly one
+# line on stdout when it ends; the exit code says how:
+#   0  merged
+#   1  error: bad arguments, the first state check failed, or
+#      $MAX_FAILURES checks in a row failed later on
+#   2  closed without a merge
+#   3  timed out, the PR still open
+# The state check is pr-state's (GitHub or Azure DevOps, from the remote origin).
+#
+# Usage: mise run pr-wait <pr> [--interval <seconds>] [--timeout <seconds>]
+#   pr: the PR number, or its source branch; run from any directory of the repo
+#   --interval  default 300 (5 minutes)
+#   --timeout   default 604800 (7 days)
+set -euo pipefail
+
+MAX_FAILURES=6
+
+finish() { # finish <exit code> <line>
+  echo "pr-wait: $2"
+  exit "$1"
+}
+
+pr="" interval=300 timeout=604800
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --interval | --timeout)
+      [ $# -ge 2 ] || finish 1 "$1 needs a value"
+      if [ "$1" = --interval ]; then interval=$2; else timeout=$2; fi
+      shift 2
+      ;;
+    -*) finish 1 "unknown option: $1" ;;
+    *)
+      [ -z "$pr" ] || finish 1 "one PR only, got $pr and $1"
+      pr=$1
+      shift
+      ;;
+  esac
+done
+[ -n "$pr" ] || finish 1 "usage: mise run pr-wait <pr> [--interval <seconds>] [--timeout <seconds>]"
+[[ $interval =~ ^[0-9]+(\.[0-9]+)?$ ]] && [[ ! $interval =~ ^0+(\.0+)?$ ]] ||
+  finish 1 "--interval wants a positive number of seconds, got $interval"
+[[ $timeout =~ ^[0-9]+$ ]] || finish 1 "--timeout wants whole seconds, got $timeout"
+
+# span <seconds>: the timeout in the largest unit that divides it.
+span() {
+  local s=$1 unit
+  for unit in 86400:day 3600:hour 60:minute; do
+    if [ "$s" -ge "${unit%%:*}" ] && [ $((s % ${unit%%:*})) = 0 ]; then
+      s=$((s / ${unit%%:*}))
+      unit=${unit#*:}
+      break
+    fi
+    unit=second
+  done
+  if [ "$s" = 1 ]; then echo "1 $unit"; else echo "$s ${unit}s"; fi
+}
+
+pr_state="$(dirname "$(readlink -f "$0")")/pr-state"
+orig="${MISE_ORIGINAL_CWD:-$PWD}"
+errfile="$(mktemp)"
+trap 'rm -f "$errfile"' EXIT
+
+start=$(date +%s)
+failures=0 checks=0
+while :; do
+  checks=$((checks + 1))
+  if state="$(bash "$pr_state" "$orig" "$pr" 2>"$errfile")"; then
+    failures=0
+    case "$state" in
+      merged*) finish 0 "PR $pr merged" ;;
+      closed) finish 2 "PR $pr closed without a merge" ;;
+    esac
+  else
+    failures=$((failures + 1))
+    cause="$(awk 'NF { printf "%s%s", sep, $0; sep = "; " }' "$errfile")"
+    [ "$checks" != 1 ] || finish 1 "PR $pr: the state check failed: $cause"
+    [ "$failures" -lt "$MAX_FAILURES" ] || finish 1 "PR $pr: the state check failed $failures times in a row: $cause"
+  fi
+  [ $(($(date +%s) - start)) -lt "$timeout" ] || finish 3 "PR $pr still open after $(span "$timeout")"
+  sleep "$interval"
+done

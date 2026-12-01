@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Global mise task: close out the branch of a merged pull request. Refuses,
+# changing nothing, unless pr-state reports the branch's PR merged and its
+# worktree has no uncommitted or untracked files. Then removes the worktree,
+# deletes the branch (-D: a squash merge never counts as merged for git), and
+# removes the worktree's <type> directory when empty, for a worktree in the
+# sibling <repo>.worktrees/ that directory too; .worktrees/ stays, it holds
+# the mise ceiling. For a branch <type>/<N>-<slug>, it then moves the issue's
+# working files ~/Memory/<repo>/<kind>-<N>[-<suffix>].md to
+# ~/Memory/<repo>/archive/<N>-<slug>/, each with a "Historical" line first
+# after its front matter.
+#
+# Usage: mise run worktree-done <branch | absolute worktree path>
+#   run from any directory of the repo
+set -euo pipefail
+
+target="${1:?usage: mise run worktree-done <branch | absolute worktree path>}"
+
+refuse() {
+  echo "worktree-done: $*; nothing removed" >&2
+  exit 1
+}
+
+orig="${MISE_ORIGINAL_CWD:-$PWD}"
+common_git="$(git -C "$orig" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" ||
+  refuse "not inside a git repository (cwd: $orig)"
+repo_root="$(dirname "$common_git")"
+repo="$(basename "$repo_root")"
+
+if [[ $target == /* ]]; then
+  wt="$(git -C "$target" rev-parse --show-toplevel 2>/dev/null)" || refuse "not a worktree: $target"
+  [ "$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir)" = "$common_git" ] ||
+    refuse "$wt is not a worktree of $repo_root"
+  branch="$(git -C "$wt" symbolic-ref --short -q HEAD)" || refuse "$wt has no branch checked out"
+else
+  branch=$target
+  wt="$(git -C "$repo_root" worktree list --porcelain | awk -v ref="branch refs/heads/$branch" '
+    /^worktree / { path = substr($0, 10) }
+    $0 == ref { print path; exit }')"
+fi
+[ "$wt" != "$repo_root" ] || refuse "$branch is checked out in the main checkout $repo_root"
+
+state="$(bash "$(dirname "$(readlink -f "$0")")/pr-state" "$repo_root" "$branch")" ||
+  refuse "could not read the state of the PR for $branch"
+[[ $state == merged\ * ]] || refuse "the PR for $branch is $state, not merged"
+merged_on=${state#merged }
+
+if [ -n "$wt" ]; then
+  [ -z "$(git -C "$wt" status --porcelain)" ] ||
+    refuse "$wt has uncommitted or untracked files; commit or remove them, then run again"
+fi
+
+archive="" files=()
+rest=${branch#*/}
+if [[ $branch == */* && $rest =~ ^([0-9]+)-. ]]; then
+  n=${BASH_REMATCH[1]}
+  memory="$HOME/Memory/$repo"
+  archive="$memory/archive/$rest"
+  if [ -d "$memory" ]; then
+    for file in "$memory"/*.md; do
+      [ -f "$file" ] && [[ ${file##*/} =~ ^[a-z]+(-[a-z]+)*-$n(-.+)?\.md$ ]] || continue
+      [ ! -e "$archive/${file##*/}" ] || refuse "$archive/${file##*/} already exists"
+      files+=("$file")
+    done
+  fi
+fi
+
+if [ -n "$wt" ]; then
+  git -C "$repo_root" worktree remove "$wt"
+  echo "removed worktree $wt"
+  parent="$(dirname "$wt")"
+  sibling="$(dirname "$repo_root")/$repo.worktrees"
+  if [[ $parent == "$repo_root/.worktrees/"* ]]; then
+    rmdir --ignore-fail-on-non-empty "$parent"
+  elif [[ $parent == "$sibling/"* ]]; then
+    rmdir --ignore-fail-on-non-empty "$parent" "$sibling"
+  fi
+fi
+if git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch"; then
+  git -C "$repo_root" branch -q -D "$branch"
+  echo "deleted branch $branch"
+fi
+
+[ -n "$archive" ] || exit 0
+if [ ${#files[@]} = 0 ]; then
+  echo "no working files of #$n in ~/Memory/$repo"
+  exit 0
+fi
+header="Historical — working notes for #$n, merged $merged_on. Not current. What holds now: the issue, the PR body, docs/ and ADRs."
+mkdir -p "$archive"
+for file in "${files[@]}"; do
+  dest="$archive/${file##*/}"
+  awk -v header="$header" '
+    { line[NR] = $0 }
+    END {
+      start = 1
+      if (line[1] == "---") for (i = 2; i <= NR; i++) if (line[i] == "---") { fm_end = i; break }
+      if (fm_end) { for (i = 1; i <= fm_end; i++) print line[i]; print ""; start = fm_end + 1 }
+      print header
+      while (start <= NR && line[start] == "") start++
+      if (start <= NR) print ""
+      for (i = start; i <= NR; i++) print line[i]
+    }' "$file" >"$dest.tmp"
+  mv "$dest.tmp" "$dest"
+  rm "$file"
+done
+noun="files"
+[ ${#files[@]} != 1 ] || noun="file"
+echo "archived ${#files[@]} working $noun of #$n to ~/Memory/$repo/archive/$rest/"
