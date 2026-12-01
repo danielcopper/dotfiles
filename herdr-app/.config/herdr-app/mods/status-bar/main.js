@@ -78,11 +78,22 @@ const READ = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=fa
 // ---- git: the same in status-bar/main.js and file-popup/main.js ----
 const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filter\\..*\\.(clean|smudge|process)$"];
 
-// Why git status must not run here: null, { why: "filter" } or { why: "config", said }.
+const gitFailed = (name, r) => new Error(r.stderr.trim().split("\n")[0] || `git ${name} failed with ${r.code}`);
+
+async function revParse(cwd, on, args, noGit) {
+  // git's messages follow the locale; LC_ALL=C keeps "not a git repository" English.
+  const r = await exec("env", ["LC_ALL=C", "git", ...READ, "rev-parse", ...args], { cwd, on });
+  if (r.code === 0) return r.stdout.trim();
+  if (r.code === 128 && r.stderr.includes("not a git repository")) return null;
+  // env's 127: no git on that machine.
+  if (r.code === 127 && noGit !== undefined) return noGit;
+  throw gitFailed("rev-parse", r);
+}
+
 async function repoFilter(cwd, on) {
   const r = await exec("git", [...READ, ...FILTERS], { cwd, on });
   if (r.code === 1) return null;
-  if (r.code !== 0) return { why: "config", said: r.stderr.trim().split("\n")[0] || `git config failed with ${r.code}` };
+  if (r.code !== 0) return { why: "config", said: gitFailed("config", r).message };
   return r.stdout.split("\n").filter(Boolean).some((line) => !["system", "global"].includes(line.split("\t")[0])) ? { why: "filter" } : null;
 }
 // ---- end git ----
@@ -224,7 +235,6 @@ function lookAtGit(view, cx, key) {
 }
 
 const git = (args, opts) => exec("git", [...READ, ...args], opts);
-const gitFailed = (name, r) => new Error(r.stderr.trim().split("\n")[0] || `git ${name} failed with ${r.code}`);
 
 const noChanges = () => ({ branch: true, upstream: false, ahead: 0, behind: 0, staged: 0, modified: 0, untracked: 0, unread: null, state: null });
 
@@ -262,13 +272,11 @@ async function readBranch(on, cwd) {
 }
 
 async function readGit(on, cwd) {
-  // git's messages follow the locale; LC_ALL=C keeps "not a git repository" English.
-  const [kept, dir] = await Promise.all([repoFilter(cwd, on), exec("env", ["LC_ALL=C", "git", ...READ, "rev-parse", "--absolute-git-dir"], { cwd, on })]);
-  if (dir.code === 128 && dir.stderr.includes("not a git repository")) return null;
-  if (dir.code !== 0) throw gitFailed("rev-parse", dir);
+  const [kept, dir] = await Promise.all([repoFilter(cwd, on), revParse(cwd, on, ["--absolute-git-dir"])]);
+  if (dir === null) return null;
   const g = await (kept ? readBranch : readStatus)(on, cwd);
   g.unread = kept;
-  g.state = await gitState(dir.stdout.trim(), on);
+  g.state = await gitState(dir, on);
   return g;
 }
 

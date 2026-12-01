@@ -23,11 +23,22 @@ const READ = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=fa
 // ---- git: the same in status-bar/main.js and file-popup/main.js ----
 const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filter\\..*\\.(clean|smudge|process)$"];
 
-// Why git status must not run here: null, { why: "filter" } or { why: "config", said }.
+const gitFailed = (name, r) => new Error(r.stderr.trim().split("\n")[0] || `git ${name} failed with ${r.code}`);
+
+async function revParse(cwd, on, args, noGit) {
+  // git's messages follow the locale; LC_ALL=C keeps "not a git repository" English.
+  const r = await exec("env", ["LC_ALL=C", "git", ...READ, "rev-parse", ...args], { cwd, on });
+  if (r.code === 0) return r.stdout.trim();
+  if (r.code === 128 && r.stderr.includes("not a git repository")) return null;
+  // env's 127: no git on that machine.
+  if (r.code === 127 && noGit !== undefined) return noGit;
+  throw gitFailed("rev-parse", r);
+}
+
 async function repoFilter(cwd, on) {
   const r = await exec("git", [...READ, ...FILTERS], { cwd, on });
   if (r.code === 1) return null;
-  if (r.code !== 0) return { why: "config", said: r.stderr.trim().split("\n")[0] || `git config failed with ${r.code}` };
+  if (r.code !== 0) return { why: "config", said: gitFailed("config", r).message };
   return r.stdout.split("\n").filter(Boolean).some((line) => !["system", "global"].includes(line.split("\t")[0])) ? { why: "filter" } : null;
 }
 // ---- end git ----
@@ -51,17 +62,7 @@ const FIND = ["find", ".", "-mindepth", "1", "(", "-type", "d", "(", "-name", ".
 const firstLine = (text) => text.trim().split("\n")[0];
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
-// The repo's top folder, or null outside a repo. git's messages follow the
-// locale, so it runs under LC_ALL=C to tell "not a git repository" from a
-// real failure, which throws with git's own message. Without git (env's 127)
-// it throws too, unless `noGit` says what to return instead.
-async function repoRoot(cwd, on, noGit) {
-  const r = await exec("env", ["LC_ALL=C", "git", ...READ, "rev-parse", "--show-toplevel"], { cwd, on });
-  if (r.code === 0) return r.stdout.trim();
-  if (r.code === 128 && r.stderr.includes("not a git repository")) return null;
-  if (r.code === 127 && noGit !== undefined) return noGit;
-  throw new Error(firstLine(r.stderr) || `git rev-parse failed with ${r.code}`);
-}
+const repoRoot = (cwd, on, noGit) => revParse(cwd, on, ["--show-toplevel"], noGit);
 
 // NUL-separated paths from a BOUNDED command: a last entry without its NUL
 // was cut off by head.
@@ -102,7 +103,7 @@ async function listChanges(cwd, on, limit) {
   if (kept?.why === "filter") throw new Error("Not listed: this repo's git config names a filter command, which git status would run");
   if (kept) throw new Error(`Not listed: git cannot read this repo's config: ${kept.said}`);
   const r = await exec("git", [...READ, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=dirty"], { cwd: root, on });
-  if (r.code !== 0) throw new Error(firstLine(r.stderr) || `git status failed with ${r.code}`);
+  if (r.code !== 0) throw gitFailed("status", r);
   const entries = r.stdout.split("\0").filter(Boolean);
   const files = entries.slice(0, limit).map((entry) => ({ path: entry.slice(3), kinds: kinds(entry.slice(0, 2)) }));
   return { root, repo: true, files, limited: entries.length > limit, note: null };
