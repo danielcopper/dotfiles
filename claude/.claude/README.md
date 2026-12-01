@@ -30,7 +30,7 @@ On native Linux, any PulseAudio or ALSA setup works — `paplay` or `aplay`.
 
 ## TTS (Text-to-Speech)
 
-`stop.py`, `subagent_stop.py`, `notification.py` and `post_tool_use.py` announce task completions, questions and tool errors via TTS. While `[tts] enabled` is `false` they would only write logs, so `settings.json` does not wire them; to use TTS, set it to `true` and wire each with `--notify` under its event (Stop, SubagentStop, Notification, PostToolUse).
+`stop.py`, `subagent_stop.py`, `notification.py` and `post_tool_use.py` announce task completions, questions and tool errors via TTS. They are not wired in `settings.json`; to use TTS, set `[tts] enabled` to `true` and wire each with `--notify` under its event (Stop, SubagentStop, Notification, PostToolUse).
 
 ### Providers (configured in `hooks/config.toml`)
 
@@ -70,7 +70,7 @@ Models live in `hooks/utils/tts/models/` (gitignored, downloaded by `setup.sh`):
 
 ## Hooks
 
-Configured in `settings.json`, toggled in `hooks/config.toml`.
+Configured in `settings.json`.
 
 | Hook                    | Event            | Purpose                                             |
 | ----------------------- | ---------------- | --------------------------------------------------- |
@@ -149,24 +149,23 @@ Three homes, laid out in `skills/implement/repo-config.md`: the global defaults 
 ├── agents/                       # Custom subagents (Workflow system → Agents)
 ├── skills/                       # User-invoked skills (implement, epic, wayfinder, …)
 └── hooks/
-    ├── config.toml               # Hook toggles, TTS config, security
+    ├── config.toml               # Hook toggles, TTS config, logging
     ├── block_ai_attribution.py   # Commit guard: no AI attribution
     ├── lint_published_markdown.py  # Publish guard: no issue reference in a list item
     ├── block_commit_on_main.py   # Commit guard: worktree branches only
     ├── block_pr_merge.py         # Merge guard: the owner merges every PR
     ├── merge_corpus.py           # Merge guard's acceptance run over the transcripts (repo only, not stowed)
-    ├── post_tool_use.py          # Error TTS (not wired)
+    ├── post_tool_use.py          # Error TTS
     ├── session_worktree.py       # Statusline: the worktree this session created
-    ├── stop.py                   # Completion TTS (not wired)
-    ├── notification.py           # Input-needed TTS (not wired)
-    ├── subagent_stop.py          # Subagent TTS (not wired)
+    ├── stop.py                   # Completion TTS
+    ├── notification.py           # Input-needed TTS
+    ├── subagent_stop.py          # Subagent TTS
     ├── session_start.py          # Context loader
     ├── pre_compact.py            # Transcript backup
     └── utils/
         ├── common.py             # Shared: TTS messages, logging, announce()
         ├── config.py             # TOML/JSON config loader
         ├── published_text.py     # Shared: the text a gh/az command publishes, and the shell reader
-        ├── notify/               # Desktop notifications
         └── tts/
             ├── speak.py          # Provider dispatcher + fallback chain
             ├── playback.py       # Audio playback (paplay / PowerShell)
