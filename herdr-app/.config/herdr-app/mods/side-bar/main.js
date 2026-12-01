@@ -856,9 +856,7 @@ function startFigures(view, cx) {
   if (checking()) return;
   cx.spawn(async (cx) => {
     view.rotation = await readRotation();
-    cx.timer.every(view.rotation * 1000, (cx) => {
-      if (rotate(view, Date.now())) cx.notify();
-    });
+    rotateAfter(view, cx, view.rotation * 1000);
   });
 }
 
@@ -877,6 +875,9 @@ function parseFigureSettings(text) {
   return { value: v, problem: null };
 }
 
+// Module code runs once per source version, shared by every copy.
+let settingsSaid = false;
+
 async function readRotation() {
   const path = `${appHome()}/${FIGURE_SETTINGS}`;
   let read;
@@ -886,6 +887,8 @@ async function readRotation() {
     read = { problem: `cannot be read (${String(e?.message ?? e).split("\n")[0]})` };
   }
   if (!read.problem) return read.value.rotation ?? ROTATION;
+  if (settingsSaid) return ROTATION;
+  settingsSaid = true;
   notify({ title: "Side bar: settings unusable", body: `${path}: ${read.problem}. Until it is fixed and the side bar starts again, the figures change every ${ROTATION} s.`, level: "error" });
   return ROTATION;
 }
@@ -904,17 +907,22 @@ function figureFor(view, address, key, now) {
   return at.id;
 }
 
-// One tick an interval for all: a figure shown half an interval or longer
-// gives way, so each stays about an interval.
-function rotate(view, now) {
-  let changed = false;
-  for (const at of view.figures.values()) {
-    if (now - at.since < view.rotation * 500) continue;
-    at.id = pickFigure(at.key, at.id);
-    at.since = now;
-    changed = true;
-  }
-  return changed;
+// Mod timers keep running while the window is not seen; a change then would render for nobody.
+function rotateAfter(view, cx, ms) {
+  cx.timer.after(ms, (cx) => {
+    const now = Date.now(), interval = view.rotation * 1000;
+    let changed = false;
+    for (const at of view.figures.values()) {
+      if (now - at.since < interval) continue;
+      if (window()?.visible) {
+        at.id = pickFigure(at.key, at.id);
+        changed = true;
+      }
+      at.since = now;
+    }
+    if (changed) cx.notify();
+    rotateAfter(view, cx, Math.min(interval, ...[...view.figures.values()].map((at) => at.since + interval - now)));
+  });
 }
 
 function pruneFigures(view, working) {

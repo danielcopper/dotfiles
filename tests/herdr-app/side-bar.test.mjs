@@ -86,6 +86,11 @@ function fakeHost() {
     // herdr's mods as the side bar's bases hold them: no notice at start.
     files: { ...UNCHANGED },
     reads: [],
+    writes: [],
+    writeTextFile: async (path, text, expected) => {
+      host.writes.push({ path, text, expected });
+      return null;
+    },
     readTextFile: async (path) => {
       host.reads.push(path);
       const now = host.files[path];
@@ -102,7 +107,8 @@ function fakeHost() {
     run: (name, args) => host.runs.push([name, args]),
     tree: null,
     layout: () => host.tree,
-    window: () => ({ active: false, platform: "linux" }),
+    windowValue: { active: false, platform: "linux", visible: true },
+    window: () => host.windowValue,
     sharedValues: {},
     shared: (key) => host.sharedValues[key] ?? null,
     setShared: (key, value) => {
@@ -799,6 +805,23 @@ test("UI: jump to the oldest waiting agent gives the keyboard to the agent that 
   }
 });
 
+test("UI: of agents that have waited since the same moment the jump takes the first in herdr's agents list", async () => {
+  const now = Date.now;
+  try {
+    Date.now = () => 1000;
+    const { host, render } = await sideBar({ host: agentsHost() });
+    host.agentList[2].status = "blocked";
+    render();
+    await command(host, "jump_oldest_waiting");
+    assert.deepEqual(host.runs.at(-1), ["pane.focus", { pane: "p6" }], "a6 first");
+    host.agentList = [host.agentList[2], host.agentList[1], host.agentList[0]];
+    await command(host, "jump_oldest_waiting");
+    assert.deepEqual(host.runs.at(-1), ["pane.focus", { pane: "p7" }], "a7 first");
+  } finally {
+    Date.now = now;
+  }
+});
+
 test("the jump is in the palette as a side-bar action, the side bar's own command, and on no key", () => {
   const mod = JSON.parse(readFileSync(join(sideDir, "mod.json"), "utf8"));
   assert.deepEqual(mod.palette, [{ title: "Side bar: jump to the oldest waiting agent", command: "side-bar.jump_oldest_waiting", words: "agents blocked needs you waiting" }]);
@@ -938,43 +961,67 @@ test("UI: Clawd's eyes in the look-around figure take the row's ground, raised o
   });
 });
 
-test("UI: an agent that starts working draws its figure at random; while it works the figures change every interval (20 s at first), never the same twice in a row; working again later draws anew", async () => {
+test("UI: an agent that starts working draws its figure at random; it changes to another exactly an interval (20 s at first) after it came, on its own clock, never the same twice in a row, with one render a change and none while the window is not seen; working again later draws anew", async () => {
   const now = Date.now;
   try {
     let clock = 100000;
     Date.now = () => clock;
     const { host, render, cx } = await withRandom(0, () => sideBar());
-    const shown = () => logoOf(byId(render(), "pane-p1"));
-    const first = await withRandom(0.99, shown);
+    const shown = (pane = "pane-p1") => logoOf(byId(render(), pane));
+    const first = await withRandom(0.99, () => shown());
     assert.equal(first, "mods/side-bar/figures/c-waddle.gif", "the last of Claude Code's six");
-    const timer = cx.timers.find((t) => t.ms === 20000);
-    assert.ok(timer, `a 20 s timer: ${cx.timers.map((t) => t.ms)}`);
-    const tick = (at) => {
+    let timer = cx.timers.find((t) => t.once);
+    assert.equal(timer?.ms, 20000, "the first look an interval after the start");
+    // The timer fired at `at`: the renders it asks for, and in how many ms it looks again.
+    const fire = (at, random = 0.99) => withRandom(random, () => {
       clock = at;
       const tickCx = fakeCx();
       timer.fn(tickCx);
-      return tickCx.notified;
-    };
-    assert.equal(await withRandom(0, () => tick(100000 + 9999)), 0, "under half an interval: no change, no render");
+      timer = tickCx.timers.find((t) => t.once);
+      return [tickCx.notified, timer?.ms];
+    });
+    assert.deepEqual(await fire(119999), [0, 1], "a ms before its interval: no change, no render");
     assert.equal(shown(), first);
     const seen = [first];
     for (let i = 1; i <= 8; i++) {
-      assert.equal(await withRandom(0.99, () => tick(100000 + 20000 * i)), 1, "one render a change");
+      assert.deepEqual(await fire(100000 + 20000 * i), [1, 20000], `change ${i}: one render`);
       seen.push(shown());
     }
-    seen.forEach((id, i) => i && assert.notEqual(id, seen[i - 1], `tick ${i}`));
-    clock = 300000;
+    seen.forEach((id, i) => i && assert.notEqual(id, seen[i - 1], `change ${i}`));
+    clock = 265000;
+    host.paneList[1] = { ...host.paneList[1], status: "working", program: programOf("codex") };
+    const second = await withRandom(0, () => shown("pane-p2"));
+    assert.deepEqual(await fire(280000), [1, 5000], "the first figure's interval; the second's comes 5 s later");
+    assert.equal(shown("pane-p2"), second);
+    assert.deepEqual(await fire(285000), [1, 15000], "the second figure's interval");
+    assert.notEqual(shown("pane-p2"), second);
+    const hidden = shown();
+    host.windowValue = { ...host.windowValue, visible: false };
+    assert.deepEqual(await fire(300000), [0, 5000], "not seen: no change, no render");
+    assert.equal(shown(), hidden);
+    host.windowValue = { ...host.windowValue, visible: true };
+    assert.deepEqual(await fire(305000), [1, 15000], "seen again: the second figure's next interval");
+    assert.equal(shown(), hidden, "the first waits for its own next interval");
+    clock = 310000;
     host.paneList[0].status = "idle";
     render();
     host.paneList[0].status = "working";
-    assert.equal(await withRandom(0, shown), "mods/side-bar/figures/c-hop-light.gif", "working again: a new draw, the first of the six here");
-    assert.equal(await withRandom(0, () => tick(300000 + 9999)), 0, "the new draw's interval starts anew");
+    assert.equal(await withRandom(0, () => shown()), "mods/side-bar/figures/c-hop-light.gif", "working again: a new draw, the first of the six here");
+    assert.deepEqual(await fire(320000), [0, 5000], "the new draw's interval starts anew");
   } finally {
     Date.now = now;
   }
 });
 
-test("UI: the interval comes from side-bar/settings.json, hand-edited; without it 20 s; a file it cannot use is said once and 20 s hold; under herdr-app check it reads nothing and starts no timer", async () => {
+test("UI: a figure follows its pane's program: another agent there while it works draws that agent's figure", async () => {
+  const host = fakeHost();
+  const { render } = await withRandom(0, () => sideBar({ host }));
+  assert.match(await withRandom(0, () => logoOf(byId(render(), "pane-p1"))), /^mods\/side-bar\/figures\/c-/);
+  host.paneList[0].program = programOf("codex");
+  assert.match(await withRandom(0, () => logoOf(byId(render(), "pane-p1"))), /^mods\/side-bar\/figures\/x-/);
+});
+
+test("UI: the interval comes from side-bar/settings.json, hand-edited; without it 20 s; a file it cannot use is said once a start and 20 s hold; it is never written; under herdr-app check it reads nothing and starts no timer", async () => {
   // Beside herdr's spaces mod's 250 ms and 15 s and its agents mod's 30 s.
   const timers = (cx) => cx.timers.map((t) => t.ms).filter((ms) => ![250, 15000, 30000].includes(ms));
   for (const [name, text, ms, said] of [
@@ -1000,8 +1047,16 @@ test("UI: the interval comes from side-bar/settings.json, hand-edited; without i
       assert.ok(notes[0].body.endsWith("the figures change every 20 s."), notes[0].body);
       assert.equal(notes[0].level, "error");
     }
-    assert.deepEqual(host.writes ?? [], [], `${name}: never written`);
+    assert.deepEqual(host.writes, [], `${name}: never written`);
   }
+  const unusable = (host) => host.notes.filter((n) => n.title === "Side bar: settings unusable").length;
+  const broken = () => Object.assign(fakeHost(), { files: { ...UNCHANGED, [FIGURE_SETTINGS]: "[45]" } });
+  const Side = await sideModule();
+  const [one, two, next] = [broken(), broken(), broken()];
+  await sideBar({ Side, host: one });
+  await sideBar({ Side, host: two });
+  await sideBar({ host: next });
+  assert.deepEqual([unusable(one), unusable(two), unusable(next)], [1, 0, 1], "once a start: not for a second copy, again at the next start");
   const host = fakeHost();
   host.checking = () => true;
   const { cx } = await sideBar({ host });

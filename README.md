@@ -427,10 +427,10 @@ by that run. Which files of the package git tracks is set in the root
   Claude Code, Codex, Pi and OpenCode have 21 figures between them, drawn
   after the agents' own looks; any other agent, and an agent that does not
   work, shows its logo. When an agent starts working the side bar draws one
-  of its figures at random, and while it works it changes to another every
-  interval (20 s by default), never the same twice in a row: all change at
-  one tick an interval, a figure shown less than half an interval waits for
-  the next. They move natively: GIFs through `image()`, the others with
+  of its figures at random, and while it works it changes to another
+  exactly an interval (20 s by default) after it came, each figure on its
+  own clock, never the same twice in a row; while the window is not seen,
+  none changes. They move natively: GIFs through `image()`, the others with
   `loop()` and `frames()`; only the change of figure renders. The GIFs in
   `mods/side-bar/figures/` come from `tests/herdr-app/side-bar-figures.py`
   (`uv run --no-project --with pillow python
@@ -444,7 +444,7 @@ by that run. Which files of the package git tracks is set in the root
   are edited by hand: `{ "rotation": 45 }` sets the seconds between two
   figures, 1 or more. A missing file means 20 s; a file the side bar cannot
   use (no JSON, an unknown key, a rotation that is no number of 1 or more)
-  is named in a notice at the start and 20 s hold. The side bar reads it at
+  is named in one notice a start and 20 s hold. The side bar reads it at
   its start and never writes it. `mise run herdr-side-bar-test` tests the
   side bar and checks its figures; it needs node and uv.
 - **herdr's `run` answers ok for a command it does not know,** so a mod
