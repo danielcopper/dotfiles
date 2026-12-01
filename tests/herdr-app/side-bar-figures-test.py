@@ -1,7 +1,8 @@
 """Tests for side-bar-figures.py: the frames of the figures that take
-blocks off or walk out, written out here rather than drawn with the
-script's own helpers, and what --check says about a figure that empties
-its cell and about a GIF it cannot read.
+blocks off, walk out, swing a part or turn through the star's glyphs, and
+each figure's round, written out here rather than drawn with the script's
+own helpers, and what --check says about a figure that empties its cell and
+about a GIF it cannot read.
 
 Usage: uv run --no-project --with pillow python -I tests/herdr-app/side-bar-figures-test.py
        (mise run herdr-side-bar-test runs it)
@@ -48,11 +49,88 @@ class Waddle(unittest.TestCase):
         rest = [(0, 10)] * 5
         walk_out = [(x, 10) for x in range(1, 11)]
         self.assertEqual([columns(g) for g, _ in frames], walk_in + rest + walk_out + [None])
-        self.assertEqual([ms for _, ms in frames], [120] * 10 + [180, 720, 60, 240, 180] + [120] * 11)
+        self.assertEqual([ms for _, ms in frames], [240] * 10 + [360, 1440, 120, 480, 360] + [240] * 11)
 
     def test_only_the_waddle_leaves_the_cell_empty(self):
         empty = {name: sum(1 for g, _ in frames if not filled(g)) for name, frames in fig.FIGURES.items()}
         self.assertEqual({name: n for name, n in empty.items() if n}, {"c-waddle": 1})
+
+
+def shown_at(frames, t):
+    """The frame on show `t` ms into a round."""
+    for grid, ms in frames:
+        if t < ms:
+            return grid
+        t -= ms
+    raise AssertionError("past the round")
+
+
+class Rounds(unittest.TestCase):
+    def test_each_figure_s_round_lasts_twice_the_mockup_s(self):
+        # x-keys: the mockup's 220, 300 and 380 ms swings, doubled to 480, 600 and 800 so they meet every 2.4 s.
+        rounds = {
+            "c-hop": 3040, "c-tap": 3600, "c-coin": 4080, "c-waddle": 7800, "c-look": 4800, "c-star": 2880,
+            "x-type": 1640, "x-run": 2120, "x-face": 3600, "x-keys": 2400, "x-think": 2060,
+            "p-run": 1600, "p-dots": 1600, "p-stack": 7240, "p-hop": 1040,
+            "o-trail": 1440, "o-eyes": 5160, "o-type": 6360, "o-build": 5640, "o-scan": 2200,
+        }
+        self.assertEqual({name: sum(ms for _, ms in frames) for name, frames in fig.FIGURES.items()}, rounds)
+
+
+class Swings(unittest.TestCase):
+    """The figures the mockup moved with loop(), as GIFs: loop()'s ease-in-out swing in whole grid pixels."""
+
+    def test_clawd_looks_left_and_right_through_two_holes_in_his_face(self):
+        frames = fig.FIGURES["c-look"]
+        body = filled(["", "", "..ooooooo..", "..ooooooo..", "..ooooooo..", "ooooooooooo", "..ooooooo..", "..o.o.o.o..", "..o.o.o.o..", ""])
+        eyes = [[(x, 3), (x + 4, 3), (x, 4), (x + 4, 4)] for x in (2, 3, 4, 3, 2)]
+        self.assertEqual([body - filled(g) for g, _ in frames], [set(e) for e in eyes])
+        self.assertEqual([ms for _, ms in frames], [960, 520, 1880, 520, 920])
+
+    def test_the_scanner_s_bar_swings_across_the_o_s_hole_and_back(self):
+        frames = fig.FIGURES["o-scan"]
+        self.assertEqual([{x for x, _ in filled(g, "a")} for g, _ in frames], [{x} for x in (2, 3, 4, 5, 6, 5, 4, 3, 2)])
+        self.assertEqual([{y for _, y in filled(g, "a")} for g, _ in frames], [set(range(2, 9))] * 9)
+        self.assertEqual([ms for _, ms in frames], [360, 160, 120, 120, 720, 120, 120, 160, 320])
+
+    def test_pi_s_i_hops_two_pixels_and_lands_while_the_p_stands(self):
+        frames = fig.FIGURES["p-hop"]
+        self.assertEqual([sorted({y for x, y in filled(g) if x >= 6}) for g, _ in frames], [list(range(top, top + 4)) for top in (6, 5, 4, 5, 6)])
+        p = filled(["", "", "ffffff..", "ffffff..", "ff..ff..", "ff..ff..", "ffff....", "ffff....", "ff......", "ff......"])
+        self.assertEqual([{(x, y) for x, y in filled(g) if x < 6} for g, _ in frames], [p] * 5)
+        self.assertEqual([ms for _, ms in frames], [240, 80, 440, 80, 200])
+
+    def test_the_codex_pet_s_visor_fades_from_one_face_to_the_other_and_back(self):
+        frames = fig.FIGURES["x-face"]
+        visor = lambda g: [row[2:9] for row in g[3:6]]
+        self.assertEqual(visor(shown_at(frames, 0)), ["wkkkkkk", "kwkkkkk", "wkkkwwk"], ">_ at first")
+        self.assertEqual(visor(shown_at(frames, 1800)), ["kwkkkwk", "wkwkwkw", "kkkkkkk"], "^^ half a round in")
+        between = {ch for g, _ in frames for row in visor(g) for ch in row} - {"w", "k"}
+        self.assertTrue(between, "faded, not cut")
+        rest = ["...bbbbb...", "..bbbbbbb..", ".bbbbbbbbb.", ".bbbbbbbbb.", "..bbbbbbb..", "..BB...BB..", "..........."]
+        self.assertEqual([g[:3] + g[6:] for g, _ in frames], [rest] * len(frames), "the rest stands")
+
+    def test_three_keys_glow_up_one_after_another_each_on_its_own_swing(self):
+        frames = fig.FIGURES["x-keys"]
+        keys = lambda t: "".join(shown_at(frames, t)[9][x] for x in (3, 5, 7))
+        self.assertEqual(keys(240)[0] + keys(300)[1] + keys(400)[2], "KKK", "each key full at half its swing: 240, 300, 400 ms")
+        self.assertNotIn("K", keys(0), "dim at the round's start")
+        rest = ["...bbbbb...", "..bbbbbbb..", ".bbbbbbbbb.", ".bwkkkkkkb.", ".bkwkkkkkb.", ".bwkkkwwkb.", ".bbbbbbbbb.", ".lllllllll.", ".lllllllll."]
+        self.assertEqual([g[:9] for g, _ in frames], [rest] * len(frames), "the rest stands")
+        self.assertEqual({g[9][:3] + g[9][4] + g[9][6] + g[9][8:] for g, _ in frames}, {".LLLLLL."}, "the other keys stand")
+
+
+class Star(unittest.TestCase):
+    def test_the_star_turns_through_claude_code_s_glyphs_and_back_each_around_one_centre_in_clawd_s_colour(self):
+        frames = fig.FIGURES["c-star"]
+        grids = [g for g, _ in frames]
+        self.assertEqual([ms for _, ms in frames], [240] * 12)
+        self.assertEqual(grids, grids[::-1], "and back")
+        self.assertEqual(len({tuple(g) for g in grids}), 6, "six glyphs")
+        for g in grids:
+            self.assertEqual((len(g), {len(row) for row in g}), (9, {9}))
+            self.assertEqual(filled(g, "o"), filled(g), "Clawd's colour alone")
+            self.assertEqual({(8 - x, 8 - y) for x, y in filled(g)}, filled(g), "around the centre pixel")
 
 
 class TakingOff(unittest.TestCase):

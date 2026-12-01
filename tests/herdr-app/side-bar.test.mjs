@@ -310,7 +310,7 @@ const AGENTS_LINES = [
   ["-", "      .h(26)"],
   ["+", "      .h(SUB_H)"],
   ["-", "      .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))"],
-  ["+", "      .child(programCell(this.side, k.address, k.program, st, t, on ? t.raised : t.chrome, pic).mr(9))"],
+  ["+", "      .child(programCell(this.side, k.address, k.program, st, t, pic).mr(9))"],
   ["-", "  // compact: a ! for blocked where a header already says \"Needs you\"."],
   ["+", "  // compact: a ! for blocked, in a 14 px cell or where a header already says \"Needs you\"."],
   ["+", "    pruneFigures(this.side, new Set([...list, ...all].filter((a) => kidStatus(a, this.listed) === \"working\").map((a) => a.address)));"],
@@ -330,7 +330,7 @@ const AGENTS_LINES = [
   ["-", "        .h(30)"],
   ["+", "        .h(ROW_H)"],
   ["-", "        .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)"],
-  ["+", "        .child(programCell(this.side, a.address, a.program, a.status, t, a.focused ? t.selected : t.chrome, pic).id(`agent-fold-${a.address}`)"],
+  ["+", "        .child(programCell(this.side, a.address, a.program, a.status, t, pic).id(`agent-fold-${a.address}`)"],
   ["-", "          })).child(pic)))"],
   ["+", "          })))"],
   ["-", "        .h(30)"],
@@ -1039,9 +1039,9 @@ test("UI: every program's logo, an agent's or not, sits in the figure's 22 x 20 
   ]);
 });
 
-test("UI: the figures: 21 across Claude Code, Codex, Pi and OpenCode, as GIFs that are in the mod's figures folder (one a theme where it needs one, picked by the theme's darkness), loop() or frames()", async () => {
+test("UI: the figures: 21 across Claude Code, Codex, Pi and OpenCode, 20 as GIFs that are in the mod's figures folder (one a theme where it needs one, picked by the theme's darkness), OpenCode's O pulsing with loop() every 4.8 s", async () => {
   const files = new Set(readdirSync(join(sideDir, "figures")));
-  const seen = new Set(), looks = new Set();
+  const seen = new Set(), looks = new Set(), periods = new Set();
   for (const [key, n] of Object.entries(AGENT_KEYS)) {
     for (let i = 0; i < n; i++) {
       for (const dark of [true, false]) {
@@ -1052,6 +1052,7 @@ test("UI: the figures: 21 across Claude Code, Codex, Pi and OpenCode, as GIFs th
         const { row } = await withRandom((i + 0.5) / n, async () => ({ row: byId((await sideBar({ host })).render(), "pane-p1") }));
         const shown = logoOf(row);
         if (dark) looks.add(`${key}:${JSON.stringify(drawn(row))}`);
+        for (const call of all(row, (e) => e.calls.some((c) => c[0] === "loop")).flatMap((e) => e.calls.filter((c) => c[0] === "loop"))) periods.add(call[2].period);
         seen.add(`${key}:${i}:${shown.replace(/-(dark|light)\.gif$/, ".gif")}`);
         if (shown.endsWith(".gif")) {
           assert.ok(files.has(shown.split("/").at(-1)), `${shown} is in figures/`);
@@ -1063,18 +1064,16 @@ test("UI: the figures: 21 across Claude Code, Codex, Pi and OpenCode, as GIFs th
   const kinds = [...seen].map((s) => s.split(":").slice(2).join(":").replace(/^mods\/side-bar\/figures\/.*\.gif$/, "gif"));
   assert.equal(looks.size, 21, "21 figures, each drawn differently");
   assert.equal(seen.size, 21, [...seen].join("\n"));
-  assert.deepEqual([kinds.filter((k) => k === "gif").length, kinds.filter((k) => k === "frames").length, kinds.filter((k) => k.startsWith("loop:")).length], [14, 1, 6]);
+  assert.deepEqual([kinds.filter((k) => k === "gif").length, kinds.filter((k) => k === "frames").length, kinds.filter((k) => k.startsWith("loop:")).length], [20, 0, 1]);
+  assert.deepEqual([...periods], [4800], "the O's pulse");
   assert.ok([...seen].some((x) => x.startsWith("opencode:") && x.endsWith(":loop:width,height,opacity")), "the O pulses: it grows, shrinks and fades");
   const used = new Set([...seen].map((s) => s.split("/").at(-1)));
   for (const f of files) if (f.endsWith(".gif")) assert.ok(used.has(f.replace(/-(dark|light)\.gif$/, ".gif")), `${f} is drawn`);
 });
 
-test("the side bar draws its figures in the generator's colours and sizes: Clawd's and the Codex pet's colours, each GIF's size and which come a theme", async () => {
+test("the side bar draws its figures at the generator's sizes: each GIF's size and which come a theme", async () => {
   const side = await import(`${pathToFileURL(join(sideDir, "main.js")).href}?start=${++imports}`);
   const py = readFileSync(join(here, "side-bar-figures.py"), "utf8");
-  const dict = (name) => JSON.parse(py.match(new RegExp(`^${name} = (\\{.*\\})$`, "m"))[1]);
-  assert.deepEqual(dict("CLAWD"), { o: side.CLAWD_COLOR });
-  assert.deepEqual(dict("PET"), side.PET_COLORS);
   const scale = Number(py.match(/^SCALE = (\d+)$/m)[1]);
   const gifs = readdirSync(join(sideDir, "figures")).filter((f) => f.endsWith(".gif"));
   const sizes = Object.fromEntries(gifs.map((f) => {
@@ -1085,20 +1084,7 @@ test("the side bar draws its figures in the generator's colours and sizes: Clawd
   assert.deepEqual(sizes, Object.fromEntries(drawn));
 });
 
-test("UI: Clawd's eyes in the look-around figure take the row's ground, raised on the focused pane's row", async () => {
-  const host = fakeHost();
-  const eyes = async (focused) => {
-    host.paneList[0].focused = focused;
-    const row = byId((await sideBar({ host })).render(), "pane-p1");
-    return all(row, (e) => e.kind === "div" && e.with.bg && e.with.h?.[0] === 2 && e.with.w?.[0] === 2 && e.with.top?.[0] === 6).map((e) => e.with.bg[0]);
-  };
-  await withRandom(1.5 / 6, async () => {
-    assert.deepEqual(await eyes(true), ["#raised", "#raised"]);
-    assert.deepEqual(await eyes(false), ["#chrome", "#chrome"]);
-  });
-});
-
-test("UI: an agent that starts working draws its figure at random; it changes to another exactly an interval (20 s at first) after it came, on its own clock, never the same twice in a row, with one render a change and none while the window is not seen; working again later draws anew", async () => {
+test("UI: an agent that starts working draws its figure at random; it changes to another exactly an interval (45 s at first) after it came, on its own clock, never the same twice in a row, with one render a change and none while the window is not seen; working again later draws anew", async () => {
   const now = Date.now;
   try {
     let clock = 100000;
@@ -1108,7 +1094,7 @@ test("UI: an agent that starts working draws its figure at random; it changes to
     const first = await withRandom(0.99, () => shown());
     assert.equal(first, "mods/side-bar/figures/c-waddle.gif", "the last of Claude Code's six");
     let timer = cx.timers.find((t) => t.once);
-    assert.equal(timer?.ms, 20000, "the first look an interval after the start");
+    assert.equal(timer?.ms, 45000, "the first look an interval after the start");
     // The timer fired at `at`: the renders it asks for, and in how many ms it looks again.
     const fire = (at, random = 0.99) => withRandom(random, () => {
       clock = at;
@@ -1117,34 +1103,34 @@ test("UI: an agent that starts working draws its figure at random; it changes to
       timer = tickCx.timers.find((t) => t.once);
       return [tickCx.notified, timer?.ms];
     });
-    assert.deepEqual(await fire(119999), [0, 1], "a ms before its interval: no change, no render");
+    assert.deepEqual(await fire(144999), [0, 1], "a ms before its interval: no change, no render");
     assert.equal(shown(), first);
     const seen = [first];
     for (let i = 1; i <= 8; i++) {
-      assert.deepEqual(await fire(100000 + 20000 * i), [1, 20000], `change ${i}: one render`);
+      assert.deepEqual(await fire(100000 + 45000 * i), [1, 45000], `change ${i}: one render`);
       seen.push(shown());
     }
     seen.forEach((id, i) => i && assert.notEqual(id, seen[i - 1], `change ${i}`));
-    clock = 265000;
+    clock = 485000;
     host.paneList[1] = { ...host.paneList[1], status: "working", program: programOf("codex") };
     const second = await withRandom(0, () => shown("pane-p2"));
-    assert.deepEqual(await fire(280000), [1, 5000], "the first figure's interval; the second's comes 5 s later");
+    assert.deepEqual(await fire(505000), [1, 25000], "the first figure's interval; the second's comes 25 s later");
     assert.equal(shown("pane-p2"), second);
-    assert.deepEqual(await fire(285000), [1, 15000], "the second figure's interval");
+    assert.deepEqual(await fire(530000), [1, 20000], "the second figure's interval");
     assert.notEqual(shown("pane-p2"), second);
     const hidden = shown();
     host.windowValue = { ...host.windowValue, visible: false };
-    assert.deepEqual(await fire(300000), [0, 5000], "not seen: no change, no render");
+    assert.deepEqual(await fire(550000), [0, 25000], "not seen: no change, no render");
     assert.equal(shown(), hidden);
     host.windowValue = { ...host.windowValue, visible: true };
-    assert.deepEqual(await fire(305000), [1, 15000], "seen again: the second figure's next interval");
+    assert.deepEqual(await fire(575000), [1, 20000], "seen again: the second figure's next interval");
     assert.equal(shown(), hidden, "the first waits for its own next interval");
-    clock = 310000;
+    clock = 580000;
     host.paneList[0].status = "idle";
     render();
     host.paneList[0].status = "working";
     assert.equal(await withRandom(0, () => shown()), "mods/side-bar/figures/c-hop-light.gif", "working again: a new draw, the first of the six here");
-    assert.deepEqual(await fire(320000), [0, 5000], "the new draw's interval starts anew");
+    assert.deepEqual(await fire(600000), [0, 20000], "the new draw's interval starts anew");
   } finally {
     Date.now = now;
   }
@@ -1158,19 +1144,19 @@ test("UI: a figure follows its pane's program: another agent there while it work
   assert.match(await withRandom(0, () => logoOf(byId(render(), "pane-p1"))), /^mods\/side-bar\/figures\/x-/);
 });
 
-test("UI: the interval comes from side-bar/settings.json, hand-edited; without it 20 s; a file it cannot use is said once a start and 20 s hold; it is never written; under herdr-app check it reads nothing and starts no timer", async () => {
+test("UI: the interval comes from side-bar/settings.json, hand-edited; without it 45 s; a file it cannot use is said once a start and 45 s hold; it is never written; under herdr-app check it reads nothing and starts no timer", async () => {
   // Beside herdr's spaces mod's 250 ms and 15 s and its agents mod's 30 s.
   const timers = (cx) => cx.timers.map((t) => t.ms).filter((ms) => ![250, 15000, 30000].includes(ms));
   for (const [name, text, ms, said] of [
-    ["missing", undefined, 20000, null],
-    ["hand-edited", '{ "rotation": 45 }\n', 45000, null],
-    ["empty object", "{}", 20000, null],
-    ["not JSON", "{ rotation: 45 }", 20000, "not valid JSON"],
-    ["no object", "[45]", 20000, "not a JSON object"],
-    ["unknown key", '{ "rotation": 45, "speed": 2 }', 20000, 'unknown key "speed"'],
-    ["no number", '{ "rotation": "45" }', 20000, '"rotation" is not a number of seconds, 1 or more'],
-    ["under a second", '{ "rotation": 0.5 }', 20000, '"rotation" is not a number of seconds, 1 or more'],
-    ["unreadable", new Error("read broke"), 20000, "cannot be read (read broke)"],
+    ["missing", undefined, 45000, null],
+    ["hand-edited", '{ "rotation": 50 }\n', 50000, null],
+    ["empty object", "{}", 45000, null],
+    ["not JSON", "{ rotation: 50 }", 45000, "not valid JSON"],
+    ["no object", "[50]", 45000, "not a JSON object"],
+    ["unknown key", '{ "rotation": 50, "speed": 2 }', 45000, 'unknown key "speed"'],
+    ["no number", '{ "rotation": "50" }', 45000, '"rotation" is not a number of seconds, 1 or more'],
+    ["under a second", '{ "rotation": 0.5 }', 45000, '"rotation" is not a number of seconds, 1 or more'],
+    ["unreadable", new Error("read broke"), 45000, "cannot be read (read broke)"],
   ]) {
     const host = fakeHost();
     if (text !== undefined) host.files[FIGURE_SETTINGS] = text;
@@ -1181,7 +1167,7 @@ test("UI: the interval comes from side-bar/settings.json, hand-edited; without i
     else {
       assert.equal(notes.length, 1, name);
       assert.ok(notes[0].body.startsWith(`${FIGURE_SETTINGS}: ${said}`), `${name}: ${notes[0].body}`);
-      assert.ok(notes[0].body.endsWith("the figures change every 20 s."), notes[0].body);
+      assert.ok(notes[0].body.endsWith("the figures change every 45 s."), notes[0].body);
       assert.equal(notes[0].level, "error");
     }
     assert.deepEqual(host.writes, [], `${name}: never written`);

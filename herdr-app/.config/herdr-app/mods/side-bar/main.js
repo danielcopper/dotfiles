@@ -208,7 +208,7 @@ function paneRow(view, t, w, p, { label, pad, line, at }) {
     .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
     .on_click(() => run("pane.focus", { pane: p.pane }))
     .when(Boolean(line), (el) => el.child(treeLine(t, line)))
-    .child(programCell(view, p.terminal, p.program, p.status, t, on ? t.raised : t.chrome, paneIcon(t, p)).mr(9))
+    .child(programCell(view, p.terminal, p.program, p.status, t, paneIcon(t, p)).mr(9))
     .child(div().flex_initial().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(label))
     .child(where
       ? div().flex_1().min_w(0).ml(6).truncate().text_size(11).text_color(t.dim).when(typeof mono === "string", (el) => el.font_family(mono)).child(where)
@@ -472,7 +472,7 @@ class Agents {
       .children(s.lines.map(l => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
         .when(Boolean(l), el => el.border_l(1.5).border_color(t.input))
         .when(l === "└" || l === "├", el => el.border_b(1.5).rounded_bl(6))))
-      .child(programCell(this.side, k.address, k.program, st, t, on ? t.raised : t.chrome, pic).mr(9))
+      .child(programCell(this.side, k.address, k.program, st, t, pic).mr(9))
       .child(div().flex_1().truncate().text_color(on ? t.foreground : t.muted).child(k.name || k.template || k.program?.name || k.address))
       .child(this.status(t, { status: st }, compact));
   }
@@ -635,7 +635,7 @@ class Agents {
           cx.notify();
         })
         .on_click(() => run("pane.focus", { pane: a.pane }))
-        .child(programCell(this.side, a.address, a.program, a.status, t, a.focused ? t.selected : t.chrome, pic).id(`agent-fold-${a.address}`)
+        .child(programCell(this.side, a.address, a.program, a.status, t, pic).id(`agent-fold-${a.address}`)
           .when(subs.length > 0, el => el.on_click((_e, cx) => {
             cx.stop_propagation();
             this.folded.has(a.address) ? this.folded.delete(a.address) : this.folded.add(a.address);
@@ -756,11 +756,11 @@ function agentCounts(t, counts) {
 
 // ---- figures: side-bar/main.js alone ----
 // A working agent's row shows a moving figure in place of its logo; README,
-// "herdr app". tests/herdr-app/side-bar-figures.py draws the GIFs; the others
-// move with loop() and frames(), as AGENTS.md wants: never on a timer.
+// "herdr app". tests/herdr-app/side-bar-figures.py draws the GIFs; the O
+// pulses with loop(), as AGENTS.md wants: never on a timer.
 
 const FIGURE_SETTINGS = "side-bar/settings.json";
-const ROTATION = 20;
+const ROTATION = 45;
 const PX = 2;
 const FIGURES = {
   claude: ["c-hop", "c-look", "c-star", "c-tap", "c-coin", "c-waddle"],
@@ -771,89 +771,37 @@ const FIGURES = {
 // w and h in grid pixels; themed: the GIF comes in a -dark and a -light.
 export const GIFS = {
   "c-hop": { w: 11, h: 10, themed: true },
+  "c-look": { w: 11, h: 10, themed: false },
+  "c-star": { w: 9, h: 9, themed: false },
   "c-tap": { w: 11, h: 10, themed: false },
   "c-coin": { w: 11, h: 10, themed: true },
   "c-waddle": { w: 11, h: 10, themed: false },
   "x-type": { w: 11, h: 10, themed: false },
+  "x-face": { w: 11, h: 10, themed: false },
+  "x-keys": { w: 11, h: 10, themed: false },
   "x-run": { w: 11, h: 10, themed: false },
   "x-think": { w: 11, h: 10, themed: false },
+  "p-hop": { w: 8, h: 10, themed: true },
   "p-run": { w: 8, h: 10, themed: true },
   "p-dots": { w: 8, h: 10, themed: true },
   "p-stack": { w: 8, h: 10, themed: true },
+  "o-scan": { w: 9, h: 11, themed: true },
   "o-trail": { w: 9, h: 11, themed: true },
   "o-eyes": { w: 9, h: 11, themed: true },
   "o-type": { w: 9, h: 11, themed: true },
   "o-build": { w: 9, h: 11, themed: true },
 };
-const STAR = ["·", "✢", "*", "✶", "✻", "✽", "✽", "✻", "✶", "*", "✢", "·"];
-export const CLAWD_COLOR = "#D77757";
-export const PET_COLORS = { b: "#5B74F6", B: "#3D52C9", k: "#1B2140", w: "#DDE4FF", l: "#2A2F4F", L: "#7F8FD8", K: "#F5F7FF" };
-const OC = ["fffffffff", "fffffffff", ...Array(7).fill("ff.....ff"), "fffffffff", "fffffffff"];
-const LOOPS = {
-  "c-look": {
-    base: ["", "", "..ooooooo..", "..ooooooo..", "..ooooooo..", "ooooooooooo", "..ooooooo..", "..o.o.o.o..", "..o.o.o.o..", ""],
-    parts: [{ rows: { 3: "...c...c...", 4: "...c...c..." }, prop: "left", from: -1, to: 1, period: 2400 }],
-  },
-  "x-face": {
-    base: ["...bbbbb...", "..bbbbbbb..", ".bbbbbbbbb.", ".bkkkkkkkb.", ".bkkkkkkkb.", ".bkkkkkkkb.", ".bbbbbbbbb.", "..bbbbbbb..", "..BB...BB..", ""],
-    parts: [
-      { rows: { 3: ".bwkkkkkkb.", 4: ".bkwkkkkkb.", 5: ".bwkkkwwkb." }, prop: "opacity", from: 1, to: 0, period: 1800 },
-      { rows: { 3: ".bkwkkkwkb.", 4: ".bwkwkwkwb.", 5: ".bkkkkkkkb." }, prop: "opacity", from: 0, to: 1, period: 1800 },
-    ],
-  },
-  "x-keys": {
-    base: ["...bbbbb...", "..bbbbbbb..", ".bbbbbbbbb.", ".bwkkkkkkb.", ".bkwkkkkkb.", ".bwkkkwwkb.", ".bbbbbbbbb.", ".lllllllll.", ".lllllllll.", ".LLLLLLLLL."],
-    parts: [[3, 220], [5, 300], [7, 380]].map(([x, period]) => ({ rows: { 9: `${".".repeat(x)}K` }, prop: "opacity", from: 0.1, to: 1, period, easing: "linear" })),
-  },
-  "p-hop": {
-    base: ["", "", "ffffff..", "ffffff..", "ff..ff..", "ff..ff..", "ffff....", "ffff....", "ff......", "ff......"],
-    parts: [{ rows: { 6: "......ff", 7: "......ff", 8: "......ff", 9: "......ff" }, prop: "top", from: 0, to: -2, period: 520 }],
-  },
-  "o-scan": {
-    base: OC,
-    parts: [{ rows: Object.fromEntries([2, 3, 4, 5, 6, 7, 8].map((y) => [y, "..a"])), prop: "left", from: 0, to: 4, period: 1100 }],
-  },
-};
 
-function figureColors(id, t, rowBg) {
-  if (id.startsWith("c-")) return { o: CLAWD_COLOR, g: t.dim, c: rowBg };
-  if (id.startsWith("x-")) return PET_COLORS;
-  return { f: t.foreground, a: t.accent };
-}
-
-function pixels(rows, colors) {
-  return Object.entries(rows).flatMap(([y, row]) => {
-    const out = [];
-    for (let x = 0; x < row.length;) {
-      let n = 1;
-      while (row[x + n] === row[x]) n++;
-      if (row[x] !== ".") out.push(div().absolute().left(x * PX).top(Number(y) * PX).w(n * PX).h(PX).bg(colors[row[x]]));
-      x += n;
-    }
-    return out;
-  });
-}
-
-function figure(id, t, rowBg) {
-  const gif = GIFS[id];
-  if (gif) {
-    const theme = gif.themed ? (settings()?.dark ? "-dark" : "-light") : "";
-    return image(`mods/side-bar/figures/${id}${theme}.gif`).w(gif.w * PX).h(gif.h * PX).flex_none();
-  }
-  if (id === "c-star") return div().w(22).h(20).flex().items_center().justify_center().text_size(17).text_color(CLAWD_COLOR).frames(STAR, 120);
+function figure(id, t) {
   if (id === "o-breathe") {
     return svg("mods/side-bar/figures/opencode-o.svg").w(18).h(22).flex_none().text_color(t.foreground)
-      .loop("width", { from: 18, to: 15.3, period: 2400 })
-      .loop("height", { from: 22, to: 18.7, period: 2400 })
-      .loop("opacity", { from: 1, to: 0.35, period: 2400 });
+      .loop("width", { from: 18, to: 15.3, period: 4800 })
+      .loop("height", { from: 22, to: 18.7, period: 4800 })
+      .loop("opacity", { from: 1, to: 0.35, period: 4800 });
   }
-  const { base, parts } = LOOPS[id];
-  const colors = figureColors(id, t, rowBg);
-  const w = Math.max(...base.map((r) => r.length), ...parts.flatMap((p) => Object.values(p.rows).map((r) => r.length))) * PX, h = base.length * PX;
-  return div().relative().w(w).h(h).flex_none().children(pixels(base, colors))
-    .children(parts.map((p) => div().absolute().left(0).top(0).w(w).h(h)
-      .loop(p.prop, { from: p.prop === "opacity" ? p.from : p.from * PX, to: p.prop === "opacity" ? p.to : p.to * PX, period: p.period, easing: p.easing ?? "ease-in-out" })
-      .children(pixels(p.rows, colors))));
+  const gif = GIFS[id];
+  const theme = gif.themed ? (settings()?.dark ? "-dark" : "-light") : "";
+  return image(`mods/side-bar/figures/${id}${theme}.gif`).w(gif.w * PX).h(gif.h * PX).flex_none();
 }
 
 function startFigures(view, cx) {
@@ -938,13 +886,13 @@ function pruneFigures(view, working) {
 const LOGO = 20;
 const logoCell = () => h_flex().w(22).h(20).flex_none().items_center().justify_center();
 
-function figureCell(view, address, program, status, t, rowBg) {
+function figureCell(view, address, program, status, t) {
   if (status !== "working" || !address || !FIGURES[program?.key]) return null;
-  return logoCell().child(figure(figureFor(view, address, program.key, Date.now()), t, rowBg));
+  return logoCell().child(figure(figureFor(view, address, program.key, Date.now()), t));
 }
 
-function programCell(view, address, program, status, t, rowBg, logo) {
-  return figureCell(view, address, program, status, t, rowBg) ?? logoCell().when(Boolean(logo), (el) => el.child(logo));
+function programCell(view, address, program, status, t, logo) {
+  return figureCell(view, address, program, status, t) ?? logoCell().when(Boolean(logo), (el) => el.child(logo));
 }
 // ---- end figures ----
 

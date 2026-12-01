@@ -432,26 +432,28 @@ by that run. Which files of the package git tracks is set in the root
   after the agents' own looks; any other agent, and an agent that does not
   work, shows its logo. In the tree and the agents list every program's
   logo, an agent's or not, sits in the figure's cell at the figure's size,
-  so a row's name does not move when its agent starts or stops working
-  and all names line up. When an agent starts working the side bar draws
-  one of its figures at random, and while it works it changes to another
-  exactly an interval (20 s by default) after it came, each figure on its own clock, never the same twice in a row;
-  while the window is not seen, none changes. They move natively: GIFs
-  through `image()`, the others with `loop()` and `frames()`; only the
+  so a row's name does not move when its agent starts or stops working and
+  all names line up. When an agent starts working the side bar draws one
+  of its figures at random, and while it works it changes to another
+  exactly an interval (45 s by default) after it came, each figure on its
+  own clock, never the same twice in a row; while the window is not seen,
+  none changes. They move natively: 20 are GIFs through `image()`, pixel
+  art without seams, and OpenCode's O pulses with `loop()`; only the
   change of figure renders. The GIFs in `mods/side-bar/figures/` come from
-  `tests/herdr-app/side-bar-figures.py` (`uv run --no-project --with pillow
-  python tests/herdr-app/side-bar-figures.py` writes them, `--check`
-  compares): one a figure, or a `-dark` and a `-light` where it uses a theme
-  colour, in the copper themes' colours, picked by whether the shown theme
-  is dark. No figure leaves its cell empty but Claude Code's waddle: Clawd
-  walks out to the right, the cell stays empty for a frame, and he walks in
-  from the left.
+  `tests/herdr-app/side-bar-figures.py` (`uv run --no-project --with
+  pillow python tests/herdr-app/side-bar-figures.py` writes them,
+  `--check` compares): one a figure, or a `-dark` and a `-light` where it
+  uses a theme colour, in the copper themes' colours, picked by whether
+  the shown theme is dark; a figure that swings a part takes its frames
+  from the swing herdr's `loop()` runs. No figure leaves its cell empty
+  but Claude Code's waddle: Clawd walks out to the right, the cell stays
+  empty for a frame, and he walks in from the left.
 - **The side bar's settings are this machine's alone.** They live in
   `~/.config/herdr-app/side-bar/settings.json`, outside the dotfiles, and
-  are edited by hand: `{ "rotation": 45 }` sets the seconds between two
-  figures, 1 or more. A missing file means 20 s; a file the side bar cannot
+  are edited by hand: `{ "rotation": 60 }` sets the seconds between two
+  figures, 1 or more. A missing file means 45 s; a file the side bar cannot
   use (no JSON, an unknown key, a rotation that is no number of 1 or more)
-  is named in one notice a start and 20 s hold. The side bar reads it at
+  is named in one notice a start and 45 s hold. The side bar reads it at
   its start and never writes it. `mise run herdr-side-bar-test` tests the
   side bar, its settings and its comparisons with herdr's mods, checks its
   figures with `side-bar-figures.py --check` and runs that script's tests
