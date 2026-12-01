@@ -39,7 +39,8 @@ git -C "$repo_root" worktree add --no-track "$wt" -b "${type}/${slug}" "$base"
 if [ -f "$wt/mise.toml" ] || [ -f "$wt/.mise.toml" ] || [ -f "$wt/.config/mise/config.toml" ]; then
   cd "$wt"
   by_hand() {
-    echo "worktree-new: $1 in $wt, which is created; finish by hand: cd $wt && mise trust, then mise run setup where the repo has that task" >&2
+    echo "worktree-new: $1 in $wt, which is created; finish by hand:" \
+      "env -C $wt mise trust, then env -C $wt mise run setup where the repo has that task" >&2
     exit 1
   }
   if ! trust_out="$(mise trust 2>&1)"; then

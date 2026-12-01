@@ -7,8 +7,9 @@
 # Each case runs in a clean environment (env -i) whose HOME is a directory of
 # the test, on a scratch repository "repo" with one commit. A stand-in mise on
 # PATH logs its working directory and arguments to $ROOT/mise.log; it fails
-# `trust` when $ROOT/mise.trust-fails exists, prints $ROOT/mise.tasks.json
-# (default: one local task "setup") for `tasks ls --local --json` and, on
+# `trust` when $ROOT/mise.trust-fails exists, fails `tasks ls --local --json`
+# when $ROOT/mise.tasks-fail exists and prints $ROOT/mise.tasks.json for it
+# otherwise (default: one local task "setup") and, on
 # `run setup`, logs the content of the ceiling file two levels up as seen at
 # that moment.
 #   w1  from the main checkout: the worktree at <repo>/.worktrees/feat/x on
@@ -28,6 +29,8 @@
 #       steps to finish by hand, no ready line, no setup run
 #   w7  the local tasks hold none named exactly "setup", only names and
 #       descriptions with the word in them: no setup run, the ready line
+#   w8  listing the local tasks fails: the same as w6, with the line saying
+#       mise could not list the tasks
 #   c1  the ceiling task by hand, without an argument from a subdirectory of
 #       the main checkout, and with a sibling worktree as argument: the ceiling
 #       file in the main checkout's .worktrees/, nothing on stdout
@@ -53,7 +56,7 @@
 set -uo pipefail
 
 CASES=(w1_main_checkout w2_ceiling_rewritten w3_from_other_worktrees w4_toml_escaping w5_ceiling_before_setup
-  w6_trust_failure_visible w7_setup_only_local_exact c1_ceiling_by_hand h1_hook_type_slug h2_hook_flat_name
+  w6_trust_failure_visible w7_setup_only_local_exact w8_task_listing_failure_visible c1_ceiling_by_hand h1_hook_type_slug h2_hook_flat_name
   r1_symlinked_dir_refused r2_symlinked_file_refused r3_tracked_file_refused r4_tracked_dir_refused)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
@@ -77,7 +80,9 @@ cat >"$ROOT/bin/mise" <<EOF
 printf '%s: %s\n' "\$PWD" "\$*" >>"$ROOT/mise.log"
 case "\$*" in
   trust) [ ! -e "$ROOT/mise.trust-fails" ] || { echo "mise ERROR trust refused" >&2; exit 1; } ;;
-  "tasks ls --local --json") cat "$ROOT/mise.tasks.json" 2>/dev/null || echo '[{"name": "setup"}]' ;;
+  "tasks ls --local --json")
+    [ ! -e "$ROOT/mise.tasks-fail" ] || { echo "mise ERROR could not load the tasks" >&2; exit 1; }
+    cat "$ROOT/mise.tasks.json" 2>/dev/null || echo '[{"name": "setup"}]' ;;
   "run setup") printf 'ceiling at setup: %s\n' "\$(cat ../../.miserc.toml 2>/dev/null || echo missing)" >>"$ROOT/mise.log" ;;
 esac
 EOF
@@ -118,23 +123,17 @@ new_repo() {
     git_clean -C "$1" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m init
 }
 
-# task <cwd> <args...>: the task run from <cwd>, as mise runs it from HOME
+# run_script <script> <cwd> [arg...]: a task script as mise runs it, from HOME
 # with the caller's directory in MISE_ORIGINAL_CWD; stdout in $OUT, stderr in
 # $ROOT/stderr, exit code in $RC.
-task() {
-  local cwd=$1
-  shift
+run_script() {
+  local script=$1 cwd=$2
+  shift 2
   RC=0
-  OUT=$(cd "$HOME" && in_env MISE_ORIGINAL_CWD="$cwd" -- "$BASH_BIN" "$TASK" "$@" 2>"$ROOT/stderr") || RC=$?
+  OUT=$(cd "$HOME" && in_env MISE_ORIGINAL_CWD="$cwd" -- "$BASH_BIN" "$script" "$@" 2>"$ROOT/stderr") || RC=$?
 }
-
-# ceiling_task <cwd> [arg]: the ceiling task, as mise runs it; like task.
-ceiling_task() {
-  local cwd=$1
-  shift
-  RC=0
-  OUT=$(cd "$HOME" && in_env MISE_ORIGINAL_CWD="$cwd" -- "$BASH_BIN" "$CEILING_TASK" "$@" 2>"$ROOT/stderr") || RC=$?
-}
+task() { run_script "$TASK" "$@"; }                 # task <cwd> <args...>
+ceiling_task() { run_script "$CEILING_TASK" "$@"; } # ceiling_task <cwd> [arg]
 
 # hook <name> <cwd>: the hook with its JSON on stdin; stdout in $OUT.
 hook() {
@@ -224,7 +223,21 @@ w6_trust_failure_visible() {
   check "exit 1 (got $RC)" eq "$RC" 1
   check "the worktree is there" test -f "$wt/.git"
   check "says what failed and how to finish (got: $(err))" grep -qF \
-    "worktree-new: mise trust failed in $wt, which is created; finish by hand: cd $wt && mise trust" "$ROOT/stderr"
+    "worktree-new: mise trust failed in $wt, which is created; finish by hand: env -C $wt mise trust" "$ROOT/stderr"
+  check "no ready line (got: $OUT)" eq "$(grep -c 'worktree ready' <<<"$OUT")" 0
+  check "no setup run (log: $(mise_log))" eq "$(grep -c 'run setup' "$ROOT/mise.log")" 0
+}
+
+w8_task_listing_failure_visible() {
+  local wt=$ROOT/repo/.worktrees/feat/x
+  with_mise_toml
+  : >"$ROOT/mise.tasks-fail"
+  task "$ROOT/repo" feat x
+  check "exit 1 (got $RC)" eq "$RC" 1
+  check "the worktree is there" test -f "$wt/.git"
+  check "says what failed and how to finish (got: $(err))" grep -qF \
+    "worktree-new: mise could not list the tasks in $wt, which is created; finish by hand: env -C $wt mise trust" \
+    "$ROOT/stderr"
   check "no ready line (got: $OUT)" eq "$(grep -c 'worktree ready' <<<"$OUT")" 0
   check "no setup run (log: $(mise_log))" eq "$(grep -c 'run setup' "$ROOT/mise.log")" 0
 }
@@ -250,6 +263,7 @@ c1_ceiling_by_hand() {
   git_clean -C "$repo" worktree add -q -b fix/old "$ROOT/repo.worktrees/fix/old"
   ceiling_task "$HOME" "$ROOT/repo.worktrees/fix/old"
   check "from a sibling: exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
+  check "from a sibling: nothing on stdout (got: $OUT)" eq "$OUT" ""
   check "from a sibling: ceiling file (got: $(ceiling "$repo"))" eq "$(ceiling "$repo")" "$(expected_ceiling "$repo")"
   check "from a sibling: none beside it" test ! -e "$ROOT/repo.worktrees/fix/old/.worktrees"
 }
