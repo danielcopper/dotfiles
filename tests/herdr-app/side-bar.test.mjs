@@ -918,6 +918,18 @@ test("UI: a working agent's row shows a figure in place of its logo, in the tree
   assert.equal(logoOf(byId(render(), "pane-p2")), "icon:icons/nvim.svg", "no agent");
 });
 
+test("UI: a figure keeps 9 px to the label in a tree pane row and a sub-agent row, as the agents rows' gap does", async () => {
+  const host = agentsHost();
+  host.terminals = () => [{ address: "a1", state: "live" }, { address: "k1", parent: "a1", state: "live", status: "working", program: CLAUDE }];
+  const { render, cx } = await sideBar({ host });
+  clickOf(byId(render(), "agents-head"))({}, cx);
+  const bar = render();
+  const figureCellOf = (row) => row.kids.find((k) => typeof k !== "string" && k.with.w?.[0] === 22);
+  assert.deepEqual(figureCellOf(byId(bar, "pane-p1")).with.mr, [9], "tree pane row");
+  assert.deepEqual(figureCellOf(byId(bar, "sub-k1")).with.mr, [9], "sub-agent row");
+  assert.deepEqual(byId(bar, "ag-a1").with.gap, [9], "agents row");
+});
+
 test("UI: the figures: 21 across Claude Code, Codex, Pi and OpenCode, as GIFs that are in the mod's figures folder (one a theme where it needs one, picked by the theme's darkness), loop() or frames()", async () => {
   const files = new Set(readdirSync(join(sideDir, "figures")));
   const seen = new Set(), looks = new Set();
