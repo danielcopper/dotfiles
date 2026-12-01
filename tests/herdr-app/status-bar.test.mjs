@@ -78,7 +78,14 @@ function fakeHost() {
     reads: [],
     execs: [],
     files: { [SHIPPED]: UPSTREAM, [BASE]: UPSTREAM },
-    git: { status: { code: 0, stdout: STATUS_OK, stderr: "" }, dir: { code: 0, stdout: "/home/u/dotfiles/.git\n", stderr: "" } },
+    git: {
+      config: { code: 1, stdout: "", stderr: "" },
+      status: { code: 0, stdout: STATUS_OK, stderr: "" },
+      "rev-parse": { code: 0, stdout: "/home/u/dotfiles/.git\n", stderr: "" },
+      "symbolic-ref": { code: 0, stdout: "refs/heads/main\n", stderr: "" },
+      "for-each-ref": { code: 0, stdout: "refs/remotes/origin/main\n", stderr: "" },
+      "rev-list": { code: 0, stdout: "1\t2\n", stderr: "" },
+    },
     auth: { code: 0, stdout: '{"loggedIn":true,"authMethod":"claude.ai","email":"someone@example.com"}', stderr: "" },
     spaces: () => host.spaceList,
     agents: () => [],
@@ -92,8 +99,7 @@ function fakeHost() {
     exec: async (cmd, args, opts) => {
       host.execs.push([cmd, args, opts ?? null]);
       if (cmd === "claude") return host.auth;
-      if (args.includes("status")) return host.git.status;
-      return host.git.dir;
+      return host.git[args[HARDENED.length]];
     },
     readTextFile: async (path, opts) => {
       host.reads.push([path, opts?.on ?? null]);
@@ -196,11 +202,12 @@ const drawn = (el) => (typeof el === "string" ? el : {
   kids: el.kids.map(drawn),
 });
 // git as the status bar runs it, its hardening taken off and checked.
-const HARDENED = ["GIT_OPTIONAL_LOCKS=0", "git", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false"];
-const gitAsks = (host) => host.execs.filter(([cmd, args]) => cmd !== "claude" && args.includes("git")).map(([cmd, args, opts]) => {
-  assert.deepEqual([cmd, ...args.slice(0, HARDENED.length)], ["env", ...HARDENED], "every git call: no fsmonitor, no untracked cache, no optional locks");
+const HARDENED = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];
+const gitAsks = (host) => host.execs.filter(([cmd]) => cmd !== "claude").map(([cmd, args, opts]) => {
+  assert.deepEqual([cmd, ...args.slice(0, HARDENED.length)], ["git", ...HARDENED], "every git call: no fsmonitor, no untracked cache, no optional locks, no bare repo it was not pointed at");
   return ["git", args.slice(HARDENED.length), opts];
 });
+const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filter\\..*\\.(clean|smudge|process)$"];
 
 // ---- The copy of herdr's workspace-status mod ----
 
@@ -318,16 +325,18 @@ test("UI: after herdr's branch the focused pane's git: ahead and behind, staged,
   const at = bar.kids.indexOf(git);
   assert.ok(texts(bar.kids[at - 1]).includes("main") && texts(bar.kids[at + 1]).some((x) => x.includes("agent")), "between the branch and the agents");
   assert.deepEqual(host.execs.filter(([cmd]) => cmd !== "claude").map(([cmd, args]) => [cmd, ...args]), [
-    ["env", ...HARDENED, "status", "--porcelain=v2", "--branch"],
-    ["env", ...HARDENED, "rev-parse", "--absolute-git-dir"],
-  ], "git runs through env with its config overrides, nothing else is run");
+    ["git", ...HARDENED, ...FILTERS],
+    ["git", ...HARDENED, "rev-parse", "--absolute-git-dir"],
+    ["git", ...HARDENED, "status", "--porcelain=v2", "--branch"],
+  ], "git with its config overrides, nothing else is run");
   assert.deepEqual(gitAsks(host), [
-    ["git", ["status", "--porcelain=v2", "--branch"], { cwd: "/home/u/dotfiles", on: null }],
+    ["git", FILTERS, { cwd: "/home/u/dotfiles", on: null }],
     ["git", ["rev-parse", "--absolute-git-dir"], { cwd: "/home/u/dotfiles", on: null }],
+    ["git", ["status", "--porcelain=v2", "--branch"], { cwd: "/home/u/dotfiles", on: null }],
   ]);
   host.focusedValue = { space: "s2", tab: "tab2", pane: "p4", terminal: "vps/t4", cwd: "/srv/homelab" };
   await render();
-  assert.deepEqual(gitAsks(host).slice(2).map(([, args, opts]) => [args[0], opts]), [["status", { cwd: "/srv/homelab", on: "vps" }], ["rev-parse", { cwd: "/srv/homelab", on: "vps" }]]);
+  assert.deepEqual(gitAsks(host).slice(3).map(([, args, opts]) => [args[0], opts]), [["config", { cwd: "/srv/homelab", on: "vps" }], ["rev-parse", { cwd: "/srv/homelab", on: "vps" }], ["status", { cwd: "/srv/homelab", on: "vps" }]]);
   assert.ok(host.reads.some(([path, on]) => path === "/home/u/dotfiles/.git/MERGE_HEAD" && on === null));
 });
 
@@ -344,7 +353,7 @@ test("UI: git's state comes first in the blocked colour, as the statusline names
   for (const [files, status, want] of cases) {
     const host = fakeHost();
     Object.assign(host.files, files);
-    host.git = { status: { code: 0, stdout: status, stderr: "" }, dir: { code: 0, stdout: "/g\n", stderr: "" } };
+    Object.assign(host.git, { status: { code: 0, stdout: status, stderr: "" }, "rev-parse": { code: 0, stdout: "/g\n", stderr: "" } });
     const { render } = await statusBar({ host });
     await render();
     const git = byId(await render(), "git");
@@ -353,9 +362,52 @@ test("UI: git's state comes first in the blocked colour, as the statusline names
   }
   const host = fakeHost();
   host.git.status = { code: 128, stdout: "", stderr: "fatal: not a git repository" };
+  host.git["rev-parse"] = { code: 128, stdout: "", stderr: "fatal: not a git repository" };
   const { render } = await statusBar({ host });
   await render();
   assert.equal(byId(await render(), "git"), null);
+});
+
+test("UI: a repo whose own config names a filter command gets no git status, which would run it: only the branch and how far it is from its upstream, from symbolic-ref, for-each-ref and rev-list; the system's and the user's filters count as none, a config git cannot read as one", async () => {
+  const subs = (host) => gitAsks(host).map(([, args]) => args[0]);
+  const shown = async (config, more = {}) => {
+    const host = fakeHost();
+    Object.assign(host.git, { config }, more);
+    const { render } = await statusBar({ host });
+    await render();
+    const git = byId(await render(), "git");
+    return [git && git.kids.map((k) => texts(k)[0]), subs(host)];
+  };
+  const filter = (scope) => ({ code: 0, stdout: `${scope}\tfilter.x.clean sh -c 'touch PWNED; cat'\n`, stderr: "" });
+  const BRANCH_ONLY = ["config", "rev-parse", "symbolic-ref", "for-each-ref", "rev-list"];
+  for (const scope of ["local", "worktree", "command"]) {
+    assert.deepEqual(await shown(filter(scope)), [["↑1", "↓2"], BRANCH_ONLY], scope);
+  }
+  assert.deepEqual(await shown({ code: 128, stdout: "", stderr: "fatal: bad config line 1" }), [["↑1", "↓2"], BRANCH_ONLY], "a config git cannot read");
+  const trusted = { code: 0, stdout: "global\tfilter.lfs.clean git-lfs clean -- %f\nsystem\tfilter.lfs.process git-lfs filter-process\n", stderr: "" };
+  assert.deepEqual(await shown(trusted), [["↑2", "↓0", "●2", "▲2", "?2"], ["config", "rev-parse", "status"]], "git-lfs in the user's config");
+  const host = fakeHost();
+  host.git.config = filter("local");
+  await (await statusBar({ host })).render();
+  assert.deepEqual(gitAsks(host).slice(2), [
+    ["git", ["symbolic-ref", "-q", "HEAD"], { cwd: "/home/u/dotfiles", on: null }],
+    ["git", ["for-each-ref", "--format=%(upstream)", "refs/heads/main"], { cwd: "/home/u/dotfiles", on: null }],
+    ["git", ["rev-list", "--left-right", "--count", "HEAD...refs/remotes/origin/main"], { cwd: "/home/u/dotfiles", on: null }],
+  ]);
+  assert.deepEqual(await shown(filter("local"), { "for-each-ref": { code: 0, stdout: "\n", stderr: "" } }), [["↑- ↓-"], ["config", "rev-parse", "symbolic-ref", "for-each-ref"]], "no upstream");
+  assert.deepEqual(await shown(filter("local"), { "rev-list": { code: 128, stdout: "", stderr: "fatal: bad revision" } }), [null, BRANCH_ONLY], "an upstream that is gone");
+  assert.deepEqual(await shown(filter("local"), { "symbolic-ref": { code: 1, stdout: "", stderr: "" } }), [null, ["config", "rev-parse", "symbolic-ref"]], "a detached HEAD");
+  for (const [name, more, files, want] of [
+    ["merging", {}, { "/home/u/dotfiles/.git/MERGE_HEAD": "abc\n" }, ["MERGING", "↑1", "↓2"]],
+    ["rebasing, detached", { "symbolic-ref": { code: 1, stdout: "", stderr: "" } }, { "/home/u/dotfiles/.git/rebase-merge/msgnum": "2\n", "/home/u/dotfiles/.git/rebase-merge/end": "5\n" }, ["REBASE 2/5"]],
+  ]) {
+    const host = fakeHost();
+    Object.assign(host.git, { config: filter("local") }, more);
+    Object.assign(host.files, files);
+    const { render } = await statusBar({ host });
+    await render();
+    assert.deepEqual(byId(await render(), "git").kids.map((k) => texts(k)[0]), want, `${name}: the state still shows`);
+  }
 });
 
 test("UI: git is asked again when the focus moves to another folder and every 10 s while the window is seen; not while it is not seen, nor on a render within the 10 s", async () => {

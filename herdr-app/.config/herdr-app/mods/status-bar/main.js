@@ -198,19 +198,27 @@ function lookAtGit(view, cx, key) {
   });
 }
 
-// The focused folder may be an untrusted repo: its config must start nothing
-// (core.fsmonitor runs a command) and a status must take no lock. exec takes
-// no environment, hence env.
-const git = (args, opts) => exec("env", ["GIT_OPTIONAL_LOCKS=0", "git", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", ...args], opts);
+// The focused folder may be a repo you do not trust: README, "herdr app",
+// says what these rule out.
+const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];
+const git = (args, opts) => exec("git", [...READ, ...args], opts);
+const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filter\\..*\\.(clean|smudge|process)$"];
+
+// `status` runs a filter's command; the repo's own config may name one, the
+// system's and the user's (git-lfs) are trusted.
+async function repoFilter(on, cwd) {
+  const r = await git(FILTERS, { cwd, on });
+  if (r.code === 1) return false;
+  return r.code !== 0 || r.stdout.split("\n").filter(Boolean).some((line) => !["system", "global"].includes(line.split("\t")[0]));
+}
+
+const noChanges = () => ({ branch: true, upstream: false, ahead: 0, behind: 0, staged: 0, modified: 0, untracked: 0, state: null });
 
 // Read as claude/.claude/statusline.sh reads it, so both name the same.
-async function readGit(on, cwd) {
-  const [status, dir] = await Promise.all([
-    git(["status", "--porcelain=v2", "--branch"], { cwd, on }),
-    git(["rev-parse", "--absolute-git-dir"], { cwd, on }),
-  ]);
+async function readStatus(on, cwd) {
+  const status = await git(["status", "--porcelain=v2", "--branch"], { cwd, on });
   if (status.code !== 0) return null;
-  const g = { branch: true, upstream: false, ahead: 0, behind: 0, staged: 0, modified: 0, untracked: 0, state: null };
+  const g = noChanges();
   for (const line of status.stdout.split("\n")) {
     const f = line.split(" ");
     if (line.startsWith("# branch.head ")) g.branch = f[2] !== "(detached)";
@@ -221,7 +229,28 @@ async function readGit(on, cwd) {
       if (f[1][1] !== ".") g.modified++;
     } else if (line.startsWith("? ")) g.untracked++;
   }
-  if (dir.code === 0) g.state = await gitState(dir.stdout.trim(), on);
+  return g;
+}
+
+// The branch and how far it is from its upstream, without a look at the files.
+async function readBranch(on, cwd) {
+  const head = await git(["symbolic-ref", "-q", "HEAD"], { cwd, on });
+  const g = { ...noChanges(), branch: head.code === 0 };
+  if (!g.branch) return head.code === 1 ? g : null;
+  const ref = await git(["for-each-ref", "--format=%(upstream)", head.stdout.trim()], { cwd, on });
+  const upstream = ref.code === 0 ? ref.stdout.trim() : "";
+  if (!upstream) return g;
+  g.upstream = true;
+  const ab = await git(["rev-list", "--left-right", "--count", `HEAD...${upstream}`], { cwd, on });
+  if (ab.code === 0) [g.ahead, g.behind] = ab.stdout.trim().split(/\s+/).map(Number);
+  return g;
+}
+
+async function readGit(on, cwd) {
+  const [filtered, dir] = await Promise.all([repoFilter(on, cwd), git(["rev-parse", "--absolute-git-dir"], { cwd, on })]);
+  if (dir.code !== 0) return null;
+  const g = await (filtered ? readBranch : readStatus)(on, cwd);
+  if (g) g.state = await gitState(dir.stdout.trim(), on);
   return g;
 }
 

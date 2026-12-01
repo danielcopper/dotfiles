@@ -487,9 +487,16 @@ by that run. Which files of the package git tracks is set in the root
   modified and `?` untracked files. It asks `git` in the pane's folder, on
   the pane's machine, when the focus moves to another folder and every 10 s,
   and nothing while the window is not seen. That folder may be a repo you do
-  not trust, so every git call runs as `env GIT_OPTIONAL_LOCKS=0 git -c
-  core.fsmonitor=false -c core.untrackedCache=false …`: the repo's config
-  starts no fsmonitor command, and a status takes no lock. After the agents, where the
+  not trust. Every git call runs as `git --no-optional-locks -c
+  core.fsmonitor=false -c core.untrackedCache=false -c
+  safe.bareRepository=explicit …`: it takes no optional lock, writes no
+  untracked cache, starts no fsmonitor command the repo's config names, and
+  refuses a bare repo it was not pointed at, such as one planted in a folder
+  of a checkout. A filter's `clean`, `smudge` or `process` command runs on
+  `git status`; where the repo's own config (or a file it includes) names
+  one, the bar runs no status and shows only the branch and how far it is
+  from its upstream (`symbolic-ref`, `for-each-ref`, `rev-list`). Filters in
+  the system's config or yours, such as git-lfs, count as yours. After the agents, where the
   focused pane's terminal has usage labels: the provider's logo, the model,
   the context as `61% · 122k/200k` in the colour of its level and `→` the
   worktree. On the right the limits of the focused pane's provider, from
