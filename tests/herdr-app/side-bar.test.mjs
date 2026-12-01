@@ -274,6 +274,7 @@ const AGENTS_LINES = [
   ["-", ""],
   ["+", "const AGENTS_OPEN = \"agents-open\";"],
   ["+", "const AGENTS_MAX = 240;"],
+  ["+", "const ROW_H = 30, SUB_H = 26, RAIL_H = 26;"],
   ["+", "const JUMP = \"jump_oldest_waiting\";"],
   ["-", "export default class Agents extends View {"],
   ["+", "class Agents {"],
@@ -304,6 +305,8 @@ const AGENTS_LINES = [
   ["+", "    cx.notify();"],
   ["+", "  }"],
   ["+", ""],
+  ["-", "      .h(26)"],
+  ["+", "      .h(SUB_H)"],
   ["-", "      .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))"],
   ["+", "      .map((el) => {"],
   ["+", "        const cell = agentCell(this.side, k.address, k.program, st, t, on ? t.raised : t.chrome, pic);"],
@@ -315,12 +318,24 @@ const AGENTS_LINES = [
   ["+", "    const counts = { blocked: 0, done: 0, working: 0 };"],
   ["+", "    for (const a of list) if (SECTION_STATUS[rankOf(a)]) counts[SECTION_STATUS[rankOf(a)]]++;"],
   ["+", "    if (!this.open) return this.section(t, collapsed, list, [], counts);"],
+  ["-", "      const r = row(a, i, subs);"],
+  ["+", "      const r = [row(a, i, subs), collapsed ? RAIL_H : ROW_H];"],
+  ["-", "      return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];"],
+  ["+", "      return [r, ...subs.map((s) => [this.subRow(t, s, shown, byPriority), SUB_H])];"],
   ["-", "    const leads = leadPanes(panes());"],
   ["+", "    const leads = leadPanes(this.side.panesNow);"],
+  ["-", "          .h(26)"],
+  ["+", "          .h(RAIL_H)"],
+  ["-", "        .h(30)"],
+  ["+", "        .h(ROW_H)"],
   ["-", "        .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)"],
   ["+", "        .when(Boolean(pic), el => el.child(h_flex().id(`agent-fold-${a.address}`).w(22).h(20).flex_none().items_center().justify_center()"],
   ["-", "          })).child(pic)))"],
   ["+", "          })).child(figureCell(this.side, a.address, a.program, a.status, t, a.focused ? t.selected : t.chrome) ?? pic)))"],
+  ["-", "        .h(30)"],
+  ["+", "        .h(ROW_H)"],
+  ["-", "      : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);"],
+  ["+", "      : groups.flatMap((g) => [[header(g), ROW_H], ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);"],
   ["-", "    return v_flex()"],
   ["-", "      .size_full()"],
   ["-", "      .min_h(0)"],
@@ -374,8 +389,10 @@ const AGENTS_LINES = [
   ["-", "      );"],
   ["+", "    return this.section(t, collapsed, list, rows, counts);"],
   ["+", ""],
+  ["+", "  // A scroll area in a flex_none column gets no height from its rows: it is given theirs."],
   ["+", "  section(t, collapsed, list, rows, counts) {"],
   ["+", "    const toggle = (_e, cx) => this.toggle(cx);"],
+  ["+", "    const listH = (pad) => Math.min(AGENTS_MAX, rows.reduce((sum, [, h]) => sum + h, pad));"],
   ["+", "    if (collapsed) {"],
   ["+", "      const top = [\"blocked\", \"done\", \"working\"].find((s) => counts[s] > 0) ?? null;"],
   ["+", "      return v_flex().flex_none().border_t(1).border_color(t.border).pt(4)"],
@@ -385,7 +402,7 @@ const AGENTS_LINES = [
   ["+", "          .on_click(toggle)"],
   ["+", "          .when(!this.open, (el) => el.child(top ? this.status(t, { status: top }, true) : svg(\"mods/workspace-chrome/chevron-right.svg\").size(11)))"],
   ["+", "          .when(this.open, (el) => el.child(svg(\"mods/workspace-chrome/chevron-down.svg\").size(11))))"],
-  ["+", "        .when(this.open, (el) => el.child(v_flex().id(\"ag-list\").flex_none().max_h(AGENTS_MAX).min_h(0).overflow_y_scrollbar().mode(\"always\").children(rows)))"],
+  ["+", "        .when(this.open, (el) => el.child(v_flex().id(\"ag-list\").flex_none().h(listH(0)).overflow_y_scrollbar().mode(\"always\").children(rows.map(([el]) => el))))"],
   ["+", "        .child(h_flex().h(28).items_center().justify_center()"],
   ["+", "          .child(div().id(\"collapse\").text_size(13).text_color(t.dim).hover((s) => s.text_color(t.foreground)).on_click(toggleSidebar).child(\"»\")));"],
   ["+", "    }"],
@@ -411,7 +428,7 @@ const AGENTS_LINES = [
   ["+", "          .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)))))"],
   ["+", "      .when(this.open && list.length === 0, (el) =>"],
   ["+", "        el.child(div().px(12).pb(10).text_size(12).text_color(t.dim).child(\"No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.\")))"],
-  ["+", "      .when(this.open && list.length > 0, (el) => el.child(v_flex().id(\"ag-list\").flex_none().max_h(AGENTS_MAX).min_h(0).px(8).pb(8).overflow_y_scrollbar().mode(\"always\").children(rows)));"],
+  ["+", "      .when(this.open && list.length > 0, (el) => el.child(v_flex().id(\"ag-list\").flex_none().h(listH(8)).px(8).pb(8).overflow_y_scrollbar().mode(\"always\").children(rows.map(([el]) => el))));"],
   ["+", "  }"],
   ["+", "const statusMark = (t, status, compact) => Agents.prototype.status(t, { status }, compact);"],
   ["+", ""],
@@ -739,7 +756,7 @@ test("UI: a click on the header unfolds the list, bounded in height with its own
   assert.equal(byId(render(), "ag-list"), null, "a new agent that needs you leaves it folded");
   clickOf(byId(render(), "agents-head"))({}, cx);
   const list = byId(render(), "ag-list");
-  assert.deepEqual([list.with.max_h, Boolean(list.with.overflow_y_scrollbar), list.with.flex_none], [[240], true, []]);
+  assert.deepEqual([list.with.h, Boolean(list.with.overflow_y_scrollbar), list.with.flex_none], [[7 * 30 + 8], true, []]);
   assert.deepEqual(list.kids.map(idOf), ["sec-4", "ag-a6", "ag-a8", "sec-3", "ag-a7", "sec-2", "ag-a1"]);
   assert.equal(byId(render(), "agents-blocked"), null, "unfolded: no counts in the header");
   const next = await sideBar({ host: agentsHost(), keep: true });
@@ -747,6 +764,25 @@ test("UI: a click on the header unfolds the list, bounded in height with its own
   clickOf(byId(next.render(), "agents-head"))({}, next.cx);
   const again = await sideBar({ host: agentsHost(), keep: true });
   assert.equal(byId(again.render(), "ag-list"), null, "folded at the start after");
+});
+
+test("UI: the open list is as tall as its rows and the 8 px below them, at most 240 px, and scrolls beyond; in the narrow rail as tall as its rows", async () => {
+  const host = agentsHost();
+  host.terminals = () => [{ address: "a1", state: "live" }, { address: "k1", parent: "a1", state: "live", status: "working", program: CLAUDE }];
+  const { render, cx } = await sideBar({ host });
+  clickOf(byId(render(), "agents-head"))({}, cx);
+  const tall = (list) => list.kids.reduce((sum, row) => sum + row.with.h[0], 0);
+  let list = byId(render(), "ag-list");
+  assert.deepEqual(list.kids.map((row) => [idOf(row), row.with.h[0]]), [["sec-4", 30], ["ag-a6", 30], ["sec-3", 30], ["ag-a7", 30], ["sec-2", 30], ["ag-a1", 30], ["sub-k1", 26]]);
+  assert.deepEqual([list.with.h, list.with.pb, list.with.max_h], [[tall(list) + 8], [8], undefined], "no max_h: its rows would stop at it and never scroll");
+  for (let i = 0; i < 6; i++) host.agentList.push(agent(`b${i}`, `q${i}`, "s2", "t3", "idle"));
+  list = byId(render(), "ag-list");
+  assert.ok(tall(list) > 240, String(tall(list)));
+  assert.deepEqual([list.with.h, Boolean(list.with.overflow_y_scrollbar)], [[240], true]);
+  host.agentList.length = 3;
+  host.tree = { id: "sidebar", size: { px: 44 } };
+  list = byId(render(), "ag-list");
+  assert.deepEqual([list.kids.map((row) => row.with.h[0]), list.with.h], [[26, 26, 26], [78]]);
 });
 
 test("UI: every render publishes the list's order with setAgentOrder, folded too: most urgent first, pinned ones before", async () => {

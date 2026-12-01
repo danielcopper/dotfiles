@@ -306,6 +306,7 @@ const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
 const AGENTS_OPEN = "agents-open";
 const AGENTS_MAX = 240;
+const ROW_H = 30, SUB_H = 26, RAIL_H = 26;
 const JUMP = "jump_oldest_waiting";
 
 function duration(ms) {
@@ -458,7 +459,7 @@ class Agents {
       .pl(39)
       .pr(8)
       .rounded(8)
-      .h(26)
+      .h(SUB_H)
       .flex_none()
       .gap(0)
       .items_center()
@@ -523,9 +524,9 @@ class Agents {
 
     const withKids = (a, i) => {
       const subs = collapsed ? [] : this.tree(all, a.address);
-      const r = row(a, i, subs);
+      const r = [row(a, i, subs), collapsed ? RAIL_H : ROW_H];
       if (this.folded.has(a.address)) return [r];
-      return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];
+      return [r, ...subs.map((s) => [this.subRow(t, s, shown, byPriority), SUB_H])];
     };
 
     // The fold chevron; folded, the count too, colored by the most urgent one.
@@ -581,7 +582,7 @@ class Agents {
       if (collapsed) {
         return h_flex()
           .id(`ag-${a.address}`)
-          .h(26)
+          .h(RAIL_H)
           .mx(6)
           .px(2)
           .rounded(6)
@@ -621,7 +622,7 @@ class Agents {
       return h_flex()
         .id(`ag-${a.address}`)
         .px(8)
-        .h(30)
+        .h(ROW_H)
         .flex_none()
         .rounded(8)
         .items_center()
@@ -669,7 +670,7 @@ class Agents {
         .id(g.id)
         .px(8)
         .pt(8)
-        .h(30)
+        .h(ROW_H)
         .flex_none()
         .gap(6)
         .items_center()
@@ -690,13 +691,15 @@ class Agents {
     };
     const rows = collapsed
       ? list.flatMap(withKids)
-      : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
+      : groups.flatMap((g) => [[header(g), ROW_H], ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
 
     return this.section(t, collapsed, list, rows, counts);
   }
 
+  // A scroll area in a flex_none column gets no height from its rows: it is given theirs.
   section(t, collapsed, list, rows, counts) {
     const toggle = (_e, cx) => this.toggle(cx);
+    const listH = (pad) => Math.min(AGENTS_MAX, rows.reduce((sum, [, h]) => sum + h, pad));
     if (collapsed) {
       const top = ["blocked", "done", "working"].find((s) => counts[s] > 0) ?? null;
       return v_flex().flex_none().border_t(1).border_color(t.border).pt(4)
@@ -706,7 +709,7 @@ class Agents {
           .on_click(toggle)
           .when(!this.open, (el) => el.child(top ? this.status(t, { status: top }, true) : svg("mods/workspace-chrome/chevron-right.svg").size(11)))
           .when(this.open, (el) => el.child(svg("mods/workspace-chrome/chevron-down.svg").size(11))))
-        .when(this.open, (el) => el.child(v_flex().id("ag-list").flex_none().max_h(AGENTS_MAX).min_h(0).overflow_y_scrollbar().mode("always").children(rows)))
+        .when(this.open, (el) => el.child(v_flex().id("ag-list").flex_none().h(listH(0)).overflow_y_scrollbar().mode("always").children(rows.map(([el]) => el))))
         .child(h_flex().h(28).items_center().justify_center()
           .child(div().id("collapse").text_size(13).text_color(t.dim).hover((s) => s.text_color(t.foreground)).on_click(toggleSidebar).child("»")));
     }
@@ -732,7 +735,7 @@ class Agents {
           .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)))))
       .when(this.open && list.length === 0, (el) =>
         el.child(div().px(12).pb(10).text_size(12).text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")))
-      .when(this.open && list.length > 0, (el) => el.child(v_flex().id("ag-list").flex_none().max_h(AGENTS_MAX).min_h(0).px(8).pb(8).overflow_y_scrollbar().mode("always").children(rows)));
+      .when(this.open && list.length > 0, (el) => el.child(v_flex().id("ag-list").flex_none().h(listH(8)).px(8).pb(8).overflow_y_scrollbar().mode("always").children(rows.map(([el]) => el))));
   }
 }
 
