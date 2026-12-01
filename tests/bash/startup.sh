@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for the startup of an interactive shell on bash/.bashrc: the fastfetch
-# greeter, the TMUX variables a herdr terminal drops, and the gnome-keyring
+# greeter, the TMUX variables a herdr terminal unsets, and the gnome-keyring
 # daemon that host-wsl-arch/.bashrc.local starts or attaches to. Each case
 # starts an interactive bash on the repo's .bashrc, with the wsl-arch
 # .bashrc.local in place, in a clean environment whose XDG_RUNTIME_DIR is a
@@ -20,7 +20,7 @@
 #   f1  the first shell of a plain terminal window greets
 #   f2  a top-level shell in a herdr terminal (HC_TERMINAL_ID) does not
 #   f3  a nested shell (SHLVL already 1) does not
-#   f4  a herdr terminal drops the TMUX and TMUX_PANE it inherited; a tmux
+#   f4  a herdr terminal unsets a TMUX and TMUX_PANE handed on to it; a tmux
 #       pane keeps its own
 #   k1  with a live daemon the shell attaches to it, starts none, and exports
 #       GNOME_KEYRING_CONTROL to its directory
@@ -69,7 +69,7 @@
 set -uo pipefail
 umask 022
 
-CASES=(f1_plain_terminal f2_herdr_terminal f3_nested_shell f4_herdr_drops_tmux k1_live_daemon
+CASES=(f1_plain_terminal f2_herdr_terminal f3_nested_shell f4_herdr_unsets_tmux k1_live_daemon
   k2_no_daemon k3_keyring_inherited k4_herdr_terminal k5_nested_tmux_pane k6_parallel_start
   k7_later_shell k8_dead_socket k9_no_socket k10_daemon_fails k11_no_runtime_dir k12_stuck_lock
   k13_keyring_dir_0755
@@ -293,10 +293,10 @@ f3_nested_shell() {
   check "no greeter (got $GREETS)" eq "$GREETS" 0
 }
 
-f4_herdr_drops_tmux() {
+f4_herdr_unsets_tmux() {
   shell HC_TERMINAL_ID=t7 "TMUX=/tmp/tmux-1000/default,1,0" TMUX_PANE=%5
-  check "TMUX dropped (got $(get one tmux))" eq "$(get one tmux)" unset
-  check "TMUX_PANE dropped (got $(get one tmux_pane))" eq "$(get one tmux_pane)" unset
+  check "TMUX unset (got $(get one tmux))" eq "$(get one tmux)" unset
+  check "TMUX_PANE unset (got $(get one tmux_pane))" eq "$(get one tmux_pane)" unset
   shell "TMUX=/tmp/tmux-1000/default,1,0" TMUX_PANE=%5
   check "a tmux pane keeps TMUX (got $(get one tmux))" eq "$(get one tmux)" "/tmp/tmux-1000/default,1,0"
   check "a tmux pane keeps TMUX_PANE (got $(get one tmux_pane))" eq "$(get one tmux_pane)" %5

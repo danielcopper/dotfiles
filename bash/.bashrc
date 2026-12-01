@@ -10,10 +10,11 @@
 # If not running interactively, don't do anything
 [[ $- != *i* ]] && return
 
-# A herdr terminal (HC_TERMINAL_ID) is not a tmux pane, but herdr-core passes on
-# the environment it was started with. Started from a tmux pane, it hands TMUX
-# and TMUX_PANE to every terminal, and the agent sidebar's Claude Code hook then
-# reports every herdr session as that foreign pane.
+# A herdr terminal (HC_TERMINAL_ID) is not a tmux pane. Since herdr-core 0.1.23
+# its terminals start from the login environment, but `hc server restart
+# --fresh` run in a tmux pane, or an older core started there, hands TMUX and
+# TMUX_PANE on, and the agent sidebar's Claude Code hook then reports every
+# herdr session as that foreign pane.
 if [ -n "${HC_TERMINAL_ID:-}" ]; then
   unset TMUX TMUX_PANE
 fi
