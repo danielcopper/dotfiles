@@ -1,10 +1,10 @@
 ---
 name: wayfinder
-description: Plan an effort too big for one session as a private map of open questions in ~/Memory/<repo>/, and resolve them one per session until the way to the destination is clear.
+description: Plan an effort too big for one session as a private map of open questions in ~/Memory/<repo>/, and resolve them one per call until the way to the destination is clear.
 disable-model-invocation: true
 ---
 
-A loose idea has arrived, too big for one agent session, and wrapped in fog: the way from here to the **destination** isn't visible yet. Wayfinding is about finding that way, not charging at the destination. This skill charts the way as a **map** (one private Markdown file), then works its **questions** (each one resolved by a decision, not a slice of a build) one per session until the route is clear.
+A loose idea has arrived, too big for one agent session, and wrapped in fog: the way from here to the **destination** isn't visible yet. Wayfinding is about finding that way, not charging at the destination. This skill charts the way as a **map** (one private Markdown file), then works its **questions** (each one resolved by a decision, not a slice of a build) one per call until the route is clear.
 
 The destination varies per effort, and naming it is the first act of charting: it shapes every question. It might be a spec to hand off, a decision to lock before planning starts, or a change made in place like a data-structure migration.
 
@@ -96,7 +96,7 @@ When a question turns out to sit past the destination (mis-scoped while charting
 
 ## Invocation
 
-Two modes. Either way, **resolve one question per session**, research questions excepted.
+Two modes. Either way, **resolve one question per call**, research questions excepted.
 
 ### Chart the map
 

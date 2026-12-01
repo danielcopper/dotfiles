@@ -18,7 +18,7 @@ Match the current situation against this index and recommend the right skill(s).
 
 - `/grill-me` — stress-test a plan by relentless interview, one question at a time
 - `/grill-with-docs` — the same, challenged against the glossary and ADRs, updating them where the repo's own-or-foreign verdict puts them as decisions crystallise
-- `/wayfinder [map]` — plan an effort larger than one session whose route is unclear: a private map of open questions, one resolved per session; never code
+- `/wayfinder [map]` — plan an effort larger than one session whose route is unclear: a private map of open questions, one resolved per call; never code
 - `/prototype` — throwaway code that answers a design question: a logic walkthrough or several UI variants to try; model-invoked
 - `/to-prd` — turn the current conversation (or a cleared wayfinder map) into a PRD on the project board
 - `/to-issues` — break a plan/PRD into tracer-bullet issues on the board
