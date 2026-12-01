@@ -16,7 +16,15 @@ _HOOKS = Path(__file__).parent
 sys.path.insert(0, str(_HOOKS / "utils"))
 from repo import main_repo_root
 
-GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+GIT = [
+    "git",
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "user.name=t",
+    "-c",
+    "user.email=t@example.invalid",
+]
 
 
 def git(cwd, *args):
@@ -27,7 +35,11 @@ class MainRepoRoot(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.base = Path(self.tmp.name).resolve()
-        env = {"HOME": str(self.base / "home"), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CEILING_DIRECTORIES": str(self.base)}
+        env = {
+            "HOME": str(self.base / "home"),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CEILING_DIRECTORIES": str(self.base),
+        }
         self.env = patch.dict(os.environ, env)
         _ = self.env.start()
         self.repo = self.base / "proj"

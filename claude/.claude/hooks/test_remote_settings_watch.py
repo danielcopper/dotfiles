@@ -36,7 +36,9 @@ class TokenShapedValues(unittest.TestCase):
         self.assert_redacted(diff({"env": {}}, {"env": {"FOO": OPENAI_SHAPED}}), OPENAI_SHAPED)
 
     def test_token_under_a_plain_key_is_redacted_when_changed(self):
-        self.assert_redacted(diff({"env": {"FOO": "a"}}, {"env": {"FOO": GITHUB_SHAPED}}), GITHUB_SHAPED)
+        self.assert_redacted(
+            diff({"env": {"FOO": "a"}}, {"env": {"FOO": GITHUB_SHAPED}}), GITHUB_SHAPED
+        )
 
     def test_token_under_a_plain_key_is_redacted_when_removed(self):
         self.assert_redacted(diff({"env": {"FOO": SLACK_SHAPED}}, {"env": {}}), SLACK_SHAPED)
@@ -89,11 +91,16 @@ class SecretKeys(unittest.TestCase):
         self.assert_hidden(text, "org-alpha", "org-beta")
 
     def test_a_secret_named_dict_hides_values_further_down(self):
-        text = diff({"secretStuff": {"inner": {"pin": "pin-one"}}}, {"secretStuff": {"inner": {"pin": "pin-two"}}})
+        text = diff(
+            {"secretStuff": {"inner": {"pin": "pin-one"}}},
+            {"secretStuff": {"inner": {"pin": "pin-two"}}},
+        )
         self.assert_hidden(text, "pin-one", "pin-two")
 
     def test_a_plain_dict_changed_in_place_shows_its_values(self):
-        self.assertIn('"org-beta"', diff({"env": {"ORG": "org-alpha"}}, {"env": {"ORG": "org-beta"}}))
+        self.assertIn(
+            '"org-beta"', diff({"env": {"ORG": "org-alpha"}}, {"env": {"ORG": "org-beta"}})
+        )
 
     def test_a_token_beside_a_plain_value_hides_only_itself(self):
         prev = {"env": {"FOO": OPENAI_SHAPED, "ORG": "org-alpha"}}
