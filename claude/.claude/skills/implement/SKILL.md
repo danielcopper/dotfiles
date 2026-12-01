@@ -20,19 +20,20 @@ whether this is a convention repo, and the issue's handoff, if any, read.
 
 ## 2. Understand the issue
 
-`gh issue view <N> --comments`, plus its parent epic. *(convention)* Read its `## To decide`, `## Decisions` and
-`## Done when`, and the epic's `## Decisions` when it says "See epic #N". Read the area's docs, ADRs and glossary, and
-explore the code far enough to know the blast radius.
+`gh issue view <N> --comments`, plus its parent epic and its edges as `repo-config.md`, "Blocking edges", says.
+*(convention)* Read its `## To decide`, `## Decisions` and `## Done when`, and the epic's `## Decisions` when it says
+"See epic #N". Read the area's docs, ADRs and glossary, and explore the code far enough to know the blast radius.
 
-*Done when:* you can state the change, its done criteria and every area it touches.
+*Done when:* you can state the change, its done criteria, every area it touches and its open blockers.
 
 ## 3. Align
 
-State approach, scope and what stays untouched; ask open questions up to three at a time, as `CLAUDE.md` says; start
-on the user's go. Two cases go straight on, that statement still opening the first message so the user can stop it
-there: `--go` (or a standing grant) with no open question, and an issue the user typed `/implement` for that is fully
-specified — `## Decisions` recorded, no open `## To decide` item (what counts as open: `repo-config.md`, "Questions
-and decisions in an issue"), `## Done when` present, each heading at level 2 or 3. Open questions always stop.
+State approach, scope and what stays untouched; ask open questions up to three at a time, as `CLAUDE.md` says; start on
+the user's go. Two cases go straight on, that statement still opening the first message so the user can stop it there:
+`--go` (or a standing grant) with no open question, and an issue the user typed `/implement` for that is fully specified
+— `## Decisions` recorded, no open `## To decide` item (what counts as open: `repo-config.md`, "Questions and decisions
+in an issue"), `## Done when` present, each heading at level 2 or 3. Open questions always stop, and so does an open
+blocker (step 2), named in that statement.
 
 This is where the questions are asked, every one the issue, the code and the approach raise. After this step the run
 asks the user only when the work cannot go on without the answer; every other question goes on the user's list
