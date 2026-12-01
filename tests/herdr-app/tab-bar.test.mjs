@@ -617,7 +617,7 @@ const BAR_LINES = [
   ["+", "        .on_mouse_down(\"left\", (e, cx) => { cx.stop_propagation(); press(this, { tab: i }, e, cx); if (e.click_count === 2) run(\"tab.rename\", { id: c.id }); })"],
   ["+", "        .on_mouse_up(\"left\", (e, cx) => {"],
   ["+", "          const from = released(this, cx);"],
-  ["+", "          if (from?.button || from?.more) return;"],
+  ["+", "          if (from && from.tab === undefined) return;"],
   ["+", "          if (from?.tab !== undefined && from.tab !== i && dragged(from, e)) run(\"tab.move\", { id: shown[from.tab].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });"],
   ["+", "        .map(el => tabTarget(this, el, t, c.id, i))"],
   ["-", "        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down(\"left\", stop).on_click((_e, cx) => { cx.stop_propagation(); run(\"tab.close\", { id: c.id }); }).child(svg(\"mods/pane/close.svg\").size(12))));"],
@@ -774,26 +774,43 @@ const clickOf = (el) => el.calls.find((c) => c[0] === "on_click")?.[1];
 const shows = (el) => el.kids.map((k) => (typeof k === "string" ? k : k.with.path?.[0] ?? k.kids[0]));
 const savedSettings = (host) => JSON.parse(host.files[SETTINGS_FILE]);
 
-// A left press on `from` and, `ms` later and `dx` px further right, its
-// release on `to` at `x` of its 100 px width; the release then reaches the
-// bar, as herdr passes it up.
-async function gesture(render, from, to, { ms = 0, dx = 0, x = 10 } = {}) {
+// A left press frozen in time: `at(ms)` moves the clock, `over(id, …)` the
+// pointer over the element of that id, `dx` px from the press and at `x` of
+// its 100 px width, with the left button still held unless `held` is false.
+// `release` answers how often the release itself asked for a redraw.
+async function heldDrag(render, from, body) {
   let now = 1_000_000;
   const realNow = Date.now;
   Date.now = () => now;
   try {
-    const cx = fakeCx();
-    handlerOf(byId(render(), from), "on_mouse_down")({ button: "left", click_count: 1, position: { x: 100, y: 10 } }, cx);
-    now += ms;
-    const bar = render();
-    const up = { button: "left", click_count: 1, position: { x: 100 + dx, y: 10 }, local_position: { x, y: 5 }, bounds: { x: 0, y: 0, width: 100, height: 26 } };
-    handlerOf(byId(bar, to), "on_mouse_up")(up, cx);
-    handlerOf(bar, "on_mouse_up")(up, cx);
+    handlerOf(byId(render(), from), "on_mouse_down")({ button: "left", click_count: 1, position: { x: 100, y: 10 } }, fakeCx());
+    const over = (id, { dx = 40, x = 10, held = true } = {}) => {
+      const move = byId(render(), id).calls.find((c) => c[0] === "on_mouse_move")?.[1];
+      assert.ok(move, `${id} follows the pointer`);
+      move({ position: { x: 100 + dx, y: 10 }, local_position: { x, y: 5 }, bounds: { x: 0, y: 0, width: 100, height: 26 }, pressed_button: held ? "left" : undefined }, fakeCx());
+    };
+    const leave = (id) => byId(render(), id).calls.find((c) => c[0] === "on_hover")[1](false, fakeCx());
+    const release = (id, { dx = 40, x = 10 } = {}) => {
+      const bar = render();
+      const up = { button: "left", click_count: 1, position: { x: 100 + dx, y: 10 }, local_position: { x, y: 5 }, bounds: { x: 0, y: 0, width: 100, height: 26 } };
+      const cx = fakeCx();
+      handlerOf(byId(bar, id), "on_mouse_up")(up, cx);
+      handlerOf(bar, "on_mouse_up")(up, cx);
+      return cx.notified;
+    };
+    await body({ at: (ms) => (now = 1_000_000 + ms), over, leave, release });
   } finally {
     Date.now = realNow;
   }
   await settle();
 }
+
+// A left press on `from` and, `ms` later and `dx` px further right, its
+// release on `to` at `x` of its 100 px width.
+const gesture = (render, from, to, { ms = 0, dx = 0, x = 10 } = {}) => heldDrag(render, from, async ({ at, release }) => {
+  at(ms);
+  release(to, { dx, x });
+});
 
 test("UI: the tab bar shows Files, Changes and Board, then a button per mod whose mod.json declares one, by order and label, then ⋮; a declaration it cannot use is said in a warning and gets no button", async () => {
   const host = withMods(buttonsHost(), {
@@ -1212,37 +1229,6 @@ test("the scripts that list the mods and look for the icons do so under a real s
   assert.deepEqual(outputs[1], `${home}/mods/tab-bar/board.svg\n`);
   assert.deepEqual(["button-files", "button-changes", "board-open"].map((id) => shows(byId(render(), id))[0]), ["mods/tab-bar/board.svg", "mods/changes/changes.svg", "mods/tab-bar/board.svg"]);
 });
-
-// A left press frozen in time: `at(ms)` moves the clock, `over(id, …)` the
-// pointer over the element of that id, `dx` px from the press and at `x` of
-// its 100 px width, with the left button still held unless `held` is false.
-// `release` answers how often the release itself asked for a redraw.
-async function heldDrag(render, from, body) {
-  let now = 1_000_000;
-  const realNow = Date.now;
-  Date.now = () => now;
-  try {
-    handlerOf(byId(render(), from), "on_mouse_down")({ button: "left", click_count: 1, position: { x: 100, y: 10 } }, fakeCx());
-    const over = (id, { dx = 40, x = 10, held = true } = {}) => {
-      const move = byId(render(), id).calls.find((c) => c[0] === "on_mouse_move")?.[1];
-      assert.ok(move, `${id} follows the pointer`);
-      move({ position: { x: 100 + dx, y: 10 }, local_position: { x, y: 5 }, bounds: { x: 0, y: 0, width: 100, height: 26 }, pressed_button: held ? "left" : undefined }, fakeCx());
-    };
-    const leave = (id) => byId(render(), id).calls.find((c) => c[0] === "on_hover")[1](false, fakeCx());
-    const release = (id, { dx = 40, x = 10 } = {}) => {
-      const bar = render();
-      const up = { button: "left", click_count: 1, position: { x: 100 + dx, y: 10 }, local_position: { x, y: 5 }, bounds: { x: 0, y: 0, width: 100, height: 26 } };
-      const cx = fakeCx();
-      handlerOf(byId(bar, id), "on_mouse_up")(up, cx);
-      handlerOf(bar, "on_mouse_up")(up, cx);
-      return cx.notified;
-    };
-    await body({ at: (ms) => (now = 1_000_000 + ms), over, leave, release });
-  } finally {
-    Date.now = realNow;
-  }
-  await settle();
-}
 
 // Where the bar draws the drop line: the id of the element that holds it,
 // the side and how far out.

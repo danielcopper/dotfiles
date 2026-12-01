@@ -165,18 +165,17 @@ function builtInButtons() {
   ];
 }
 
+const isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+const isText = (v) => typeof v === "string" && Boolean(v.trim());
 const outside = (value) => value.startsWith("/") || value.split("/").includes("..");
 
 // svg() and image() take a path under the app's folder.
 function iconPath(value, mod = null) {
-  if (typeof value !== "string" || !value.trim() || outside(value)) return null;
+  if (!isText(value) || outside(value)) return null;
   if (mod) return `mods/${mod}/${value}`;
   if (value.includes("/")) return value;
   return `icons/${value.replace(/\.svg$/i, "")}.svg`;
 }
-
-const isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
-const isText = (v) => typeof v === "string" && Boolean(v.trim());
 
 function declaredButton(mod, json) {
   const b = json?.button;
@@ -190,18 +189,22 @@ function declaredButton(mod, json) {
   let action;
   if (a === "panel") action = { panelMod: mod };
   else if (a === "open") action = { open: mod };
-  else if (isObject(a) && typeof a.command === "string" && a.command && (a.args === undefined || isObject(a.args))) action = { command: a.command, args: a.args ?? {} };
+  else if (isObject(a) && isText(a.command) && (a.args === undefined || isObject(a.args))) action = { command: a.command, args: a.args ?? {} };
   else return bad('"action" is neither "panel" nor "open" nor { "command", "args" }');
   return { button: { id: mod, label: b.label, icon: iconPath(b.icon, mod), action, order: b.order ?? 100 } };
+}
+
+async function sh(script, args) {
+  const r = await exec("sh", ["-c", script, "tab-bar", ...args]);
+  if (r.code !== 0) throw new Error(r.stderr.trim() || `sh exited ${r.code}`);
+  return r.stdout;
 }
 
 async function scanMods() {
   const dir = `${appHome()}/mods`;
   let names;
   try {
-    const r = await exec("sh", ["-c", LIST_MODS, "tab-bar", dir]);
-    if (r.code !== 0) throw new Error(r.stderr.trim() || `sh exited ${r.code}`);
-    names = r.stdout.split("\n").filter(Boolean);
+    names = (await sh(LIST_MODS, [dir])).split("\n").filter(Boolean);
   } catch (e) {
     return { buttons: [], problems: [], failed: `Cannot list ${dir}: ${message(e)}` };
   }
@@ -268,7 +271,7 @@ function arranged(buttons, value) {
 // their order, unless the mods could not be listed: then they keep their
 // place. moved() follows better-tabs' placeToolbarAction (munza/herdr-mods,
 // Apache-2.0).
-function moved(buttons, id, target, after, keepUnknown = false) {
+function moved(buttons, id, target, { after = false, keepUnknown = false } = {}) {
   return (value) => {
     const ids = arranged(buttons, value).map((b) => b.id);
     const unknown = (value.order ?? []).filter((x) => !ids.includes(x));
@@ -324,9 +327,7 @@ async function checkIcons(view, paths, cx) {
   const home = appHome();
   let there;
   try {
-    const r = await exec("sh", ["-c", FILES_THERE, "tab-bar", ...fresh.map((p) => `${home}/${p}`)]);
-    if (r.code !== 0) throw new Error(r.stderr.trim() || `sh exited ${r.code}`);
-    there = new Set(r.stdout.split("\n"));
+    there = new Set((await sh(FILES_THERE, fresh.map((p) => `${home}/${p}`))).split("\n"));
   } catch (e) {
     notify({ title: "Tab bar: cannot look for the buttons' icons", body: `${message(e)}. The buttons show their default icons.`, level: "warning" });
     return;
@@ -495,7 +496,7 @@ function release(view, target, e, cx, all, mouse = "left") {
     if (from.button === target && b) act(b);
     return true;
   }
-  const change = target === MORE ? hiddenToo(from.button) : target !== from.button ? moved(view.buttons, from.button, target, afterHalf(e), view.scanFailed) : null;
+  const change = target === MORE ? hiddenToo(from.button) : target !== from.button ? moved(view.buttons, from.button, target, { after: afterHalf(e), keepUnknown: view.scanFailed }) : null;
   if (change) cx.spawn((cx) => saveSettings(view, change, cx));
   return true;
 }
@@ -590,7 +591,7 @@ function renderMenu(view) {
         .on_click((_e, cx) => {
           cx.stop_propagation();
           cx.spawn(async (cx) => {
-            await saveSettings(view, moved(view.buttons, b.id, null, false, view.scanFailed), cx);
+            await saveSettings(view, moved(view.buttons, b.id, null, { keepUnknown: view.scanFailed }), cx);
             close();
           });
         })
@@ -718,7 +719,7 @@ export default class Tabs extends View {
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); press(this, { tab: i }, e, cx); if (e.click_count === 2) run("tab.rename", { id: c.id }); })
         .on_mouse_up("left", (e, cx) => {
           const from = released(this, cx);
-          if (from?.button || from?.more) return;
+          if (from && from.tab === undefined) return;
           if (from?.tab !== undefined && from.tab !== i && dragged(from, e)) run("tab.move", { id: shown[from.tab].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
           else run("tab.select", { id: c.id });
         })
