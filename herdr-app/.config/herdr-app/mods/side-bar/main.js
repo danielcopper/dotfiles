@@ -192,7 +192,7 @@ function relPlace(w, cwd, at) {
   return h && cwd.startsWith(`${h}/`) ? `~/${cwd.slice(h.length + 1)}` : cwd;
 }
 
-const paneIcon = (t, p, size) => icon(p.program, size, t.foreground) ?? svg("mods/workspace-chrome/square.svg").size(size).flex_none().text_color(t.muted);
+const paneIcon = (t, p) => icon(p.program, LOGO, t.foreground) ?? svg("mods/workspace-chrome/square.svg").size(LOGO).flex_none().text_color(t.muted);
 
 function treeLine(t, line) {
   return div().self_start().mt(-4).w(9).h(17).mr(4).flex_none().border_l(1.5).border_color(t.input)
@@ -208,7 +208,7 @@ function paneRow(view, t, w, p, { label, pad, line, at }) {
     .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
     .on_click(() => run("pane.focus", { pane: p.pane }))
     .when(Boolean(line), (el) => el.child(treeLine(t, line)))
-    .child(agentCell(view, p.terminal, p.program, p.status, t, on ? t.raised : t.chrome, paneIcon(t, p, 14))?.mr(9) ?? div().mr(8).flex_none().child(paneIcon(t, p, 14)))
+    .child(programCell(view, p.terminal, p.program, p.status, t, on ? t.raised : t.chrome, paneIcon(t, p)).mr(9))
     .child(div().flex_initial().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(label))
     .child(where
       ? div().flex_1().min_w(0).ml(6).truncate().text_size(11).text_color(t.dim).when(typeof mono === "string", (el) => el.font_family(mono)).child(where)
@@ -454,7 +454,7 @@ class Agents {
   subRow(t, s, shown, compact) {
     const k = s.t;
     const st = kidStatus(k, this.listed);
-    const pic = icon(k.program, 14, t.foreground);
+    const pic = icon(k.program, LOGO, t.foreground);
     const on = k.address === shown;
     return h_flex()
       .id(`sub-${k.address}`)
@@ -472,10 +472,7 @@ class Agents {
       .children(s.lines.map(l => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
         .when(Boolean(l), el => el.border_l(1.5).border_color(t.input))
         .when(l === "└" || l === "├", el => el.border_b(1.5).rounded_bl(6))))
-      .map((el) => {
-        const cell = agentCell(this.side, k.address, k.program, st, t, on ? t.raised : t.chrome, pic);
-        return cell ? el.child(cell.mr(9)) : el.when(Boolean(pic), el => el.child(div().mr(8).child(pic)));
-      })
+      .child(programCell(this.side, k.address, k.program, st, t, on ? t.raised : t.chrome, pic).mr(9))
       .child(div().flex_1().truncate().text_color(on ? t.foreground : t.muted).child(k.name || k.template || k.program?.name || k.address))
       .child(this.status(t, { status: st }, compact));
   }
@@ -577,7 +574,7 @@ class Agents {
     }
 
     const row = (a, i, subs = []) => {
-      const pic = icon(a.program, 16, t.foreground);
+      const pic = icon(a.program, LOGO, t.foreground);
       const more = detail.get(a.address);
       // An agent on another machine (`vps/t7`) says which.
       const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
@@ -638,12 +635,12 @@ class Agents {
           cx.notify();
         })
         .on_click(() => run("pane.focus", { pane: a.pane }))
-        .when(Boolean(pic), el => el.child(h_flex().id(`agent-fold-${a.address}`).w(22).h(20).flex_none().items_center().justify_center()
+        .child(programCell(this.side, a.address, a.program, a.status, t, a.focused ? t.selected : t.chrome, pic).id(`agent-fold-${a.address}`)
           .when(subs.length > 0, el => el.on_click((_e, cx) => {
             cx.stop_propagation();
             this.folded.has(a.address) ? this.folded.delete(a.address) : this.folded.add(a.address);
             cx.notify();
-          })).child(figureCell(this.side, a.address, a.program, a.status, t, a.focused ? t.selected : t.chrome) ?? pic)))
+          })))
         .child(h_flex().flex_1().min_w(0).gap(5).items_center()
           .child(div().min_w(0).max_w(full && more ? 120 : 200).truncate().text_color(idle ? t.muted : t.foreground).child(name))
           .when(full && Boolean(more), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`\u00b7 ${more}`))))
@@ -938,6 +935,7 @@ function pruneFigures(view, working) {
   for (const address of view.figures.keys()) if (!working.has(address)) view.figures.delete(address);
 }
 
+const LOGO = 20;
 const logoCell = () => h_flex().w(22).h(20).flex_none().items_center().justify_center();
 
 function figureCell(view, address, program, status, t, rowBg) {
@@ -945,8 +943,7 @@ function figureCell(view, address, program, status, t, rowBg) {
   return logoCell().child(figure(figureFor(view, address, program.key, Date.now()), t, rowBg));
 }
 
-function agentCell(view, address, program, status, t, rowBg, logo) {
-  if (!FIGURES[program?.key] && !program?.agent) return null;
+function programCell(view, address, program, status, t, rowBg, logo) {
   return figureCell(view, address, program, status, t, rowBg) ?? logoCell().when(Boolean(logo), (el) => el.child(logo));
 }
 // ---- end figures ----

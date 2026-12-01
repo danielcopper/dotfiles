@@ -305,13 +305,12 @@ const AGENTS_LINES = [
   ["+", "    cx.notify();"],
   ["+", "  }"],
   ["+", ""],
+  ["-", "    const pic = icon(k.program, 14, t.foreground);"],
+  ["+", "    const pic = icon(k.program, LOGO, t.foreground);"],
   ["-", "      .h(26)"],
   ["+", "      .h(SUB_H)"],
   ["-", "      .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))"],
-  ["+", "      .map((el) => {"],
-  ["+", "        const cell = agentCell(this.side, k.address, k.program, st, t, on ? t.raised : t.chrome, pic);"],
-  ["+", "        return cell ? el.child(cell.mr(9)) : el.when(Boolean(pic), el => el.child(div().mr(8).child(pic)));"],
-  ["+", "      })"],
+  ["+", "      .child(programCell(this.side, k.address, k.program, st, t, on ? t.raised : t.chrome, pic).mr(9))"],
   ["-", "  // compact: a ! for blocked where a header already says \"Needs you\"."],
   ["+", "  // compact: a ! for blocked, in a 14 px cell or where a header already says \"Needs you\"."],
   ["+", "    pruneFigures(this.side, new Set([...list, ...all].filter((a) => kidStatus(a, this.listed) === \"working\").map((a) => a.address)));"],
@@ -324,14 +323,16 @@ const AGENTS_LINES = [
   ["+", "      return [r, ...subs.map((s) => [this.subRow(t, s, shown, byPriority), SUB_H])];"],
   ["-", "    const leads = leadPanes(panes());"],
   ["+", "    const leads = leadPanes(this.side.panesNow);"],
+  ["-", "      const pic = icon(a.program, 16, t.foreground);"],
+  ["+", "      const pic = icon(a.program, LOGO, t.foreground);"],
   ["-", "          .h(26)"],
   ["+", "          .h(RAIL_H)"],
   ["-", "        .h(30)"],
   ["+", "        .h(ROW_H)"],
   ["-", "        .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)"],
-  ["+", "        .when(Boolean(pic), el => el.child(h_flex().id(`agent-fold-${a.address}`).w(22).h(20).flex_none().items_center().justify_center()"],
+  ["+", "        .child(programCell(this.side, a.address, a.program, a.status, t, a.focused ? t.selected : t.chrome, pic).id(`agent-fold-${a.address}`)"],
   ["-", "          })).child(pic)))"],
-  ["+", "          })).child(figureCell(this.side, a.address, a.program, a.status, t, a.focused ? t.selected : t.chrome) ?? pic)))"],
+  ["+", "          })))"],
   ["-", "        .h(30)"],
   ["+", "        .h(ROW_H)"],
   ["-", "      : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);"],
@@ -987,7 +988,7 @@ test("UI: a figure keeps 9 px to the label in a tree pane row and a sub-agent ro
 
 // Where a row's label starts, in px from the row's left edge.
 function labelX(row) {
-  const at = row.kids.findIndex((k) => typeof k !== "string" && k.with.truncate);
+  const at = row.kids.findIndex((k) => typeof k !== "string" && all(k, (e) => e.with.truncate).length > 0);
   const width = (el) => el.with.w?.[0] ?? el.with.size?.[0] ?? el.kids.reduce((sum, k) => sum + outer(k), 0);
   const outer = (el) => (el.with.ml?.[0] ?? 0) + width(el) + (el.with.mr?.[0] ?? 0);
   return (row.with.pl?.[0] ?? row.with.px?.[0] ?? 0) + row.kids.slice(0, at).reduce((sum, k) => sum + outer(k), 0) + at * (row.with.gap?.[0] ?? 0);
@@ -1013,18 +1014,29 @@ test("UI: an agent's label in the tree stays put when it starts or stops working
   assert.deepEqual([cell.with.items_center, cell.with.justify_center, logoOf(byId(render(), "pane-p1"))], [[], [], "icon:icons/claude.svg"], "the logo centred in the cell");
 });
 
-test("UI: every agent's label in the tree starts after the 22 px cell and 9 px, one without figures too; where no agent is involved a row's label starts where herdr's agents mod starts a sub-agent's, after its 14 px icon and 8 px", async () => {
+test("UI: every program's logo, an agent's or not, sits in the figure's 22 x 20 cell at 20 px, centred, 9 px before its label, in the tree, the agents list and its sub-agent rows, so their labels line up", async () => {
   const GEMINI = prog("gemini", "Gemini", { agent: true, tint: false });
   const host = agentsHost();
   host.terminals = () => [{ address: "a1", state: "live" }, { address: "g1", parent: "a1", state: "live", status: "working", program: GEMINI }];
-  const herdrs = await sideBar({ Side: await sideModule(join(sideDir, "upstream/agents.js")), host });
-  const theirs = labelX(byId(herdrs.render(), "sub-g1"));
-  assert.equal(theirs, 39 + 13 + 14 + 8);
-  const mine = await sideBar({ host });
-  clickOf(byId(mine.render(), "agents-head"))({}, mine.cx);
-  const bar = mine.render();
-  assert.equal(labelX(byId(bar, "sub-g1")), 39 + 13 + 22 + 9, "a sub-agent without figures");
-  assert.equal(labelX(byId(bar, "pane-p2")), theirs, "a shell's pane row");
+  const { render, cx } = await sideBar({ host });
+  clickOf(byId(render(), "agents-head"))({}, cx);
+  const bar = render();
+  const rows = (ids) => ids.map((id) => labelX(byId(bar, id)));
+  assert.deepEqual(rows(["pane-p1", "pane-p2", "pane-p4", "pane-p5", "sub-g1"]), Array(5).fill(39 + 13 + 22 + 9), "on tree lines: Claude Code working, a shell, nvim, a shell, an agent without figures");
+  assert.deepEqual(rows(["pane-p3", "pane-p6"]), Array(2).fill(35 + 22 + 9), "a tab's only pane: nvim, Claude Code waiting");
+  assert.deepEqual(rows(["ag-a1", "ag-a6", "ag-a7"]), Array(3).fill(8 + 22 + 9), "the agents list");
+  const logo = (id) => {
+    const cell = byId(bar, id).kids.find((k) => typeof k !== "string" && k.with.w?.[0] === 22);
+    const pic = all(cell, (e) => e.kind === "svg" || e.kind === "image")[0];
+    return [cell.with.h[0], Boolean(cell.with.items_center && cell.with.justify_center), pic.with.path[0], pic.with.size ?? [pic.with.w[0], pic.with.h[0]]];
+  };
+  assert.deepEqual(["pane-p2", "pane-p3", "pane-p6", "sub-g1", "ag-a6"].map(logo), [
+    [20, true, "icons/shell.svg", [20]],
+    [20, true, "icons/nvim.svg", [20]],
+    [20, true, "icons/claude.svg", [20, 20]],
+    [20, true, "icons/gemini.svg", [20, 20]],
+    [20, true, "icons/claude.svg", [20, 20]],
+  ]);
 });
 
 test("UI: the figures: 21 across Claude Code, Codex, Pi and OpenCode, as GIFs that are in the mod's figures folder (one a theme where it needs one, picked by the theme's darkness), loop() or frames()", async () => {

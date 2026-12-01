@@ -430,13 +430,12 @@ by that run. Which files of the package git tracks is set in the root
 - **A working agent's row shows a moving figure in place of its logo.**
   Claude Code, Codex, Pi and OpenCode have 21 figures between them, drawn
   after the agents' own looks; any other agent, and an agent that does not
-  work, shows its logo. In the tree every agent's logo sits in the
-  figure's cell, so a row's name does not move when its agent starts or
-  stops working and agents' names line up; other programs keep herdr's
-  smaller icon. When an agent
-  starts working the side bar draws one of its figures at random, and while
-  it works it changes to another exactly an interval (20 s by default) after
-  it came, each figure on its own clock, never the same twice in a row;
+  work, shows its logo. In the tree and the agents list every program's
+  logo, an agent's or not, sits in the figure's cell at the figure's size,
+  so a row's name does not move when its agent starts or stops working
+  and all names line up. When an agent starts working the side bar draws
+  one of its figures at random, and while it works it changes to another
+  exactly an interval (20 s by default) after it came, each figure on its own clock, never the same twice in a row;
   while the window is not seen, none changes. They move natively: GIFs
   through `image()`, the others with `loop()` and `frames()`; only the
   change of figure renders. The GIFs in `mods/side-bar/figures/` come from
