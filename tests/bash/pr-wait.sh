@@ -5,13 +5,15 @@
 # pr-state, and worktree-done archives through the hidden task memory-archive.
 # Each case runs in a clean environment (env -i, TZ=UTC) whose HOME is a
 # directory of the test, on a scratch repository "repo" with one commit whose
-# origin is git@github.com:o/repo.git. Stand-ins for gh and az on PATH log
+# origin is $ROOT/github.com/o/repo.git: a local path, so that no git call can
+# reach the network, which pr-state still reads as GitHub's o/repo. Stand-ins
+# for gh and az on PATH log
 # their working directory and arguments to $ROOT/gh.log and $ROOT/az.log and
 # answer call n from line n of $ROOT/gh.states or $ROOT/az.states (the last
-# line once past the end): "<state> [<merge date>|-] [<head commit>]", FAIL,
-# which exits 1 with "HTTP 502: Bad Gateway" on stderr, or EMPTY, which gives
-# az's list no PR. The head commit defaults to the local branch asked about,
-# else a fixed one. gh prints its --jq expression evaluated on the PR's
+# line once past the end): "<state> [<merge date>|-] [<head commit>|-]",
+# FAIL, which exits 1 with "HTTP 502: Bad Gateway" on stderr, or EMPTY, which
+# gives az's list no PR. The head commit defaults to the local branch asked
+# about, else a fixed one; "-" leaves the PR without one. gh prints its --jq expression evaluated on the PR's
 # fields named in --json, as gh exports only those; az prints the PR as JSON,
 # as az does with -o json and without --query (--query, or an output format
 # other than json, exits 2): `pr show` the PR, `pr list` it between two older
@@ -36,7 +38,8 @@
 #       exit 1 with the line naming it, no gh or az call
 #   p10 a first check that ends in pr-state's error, each exit 1 with one
 #       line naming it: gh's unknown state, merged without a merge date, an
-#       unreadable merge date, az failing, az's unknown status
+#       unreadable merge date, merged without a head commit (gh and az), az
+#       failing, az's unknown status
 #   p11 bad arguments, each exit 1 with one line naming it and no gh call:
 #       --interval 0, --interval x, --timeout 1.5, --timeout without a value,
 #       an unknown option, two PRs
@@ -84,8 +87,9 @@
 #   d16 a local commit beside a PR head only on origin: fetched, then exit 1,
 #       one stderr line saying commits not in the PR would be lost,
 #       everything untouched
-#   d17 a PR head origin does not have: exit 1, one stderr line naming the
-#       failed fetch and git's cause, everything untouched
+#   d17 a PR head origin does not have, then an origin path with no
+#       repository: exit 1, one stderr line naming the failed fetch and git's
+#       first "fatal:" line, everything untouched
 #   d18 the branch with no worktree, behind a PR head in the repo: the
 #       behind line, the line saying no worktree was removed, the branch
 #       deleted, the files archived
@@ -134,17 +138,20 @@ line=$(sed -n "${n}p" "$ROOT/$tool.states")
 read -r state at head <<<"$line"
 [ "$state" != FAIL ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
 [ "${at:-}" != - ] || at=""
-if [ "$tool" = gh ]; then
-  asked=$3
-else
-  asked=$(printf '%s\n' "$@" | sed -n '/^--source-branch$/{n;p}')
+if [ "${head:-}" = - ]; then
+  head=""
+elif [ -z "${head:-}" ]; then
+  if [ "$tool" = gh ]; then
+    asked=$3
+  else
+    asked=$(printf '%s\n' "$@" | sed -n '/^--source-branch$/{n;p}')
+  fi
+  head=$(git rev-parse --verify -q "refs/heads/$asked") || head=1111111111111111111111111111111111111111
 fi
-[ -n "${head:-}" ] || head=$(git rev-parse --verify -q "refs/heads/$asked") ||
-  head=1111111111111111111111111111111111111111
 if [ "$tool" = gh ]; then
   fields=$(printf '%s\n' "$@" | sed -n '/^--json$/{n;p}')
   jq -n --arg s "$state" --arg at "$at" --arg h "$head" --arg f "$fields" \
-    '{state: $s, mergedAt: (if $at == "" then null else $at end), headRefOid: $h} |
+    '{state: $s, mergedAt: (if $at == "" then null else $at end)} + (if $h == "" then {} else {headRefOid: $h} end) |
       with_entries(select(.key as $k | $f | split(",") | index($k)))' |
     jq -r "$(printf '%s\n' "$@" | sed -n '/^--jq$/{n;p}')"
   exit
@@ -155,8 +162,8 @@ case " $* " in
 esac
 [ "$output" = json ] || { echo "az stand-in: only -o json without --query" >&2; exit 2; }
 pr=$(jq -n --arg s "$state" --arg at "$at" --arg h "$head" '{status: $s,
-  closedDate: (if $at == "" then null else $at end), creationDate: "2026-11-20T00:00:00Z",
-  lastMergeSourceCommit: {commitId: $h}}')
+  closedDate: (if $at == "" then null else $at end), creationDate: "2026-11-20T00:00:00Z"}
+  + (if $h == "" then {} else {lastMergeSourceCommit: {commitId: $h}} end)')
 case "$2 $3" in
   "pr show") echo "$pr" ;;
   "pr list")
@@ -528,7 +535,7 @@ p10_state_errors() {
   while IFS='|' read -r tool line expected; do
     rm -f "$ROOT/gh.log" "$ROOT/az.log"
     case $tool in
-      gh) git_clean -C "$ROOT/repo" remote set-url origin git@github.com:o/repo.git ;;
+      gh) git_clean -C "$ROOT/repo" remote set-url origin "$ROOT/github.com/o/repo.git" ;;
       az) git_clean -C "$ROOT/repo" remote set-url origin https://dev.azure.com/org/project/_git/repo ;;
     esac
     states "$tool" "$line"
@@ -539,6 +546,8 @@ p10_state_errors() {
 gh|WEIRD|PR 12: the state check failed: pr-state: gh pr view 12: unknown state: WEIRD
 gh|MERGED|PR 12: the state check failed: pr-state: PR 12 is merged, but without a merge date
 gh|MERGED soon|; pr-state: PR 12: unreadable merge date: soon
+gh|MERGED 2026-11-30T10:00:00Z -|PR 12: the state check failed: pr-state: PR 12 is merged, but without a head commit
+az|completed 2026-11-30T10:00:00Z -|PR 12: the state check failed: pr-state: PR 12 is merged, but without a head commit
 az|FAIL|PR 12: the state check failed: HTTP 502: Bad Gateway; pr-state: az repos pr show --id 12 failed
 az|weird|PR 12: the state check failed: pr-state: az: PR 12: unknown status: weird
 EOF
@@ -724,6 +733,9 @@ d17_fetch_failure_refused() {
   expect_untouched "worktree-done: could not fetch the PR's head 444444444444 from origin: " "$before"
   check "names git's cause (got: $(err))" grep -q "444444444444 from origin: .*4444444444444444444444444444444444444444.*; nothing removed$" \
     "$ROOT/stderr"
+  git_clean -C "$ROOT/repo" remote set-url origin "$ROOT/github.com/o/missing.git"
+  done_task "$ROOT/repo" feat/12-x
+  expect_untouched "worktree-done: could not fetch the PR's head 444444444444 from origin: fatal: '$ROOT/github.com/o/missing.git' does not appear to be a git repository; nothing removed" "$before"
 }
 
 d18_no_worktree_behind() {
@@ -800,7 +812,7 @@ for CASE in "${all[@]}"; do
   if ! in_cases "$CASE"; then
     fail "no such case"
   elif ! { mkdir -p "$ROOT/repo" && git_clean -C "$ROOT/repo" init -q -b main && commit_in "$ROOT/repo" init --allow-empty &&
-    git_clean -C "$ROOT/repo" remote add origin git@github.com:o/repo.git; }; then
+    git_clean -C "$ROOT/repo" remote add origin "$ROOT/github.com/o/repo.git"; }; then
     fail "could not create the scratch repository"
   else
     "$CASE"
