@@ -79,12 +79,12 @@ const READ = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=fa
 // ---- git: the same in status-bar/main.js and file-popup/main.js ----
 const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filter\\..*\\.(clean|smudge|process)$"];
 
-// `status` runs a filter's command; the repo's own config may name one, the
-// system's and the user's (git-lfs) are trusted.
+// Why git status must not run here: null, { why: "filter" } or { why: "config", said }.
 async function repoFilter(cwd, on) {
   const r = await exec("git", [...READ, ...FILTERS], { cwd, on });
-  if (r.code === 1) return false;
-  return r.code !== 0 || r.stdout.split("\n").filter(Boolean).some((line) => !["system", "global"].includes(line.split("\t")[0]));
+  if (r.code === 1) return null;
+  if (r.code !== 0) return { why: "config", said: r.stderr.trim().split("\n")[0] || `git config failed with ${r.code}` };
+  return r.stdout.split("\n").filter(Boolean).some((line) => !["system", "global"].includes(line.split("\t")[0])) ? { why: "filter" } : null;
 }
 // ---- end git ----
 
@@ -209,13 +209,15 @@ function lookAtGit(view, cx, key) {
   cx.spawn(async (cx) => {
     const [on, cwd] = JSON.parse(key);
     const was = view.gits.get(key);
-    let info = null;
+    let info = null, problem = null;
     try {
       info = await readGit(on, cwd);
+      if (info?.unread?.why === "config") problem = `cannot read the repo's config: ${info.unread.said}`;
     } catch (e) {
-      if (!view.gitSaid.has(key)) console.warn(`status-bar: git in ${cwd}${on ? ` on ${on}` : ""} failed: ${String(e?.message ?? e).split("\n")[0]}`);
-      view.gitSaid.add(key);
+      problem = `failed: ${String(e?.message ?? e).split("\n")[0]}`;
     }
+    if (problem && !view.gitSaid.has(key)) console.warn(`status-bar: git in ${cwd}${on ? ` on ${on}` : ""} ${problem}`);
+    if (problem) view.gitSaid.add(key);
     view.asking.delete(key);
     view.gits.set(key, { at: Date.now(), info });
     if (key === view.gitKey && JSON.stringify(info) !== JSON.stringify(was?.info ?? null)) cx.notify();
@@ -224,7 +226,7 @@ function lookAtGit(view, cx, key) {
 
 const git = (args, opts) => exec("git", [...READ, ...args], opts);
 
-const noChanges = () => ({ branch: true, upstream: false, ahead: 0, behind: 0, staged: 0, modified: 0, untracked: 0, state: null });
+const noChanges = () => ({ branch: true, upstream: false, ahead: 0, behind: 0, staged: 0, modified: 0, untracked: 0, unread: null, state: null });
 
 // Read as claude/.claude/statusline.sh reads it, so both name the same.
 async function readStatus(on, cwd) {
@@ -259,10 +261,12 @@ async function readBranch(on, cwd) {
 }
 
 async function readGit(on, cwd) {
-  const [filtered, dir] = await Promise.all([repoFilter(cwd, on), git(["rev-parse", "--absolute-git-dir"], { cwd, on })]);
+  const [kept, dir] = await Promise.all([repoFilter(cwd, on), git(["rev-parse", "--absolute-git-dir"], { cwd, on })]);
   if (dir.code !== 0) return null;
-  const g = await (filtered ? readBranch : readStatus)(on, cwd);
-  if (g) g.state = await gitState(dir.stdout.trim(), on);
+  const g = await (kept ? readBranch : readStatus)(on, cwd);
+  if (!g) return null;
+  g.unread = kept;
+  g.state = await gitState(dir.stdout.trim(), on);
   return g;
 }
 
@@ -292,12 +296,13 @@ function gitParts(view, t) {
   if (g.state) bits.push([g.state, t.blocked]);
   if (g.branch && !g.upstream) bits.push(["↑- ↓-", t.dim]);
   else if (g.branch && (g.ahead || g.behind)) bits.push([`↑${g.ahead}`, g.ahead ? t.done : null], [`↓${g.behind}`, g.behind ? t.working : null]);
+  if (g.unread) bits.push(["●?", t.dim, `counts not read: ${g.unread.why === "filter" ? "this repo's git config names a filter command" : "git cannot read this repo's config"}`]);
   if (g.staged) bits.push([`●${g.staged}`, t.done]);
   if (g.modified) bits.push([`▲${g.modified}`, t.working]);
   if (g.untracked) bits.push([`?${g.untracked}`, t.dim]);
   if (!bits.length) return [];
   return [monoText(h_flex().id("git").gap(6).items_center())
-    .children(bits.map(([text, color]) => div().when(Boolean(color), (el) => el.text_color(color)).child(text)))];
+    .children(bits.map(([text, color, tip]) => div().when(Boolean(tip), (el) => el.id("git-unread").tooltip(tip)).when(Boolean(color), (el) => el.text_color(color)).child(text)))];
 }
 
 function providerGlyph(t, key, size) {

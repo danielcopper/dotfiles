@@ -229,8 +229,8 @@ is for a tmux in the focused terminal, see below),
 `mods/file-popup/` (a popup with the files of the focused pane's repo or
 folder, or with the repo's changed files, that opens the picked one in nvim
 in a new pane on the right; its git runs with the status bar's overrides,
-and where the repo's own config names a filter command it lists no
-changes, below), `mods/tab-bar/` (the tab bar, a copy of
+and where the repo's own config names a filter command, or git cannot read
+that config, it lists no changes and says why, below), `mods/tab-bar/` (the tab bar, a copy of
 herdr's with a row of buttons after the tabs, the board's among them, see
 below), `mods/side-bar/` (the sidebar's spaces with their tabs and panes
 and the agents list below them, a copy of herdr's spaces mod, see below),
@@ -500,9 +500,12 @@ by that run. Which files of the package git tracks is set in the root
   not know `--no-lazy-fetch` and refuses every call; the bar then shows no
   git. A filter's `clean`, `smudge` or `process` command runs on
   `git status`; where the repo's own config (or a file it includes) names
-  one, the bar runs no status and shows only the branch and how far it is
-  from its upstream (`symbolic-ref`, `for-each-ref`, `rev-list`). Filters in
-  the system's config or yours, such as git-lfs, count as yours. A
+  one, the bar runs no status and shows no file counts but a dim `●?`,
+  whose tooltip says why, beside the git state and how far the branch is
+  from its upstream (`symbolic-ref`, `for-each-ref`, `rev-list`). A config
+  git cannot read counts as one that names a filter, and is said once on
+  the console. Filters in the system's config or yours, such as git-lfs,
+  count as yours. A
   submodule's own config may name one too, so the status does not look at
   the files in a submodule (`--ignore-submodules=dirty`): one on another
   commit still counts as modified, one with changes of its own does not.

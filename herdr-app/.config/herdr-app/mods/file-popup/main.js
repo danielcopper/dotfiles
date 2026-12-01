@@ -23,12 +23,12 @@ const READ = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=fa
 // ---- git: the same in status-bar/main.js and file-popup/main.js ----
 const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filter\\..*\\.(clean|smudge|process)$"];
 
-// `status` runs a filter's command; the repo's own config may name one, the
-// system's and the user's (git-lfs) are trusted.
+// Why git status must not run here: null, { why: "filter" } or { why: "config", said }.
 async function repoFilter(cwd, on) {
   const r = await exec("git", [...READ, ...FILTERS], { cwd, on });
-  if (r.code === 1) return false;
-  return r.code !== 0 || r.stdout.split("\n").filter(Boolean).some((line) => !["system", "global"].includes(line.split("\t")[0]));
+  if (r.code === 1) return null;
+  if (r.code !== 0) return { why: "config", said: r.stderr.trim().split("\n")[0] || `git config failed with ${r.code}` };
+  return r.stdout.split("\n").filter(Boolean).some((line) => !["system", "global"].includes(line.split("\t")[0])) ? { why: "filter" } : null;
 }
 // ---- end git ----
 
@@ -98,7 +98,9 @@ function kinds(xy) {
 async function listChanges(cwd, on, limit) {
   const root = await repoRoot(cwd, on);
   if (!root) return { root: null, repo: false, files: [], limited: false, note: null };
-  if (await repoFilter(root, on)) throw new Error("Not listed: this repo's git config names a filter command, which git status would run");
+  const kept = await repoFilter(root, on);
+  if (kept?.why === "filter") throw new Error("Not listed: this repo's git config names a filter command, which git status would run");
+  if (kept) throw new Error(`Not listed: git cannot read this repo's config: ${kept.said}`);
   const r = await exec("git", [...READ, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=dirty"], { cwd: root, on });
   if (r.code !== 0) throw new Error(firstLine(r.stderr) || `git status failed with ${r.code}`);
   const entries = r.stdout.split("\0").filter(Boolean);

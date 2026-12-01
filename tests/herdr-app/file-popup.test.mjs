@@ -90,14 +90,16 @@ test("changes: git config is asked in the repo's top folder before git status, e
 });
 
 test("changes: a repo whose own config names a filter command, or whose config git cannot read, runs no git status and says why", async () => {
-  for (const config of [
-    { code: 0, stdout: "local\tfilter.x.clean sh -c 'touch PWNED; cat'\n", stderr: "" },
-    { code: 0, stdout: "global\tfilter.lfs.clean git-lfs clean -- %f\nworktree\tfilter.x.smudge sh -c 'touch PWNED'\n", stderr: "" },
-    { code: 128, stdout: "", stderr: "fatal: bad config line 1" },
+  const FILTER = "Not listed: this repo's git config names a filter command, which git status would run";
+  for (const [config, said] of [
+    [{ code: 0, stdout: "local\tfilter.x.clean sh -c 'touch PWNED; cat'\n", stderr: "" }, FILTER],
+    [{ code: 0, stdout: "global\tfilter.lfs.clean git-lfs clean -- %f\nworktree\tfilter.x.smudge sh -c 'touch PWNED'\n", stderr: "" }, FILTER],
+    [{ code: 128, stdout: "", stderr: "fatal: bad config line 1\nmore" }, "Not listed: git cannot read this repo's config: fatal: bad config line 1"],
+    [{ code: 3, stdout: "", stderr: "" }, "Not listed: git cannot read this repo's config: git config failed with 3"],
   ]) {
     const { host, view } = await openPopup("changes", config);
     assert.deepEqual(asGit(host).map(([args]) => args[0]), ["rev-parse", "config"], config.stdout || config.stderr);
-    assert.equal(view.error, "Not listed: this repo's git config names a filter command, which git status would run");
+    assert.equal(view.error, said);
     assert.deepEqual(view.files, []);
   }
 });
