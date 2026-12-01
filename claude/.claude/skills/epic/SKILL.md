@@ -4,7 +4,7 @@ description: "Put an epic's sub-issues, or the open issues on a topic, in order 
 disable-model-invocation: true
 ---
 
-A guidance session above `/implement`: it orders a set of issues with the owner, keeps that order, and names the issue
+Guidance above `/implement`: each call orders a set of issues with the owner, keeps that order, and names the issue
 that is next. It never implements; the owner starts each `/implement <N>` himself.
 
 The **set** is the epic's sub-issues (`/epic <N>`) or the repo's open issues on a topic (`/epic <text>`). The **note**
@@ -75,7 +75,7 @@ board item follows as `repo-config.md`, "Board", says. Once the epic is closed, 
 found in step 1, where one exists (`<note>` its path, `<name>` its file name without `.md`):
 
 ```bash
-mise run memory-archive ~/Memory/<repo>/archive/<name> \
+~/.config/mise/tasks/memory-archive ~/Memory/<repo>/archive/<name> \
   "Historical — order kept by /epic for <#N or the topic>, closed <date>. Not current." <note>
 ```
 
