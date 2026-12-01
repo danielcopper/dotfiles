@@ -211,7 +211,7 @@ const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filte
 
 // ---- The copy of herdr's workspace-status mod ----
 
-const BLOCKS = ["compare", "usage", "bar"];
+const BLOCKS = ["compare", "usage", "git", "bar"];
 
 // What the status bar changes in herdr's workspace-status mod besides its
 // marked blocks: a port applies these to herdr's new main.js.
@@ -252,6 +252,12 @@ test("the side bar and the status bar hold the same usage block", () => {
   const block = markedCopy(join(barDir, "main.js"), "usage");
   assert.ok(block?.includes("export function readUsage(labels) {"), "the status bar has the usage block");
   assert.equal(markedCopy(join(modsDir, "side-bar/main.js"), "usage"), block);
+});
+
+test("the status bar and the file popup hold the same git block", () => {
+  const block = markedCopy(join(barDir, "main.js"), "git");
+  assert.ok(block?.includes("async function repoFilter(cwd, on) {"), "the status bar has the git block");
+  assert.equal(markedCopy(join(modsDir, "file-popup/main.js"), "git"), block);
 });
 
 test("the personal layout shows the status bar in the status block, in place of herdr's workspace-status", () => {

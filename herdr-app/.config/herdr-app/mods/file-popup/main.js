@@ -14,6 +14,21 @@ import { spaces, panes, focused, exec, run, notify, theme, props, closeOverlay, 
 
 // One file on purpose: README, "herdr app", says why a mod here is one main.js.
 
+// ---- git: the same in status-bar/main.js and file-popup/main.js ----
+// The folder may be a repo you do not trust: README, "herdr app", says what
+// these rule out.
+const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];
+const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filter\\..*\\.(clean|smudge|process)$"];
+
+// `status` runs a filter's command; the repo's own config may name one, the
+// system's and the user's (git-lfs) are trusted.
+async function repoFilter(cwd, on) {
+  const r = await exec("git", [...READ, ...FILTERS], { cwd, on });
+  if (r.code === 1) return false;
+  return r.code !== 0 || r.stdout.split("\n").filter(Boolean).some((line) => !["system", "global"].includes(line.split("\t")[0]));
+}
+// ---- end git ----
+
 // The two lists, both run on the space's machine (`on`, null: this
 // computer) as in the shipped files and changes mods, and cut after `limit`
 // files. Each returns { root, repo, files: [{ path, kinds }], limited, note }:
@@ -23,9 +38,6 @@ import { spaces, panes, focused, exec, run, notify, theme, props, closeOverlay, 
 // listing some files.
 
 const BYTES = 4 * 1024 * 1024;
-// Reads write nothing under .git (no index refresh or lock, no fsmonitor
-// cookie), as in the shipped changes mod.
-const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
 // Runs the command after the byte count and cuts its output there. sh has no
 // pipefail, so the command's own status comes back through fd 3; 141 is the
 // SIGPIPE head gives it when it cuts the output, which is no failure.
@@ -41,7 +53,7 @@ const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 // real failure, which throws with git's own message. Without git (env's 127)
 // it throws too, unless `noGit` says what to return instead.
 async function repoRoot(cwd, on, noGit) {
-  const r = await exec("env", ["LC_ALL=C", "git", "rev-parse", "--show-toplevel"], { cwd, on });
+  const r = await exec("env", ["LC_ALL=C", "git", ...READ, "rev-parse", "--show-toplevel"], { cwd, on });
   if (r.code === 0) return r.stdout.trim();
   if (r.code === 128 && r.stderr.includes("not a git repository")) return null;
   if (r.code === 127 && noGit !== undefined) return noGit;
@@ -83,6 +95,7 @@ function kinds(xy) {
 async function listChanges(cwd, on, limit) {
   const root = await repoRoot(cwd, on);
   if (!root) return { root: null, repo: false, files: [], limited: false, note: null };
+  if (await repoFilter(root, on)) throw new Error("Not listed: this repo's git config names a filter command, which git status would run");
   const r = await exec("git", [...READ, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"], { cwd: root, on });
   if (r.code !== 0) throw new Error(firstLine(r.stderr) || `git status failed with ${r.code}`);
   const entries = r.stdout.split("\0").filter(Boolean);

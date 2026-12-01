@@ -228,7 +228,9 @@ is for a tmux in the focused terminal, see below),
 `Tab`, never the board),
 `mods/file-popup/` (a popup with the files of the focused pane's repo or
 folder, or with the repo's changed files, that opens the picked one in nvim
-in a new pane on the right), `mods/tab-bar/` (the tab bar, a copy of
+in a new pane on the right; its git runs with the status bar's overrides,
+and where the repo's own config names a filter command it lists no
+changes, below), `mods/tab-bar/` (the tab bar, a copy of
 herdr's with a row of buttons after the tabs, the board's among them, see
 below), `mods/side-bar/` (the sidebar's spaces with their tabs and panes
 and the agents list below them, a copy of herdr's spaces mod, see below),
@@ -515,8 +517,10 @@ by that run. Which files of the package git tracks is set in the root
   `upstream/main.js` at every start; to port, do as for the tab bar, with
   `mise run herdr-status-bar-test`, whose test lists the lines in which
   `main.js` differs from `upstream/main.js` beside its marked blocks
-  (`compare`, `usage`, `bar`). The `usage` block, which reads the labels,
-  is the same in the side bar; the test checks that too. herdr's mods are
+  (`compare`, `usage`, `git`, `bar`). The `usage` block, which reads the
+  labels, is the same in the side bar, and the `git` block, git's overrides
+  and the filter check below, the same in `mods/file-popup/`; the test
+  checks both. herdr's mods are
   Apache-2.0; `LICENSE` in the copy's folder is herdr's.
 - **The status bar's settings are this machine's alone.** They live in
   `~/.config/herdr-app/status-bar/settings.json`, outside the dotfiles, and
@@ -595,10 +599,11 @@ by that run. Which files of the package git tracks is set in the root
 - **The leader binds Tab, shift-Tab and Esc itself.** herdr's own bindings
   would take Tab and shift-Tab first; the comment above `BOUND_KEYS` in
   `mods/leader/main.js` says how and why. `mise run herdr-leader-test`
-  (without mise, `node --test tests/herdr-app/leader.test.mjs` from the
-  repo) tests what the leader binds and what Tab, shift-Tab and Esc then
-  do, in the leader and on their way to tmux, and what focus-history
-  records for Tab. It needs node.
+  (without mise, `node --test tests/herdr-app/leader.test.mjs
+  tests/herdr-app/file-popup.test.mjs` from the repo) tests what the leader
+  binds and what Tab, shift-Tab and Esc then do, in the leader and on their
+  way to tmux, what focus-history records for Tab, and the git the file
+  popup runs. It needs node.
 - **The board is the lasso mod, from its own repo.** lasso lives in
   [herdr-lasso](https://github.com/danielcopper/herdr-lasso), whose README
   says what it shows and how it works. It is installed from a checkout by a

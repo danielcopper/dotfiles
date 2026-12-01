@@ -1,0 +1,109 @@
+// Tests for the git the file popup (mods/file-popup/) runs; README, "herdr
+// app", says what they cover and how to run them.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { dirname, join, resolve } from "node:path";
+import process from "node:process";
+import { setImmediate } from "node:timers";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { element, installHerdr } from "./herdr-stub.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const popupDir = resolve(here, "../../herdr-app/.config/herdr-app/mods/file-popup");
+const realHome = process.env.HOME;
+installHerdr("__popupHost");
+
+// mise run herdr-leader-test sets LEADER_TEST_PERMISSION; then node must run
+// under its permission model, and this test fails rather than skips.
+const underTask = Boolean(process.env.LEADER_TEST_PERMISSION);
+test("under mise run herdr-leader-test the file popup's reads stay in the repo and nothing is written", { skip: !underTask && !process.permission && "node runs without --permission" }, () => {
+  assert.ok(process.permission, "LEADER_TEST_PERMISSION is set but node runs without --permission");
+  assert.equal(process.permission.has("fs.read", join(realHome, ".bashrc")), false);
+  assert.equal(process.permission.has("fs.write", realHome), false);
+  assert.equal(process.permission.has("fs.read", join(popupDir, "main.js")), true);
+});
+
+const HARDENED = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];
+const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filter\\..*\\.(clean|smudge|process)$"];
+const ROOT = "/home/u/dotfiles";
+
+function fakeHost(mode, config) {
+  const host = {
+    execs: [],
+    spaces: () => [{ id: "s1", active: true, machine: null, folder: ROOT }],
+    panes: () => [{ pane: "p1", cwd: `${ROOT}/nvim` }],
+    focused: () => ({ space: "s1", pane: "p1", terminal: "t1", cwd: `${ROOT}/nvim` }),
+    props: () => ({ mode, overlay: "o1" }),
+    checking: () => false,
+    theme: () => ({}),
+    notify: () => {},
+    exec: async (cmd, args, opts) => {
+      host.execs.push([cmd, args, opts]);
+      const sub = cmd === "env" ? args[1 + 1 + HARDENED.length] : cmd === "sh" ? "ls-files" : args[HARDENED.length];
+      return {
+        "rev-parse": { code: 0, stdout: `${ROOT}\n`, stderr: "" },
+        config,
+        status: { code: 0, stdout: " M a.txt\0?? b.txt\0", stderr: "" },
+        "ls-files": { code: 0, stdout: "a.txt\0b.txt\0", stderr: "" },
+      }[sub];
+    },
+    "InputState.new": () => ({ on() {}, focus() {}, value: () => "" }),
+    div: () => element("div"),
+    h_flex: () => element("h_flex"),
+    v_flex: () => element("v_flex"),
+  };
+  return host;
+}
+
+async function openPopup(mode, config = { code: 1, stdout: "", stderr: "" }) {
+  const host = fakeHost(mode, config);
+  globalThis.__popupHost = host;
+  const mod = await import(pathToFileURL(join(popupDir, "main.js")).href);
+  const view = new mod.default();
+  const cx = { focus_handle: () => ({}), spawn: (fn) => Promise.resolve().then(() => fn(cx)), notify() {}, timer: { after() {} } };
+  view.init({}, cx);
+  for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
+  return { host, view };
+}
+
+// The git arguments after the overrides, which every call must carry.
+const gitArgs = (cmd, args) => {
+  const argv = cmd === "git" ? ["git", ...args] : args;
+  const at = argv.indexOf("git");
+  assert.ok(at >= 0, `${cmd} runs git: ${args.join(" ")}`);
+  assert.deepEqual(argv.slice(at + 1, at + 1 + HARDENED.length), HARDENED, "every git call: no fsmonitor, no untracked cache, no optional locks, no bare repo it was not pointed at");
+  return argv.slice(at + 1 + HARDENED.length);
+};
+const asGit = (host) => host.execs.map(([cmd, args, opts]) => [gitArgs(cmd, args), opts.cwd]);
+
+test("changes: git config is asked in the repo's top folder before git status, every git call with the overrides; the system's and the user's filters list the changes", async () => {
+  for (const config of [{ code: 1, stdout: "", stderr: "" }, { code: 0, stdout: "global\tfilter.lfs.clean git-lfs clean -- %f\nsystem\tfilter.lfs.process git-lfs filter-process\n", stderr: "" }]) {
+    const { host, view } = await openPopup("changes", config);
+    assert.deepEqual(asGit(host), [
+      [["rev-parse", "--show-toplevel"], `${ROOT}/nvim`],
+      [FILTERS, ROOT],
+      [["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"], ROOT],
+    ]);
+    assert.deepEqual([view.error, view.files.map((f) => f.path)], [null, ["a.txt", "b.txt"]], config.stdout);
+  }
+});
+
+test("changes: a repo whose own config names a filter command, or whose config git cannot read, runs no git status and says why", async () => {
+  for (const config of [
+    { code: 0, stdout: "local\tfilter.x.clean sh -c 'touch PWNED; cat'\n", stderr: "" },
+    { code: 0, stdout: "global\tfilter.lfs.clean git-lfs clean -- %f\nworktree\tfilter.x.smudge sh -c 'touch PWNED'\n", stderr: "" },
+    { code: 128, stdout: "", stderr: "fatal: bad config line 1" },
+  ]) {
+    const { host, view } = await openPopup("changes", config);
+    assert.deepEqual(asGit(host).map(([args]) => args[0]), ["rev-parse", "config"], config.stdout || config.stderr);
+    assert.equal(view.error, "Not listed: this repo's git config names a filter command, which git status would run");
+    assert.deepEqual(view.files, []);
+  }
+});
+
+test("files: rev-parse and ls-files run with the overrides, and no git config is asked", async () => {
+  const { host, view } = await openPopup("files");
+  assert.deepEqual(asGit(host).map(([args, cwd]) => [args.slice(0, 2), cwd]), [[["rev-parse", "--show-toplevel"], `${ROOT}/nvim`], [["ls-files", "-z"], ROOT]]);
+  assert.deepEqual(view.files.map((f) => f.path), ["a.txt", "b.txt"]);
+});

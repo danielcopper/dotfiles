@@ -69,6 +69,21 @@ export function usageByTerminal() {
 }
 // ---- end usage ----
 
+// ---- git: the same in status-bar/main.js and file-popup/main.js ----
+// The folder may be a repo you do not trust: README, "herdr app", says what
+// these rule out.
+const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];
+const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filter\\..*\\.(clean|smudge|process)$"];
+
+// `status` runs a filter's command; the repo's own config may name one, the
+// system's and the user's (git-lfs) are trusted.
+async function repoFilter(cwd, on) {
+  const r = await exec("git", [...READ, ...FILTERS], { cwd, on });
+  if (r.code === 1) return false;
+  return r.code !== 0 || r.stdout.split("\n").filter(Boolean).some((line) => !["system", "global"].includes(line.split("\t")[0]));
+}
+// ---- end git ----
+
 // ---- bar: status-bar/main.js alone ----
 // After herdr's machine and branch the focused pane's git state; after its
 // agents, where the focused pane's terminal has usage labels, its model,
@@ -198,19 +213,7 @@ function lookAtGit(view, cx, key) {
   });
 }
 
-// The focused folder may be a repo you do not trust: README, "herdr app",
-// says what these rule out.
-const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];
 const git = (args, opts) => exec("git", [...READ, ...args], opts);
-const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filter\\..*\\.(clean|smudge|process)$"];
-
-// `status` runs a filter's command; the repo's own config may name one, the
-// system's and the user's (git-lfs) are trusted.
-async function repoFilter(on, cwd) {
-  const r = await git(FILTERS, { cwd, on });
-  if (r.code === 1) return false;
-  return r.code !== 0 || r.stdout.split("\n").filter(Boolean).some((line) => !["system", "global"].includes(line.split("\t")[0]));
-}
 
 const noChanges = () => ({ branch: true, upstream: false, ahead: 0, behind: 0, staged: 0, modified: 0, untracked: 0, state: null });
 
@@ -247,7 +250,7 @@ async function readBranch(on, cwd) {
 }
 
 async function readGit(on, cwd) {
-  const [filtered, dir] = await Promise.all([repoFilter(on, cwd), git(["rev-parse", "--absolute-git-dir"], { cwd, on })]);
+  const [filtered, dir] = await Promise.all([repoFilter(cwd, on), git(["rev-parse", "--absolute-git-dir"], { cwd, on })]);
   if (dir.code !== 0) return null;
   const g = await (filtered ? readBranch : readStatus)(on, cwd);
   if (g) g.state = await gitState(dir.stdout.trim(), on);
