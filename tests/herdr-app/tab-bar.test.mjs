@@ -1313,7 +1313,7 @@ test("UI: while a button is dragged a line shows where it would land, before or 
 test("UI: while a tab is dragged a line shows where it would land: after the tab under the pointer when it came from its left, before it from its right, inside the first and the last tab, where the tab row can clip; buttons take no tab", async () => {
   const { host, render } = await buttonsBar();
   host.spaceList[0].tabs.push({ id: "t3", name: "three", named: true, active: false });
-  assert.equal(byId(render(), "tab-t1").calls.some((c) => c[0] === "on_mouse_move"), false, "no press, nothing follows the pointer");
+  assert.equal(follows(render, "tab-t1"), false, "no press, nothing follows the pointer");
   await heldDrag(render, "tab-t1", async ({ at, over, release }) => {
     at(500);
     over("tab-t2");
@@ -1322,7 +1322,7 @@ test("UI: while a tab is dragged a line shows where it would land: after the tab
     assert.deepEqual(dropLines(render()), [["tab-t3", "relative", ["after", 0], "absolute"]], "the last tab");
     over("tab-t1");
     assert.deepEqual(dropLines(render()), [], "over itself");
-    assert.equal(byId(render(), "button-files").calls.some((c) => c[0] === "on_mouse_move"), false, "a button");
+    assert.equal(follows(render, "button-files"), false, "a button");
     over("tab-t3");
     release("tab-t3");
   });
@@ -1338,7 +1338,7 @@ test("UI: while a tab is dragged a line shows where it would land: after the tab
 
 test("UI: a press let go over the bar's background or outside the bar ends there: its drop line goes, and a later move or release over the bar that the bar saw no press for marks, moves and runs nothing", async () => {
   const { host, render } = await buttonsBar();
-  for (const [name, where] of [["the background", null], ["below the bar", { x: 300, y: 42 }], ["left of the bar", { x: -1, y: 10 }]]) {
+  for (const [name, where] of [["the background", null], ["above the bar", { x: 300, y: -1 }], ["below the bar", { x: 300, y: 42 }], ["left of the bar", { x: -1, y: 10 }], ["right of the bar", { x: 1000, y: 10 }]]) {
     await heldDrag(render, "button-beta", async ({ at, over, release }) => {
       at(500);
       over("button-files");
