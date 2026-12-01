@@ -1,20 +1,17 @@
 // Tests for the herdr tab bar (mods/tab-bar/) and the copies of the board
 // layer's blocks; README, "herdr app", says what they cover and how to run
 // them.
-//
-// The mods import "gpui-kit", "gpui-base" and "herdr", which only herdr
-// provides.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { registerHooks } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { setImmediate } from "node:timers";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { element, installHerdr, lineDiff, markedCopy } from "./herdr-stub.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const modsDir = resolve(here, "../../herdr-app/.config/herdr-app/mods");
@@ -28,65 +25,8 @@ if (lassoCheck.error || ![0, 1].includes(lassoCheck.status)) {
   throw new Error(`cannot check ${lassoDir}: ${lassoCheck.error?.message ?? `test exited ${lassoCheck.status}`}`);
 }
 const lassoThere = lassoCheck.status === 0;
-const STUBBED = new Set(["gpui-kit", "gpui-base", "herdr"]);
 const realHome = process.env.HOME;
-
-// herdr 0.1.18's globals (engine/quickjs: mod.rs install_globals, standard/mod.rs install, sandbox.rs), without its throwing stubs.
-const HERDR_GLOBALS = new Set([
-  "AggregateError", "Array", "ArrayBuffer", "AsyncDisposableStack", "Atomics", "BigInt", "BigInt64Array", "BigUint64Array",
-  "Boolean", "DOMException", "DataView", "Date", "DisposableStack", "Error", "EvalError", "FinalizationRegistry",
-  "Float16Array", "Float32Array", "Float64Array", "Function", "Infinity", "Int16Array", "Int32Array", "Int8Array",
-  "Iterator", "JSON", "Map", "Math", "NaN", "Number", "Object", "Promise", "Proxy", "RangeError", "ReferenceError",
-  "Reflect", "RegExp", "Set", "SharedArrayBuffer", "String", "SuppressedError", "Symbol", "SyntaxError", "TypeError",
-  "URIError", "Uint16Array", "Uint32Array", "Uint8Array", "Uint8ClampedArray", "WeakMap", "WeakRef", "WeakSet", "atob",
-  "btoa", "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent", "escape", "globalThis", "isFinite",
-  "isNaN", "parseFloat", "parseInt", "performance", "queueMicrotask", "undefined", "unescape",
-  "Blob", "Buffer", "File", "URL", "URLSearchParams", "Crypto", "CryptoKey", "SubtleCrypto", "crypto",
-  "console", "process", "fetch", "window", "localStorage", "sessionStorage",
-]);
-for (const name of Object.getOwnPropertyNames(globalThis)) if (!HERDR_GLOBALS.has(name)) delete globalThis[name];
-const notGranted = (name) => () => { throw new TypeError(`process.${name}() is not granted`); };
-globalThis.process = { run: notGranted("run"), nextTick: process.nextTick, exit: notGranted("exit"), platform: process.platform, arch: process.arch };
-const memory = new Map();
-Object.defineProperty(globalThis, "localStorage", {
-  configurable: true,
-  value: {
-    getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, String(v)), removeItem: (k) => memory.delete(k),
-    key: (i) => [...memory.keys()][i] ?? null, get length() {
-      return memory.size;
-    },
-  },
-});
-
-registerHooks({
-  resolve(specifier, context, next) {
-    if (!STUBBED.has(specifier)) return next(specifier, context);
-    const parent = context.parentURL ? readFileSync(fileURLToPath(context.parentURL), "utf8") : "";
-    const clause = parent.match(new RegExp(`import\\s*\\{([^}]*)\\}\\s*from\\s*["']${specifier}["']`))?.[1] ?? "";
-    const names = clause.split(",").map((n) => n.trim().split(/\s+as\s+/)[0]).filter(Boolean);
-    return { url: `stub:${specifier}?${names.join(",")}`, shortCircuit: true };
-  },
-  load(url, context, next) {
-    if (!url.startsWith("stub:")) return next(url, context);
-    const [specifier, list] = url.slice(5).split("?");
-    const source = [
-      `const call = (name) => (...a) => {
-        const h = globalThis.__boardHost?.[name];
-        if (!h) throw new Error(\`${specifier} \${name} is not available under node\`);
-        return h(...a);
-      };`,
-      ...list
-        .split(",")
-        .filter(Boolean)
-        .map((n) =>
-          n === "View"
-            ? "export class View {}"
-            : `export const ${n} = new Proxy(call("${n}"), { get: (t, p) => (typeof p === "string" ? call("${n}." + p) : t[p]) });`,
-        ),
-    ].join("\n");
-    return { format: "module", source, shortCircuit: true };
-  },
-});
+installHerdr("__boardHost");
 
 // mise run herdr-tab-bar-test sets TAB_BAR_TEST_PERMISSION; then node must run
 // under its permission model, and this test fails rather than skips.
@@ -100,28 +40,6 @@ test("under mise run herdr-tab-bar-test reads stay in the repo and the herdr-las
   assert.equal(process.permission.has("fs.write", modsDir), false);
   assert.equal(process.permission.has("fs.read", join(tabsDir, "main.js")), true);
 });
-
-// `when` and `map` run their function at once, as herdr's do.
-function element(kind) {
-  const el = { kind, with: {}, calls: [], kids: [] };
-  const proxy = new Proxy(el, {
-    get(target, p) {
-      if (p in target) return target[p];
-      return (...args) => {
-        if (p === "child") target.kids.push(args[0]);
-        else if (p === "children") target.kids.push(...args[0]);
-        else if (p === "when") return args[0] ? args[1](proxy) : proxy;
-        else if (p === "map") return args[0](proxy);
-        else {
-          target.with[p] = args;
-          target.calls.push([p, ...args]);
-        }
-        return proxy;
-      };
-    },
-  });
-  return proxy;
-}
 
 function fakeHost() {
   const host = {
@@ -230,11 +148,6 @@ const SHOW_TAB = [["layout.select", { stack: "work-stack", child: "main" }], ["p
 
 // ---- The copies of the board layer's blocks ----
 
-const markedCopy = (file, block) => {
-  const src = readFileSync(file, "utf8");
-  const at = src.indexOf(`// ---- ${block}:`);
-  return at < 0 ? null : src.slice(at, src.indexOf(`// ---- end ${block} ----`, at));
-};
 // Comment lines left out: each repo words its copy's comments for itself.
 const codeOf = (block) => block?.split("\n").filter((line) => !line.trimStart().startsWith("//")).join("\n") ?? null;
 
@@ -576,23 +489,6 @@ test("UI: the tab bar draws as herdr's tabs mod does, but for its buttons, in a 
   const theirs = await tabBar({ Tabs: herdrs, tree: () => layerLayout("board") });
   assert.notDeepEqual(without(drawn(copy.render()), ["tab-buttons"]), without(drawn(theirs.render()), ["panel-files", "panel-changes"]), "the board shows");
 });
-
-// The lines of `a` and `b` that differ, in order, as ["-", line of a] and
-// ["+", line of b], from their longest common run of lines.
-function lineDiff(a, b) {
-  const common = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--) common[i][j] = a[i] === b[j] ? common[i + 1][j + 1] + 1 : Math.max(common[i + 1][j], common[i][j + 1]);
-  }
-  const out = [];
-  let i = 0, j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) i++, j++;
-    else if (i < a.length && (j === b.length || common[i + 1][j] >= common[i][j + 1])) out.push(["-", a[i++]]);
-    else out.push(["+", b[j++]]);
-  }
-  return out;
-}
 
 // What the tab bar changes in herdr's tabs mod besides its marked blocks
 // (upstream, layer, board, buttons): a port applies these to herdr's new

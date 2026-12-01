@@ -1,81 +1,21 @@
 // Tests for the herdr side bar (mods/side-bar/); README, "herdr app", says
 // what they cover and how to run them.
-//
-// The mod imports "gpui-kit", "gpui-base" and "herdr", which only herdr
-// provides.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { registerHooks } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { setImmediate } from "node:timers";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { element, installHerdr, lineDiff, markedCopy } from "./herdr-stub.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = resolve(here, "../../herdr-app/.config/herdr-app");
 const modsDir = join(appDir, "mods");
 const sideDir = join(modsDir, "side-bar");
-const STUBBED = new Set(["gpui-kit", "gpui-base", "herdr"]);
 const realHome = process.env.HOME;
-
-// herdr 0.1.18's globals (engine/quickjs: mod.rs install_globals, standard/mod.rs install, sandbox.rs), without its throwing stubs.
-const HERDR_GLOBALS = new Set([
-  "AggregateError", "Array", "ArrayBuffer", "AsyncDisposableStack", "Atomics", "BigInt", "BigInt64Array", "BigUint64Array",
-  "Boolean", "DOMException", "DataView", "Date", "DisposableStack", "Error", "EvalError", "FinalizationRegistry",
-  "Float16Array", "Float32Array", "Float64Array", "Function", "Infinity", "Int16Array", "Int32Array", "Int8Array",
-  "Iterator", "JSON", "Map", "Math", "NaN", "Number", "Object", "Promise", "Proxy", "RangeError", "ReferenceError",
-  "Reflect", "RegExp", "Set", "SharedArrayBuffer", "String", "SuppressedError", "Symbol", "SyntaxError", "TypeError",
-  "URIError", "Uint16Array", "Uint32Array", "Uint8Array", "Uint8ClampedArray", "WeakMap", "WeakRef", "WeakSet", "atob",
-  "btoa", "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent", "escape", "globalThis", "isFinite",
-  "isNaN", "parseFloat", "parseInt", "performance", "queueMicrotask", "undefined", "unescape",
-  "Blob", "Buffer", "File", "URL", "URLSearchParams", "Crypto", "CryptoKey", "SubtleCrypto", "crypto",
-  "console", "process", "fetch", "window", "localStorage", "sessionStorage",
-]);
-for (const name of Object.getOwnPropertyNames(globalThis)) if (!HERDR_GLOBALS.has(name)) delete globalThis[name];
-const notGranted = (name) => () => { throw new TypeError(`process.${name}() is not granted`); };
-globalThis.process = { run: notGranted("run"), nextTick: process.nextTick, exit: notGranted("exit"), platform: process.platform, arch: process.arch };
-const memory = new Map();
-Object.defineProperty(globalThis, "localStorage", {
-  configurable: true,
-  value: {
-    getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, String(v)), removeItem: (k) => memory.delete(k),
-    key: (i) => [...memory.keys()][i] ?? null, get length() {
-      return memory.size;
-    },
-  },
-});
-
-registerHooks({
-  resolve(specifier, context, next) {
-    if (!STUBBED.has(specifier)) return next(specifier, context);
-    const parent = context.parentURL ? readFileSync(fileURLToPath(context.parentURL), "utf8") : "";
-    const clause = parent.match(new RegExp(`import\\s*\\{([^}]*)\\}\\s*from\\s*["']${specifier}["']`))?.[1] ?? "";
-    const names = clause.split(",").map((n) => n.trim().split(/\s+as\s+/)[0]).filter(Boolean);
-    return { url: `stub:${specifier}?${names.join(",")}`, shortCircuit: true };
-  },
-  load(url, context, next) {
-    if (!url.startsWith("stub:")) return next(url, context);
-    const [specifier, list] = url.slice(5).split("?");
-    const source = [
-      `const call = (name) => (...a) => {
-        const h = globalThis.__sideHost?.[name];
-        if (!h) throw new Error(\`${specifier} \${name} is not available under node\`);
-        return h(...a);
-      };`,
-      ...list
-        .split(",")
-        .filter(Boolean)
-        .map((n) =>
-          n === "View"
-            ? "export class View {}"
-            : `export const ${n} = new Proxy(call("${n}"), { get: (t, p) => (typeof p === "string" ? call("${n}." + p) : t[p]) });`,
-        ),
-    ].join("\n");
-    return { format: "module", source, shortCircuit: true };
-  },
-});
+const memory = installHerdr("__sideHost");
 
 // mise run herdr-side-bar-test sets SIDE_BAR_TEST_PERMISSION; then node must
 // run under its permission model, and this test fails rather than skips.
@@ -88,28 +28,6 @@ test("under mise run herdr-side-bar-test reads stay in the repo and nothing is w
   assert.equal(process.permission.has("fs.write", modsDir), false);
   assert.equal(process.permission.has("fs.read", join(sideDir, "main.js")), true);
 });
-
-// `when` and `map` run their function at once, as herdr's do.
-function element(kind) {
-  const el = { kind, with: {}, calls: [], kids: [] };
-  const proxy = new Proxy(el, {
-    get(target, p) {
-      if (p in target) return target[p];
-      return (...args) => {
-        if (p === "child") target.kids.push(args[0]);
-        else if (p === "children") target.kids.push(...args[0]);
-        else if (p === "when") return args[0] ? args[1](proxy) : proxy;
-        else if (p === "map") return args[0](proxy);
-        else {
-          target.with[p] = args;
-          target.calls.push([p, ...args]);
-        }
-        return proxy;
-      };
-    },
-  });
-  return proxy;
-}
 
 const COLORS = ["chrome", "border", "muted", "foreground", "hover", "selected", "raised", "dim", "input", "accent", "working", "blocked", "done", "idle", "unknown", "ansi1", "ansi2", "ansi3", "ansi4", "ansi5", "ansi6"];
 const THEME = Object.fromEntries(COLORS.map((c) => [c, `#${c}`]));
@@ -274,29 +192,6 @@ async function sideBar({ Side, host = fakeHost(), keep = false } = {}) {
 const sideBase = join(sideDir, "upstream/main.js");
 const SHIPPED = "/fake-home/mods/spaces/main.js";
 const BASE = "/fake-home/mods/side-bar/upstream/main.js";
-
-const markedCopy = (file, block) => {
-  const src = readFileSync(file, "utf8");
-  const at = src.indexOf(`// ---- ${block}:`);
-  return at < 0 ? null : src.slice(at, src.indexOf(`// ---- end ${block} ----`, at));
-};
-
-// The lines of `a` and `b` that differ, in order, as ["-", line of a] and
-// ["+", line of b], from their longest common run of lines.
-function lineDiff(a, b) {
-  const common = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--) common[i][j] = a[i] === b[j] ? common[i + 1][j + 1] + 1 : Math.max(common[i + 1][j], common[i][j + 1]);
-  }
-  const out = [];
-  let i = 0, j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) i++, j++;
-    else if (i < a.length && (j === b.length || common[i + 1][j] >= common[i][j + 1])) out.push(["-", a[i++]]);
-    else out.push(["+", b[j++]]);
-  }
-  return out;
-}
 
 const BLOCKS = ["upstream", "tree", "agents", "figures"];
 
