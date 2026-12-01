@@ -632,7 +632,9 @@ test("focus-history never records the board: showing it and bringing the tab's c
   assert.deepEqual(recorded(), { current: "p2", previous: "p1" });
   change((w) => (w.active = "board"));
   assert.deepEqual(recorded(), { current: "p2", previous: "p1" });
-  change((w) => (w.active = "main"));
+  change((w) => (w.pane = "p1"));
+  assert.deepEqual(recorded(), { current: "p2", previous: "p1" }, "a focus change under the shown board");
+  change((w) => ((w.pane = "p2"), (w.active = "main")));
   assert.deepEqual(recorded(), { current: "p2", previous: "p1" });
   change((w) => (w.active = "board"));
   change((w) => ((w.active = "main"), (w.pane = "p1")));
