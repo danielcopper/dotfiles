@@ -27,6 +27,13 @@
 #       ceiling file is written
 #   h2  the hook with a name without "/", agent-1: <repo>/.worktrees/agent-1
 #       on branch agent-1, the ceiling file is written
+#   r1  <repo>/.worktrees is a symlink to a directory outside the repo: the
+#       task and the hook (name agent-1) exit 1 with one stderr line naming
+#       it, write nothing through it and add no worktree
+#   r2  the same where <repo>/.worktrees/.miserc.toml is a symlink to a file
+#       outside the repo: that file is left as it was
+#   r3  the same where git tracks <repo>/.worktrees/.miserc.toml: the file
+#       keeps its committed content
 # usage: worktree-new.sh [case ...]
 #        worktree-new.sh --list
 # Prints "PASS <case>" or "FAIL <case>: <check>" per case; exits 1 when any
@@ -34,7 +41,7 @@
 set -uo pipefail
 
 CASES=(w1_main_checkout w2_ceiling_rewritten w3_from_other_worktrees w4_toml_escaping w5_ceiling_before_setup
-  h1_hook_type_slug h2_hook_flat_name)
+  h1_hook_type_slug h2_hook_flat_name r1_symlinked_dir_refused r2_symlinked_file_refused r3_tracked_file_refused)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
   exit 0
@@ -72,6 +79,7 @@ eq() { [ "$1" = "$2" ]; }
 err() { cat "$ROOT/stderr" 2>/dev/null; }
 mise_log() { cat "$ROOT/mise.log" 2>/dev/null; }
 branch_of() { git_clean -C "$1" symbolic-ref --short HEAD 2>/dev/null; }
+entries() { find "$1" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort; }
 ceiling() { cat "$1/.worktrees/.miserc.toml" 2>/dev/null; }
 expected_ceiling() { printf 'ceiling_paths = ["%s/.worktrees"]' "$1"; }
 
@@ -120,6 +128,8 @@ w1_main_checkout() {
   check "on branch feat/x (got $(branch_of "$repo/.worktrees/feat/x"))" eq "$(branch_of "$repo/.worktrees/feat/x")" feat/x
   check "ready line names it (got: $OUT)" grep -qF "✓ worktree ready: $repo/.worktrees/feat/x  (branch feat/x, base main)" <<<"$OUT"
   check "ceiling file (got: $(ceiling "$repo"))" eq "$(ceiling "$repo")" "$(expected_ceiling "$repo")"
+  check "no temp file left (got: $(entries "$repo/.worktrees" | tr '\n' ' '))" eq "$(entries "$repo/.worktrees")" \
+    "$(printf '%s\n' .miserc.toml feat)"
   check "nothing at the sibling place" test ! -e "$ROOT/repo.worktrees"
   check "no mise call (got: $(mise_log))" eq "$(mise_log)" ""
 }
@@ -194,6 +204,44 @@ h2_hook_flat_name() {
   check "worktree there" test -f "$repo/.worktrees/agent-1/.git"
   check "on branch agent-1" eq "$(branch_of "$repo/.worktrees/agent-1")" agent-1
   check "ceiling file (got: $(ceiling "$repo"))" eq "$(ceiling "$repo")" "$(expected_ceiling "$repo")"
+}
+
+# expect_refused <text>: the task (feat x) and the hook (agent-1) each exit 1
+# with one stderr line that holds <text>, and add no worktree.
+expect_refused() {
+  local repo=$ROOT/repo who
+  for who in task hook; do
+    if [ "$who" = task ]; then task "$repo" feat x; else hook agent-1 "$repo"; fi
+    check "$who: exit 1 (got $RC; stdout: $OUT)" eq "$RC" 1
+    check "$who: one stderr line naming it (got: $(err))" eq "$(grep -c '' "$ROOT/stderr")/$(grep -cF -- "$1" "$ROOT/stderr")" 1/1
+    check "$who: no worktree added" eq "$(git_clean -C "$repo" worktree list --porcelain | grep -c '^worktree ')" 1
+  done
+}
+
+r1_symlinked_dir_refused() {
+  mkdir "$ROOT/outside"
+  ln -s "$ROOT/outside" "$ROOT/repo/.worktrees"
+  expect_refused "$ROOT/repo/.worktrees is a symlink"
+  check "nothing written outside (got: $(entries "$ROOT/outside"))" eq "$(entries "$ROOT/outside")" ""
+}
+
+r2_symlinked_file_refused() {
+  mkdir "$ROOT/repo/.worktrees"
+  printf 'outside\n' >"$ROOT/outside.toml"
+  ln -s "$ROOT/outside.toml" "$ROOT/repo/.worktrees/.miserc.toml"
+  expect_refused "$ROOT/repo/.worktrees/.miserc.toml is a symlink"
+  check "the file outside unchanged" eq "$(cat "$ROOT/outside.toml")" outside
+  check "still the link" test -L "$ROOT/repo/.worktrees/.miserc.toml"
+}
+
+r3_tracked_file_refused() {
+  local repo=$ROOT/repo
+  mkdir "$repo/.worktrees"
+  printf 'committed = true\n' >"$repo/.worktrees/.miserc.toml"
+  git_clean -C "$repo" add -f .worktrees/.miserc.toml
+  git_clean -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q -m tracked
+  expect_refused "$repo/.worktrees/.miserc.toml is tracked by git"
+  check "the file keeps its content" eq "$(cat "$repo/.worktrees/.miserc.toml")" "committed = true"
 }
 
 # in_cases <name>: the name is in CASES.
