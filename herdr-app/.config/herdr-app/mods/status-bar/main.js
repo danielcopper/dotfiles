@@ -105,7 +105,8 @@ const BAR_SETTINGS = "status-bar/settings.json";
 export const STYLES = ["bars", "chips", "text"];
 const STYLE = "chips";
 const GIT_EVERY = 10000;
-const CHIP_W = 116;
+// Fits "5h 100% · 23h 59m": 17 cells of a 0.6 em mono font at 10.5 px, and 8 px each side.
+const CHIP_W = 124;
 // `account`: the room the account gets.
 const POPUP = { padX: 12, padY: 8, row: 28, gap: 8, icon: 16, name: 84, account: 200 };
 const PROVIDERS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", openrouter: "OpenRouter" };
@@ -375,7 +376,7 @@ function limitView(t, style, raw, now) {
     return div().id(id).relative().flex_none().w(CHIP_W).h(16).rounded(4).bg(t.raised).overflow_hidden()
       .when(lim.percent !== null, (el) => el.child(fill(16).opacity(0.55)))
       .child(monoText(h_flex().absolute().left(0).top(0).w(CHIP_W).h(16).justify_center().items_center()).text_size(10.5).font_medium().text_color(t.foreground)
-        .child([lim.name, lim.kind === "amount" ? lim.amount : lim.left].filter(Boolean).join(" · ")));
+        .child((lim.kind === "amount" ? [lim.name, lim.amount] : [value === null ? lim.name : `${lim.name} ${value}`, lim.left]).filter(Boolean).join(" · ")));
   }
   return h_flex().id(id).flex_none().gap(6).items_center()
     .child(lim.name)

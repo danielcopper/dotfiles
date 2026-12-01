@@ -525,8 +525,9 @@ by that run. Which files of the package git tracks is set in the root
   worktree. On the right the limits of the focused pane's provider, from
   the newest of its terminals that carries limits (they are the account's);
   with a shell or nvim focused the provider shown last stays. Each limit
-  shows its name and the time to its reset, counted in the bar from the
-  reset time and drawn anew once a minute while the window is seen; one
+  shows its name, its percent and the time to its reset, counted in the
+  bar from the reset time and drawn anew once a minute while the window
+  is seen; one
   whose reset time has passed shows `reset` and 0 %. `+N` follows when N
   other providers have usage labels, in blocked's colour when one of them
   is at 80 % or more; a click opens a popup with every provider, its
@@ -551,8 +552,9 @@ by that run. Which files of the package git tracks is set in the root
   `~/.config/herdr-app/status-bar/settings.json`, outside the dotfiles, and
   are edited by hand: `{ "limits": "bars" }` draws each limit as its name,
   a 54 px bar, its percent and the time to reset; `"text"` leaves the bar
-  out; `"chips"`, the default, draws a 116 px chip filled to the percent
-  with the name and the time to reset in it, as the status line does. A
+  out; `"chips"`, the default, draws a 124 px chip filled to the percent
+  with the name, the percent and the time to reset in it (`7d 29% · 4d
+  13h`), wide enough for `5h 100% · 23h 59m` in a mono font. A
   missing file means chips; a file the bar cannot use (no JSON, an unknown
   key, another value) is named in one notice a start and chips hold. The
   bar reads it at its start and never writes it. `mise run
