@@ -143,6 +143,8 @@ function world() {
   };
 }
 
+const UPSTREAM = readFileSync(join(sideDir, "upstream/main.js"), "utf8");
+
 function fakeHost() {
   const w = world();
   const host = {
@@ -158,7 +160,8 @@ function fakeHost() {
     focused: () => null,
     orders: [],
     setAgentOrder: (list) => (host.orders.push(list), null),
-    files: {},
+    // herdr's spaces mod as the side bar's base holds it: no notice at start.
+    files: { "/fake-home/mods/spaces/main.js": UPSTREAM, "/fake-home/mods/side-bar/upstream/main.js": UPSTREAM },
     reads: [],
     readTextFile: async (path) => {
       host.reads.push(path);
@@ -295,7 +298,7 @@ function lineDiff(a, b) {
   return out;
 }
 
-const BLOCKS = ["upstream", "tree"];
+const BLOCKS = ["upstream", "tree", "agents"];
 
 // What the side bar changes in herdr's spaces mod besides its marked blocks:
 // a port applies these to herdr's new main.js.
@@ -305,17 +308,23 @@ const SIDE_LINES = [
   ["-", "import { View, div, svg } from \"gpui-kit\";"],
   ["+", "import { View, div, svg, image } from \"gpui-kit\";"],
   ["-", "import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from \"herdr\";"],
-  ["+", "import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, notify, readTextFile, appHome, checking, settings, home } from \"herdr\";"],
+  ["+", "import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, notify, readTextFile, appHome, checking, settings, home, agents, terminals, focused, setAgentOrder, closeOverlay, props, nextCommand } from \"herdr\";"],
+  ["+", "    if (props()?.sortMenu) return;"],
   ["+", "    compareWithHerdr(cx);"],
   ["+", "    startTree(this);"],
+  ["+", "    startAgents(this, cx);"],
   ["-", "    const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));"],
   ["+", "    const draw = (r) => (collapsed ? this.compact(r, t) : withTabs(this, r, t, this.row(r, t)));"],
   ["-", "          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),"],
   ["+", "          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())"],
   ["+", "          .children(spaceExtras(this, w, t)),"],
+  ["+", "    if (props()?.sortMenu) return sortMenu(t);"],
   ["+", "    this.panesNow = panes();"],
   ["-", "        .when(!collapsed, el => el.child(\"Spaces\"))"],
   ["+", "        .when(!collapsed, el => el.child(\"Spaces\").child(div().flex_1()).child(modeToggle(this, t)))"],
+  ["-", "        .children(list));"],
+  ["+", "        .children(list))"],
+  ["+", "      .child(agentsSection(this, t, collapsed));"],
 ];
 
 test("the side bar is herdr's spaces mod as upstream/main.js holds it, with its lines and its marked blocks alone, and its mod.json names herdr's spaces mod and a version as what it is cloned from", () => {
@@ -349,7 +358,7 @@ async function warnLines(fn) {
 
 function baseHost(files) {
   const host = fakeHost();
-  Object.assign(host.files, files);
+  host.files = { ...files };
   return host;
 }
 
@@ -535,18 +544,189 @@ async function bothDrawn(tree, { detailed = false } = {}) {
   if (detailed) clickOf(byId(mine.render(), "space-mode"))({}, mine.cx);
   const theirs = await sideBar({ Side: herdrs });
   theirs.host.tree = tree;
-  return [mine.render(), theirs.render()];
+  const drawnMine = mine.render();
+  assert.equal(idOf(drawnMine.kids.at(-1).kids[0]), "agents-head", "the agents section last");
+  return [{ ...drawnMine, kids: drawnMine.kids.slice(0, -1) }, theirs.render()];
 }
 
-test("UI: in the narrow rail the spaces draw as herdr's spaces mod draws them", async () => {
+test("UI: in the narrow rail the spaces draw as herdr's spaces mod draws them, the agents section below", async () => {
   const [mine, theirs] = await bothDrawn({ id: "sidebar", size: { px: 44 } });
   assert.deepEqual(drawn(mine), drawn(theirs));
 });
 
-test("UI: wide, a space's row and the list draw as herdr's spaces mod draws them, but for the counts, badge, chevron, the tabs and panes, and the mode button", async () => {
+test("UI: wide, a space's row and the list draw as herdr's spaces mod draws them, but for the counts, badge, chevron, the tabs and panes, the mode button and the agents section below", async () => {
   for (const detailed of [false, true]) {
     const [mine, theirs] = await bothDrawn(null, { detailed });
     assert.deepEqual(drawn(asHerdrs(mine)), drawn(theirs), detailed ? "detailed" : "compact");
     assert.notDeepEqual(drawn(mine), drawn(theirs));
   }
+});
+
+// ---- The agents section ----
+
+const agent = (address, pane, space, tab, status, extra = {}) => ({
+  address, pane, space, space_name: space === "s1" ? "homelab" : "dotfiles", tab, tab_index: 1, tab_name: "1",
+  status, app: "claude", program: CLAUDE, title: "Claude Code", pane_name: null, seq: 1, pinned: false, focused: false, ...extra,
+});
+
+// Working in homelab, needing you and done in dotfiles.
+function agentsHost() {
+  const host = fakeHost();
+  host.agentList = [
+    agent("a1", "p1", "s1", "t1", "working", { focused: true }),
+    agent("a6", "p6", "s2", "t4", "blocked"),
+    agent("a7", "p7", "s2", "t3", "done"),
+  ];
+  host.agents = () => host.agentList;
+  return host;
+}
+
+const section = (bar) => bar.kids.at(-1);
+const countOf = (bar, status) => {
+  const el = byId(bar, `agents-${status}`);
+  return el && [texts(el).at(-1), el.with.text_color[0], markOf(el)];
+};
+
+test("UI: the agents are one header at the bottom, folded at first: Agents and how many need you, are done and work, each with its mark, dim at zero", async () => {
+  const { render } = await sideBar({ host: agentsHost() });
+  const bar = render();
+  assert.equal(idOf(section(bar).kids[0]), "agents-head");
+  assert.ok(texts(section(bar).kids[0]).includes("Agents"));
+  assert.equal(byId(bar, "ag-list"), null, "folded: no list");
+  assert.deepEqual(["blocked", "done", "working"].map((s) => countOf(bar, s)), [["1", "#blocked", "blocked"], ["1", "#done", "done"], ["1", "#working", "working"]]);
+  const { host, render: none } = await sideBar({ host: agentsHost() });
+  host.agentList = [host.agentList[0]];
+  const quiet = none();
+  assert.deepEqual(countOf(quiet, "blocked").slice(0, 2), ["0", "#dim"]);
+  assert.deepEqual(countOf(quiet, "done").slice(0, 2), ["0", "#dim"]);
+  assert.deepEqual(byId(quiet, "agents-done").kids[0].with.bg, ["#dim"]);
+  assert.equal(markOf(byId(quiet, "agents-blocked")), "blocked", "the ! stays, dim");
+  assert.deepEqual(byId(quiet, "agents-blocked").kids[0].with.text_color, ["#dim"]);
+  host.agentList = [];
+  assert.equal(all(byId(none(), "agents-working"), (e) => e.with.spin).length, 0, "no agent works: the spinner stands still");
+});
+
+test("UI: the header counts what the list shows: a parent takes its sub-agent's urgency, a nested kept sub-agent counts once, under its parent", async () => {
+  const host = agentsHost();
+  host.agentList = [agent("a1", "p1", "s1", "t1", "working"), agent("k1", "p2", "s1", "t1", "blocked")];
+  host.terminals = () => [{ address: "a1", state: "live" }, { address: "k1", parent: "a1", state: "live", status: "blocked" }];
+  const { render, cx } = await sideBar({ host });
+  assert.deepEqual(["blocked", "done", "working"].map((s) => countOf(render(), s)[0]), ["1", "0", "0"]);
+  clickOf(byId(render(), "agents-head"))({}, cx);
+  const bar = render();
+  assert.deepEqual(byId(bar, "ag-list").kids.map(idOf), ["sec-4", "ag-a1", "sub-k1"]);
+});
+
+test("UI: a click on the header unfolds the list, bounded in height with its own scroll, and folds it again; kept for the next start, and the list never unfolds by itself", async () => {
+  const { host, render, cx } = await sideBar({ host: agentsHost() });
+  host.agentList.push(agent("a8", "p8", "s1", "t2", "blocked"));
+  assert.equal(byId(render(), "ag-list"), null, "a new agent that needs you leaves it folded");
+  clickOf(byId(render(), "agents-head"))({}, cx);
+  const list = byId(render(), "ag-list");
+  assert.deepEqual([list.with.max_h, Boolean(list.with.overflow_y_scrollbar), list.with.flex_none], [[240], true, []]);
+  assert.deepEqual(list.kids.map(idOf), ["sec-4", "ag-a6", "ag-a8", "sec-3", "ag-a7", "sec-2", "ag-a1"]);
+  assert.equal(byId(render(), "agents-blocked"), null, "unfolded: no counts in the header");
+  const next = await sideBar({ host: agentsHost(), keep: true });
+  assert.notEqual(byId(next.render(), "ag-list"), null, "unfolded at the next start");
+  clickOf(byId(next.render(), "agents-head"))({}, next.cx);
+  const again = await sideBar({ host: agentsHost(), keep: true });
+  assert.equal(byId(again.render(), "ag-list"), null, "folded at the start after");
+});
+
+test("UI: every render publishes the list's order with setAgentOrder, folded too: most urgent first, pinned ones before", async () => {
+  const { host, render, cx } = await sideBar({ host: agentsHost() });
+  render();
+  assert.deepEqual(host.orders.at(-1), ["a6", "a7", "a1"]);
+  host.agentList[0].pinned = true;
+  render();
+  assert.deepEqual(host.orders.at(-1), ["a1", "a6", "a7"]);
+  clickOf(byId(render(), "agents-head"))({}, cx);
+  render();
+  assert.deepEqual(host.orders.at(-1), ["a1", "a6", "a7"], "unfolded the same");
+});
+
+async function command(host, name) {
+  assert.ok(host.commands.length > 0, "the side bar waits for a command");
+  host.commands.shift()(name);
+  await settle();
+}
+
+test("UI: jump to the oldest waiting agent gives the keyboard to the agent that has needed you longest; with none waiting it says so", async () => {
+  const now = Date.now;
+  try {
+    let clock = 1000;
+    Date.now = () => clock;
+    const { host, render } = await sideBar({ host: agentsHost() });
+    render();
+    clock = 5000;
+    host.agentList[2].status = "blocked";
+    render();
+    await command(host, "jump_oldest_waiting");
+    assert.deepEqual(host.runs.at(-1), ["pane.focus", { pane: "p6" }], "a6 waits since 1000, a7 since 5000");
+    clock = 9000;
+    host.agentList[1].status = "working";
+    render();
+    clock = 9500;
+    host.agentList[1].status = "blocked";
+    await command(host, "jump_oldest_waiting");
+    assert.deepEqual(host.runs.at(-1), ["pane.focus", { pane: "p7" }], "a6 waits again, since 9500");
+    host.agentList.forEach((a) => (a.status = "idle"));
+    const runs = host.runs.length;
+    await command(host, "jump_oldest_waiting");
+    assert.equal(host.runs.length, runs);
+    assert.deepEqual(notices(host), [["No agent is waiting for you", undefined, "info"]]);
+    await command(host, "something_else");
+    assert.equal(host.runs.length, runs, "another command does nothing");
+  } finally {
+    Date.now = now;
+  }
+});
+
+test("the jump is in the palette and on ctrl-shift-a, as the side bar's own command", () => {
+  const mod = JSON.parse(readFileSync(join(sideDir, "mod.json"), "utf8"));
+  assert.deepEqual(mod.palette, [{ title: "Jump to the oldest waiting agent", command: "side-bar.jump_oldest_waiting", words: "agents blocked needs you waiting" }]);
+  const keys = JSON.parse(readFileSync(join(appDir, "keys.json"), "utf8"));
+  assert.equal(keys.global["ctrl-shift-a"], "side-bar.jump_oldest_waiting");
+  const taken = Object.entries(keys).flatMap(([section, b]) => Object.keys(b).filter((k) => k === "ctrl-shift-a").map(() => section));
+  assert.deepEqual(taken, ["global"]);
+});
+
+test("UI: the sort button opens the side bar's own sort menu, a copy that starts nothing and draws the two sorts", async () => {
+  const { host, render, cx } = await sideBar({ host: agentsHost() });
+  clickOf(byId(render(), "agents-head"))({}, cx);
+  const click = fakeCx();
+  clickOf(byId(render(), "ag-sort"))({}, click);
+  assert.equal(click.stopped, 1, "the header does not fold");
+  assert.deepEqual(host.overlays, [{ mod: "side-bar", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }]);
+  const menuHost = agentsHost();
+  menuHost.propsValue = { sortMenu: true, overlay: "o1" };
+  const menu = await sideBar({ host: menuHost });
+  assert.deepEqual([menu.cx.timers, menuHost.commands, menuHost.reads], [[], [], []]);
+  const drawnMenu = menu.render();
+  clickOf(byId(drawnMenu, "sort-grouped"))({}, menu.cx);
+  assert.deepEqual([menuHost.sharedValues["agents.sort"], menuHost.closed], ["grouped", ["o1"]]);
+});
+
+test("UI: in the narrow rail the agents fold to one cell with their most urgent mark and » widens the sidebar", async () => {
+  const { host, render, cx } = await sideBar({ host: agentsHost() });
+  host.tree = { id: "sidebar", size: { px: 44 } };
+  assert.equal(markOf(byId(render(), "agents-head")), "blocked");
+  clickOf(byId(render(), "agents-head"))({}, cx);
+  assert.deepEqual(byId(render(), "ag-list").kids.map(idOf), ["ag-a6", "ag-a7", "ag-a1"]);
+  clickOf(byId(render(), "collapse"))({}, cx);
+  assert.deepEqual(host.runs.at(-1), ["layout.resize", { id: "sidebar", px: 268 }]);
+});
+
+test("the personal layout shows the side bar in the sidebar between workspace-chrome's blocks, in place of herdr's spaces and agents", () => {
+  const layout = JSON.parse(readFileSync(join(appDir, "layouts/personal.json"), "utf8"));
+  const sidebar = layout.children.find((c) => c.id === "sidebar");
+  assert.deepEqual(sidebar.children.map((c) => c.content), [{ mod: "workspace-chrome" }, { mod: "side-bar" }, { mod: "workspace-chrome", props: { footer: true } }]);
+  assert.deepEqual(sidebar.children[1].size, { weight: 1 });
+  const mods = [];
+  const walk = (n) => {
+    if (n.content?.mod) mods.push(n.content.mod);
+    (n.children ?? []).forEach(walk);
+  };
+  walk(layout);
+  assert.deepEqual(mods.filter((m) => m === "spaces" || m === "agents"), []);
 });
