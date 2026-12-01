@@ -48,5 +48,3 @@ Between issues: reconcile the board where there is one, give the user a one-line
 ## 5. Close the epic
 
 When every sub-issue has been through implement step 10: verify that all sub-issues are closed and, on a board, in Done as its kind says (`repo-config.md`, "Board"), summarize what shipped, and ask the user to confirm closing the epic — closing decisions stay with the user.
-
-If context runs low anywhere in the line, write `/handoff` — where the line stopped, open PRs, pending tests/decisions, board state where there is a board — and tell the user to compact.
