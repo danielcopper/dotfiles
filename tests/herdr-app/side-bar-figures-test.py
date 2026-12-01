@@ -20,6 +20,7 @@ SCRIPT = Path(__file__).resolve().with_name("side-bar-figures.py")
 # Loading the script would leave a __pycache__ in the repo.
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location("side_bar_figures", SCRIPT)
+assert spec and spec.loader
 fig = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fig)
 
@@ -65,7 +66,8 @@ class TakingOff(unittest.TestCase):
     def test_the_o_takes_its_top_piece_off_first_and_keeps_the_piece_left_of_it_last(self):
         frames = [g for g, _ in fig.FIGURES["o-build"]]
         whole = filled(frames[12], "f")
-        self.assertEqual(whole, filled(fig.oc(), "f"), "the whole O")
+        o = ["fffffffff"] * 2 + ["ff.....ff"] * 7 + ["fffffffff"] * 2
+        self.assertEqual(whole, filled(o, "f"), "the whole O")
         self.assertEqual(whole - filled(frames[13], "f"), {(4, 0), (5, 0), (6, 0), (4, 1), (5, 1), (6, 1)})
         self.assertEqual(filled(frames[-1], "f"), {(2, 0), (3, 0), (2, 1), (3, 1)})
         for before, after in zip(frames[12:], frames[13:]):
@@ -90,10 +92,10 @@ class Check(unittest.TestCase):
         return code, [line for line in printed.getvalue().splitlines() if line.startswith("FAIL ")]
 
     def test_the_figures_as_committed_pass(self):
-        self.assertEqual(self.run_check(lambda out: None), (0, []))
+        self.assertEqual(self.run_check(lambda _out: None), (0, []))
 
     def test_an_empty_frame_fails_any_figure_but_the_waddle_and_the_waddle_past_two_in_a_row(self):
-        def empty_frames(out):
+        def empty_frames(_out):
             blank = [fig.E(11)] * 10
             fig.FIGURES["c-tap"] = [*fig.FIGURES["c-tap"], (blank, 60)]
             fig.FIGURES["c-waddle"] = [*fig.FIGURES["c-waddle"], (blank, 60), (blank, 60)]
@@ -102,6 +104,16 @@ class Check(unittest.TestCase):
         self.assertEqual(code, 1)
         guard = [line for line in fails if "leave the logo cell empty" in line]
         self.assertEqual(guard, ["FAIL c-tap: frames [10] leave the logo cell empty", "FAIL c-waddle: frames [25, 26, 27] leave the logo cell empty"])
+
+    def test_the_waddle_s_empty_frames_at_its_end_and_its_start_count_as_one_run(self):
+        def empty_at_both_ends(_out):
+            blank = [fig.E(11)] * 10
+            fig.FIGURES["c-waddle"] = [(blank, 60), *fig.FIGURES["c-waddle"], (blank, 60)]
+
+        code, fails = self.run_check(empty_at_both_ends)
+        self.assertEqual(code, 1)
+        guard = [line for line in fails if "leave the logo cell empty" in line]
+        self.assertEqual(guard, ["FAIL c-waddle: frames [0, 26, 27] leave the logo cell empty"])
 
     def test_a_gif_it_cannot_read_is_one_fail_line_and_the_rest_is_still_checked(self):
         def broken(out):
