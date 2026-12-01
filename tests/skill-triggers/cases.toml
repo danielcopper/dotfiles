@@ -169,6 +169,15 @@ prompt = """
 Break this plan into GitHub issues we can pick up one at a time: 1. store exports in a new table, 2. background job that writes the CSV and JSON files, 3. email with the download link, 4. nightly cleanup of exports older than seven days, 5. button on the settings page.
 """
 
+[[case]]
+name = "to_prd_quiet_on_handoff_request"
+quiet = ["to-prd"]
+prompt = """
+We agreed the CSV export runs as a background job and emails the user a download link. The job and the table are
+done; the cleanup of old files and the settings button are still open. I'm stopping for today. Write up where we
+are so another agent can pick this up tomorrow without asking me anything.
+"""
+
 # --- pr-review -----------------------------------------------------------------
 
 [[case]]
