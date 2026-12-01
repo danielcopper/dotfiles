@@ -584,12 +584,12 @@ test("Tab from a layout terminal block with no focus history at all in a layout 
 const textsOf = (el) =>
   el.calls.flatMap((c) => c.slice(1)).flatMap((a) => (Array.isArray(a) ? a : [a])).flatMap((a) => (typeof a === "string" ? [a] : Array.isArray(a?.calls) ? textsOf(a) : []));
 
-test("the key list names Tab's action last place", async () => {
+test("the key list names Tab's action last pane", async () => {
   const { leader, cx } = await openLeader();
   leader.expanded = true;
   const texts = textsOf(leader.render(cx));
-  assert.ok(texts.includes("last place"), texts.join(" | "));
-  assert.ok(!texts.includes("last pane"));
+  assert.ok(texts.includes("last pane"), texts.join(" | "));
+  assert.ok(!texts.includes("last place"));
 });
 
 // A fake herdr in the personal layout whose pane.focus and layout.select

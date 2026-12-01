@@ -485,7 +485,7 @@ const FILES = level("Leader f", [
   ["G", "changes panel", "Panel", () => togglePanelTab("changes", "Changes"), {}],
 ]);
 const ACTIONS = [
-  ["Tab", "last place", "Panes", focusPrevious, {}],
+  ["Tab", "last pane", "Panes", focusPrevious, {}],
   ["|", "split right", "Panes", "pane.split", { direction: "right" }],
   ["-", "split down", "Panes", "pane.split", { direction: "down" }],
   ["h", "go left", "Panes", "pane.go", { direction: "left" }, true],
