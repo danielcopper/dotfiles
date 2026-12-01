@@ -168,11 +168,11 @@ function builtInButtons() {
 
 const isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 const isText = (v) => typeof v === "string" && Boolean(v.trim());
-const outside = (value) => value.startsWith("/") || value.split("/").includes("..");
+const iconProblem = (value) => (!isText(value) ? "is empty" : value.startsWith("/") || value.split("/").includes("..") ? "leaves its folder" : null);
 
 // svg() and image() take a path under the app's folder.
 function iconPath(value, mod = null) {
-  if (!isText(value) || outside(value)) return null;
+  if (iconProblem(value)) return null;
   if (mod) return `mods/${mod}/${value}`;
   if (value.includes("/")) return value;
   return `icons/${value.replace(/\.svg$/i, "")}.svg`;
@@ -193,9 +193,8 @@ function declaredButton(mod, json) {
   else if (a === "open") action = { open: mod };
   else if (isObject(a) && isText(a.command) && (a.args === undefined || isObject(a.args))) action = { command: a.command, args: a.args ?? {} };
   else return bad('"action" is neither "panel" nor "open" nor { "command", "args" }');
-  const icon = iconPath(b.icon, mod);
-  const iconWrong = b.icon === undefined || icon ? null : isText(b.icon) ? '"icon" leaves the mod\'s folder' : '"icon" is empty';
-  return { button: { id: mod, label: b.label, icon, action, order: b.order ?? 100 }, problem: iconWrong && said(`${iconWrong}; the icon is ignored`) };
+  const iconWrong = b.icon === undefined ? null : iconProblem(b.icon);
+  return { button: { id: mod, label: b.label, icon: iconPath(b.icon, mod), action, order: b.order ?? 100 }, problem: iconWrong && said(`"icon" ${iconWrong}; the icon is ignored`) };
 }
 
 async function sh(script, args) {
@@ -250,7 +249,8 @@ function parseSettings(text) {
       const odd = Object.keys(o).filter((k) => !["label", "icon"].includes(k));
       if (odd.length) return broken(`"buttons"."${id}": unknown key ${odd.map((k) => `"${k}"`).join(", ")}`);
       for (const k of ["label", "icon"]) if (o[k] !== undefined && !isText(o[k])) return broken(`"buttons"."${id}"."${k}" is empty or not text`);
-      if (o.icon !== undefined && outside(o.icon)) return broken(`"buttons"."${id}"."icon" is an absolute path or contains ".."`);
+      const iconWrong = o.icon === undefined ? null : iconProblem(o.icon);
+      if (iconWrong) return broken(`"buttons"."${id}"."icon" ${iconWrong}`);
     }
   }
   return { value: v, problem: null };

@@ -949,8 +949,8 @@ test("UI: without a settings file the buttons keep their default order and nothi
     ['{"order": ["beta"], "buttons": {"files": {"label": 3}}}', '"buttons"."files"."label" is empty or not text'],
     ['{"buttons": {"files": {"label": " "}}}', '"buttons"."files"."label" is empty or not text'],
     ['{"buttons": {"files": {"color": "red"}}}', '"buttons"."files": unknown key "color"'],
-    ['{"hidden": ["files"], "buttons": {"files": {"icon": "/abs/board.svg"}}}', '"buttons"."files"."icon" is an absolute path or contains ".."'],
-    ['{"buttons": {"files": {"icon": "mods/../outside.svg"}}}', '"buttons"."files"."icon" is an absolute path or contains ".."'],
+    ['{"hidden": ["files"], "buttons": {"files": {"icon": "/abs/board.svg"}}}', '"buttons"."files"."icon" leaves its folder'],
+    ['{"buttons": {"files": {"icon": "mods/../outside.svg"}}}', '"buttons"."files"."icon" leaves its folder'],
   ]) {
     const host = buttonsHost();
     host.files[SETTINGS_FILE] = text;
@@ -1193,8 +1193,8 @@ test("UI: a mod's icon is a path in its own folder, never under the app's folder
   ]);
   assert.deepEqual(notices(host), [
     [MOD_PROBLEMS, [
-      'mods/gamma/mod.json, "button": "icon" leaves the mod\'s folder; the icon is ignored',
-      'mods/delta/mod.json, "button": "icon" leaves the mod\'s folder; the icon is ignored',
+      'mods/gamma/mod.json, "button": "icon" leaves its folder; the icon is ignored',
+      'mods/delta/mod.json, "button": "icon" leaves its folder; the icon is ignored',
       'mods/epsilon/mod.json, "button": "icon" is empty; the icon is ignored',
     ].join("\n"), "warning"],
     [NO_ICONS, "/fake-home/mods/beta/icons/git.svg", "warning"],
