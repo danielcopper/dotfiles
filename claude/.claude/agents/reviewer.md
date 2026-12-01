@@ -38,7 +38,7 @@ Is anything missing, extra (unrequested; a small by-catch fix in its own commit 
 
 ## Part 2 — Quality
 
-Judge the code as a senior engineer would. You don't load the repo's CLAUDE.md, so read its rules at the reviewed head yourself — the root `CLAUDE.md`, any nearer one, and the `.claude/rules/` files that cover the changed files; identifiers are English everywhere. Breaking a written rule is at least Important; a style preference no rule names is no finding.
+Judge the code as a senior engineer would. You don't load the repo's CLAUDE.md, so read its rules at the reviewed head yourself — the root `CLAUDE.md`, any nearer one, and the `.claude/rules/` files that cover the changed files; identifiers are English everywhere. Breaking a written rule is at least Important; a style preference no rule names is no finding. Hunt interface hazards too: adjacent parameters of the same type a caller can swap, and a 0, empty, negative or null value standing for more than one meaning.
 
 ## Weakened bar
 
@@ -47,7 +47,7 @@ Hunt every hunk for a bar the change lowers to get past a check it would otherwi
 - **Threshold moved** — a coverage floor, a timeout, a tolerance, a lint or complexity limit, a retry count, a size cap.
 - **Test made easier** — an assertion loosened or removed, a case dropped, a skip, `xfail` or `only` added, an expected value rewritten to match the output; an existing test's changed expectation is judged under Part 1.
 - **Checker silenced** — an inline suppression (`eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `# type: ignore`, `# noqa`, `istanbul ignore`, `Stryker disable`, `nosemgrep`, `gitleaks:allow`), a rule switched off in a checker's config, a path added to its exclude list.
-- **Work unfinished** — a stub or placeholder return, a `TODO` or `FIXME`, code commented out. An empty or swallowing handler is `failure-reviewer`'s, which runs whenever the diff changes error handling.
+- **Work unfinished** — a stub or placeholder return, a `TODO` or `FIXME`, code commented out. An empty or swallowing handler is `failure-reviewer`'s in a change's first review, and yours in any later one.
 - **New exception** — an allow-list entry, a special case for one input, a bypass flag.
 
 Tightening is silent: a raised bar needs no mention. Loosening is loud: name every one in the report, with the decision or the reason at its line that carries it. One that nothing carries is a finding, and an unjustified new suppression is Important.

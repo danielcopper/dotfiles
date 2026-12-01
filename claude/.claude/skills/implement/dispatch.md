@@ -32,9 +32,9 @@ full report as a message. Your final answer is then one sentence: status and hea
 
 Save every report next to the brief: the implementer's whole to `report-<N>.md`, a fix round's appended; a review
 agent's as an extract to `review-<N>-<round>-<agent>.md` — per finding its file:line, severity, score, what is wrong,
-the evidence and the suggested fix, plus the `reviewer`'s ⚠️ items, a fix round's or the post-cap pass's verdicts that
-are not "addressed", and a verify-only pass's `### Noticed` items (the post-cap pass:
-`review-<N>-post-cap-reviewer.md`). Fix dispatches and later rounds work from these files.
+the evidence and the suggested fix, plus the `reviewer`'s ⚠️ items, its verdicts that are not "addressed", and a
+verify-only pass's `### Noticed` items. The final pass saves as `review-<N>-final-<agent>.md`, the verify-only pass as
+`review-<N>-verify-reviewer.md`. Fix dispatches and later rounds work from these files.
 
 ### Status routing
 
@@ -58,7 +58,7 @@ reviewed commit as `review-agents.md`, "Fix rounds", sets. Beyond that:
 - `prose-reviewer` — the worktree and the brief path; on the drafted PR body (`SKILL.md`, step 8), the worktree,
   `<base SHA>..HEAD` and the body's path `~/Memory/<repo>/pr-body-<N>.md`
 - `test-reviewer` — the worktree, the brief path, the saved report path and the gate's test command
-- `failure-reviewer`, `type-reviewer`, `security-reviewer` — the worktree and the brief path
+- `failure-reviewer`, `security-reviewer` — the worktree and the brief path
 
 Pass the scope and earlier findings without judging them — "don't flag X" or "treat Y as minor" corrupts the review.
 The lead checks only a finding's facts, as `review-agents.md`, "Routing the findings", says.
@@ -68,5 +68,5 @@ The lead checks only a finding's facts, as `review-agents.md`, "Routing the find
 When the routing in `review-agents.md` sends findings to the implementer, spawn a fresh `implementer` — never resume
 the previous one, whose context grows with every round and whose prompt cache has usually expired by then — with the same brief, the saved
 report and review files, and the findings to fix, ending the prompt as above; those files are its memory of the
-earlier rounds. It fixes and reports; then the delta is
-reviewed as a fix round, or after the round cap as the single verify-only pass.
+earlier rounds. It fixes and reports; then `review-agents.md`, "Fix rounds", says which review follows: a fix round,
+the final pass or the verify-only pass.
