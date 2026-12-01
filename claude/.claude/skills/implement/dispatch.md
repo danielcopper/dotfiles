@@ -11,7 +11,7 @@ The lead writes `~/Memory/<repo>/brief-<N>.md` before dispatching — paste noth
 - **Issue** — `#<N>`, plus the epic `#<E>` when the issue says "See epic #E"
 - **Worktree** — the absolute path, and the **base SHA**
 - **Gate** and **agent rules** — verbatim from the `CLAUDE.md`'s `## Pipeline`, or the profile in a foreign repo
-  ([`repo-config.md`](repo-config.md))
+  ([`~/.claude/repo-config.md`](../../repo-config.md))
 - **Extras** — task-specific only: files to read first, an exemplar to match, verification specifics, an ADR to write
 
 In a convention repo the issue is the spec (`## Wanted`, `## Decisions`, `## Done when`, `## Out of scope`, and the

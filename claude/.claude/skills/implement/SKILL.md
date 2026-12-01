@@ -12,8 +12,8 @@ A **convention repo** has `## Where decisions live` in its `CLAUDE.md`; steps ma
 
 ## 1. Load the repo's facts
 
-Load them as [`repo-config.md`](repo-config.md) says. No profile, or no gate → stop and ask the user to run
-`/setup-repo`.
+Load them as [`~/.claude/repo-config.md`](../../repo-config.md) says. No profile, or no gate → stop and ask the user to
+run `/setup-repo`.
 
 *Done when:* gate, review checks, worktree task, board, user gate and every departure from a default are known, and
 whether this is a convention repo.
@@ -48,7 +48,7 @@ links it, outside the repo you write it unlinked.
 `git pull --ff-only` in the main checkout (stop and tell the user if it fails). Create the worktree for
 `<type>/<N>-<slug>` from main with the repo's worktree task, else at the path the `worktree` skill gives, and note its
 base SHA (`git -C <wt> rev-parse HEAD`). Move the issue and its parent epic to In Progress as
-[`repo-config.md`](repo-config.md), "Board", says.
+[`~/.claude/repo-config.md`](../../repo-config.md), "Board", says.
 
 *Done when:* the worktree exists, its base SHA is noted, and the board, where there is one, shows both items In
 Progress.

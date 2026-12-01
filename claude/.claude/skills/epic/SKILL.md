@@ -4,7 +4,7 @@ description: "Work through an epic's sub-issues as an assembly line — align on
 disable-model-invocation: true
 ---
 
-Run an epic's open sub-issues to completion, one at a time. The per-issue pipeline is the `implement` skill's — read `~/.claude/skills/implement/SKILL.md` (and its `dispatch.md` / `repo-config.md`) now; this skill only adds the epic-level protocol around it.
+Run an epic's open sub-issues to completion, one at a time. The per-issue pipeline is the `implement` skill's — read `~/.claude/skills/implement/SKILL.md`, its `dispatch.md` and `~/.claude/repo-config.md` now; this skill only adds the epic-level protocol around it.
 
 ## 1. Load
 
@@ -22,7 +22,7 @@ Present to the user:
 
 When the epic or any of its sub-issues meets implement step 3's `/grill-with-docs` triggers, offer the pass first, as that step does.
 
-In a convention repo (see `implement`), epic-level answers go into the epic body's `## Decisions`, written directly as `public_text_drafts` in `~/.claude/skills/implement/repo-config.md` says, and each sub-issue's `## Decisions` reads "See epic #N", plus its own answers.
+In a convention repo (see `implement`), epic-level answers go into the epic body's `## Decisions`, written directly as `public_text_drafts` in `~/.claude/repo-config.md` says, and each sub-issue's `## Decisions` reads "See epic #N", plus its own answers.
 
 The line starts on the user's green light. A question that surfaces later stops the line at that issue.
 

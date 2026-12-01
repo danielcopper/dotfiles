@@ -18,7 +18,7 @@ The two branches produce very different artifacts, so getting this wrong wastes 
 
 ## Rules for both
 
-1. **Throwaway, in its own worktree.** Create it for branch `prototype/<slug>` with the repo's worktree task (where it stands: `~/.claude/skills/implement/repo-config.md`, the table at its top), else at the path the `worktree` skill gives, as implement step 4 does. Inside it, put the code next to the module or page it prototypes for, named so a casual reader sees it is a prototype; a throwaway route follows the project's routing convention.
+1. **Throwaway, in its own worktree.** Create it for branch `prototype/<slug>` with the repo's worktree task (where it stands: `~/.claude/repo-config.md`, the table at its top), else at the path the `worktree` skill gives, as implement step 4 does. Inside it, put the code next to the module or page it prototypes for, named so a casual reader sees it is a prototype; a throwaway route follows the project's routing convention.
 2. **Trivial to run.** One command starts it: the project's task runner, `python <path>`, `bun <path>`, or, for a logic page, the static server "Show it" points to.
 3. **No persistence by default.** State lives in memory. If the question explicitly involves a database, hit a scratch DB or a local file with a clear "PROTOTYPE, wipe me" name.
 4. **Skip the polish.** No tests, no error handling beyond what makes the prototype _runnable_, no abstractions. The point is to learn something fast.
@@ -34,5 +34,5 @@ Give the link or the command, restate the question, add your recommendation with
 
 ## Capture
 
-1. **The decision** goes where the work's decisions live: the issue's `## Decisions`, as `~/.claude/skills/implement/repo-config.md`, "Questions and decisions in an issue", says; when the prototype resolves a wayfinder question, that question's answer in the map file, as `~/.claude/skills/wayfinder/SKILL.md` says. With neither, hand the verdict back to the conversation that asked for the prototype. The decision states the question, the pick and why, and points to the branch `prototype/<slug>`.
+1. **The decision** goes where the work's decisions live: the issue's `## Decisions`, as `~/.claude/repo-config.md`, "Questions and decisions in an issue", says; when the prototype resolves a wayfinder question, that question's answer in the map file, as `~/.claude/skills/wayfinder/SKILL.md` says. With neither, hand the verdict back to the conversation that asked for the prototype. The decision states the question, the pick and why, and points to the branch `prototype/<slug>`.
 2. **The code** is committed on `prototype/<slug>` in its worktree; then remove the worktree (`git worktree remove <path>`). The branch stays local, never pushed: it is the runnable evidence behind the decision. Nothing of the branch is merged; the implementation builds from the decision and may lift the logic module from the branch.

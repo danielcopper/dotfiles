@@ -15,8 +15,8 @@ With --show it also prints the refused commands and the errors, tokens masked an
 or git only read left out unless the file they write is sent (`@file`, `--input`, `--in-file`,
 `--body-file`) or run by a shell, an interpreter, `source`, `.` or as `./file` later in the
 command, spelled the same way: a merge that lies in a file on disk or a variable is the hook's
-to find. It counts only the hook's scope, not the spellings merge_policy leaves out as
-deliberate. Reading the commands' body files is the hook's doing; this script writes nothing
+to find. It counts only the hook's scope, not the spellings README.md, "Merge hook", leaves out
+as deliberate. Reading the commands' body files is the hook's doing; this script writes nothing
 but stdout.
 
 Run: python3 claude/.claude/hooks/merge_corpus.py [--show] [--width N]

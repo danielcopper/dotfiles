@@ -23,7 +23,7 @@ Do not act on the plan until I confirm we have reached a shared understanding.
 
 ## Domain awareness
 
-Take the repo's verdict first, own or foreign, as `~/.claude/skills/implement/repo-config.md`, "Own or foreign", says, and state it before the first write: by it, "Where they are written" below says where glossary terms and ADRs are read and written.
+Take the repo's verdict first, own or foreign, as `~/.claude/repo-config.md`, "Own or foreign", says, and state it before the first write: by it, "Where they are written" below says where glossary terms and ADRs are read and written.
 
 During codebase exploration, also look for existing documentation:
 
@@ -61,7 +61,7 @@ Create files lazily, where the verdict puts them â€” only when you have somethin
 
 ### Where they are written
 
-The repo's own glossary and ADRs are read in every repo and written only in an own repo, by the verdict `~/.claude/skills/implement/repo-config.md`, "Own or foreign", sets out. In a foreign repo a term goes to `~/Memory/<repo>/GLOSSARY.md` and an ADR to `~/Memory/<repo>/adr/`, in the same formats (an ADR there numbered as `~/.claude/skills/grill-with-docs/ADR-FORMAT.md` says), and both places are read: the repo's and these. An ADR under `~/Memory/` is linked from no issue, since the issue's readers cannot reach private notes; where the issue has `## Decisions`, the decision stands there.
+The repo's own glossary and ADRs are read in every repo and written only in an own repo, by the verdict `~/.claude/repo-config.md`, "Own or foreign", sets out. In a foreign repo a term goes to `~/Memory/<repo>/GLOSSARY.md` and an ADR to `~/Memory/<repo>/adr/`, in the same formats (an ADR there numbered as `~/.claude/skills/grill-with-docs/ADR-FORMAT.md` says), and both places are read: the repo's and these. An ADR under `~/Memory/` is linked from no issue, since the issue's readers cannot reach private notes; where the issue has `## Decisions`, the decision stands there.
 
 ## During the session
 
@@ -89,7 +89,7 @@ When a term is resolved, update the glossary right there. Don't batch these up â
 
 ### Record decisions in the issue
 
-In a repo whose `CLAUDE.md` has the section `## Where decisions live`, and when the plan belongs to an issue, that issue's `## Decisions` is where each resolved decision goes. Write the edit as each decision lands, directly, as `public_text_drafts` in `~/.claude/skills/implement/repo-config.md` says (`gh issue edit <N> --body-file <file>`).
+In a repo whose `CLAUDE.md` has the section `## Where decisions live`, and when the plan belongs to an issue, that issue's `## Decisions` is where each resolved decision goes. Write the edit as each decision lands, directly, as `public_text_drafts` in `~/.claude/repo-config.md` says (`gh issue edit <N> --body-file <file>`).
 
 ### Offer ADRs sparingly
 

@@ -2,7 +2,7 @@
 """PreToolUse(Bash) hook: refuse the explicit forms of merging or completing a pull request.
 
 What it refuses, how it reads a command, and why an error of its own lets most calls through are
-written once, in `merge_policy` (~/.claude/skills/implement/repo-config.md).
+written once, in ~/.claude/README.md, "Merge hook" under "Guard hooks".
 """
 
 import json

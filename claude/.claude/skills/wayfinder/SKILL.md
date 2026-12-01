@@ -14,7 +14,7 @@ Every session ends in a decision, never a deliverable. The map is done when the 
 
 ## The map
 
-The map is one file per effort: `~/Memory/<repo>/wayfinder-<slug>.md`, `<repo>` as `~/.claude/skills/implement/repo-config.md` defines it. It never becomes GitHub issues. Its front matter follows `~/Memory/global/README.md`, and the repo index `~/Memory/<repo>/MEMORY.md` carries one line for it with the marker `TIME-BOUND, delete when the PRD is published` (README, "TTL marker"); once `/to-prd` publishes the PRD, it archives the map.
+The map is one file per effort: `~/Memory/<repo>/wayfinder-<slug>.md`, `<repo>` as `~/.claude/repo-config.md` defines it. It never becomes GitHub issues. Its front matter follows `~/Memory/global/README.md`, and the repo index `~/Memory/<repo>/MEMORY.md` carries one line for it with the marker `TIME-BOUND, delete when the PRD is published` (README, "TTL marker"); once `/to-prd` publishes the PRD, it archives the map.
 
 The map is read top-down: the low-resolution sections first, then a question's entry when you zoom in. A decision lives in exactly one place, its question's **Answer**; **Decisions so far** is the index that gists it by the question's title.
 

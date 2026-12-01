@@ -29,6 +29,6 @@ Three buckets, each PR with a one-line reasoning:
 - **LOOK** — major bump, breaking notes, runtime reach, or anything you couldn't verify
 - **STUCK** — auto-merge armed but not progressing; include the unstick action
 
-Present the table and wait for the user's ruling. Then hand the SAFE bucket, as the user ruled it, to the owner to merge — one line per PR with its link; every merge is the owner's (`merge_policy`, `~/.claude/skills/implement/repo-config.md`).
+Present the table and wait for the user's ruling. Then hand the SAFE bucket, as the user ruled it, to the owner to merge — one line per PR with its link; every merge is the owner's (`merge_policy`, `~/.claude/repo-config.md`).
 
 *Done when:* the user has ruled on the list, and every open dependency PR is either in the SAFE bucket handed to the owner or left open with a named reason or its unstick action.
