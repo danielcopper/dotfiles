@@ -13,7 +13,7 @@ from pathlib import Path
 REMOTE = Path.home() / ".claude" / "remote-settings.json"
 SNAPSHOT = Path.home() / ".claude" / "remote-settings.snapshot.json"
 
-SECRET_KEY = re.compile(r"(token|auth|secret|password|key|header|credential)", re.I)
+SECRET_KEY = re.compile(r"(token|auth|secret|password|key|header|credential)", re.IGNORECASE)
 TOKEN_PREFIX = re.compile(
     r"sk-[A-Za-z0-9_-]{16,}"
     r"|gh[pousr]_[A-Za-z0-9]{20,}"
