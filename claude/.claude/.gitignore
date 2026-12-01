@@ -25,6 +25,8 @@ hooks/logs/
 
 # claude.ai account skills, cached by Claude Code on each sync (carry account ids)
 skills/synced/
+# claude.ai account skills Claude Code set aside on a sync
+skills/.trash/
 
 # Keep these (configuration and custom code)
 # settings.json
