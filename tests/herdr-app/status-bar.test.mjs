@@ -333,12 +333,12 @@ test("UI: after herdr's branch the focused pane's git: ahead and behind, staged,
   assert.deepEqual(host.execs.filter(([cmd]) => cmd !== "claude").map(([cmd, args]) => [cmd, ...args]), [
     ["git", ...HARDENED, ...FILTERS],
     ["git", ...HARDENED, "rev-parse", "--absolute-git-dir"],
-    ["git", ...HARDENED, "status", "--porcelain=v2", "--branch"],
+    ["git", ...HARDENED, "status", "--porcelain=v2", "--branch", "--ignore-submodules=dirty"],
   ], "git with its config overrides, nothing else is run");
   assert.deepEqual(gitAsks(host), [
     ["git", FILTERS, { cwd: "/home/u/dotfiles", on: null }],
     ["git", ["rev-parse", "--absolute-git-dir"], { cwd: "/home/u/dotfiles", on: null }],
-    ["git", ["status", "--porcelain=v2", "--branch"], { cwd: "/home/u/dotfiles", on: null }],
+    ["git", ["status", "--porcelain=v2", "--branch", "--ignore-submodules=dirty"], { cwd: "/home/u/dotfiles", on: null }],
   ]);
   host.focusedValue = { space: "s2", tab: "tab2", pane: "p4", terminal: "vps/t4", cwd: "/srv/homelab" };
   await render();

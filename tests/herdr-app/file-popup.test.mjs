@@ -83,7 +83,7 @@ test("changes: git config is asked in the repo's top folder before git status, e
     assert.deepEqual(asGit(host), [
       [["rev-parse", "--show-toplevel"], `${ROOT}/nvim`],
       [FILTERS, ROOT],
-      [["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"], ROOT],
+      [["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=dirty"], ROOT],
     ]);
     assert.deepEqual([view.error, view.files.map((f) => f.path)], [null, ["a.txt", "b.txt"]], config.stdout);
   }

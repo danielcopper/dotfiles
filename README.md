@@ -498,7 +498,11 @@ by that run. Which files of the package git tracks is set in the root
   `git status`; where the repo's own config (or a file it includes) names
   one, the bar runs no status and shows only the branch and how far it is
   from its upstream (`symbolic-ref`, `for-each-ref`, `rev-list`). Filters in
-  the system's config or yours, such as git-lfs, count as yours. After the agents, where the
+  the system's config or yours, such as git-lfs, count as yours. A
+  submodule's own config may name one too, so the status does not look at
+  the files in a submodule (`--ignore-submodules=dirty`): one on another
+  commit still counts as modified, one with changes of its own does not.
+  After the agents, where the
   focused pane's terminal has usage labels: the provider's logo, the model,
   the context as `61% · 122k/200k` in the colour of its level and `→` the
   worktree. On the right the limits of the focused pane's provider, from

@@ -219,7 +219,7 @@ const noChanges = () => ({ branch: true, upstream: false, ahead: 0, behind: 0, s
 
 // Read as claude/.claude/statusline.sh reads it, so both name the same.
 async function readStatus(on, cwd) {
-  const status = await git(["status", "--porcelain=v2", "--branch"], { cwd, on });
+  const status = await git(["status", "--porcelain=v2", "--branch", "--ignore-submodules=dirty"], { cwd, on });
   if (status.code !== 0) return null;
   const g = noChanges();
   for (const line of status.stdout.split("\n")) {
