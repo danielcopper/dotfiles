@@ -127,8 +127,10 @@ function startBar(view, cx) {
   view.minute = Math.floor(Date.now() / 60000);
   view.accounts = {};
   if (checking()) return;
-  askAccounts(view, cx);
-  if (props()?.providers) return;
+  if (props()?.providers) {
+    askAccounts(view, cx);
+    return;
+  }
   compareWithHerdr(cx, "workspace-status/main.js", "status-bar/upstream/main.js");
   cx.spawn(async (cx) => {
     view.style = await readBarSettings();
@@ -144,7 +146,9 @@ function askAccounts(view, cx) {
   cx.spawn(async (cx) => {
     let account = null;
     try {
-      const status = JSON.parse((await exec("claude", ["auth", "status"], { timeout: 10000 })).stdout);
+      const r = await exec("claude", ["auth", "status"], { timeout: 10000 });
+      if (r.code !== 0 && !r.stdout.trim()) throw new Error(`exit ${r.code}${r.stderr.trim() ? `: ${r.stderr.trim().split("\n")[0]}` : ""}`);
+      const status = JSON.parse(r.stdout);
       account = status?.email || status?.authMethod || null;
     } catch (e) {
       if (!accountSaid) console.warn(`status-bar: claude auth status failed: ${String(e?.message ?? e).split("\n")[0]}`);

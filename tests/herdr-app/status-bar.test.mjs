@@ -781,11 +781,25 @@ test("UI: the account stays in the copy of the status bar that asked for it and 
     assert.equal(idOf((await popup(failed))[0]), "limit-seven_day", "a failed ask after one that worked: no account");
     assert.equal(idOf((await popup(failed))[0]), "limit-seven_day", "and again");
   });
-  assert.deepEqual(warned.length, 1, warned.join("\n"));
-  assert.ok(warned[0].startsWith("status-bar: claude auth status failed: "), warned[0]);
+  assert.deepEqual(warned, ["status-bar: claude auth status failed: exit 1: claude: not logged in"]);
 });
 
-test("UI: the account: claude auth status at the start and when the popup opens, never on a render or a timer; authMethod where the JSON names no account; nothing where it gives no JSON; no credential file read", async () => {
+test("UI: a popup draws without the account while claude auth status runs, and once with it when the answer comes", async () => {
+  const { mod } = await statusBar();
+  const popupHost = fakeHost();
+  popupHost.propsValue = { providers: true, style: "chips" };
+  let answer;
+  popupHost.auth = new Promise((resolve) => (answer = resolve));
+  const { cx, render } = await statusBar({ host: popupHost, mod });
+  const before = cx.notified;
+  assert.equal(idOf(byId(await render(), "provider-claude").kids.at(-1)), "limit-seven_day", "no account yet");
+  answer({ code: 0, stdout: '{"loggedIn":true,"authMethod":"claude.ai","email":"someone@example.com"}', stderr: "" });
+  await settle();
+  assert.equal(cx.notified, before + 1);
+  assert.equal(texts(byId(await render(), "provider-claude").kids.at(-1))[0], "someone@example.com");
+});
+
+test("UI: the account: claude auth status once when the popup opens, never from the bar, on a render or a timer; authMethod where the JSON names no account; nothing where it gives no JSON or exits without output; no credential file read", async () => {
   const { host, cx, render, mod } = await statusBar();
   await render();
   await withClock(NOW + 10, async () => {
@@ -793,20 +807,34 @@ test("UI: the account: claude auth status at the start and when the popup opens,
     await settle();
   });
   await render();
-  assert.equal(host.execs.filter(([cmd]) => cmd === "claude").length, 1, "once at the start");
+  assert.equal(host.execs.filter(([cmd]) => cmd === "claude").length, 0, "the bar never asks");
   assert.deepEqual(host.reads.map(([path]) => path).filter((p) => !p.startsWith("/home/u/dotfiles/.git/")).sort(), [BASE, SHIPPED, SETTINGS].sort(), "the compare, its settings and git's state alone");
-  assert.equal(texts(byId(await (await statusBar({ host: Object.assign(fakeHost(), { propsValue: { providers: true } }), mod })).render(), "provider-claude").kids.at(-1))[0], "someone@example.com");
-  for (const [stdout, want] of [['{"loggedIn":false,"authMethod":"none"}', "none"], ['{"loggedIn":true,"authMethod":"api_key"}', "api_key"], ["not json", null]]) {
+  const opened = await statusBar({ host: Object.assign(fakeHost(), { propsValue: { providers: true } }), mod });
+  assert.equal(texts(byId(await opened.render(), "provider-claude").kids.at(-1))[0], "someone@example.com");
+  await opened.render();
+  assert.deepEqual([opened.host.execs.map(([cmd, args]) => [cmd, ...args]), opened.host.reads, opened.cx.timers], [[["claude", "auth", "status"]], [], []], "the popup: once, no file read, no timer");
+  for (const [code, stdout, stderr, want, said] of [
+    [1, '{"loggedIn":false,"authMethod":"none"}', "", "none", null],
+    [0, '{"loggedIn":true,"authMethod":"api_key"}', "", "api_key", null],
+    [1, "not json", "", null, "Unexpected token"],
+    [127, "", "sh: claude: not found\nmore", null, "exit 127: sh: claude: not found"],
+    [2, "", "", null, "exit 2"],
+  ]) {
     const popupHost = fakeHost();
-    popupHost.auth = { code: 1, stdout, stderr: "" };
+    popupHost.auth = { code, stdout, stderr };
     popupHost.propsValue = { providers: true, style: "text" };
     let last;
+    const fresh = await barModule();
     const warned = await consoleWarnings(async () => {
-      const popup = await statusBar({ host: popupHost });
+      const popup = await statusBar({ host: popupHost, mod: fresh });
       last = byId(await popup.render(), "provider-claude").kids.at(-1);
     });
-    assert.equal(warned.length, want === null ? 1 : 0, `${stdout}: ${warned}`);
-    if (want === null) assert.equal(idOf(last), "limit-seven_day", `${stdout}: no account`);
+    if (said === null) assert.deepEqual(warned, [], stdout);
+    else {
+      assert.equal(warned.length, 1, `${stdout}: ${warned}`);
+      assert.ok(said.startsWith("exit") ? warned[0] === `status-bar: claude auth status failed: ${said}` : warned[0].includes(said), warned[0]);
+    }
+    if (want === null) assert.equal(idOf(last), "limit-seven_day", `${code} ${stdout}: no account`);
     else assert.deepEqual(texts(last), [want], stdout);
   }
 });

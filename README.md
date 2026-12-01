@@ -527,10 +527,12 @@ by that run. Which files of the package git tracks is set in the root
   other providers have usage labels, in blocked's colour when one of them
   is at 80 % or more; a click opens a popup with every provider, its
   limits and the account logged in. Claude's account is the `email` of
-  `claude auth status`, else its `authMethod`; the bar asks at its start
-  and the popup when it opens, never more often, and reads no credential
-  file. Each keeps the answer in its own memory and saves it nowhere; a
-  popup whose ask fails shows no account.
+  `claude auth status`, else its `authMethod`; the popup asks once when
+  it opens, the bar never, and neither reads a credential file. The popup
+  keeps the answer in its own memory and saves it nowhere; where the ask
+  fails (an exit without output, no JSON) it shows no account and says
+  why once on the console, with the exit code and the first line claude
+  printed.
   Like the side bar, the copy compares herdr's
   `~/.config/herdr-app/mods/workspace-status/main.js` with its
   `upstream/main.js` at every start; to port, do as for the tab bar, with
