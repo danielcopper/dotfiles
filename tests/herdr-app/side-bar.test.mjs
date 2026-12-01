@@ -583,51 +583,52 @@ test("UI: a space nobody folded or unfolded starts unfolded; its chevron folds a
   assert.deepEqual([host.runs, next.host.runs], [[], []]);
 });
 
-test("UI: the button beside + folds every space when all are unfolded, else unfolds every space, once, kept for the next start; unfolding them all shows every tab's panes, folding them all ends that; a space made later starts unfolded", async () => {
-  const { host, render, cx } = await sideBar();
+test("UI: the button beside + folds every space when all are unfolded, else unfolds every space, once, kept for the next start; it is lit while all are unfolded; a space made later starts unfolded", async () => {
+  const { render, cx } = await sideBar();
   const mode = () => byId(render(), "space-mode");
-  assert.deepEqual([mode().with.tooltip, mode().with.bg], [["Fold every space"], undefined]);
+  assert.deepEqual([mode().with.tooltip, mode().with.bg], [["Fold every space"], ["#selected"]]);
   clickOf(mode())({}, cx);
   assert.deepEqual(opened(render()), [false, false], "all were unfolded: all folded");
-  assert.deepEqual(mode().with.tooltip, ["Unfold every space"]);
+  assert.deepEqual([mode().with.tooltip, mode().with.bg], [["Unfold every space"], undefined]);
   clickOf(byId(render(), "fold-s1"))({}, cx);
   assert.deepEqual(opened(render()), [true, false], "a chevron after it");
-  assert.deepEqual(under(render(), "s1"), ["tab-t1", "pane-p1", "pane-p2", "pane-p3"], "a tab with one pane, one row");
+  assert.deepEqual([mode().with.tooltip, mode().with.bg], [["Unfold every space"], undefined], "one unfolded: not lit");
   clickOf(mode())({}, cx);
   assert.deepEqual(opened(render()), [true, true], "one was folded: all unfolded");
   assert.deepEqual([mode().with.tooltip, mode().with.bg], [["Fold every space"], ["#selected"]]);
-  assert.deepEqual(under(render(), "s1"), ["tab-t1", "pane-p1", "pane-p2", "tab-t2", "pane-p3"], "every tab's panes");
   clickOf(byId(render(), "fold-s2"))({}, cx);
   assert.deepEqual(opened(render()), [true, false], "a chevron after it");
   const next = await sideBar({ keep: true });
-  assert.deepEqual([opened(next.render()), byId(next.render(), "space-mode").with.bg], [[true, false], ["#selected"]], "the next start");
+  assert.deepEqual([opened(next.render()), byId(next.render(), "space-mode").with.bg], [[true, false], undefined], "the next start");
   clickOf(byId(next.render(), "space-mode"))({}, next.cx);
+  assert.equal(byId(next.render(), "space-mode").with.bg[0], "#selected");
   clickOf(byId(next.render(), "space-mode"))({}, next.cx);
   assert.deepEqual(opened(next.render()), [false, false], "unfolded all, then folded all");
-  assert.equal(byId(next.render(), "space-mode").with.bg, undefined);
   const later = fakeHost();
   later.spaceList.push({ id: "s3", index: 3, name: "notes", named: false, folder: "/home/u/notes", machine: null, active: false, status: null, tabs: [] });
   const after = await sideBar({ host: later, keep: true });
   assert.deepEqual(opened(after.render(), ["s1", "s2", "s3"]), [false, false, true], "kept, and s3, made after it, unfolded");
 });
 
-test("UI: compact, a tab with one pane is one row, its icon and title; a tab with more is a row with its pane count and its panes beneath on tree lines; detailed, every tab is so", async () => {
-  const { render, cx } = await sideBar();
-  assert.deepEqual(under(render(), "s1"), ["tab-t1", "pane-p1", "pane-p2", "pane-p3"]);
+test("UI: a tab with one pane is one row, its icon and title; a tab with more is a row with its pane count and its panes beneath on tree lines; the button beside + and a layout choice kept from before change neither", async () => {
+  memory.clear();
+  memory.set("spaces-detailed", "true");
+  const { render, cx } = await sideBar({ keep: true });
   const bar = render();
+  assert.deepEqual(under(bar, "s1"), ["tab-t1", "pane-p1", "pane-p2", "pane-p3"]);
+  assert.deepEqual(under(bar, "s2"), ["tab-t3", "pane-p4", "pane-p5", "pane-p6"]);
   assert.deepEqual(texts(byId(bar, "tab-t1")).slice(0, 2), ["Fix alert routing", "2"]);
+  assert.deepEqual(texts(byId(bar, "tab-t3")).slice(0, 1), ["nvim config"], "a named tab keeps its name");
   assert.deepEqual(texts(byId(bar, "pane-p3")).slice(0, 1), ["Neovim"], "an unnamed tab's number gives way to its program");
   assert.equal(all(byId(bar, "pane-p3"), (e) => e.with.border_l).length, 0, "no tree line for a tab's only pane");
   const lines = (id) => all(byId(bar, id), (e) => e.with.border_l).map((e) => Boolean(e.with.border_b));
   assert.deepEqual([lines("pane-p1"), lines("pane-p2")], [[true], [true]]);
   assert.deepEqual([byId(bar, "pane-p1").with.pl[0], byId(bar, "pane-p3").with.pl[0]], [39, 35]);
   assert.deepEqual(byId(bar, "pane-p3").kids[0].kids[0].with.path, ["icons/nvim.svg"]);
+  assert.deepEqual(byId(bar, "pane-p6").kids.find((k) => k.kids?.[0]?.kind === "image").kids[0].with.path, ["icons/claude.svg"], "a picture icon as image()");
   clickOf(byId(render(), "space-mode"))({}, cx);
   clickOf(byId(render(), "space-mode"))({}, cx);
-  assert.deepEqual(under(render(), "s1"), ["tab-t1", "pane-p1", "pane-p2", "tab-t2", "pane-p3"]);
-  assert.deepEqual(under(render(), "s2"), ["tab-t3", "pane-p4", "pane-p5", "tab-t4", "pane-p6"]);
-  assert.deepEqual(texts(byId(render(), "tab-t3")).slice(0, 1), ["nvim config"], "a named tab keeps its name");
-  assert.deepEqual(byId(render(), "pane-p6").kids.find((k) => k.kids?.[0]?.kind === "image").kids[0].with.path, ["icons/claude.svg"], "a picture icon as image()");
+  assert.deepEqual([under(render(), "s1"), under(render(), "s2")], [under(bar, "s1"), under(bar, "s2")], "folded and unfolded again: the same rows");
 });
 
 test("UI: a click on a pane row focuses that pane, on a tab row shows its space and tab", async () => {
@@ -638,9 +639,7 @@ test("UI: a click on a pane row focuses that pane, on a tab row shows its space 
 });
 
 test("UI: a pane row names its folder only where it differs from the space's, below it relative, under home with ~", async () => {
-  const { render, cx } = await sideBar();
-  clickOf(byId(render(), "space-mode"))({}, cx);
-  clickOf(byId(render(), "space-mode"))({}, cx);
+  const { render } = await sideBar();
   const bar = render();
   const folder = (id) => texts(byId(bar, id))[1] ?? null;
   assert.deepEqual(["p1", "p2", "p3", "p4", "p5", "p6"].map((p) => folder(`pane-${p}`)), [null, "ansible", null, null, "/tmp", "nvim"]);
@@ -696,11 +695,10 @@ function asHerdrs(el) {
   return { ...el, kids: kids.map(asHerdrs) };
 }
 
-async function bothDrawn(tree, { detailed = false } = {}) {
+async function bothDrawn(tree) {
   const herdrs = await sideModule(sideBase);
   const mine = await sideBar();
   mine.host.tree = tree;
-  if (detailed) for (let i = 0; i < 2; i++) clickOf(byId(mine.render(), "space-mode"))({}, mine.cx);
   const theirs = await sideBar({ Side: herdrs });
   theirs.host.tree = tree;
   const drawnMine = mine.render();
@@ -714,11 +712,9 @@ test("UI: in the narrow rail the spaces draw as herdr's spaces mod draws them, t
 });
 
 test("UI: wide, a space's row and the list draw as herdr's spaces mod draws them, but for the counts, badge, chevron, the tabs and panes, the mode button and the agents section below", async () => {
-  for (const detailed of [false, true]) {
-    const [mine, theirs] = await bothDrawn(null, { detailed });
-    assert.deepEqual(drawn(asHerdrs(mine)), drawn(theirs), detailed ? "detailed" : "compact");
-    assert.notDeepEqual(drawn(mine), drawn(theirs));
-  }
+  const [mine, theirs] = await bothDrawn(null);
+  assert.deepEqual(drawn(asHerdrs(mine)), drawn(theirs));
+  assert.notDeepEqual(drawn(mine), drawn(theirs));
 });
 
 // ---- The agents section ----

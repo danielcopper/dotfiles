@@ -114,12 +114,10 @@ function compareWithHerdr(cx, shipped, copy) {
 // the rows show.
 
 const OPEN_KEY = "spaces-open";
-const DETAILED_KEY = "spaces-detailed";
 
 function startTree(view) {
   try { view.open = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}"); } catch { view.open = {}; }
   if (!view.open || typeof view.open !== "object" || Array.isArray(view.open)) view.open = {};
-  view.detailed = localStorage.getItem(DETAILED_KEY) === "true";
 }
 
 const isOpen = (view, w) => view.open[w.id] ?? true;
@@ -133,18 +131,18 @@ function toggleOpen(view, w, cx) {
 const allOpen = (view) => spaces().every((w) => isOpen(view, w));
 
 function toggleAll(view, cx) {
-  view.detailed = !allOpen(view);
-  for (const w of spaces()) view.open[w.id] = view.detailed;
-  localStorage.setItem(DETAILED_KEY, String(view.detailed));
+  const open = !allOpen(view);
+  for (const w of spaces()) view.open[w.id] = open;
   localStorage.setItem(OPEN_KEY, JSON.stringify(view.open));
   cx.notify();
 }
 
 function modeToggle(view, t) {
+  const open = allOpen(view);
   return div().id("space-mode").size(26).flex_none().flex().items_center().justify_center().rounded(6)
-    .when(view.detailed, (el) => el.bg(t.selected).text_color(t.foreground))
+    .when(open, (el) => el.bg(t.selected).text_color(t.foreground))
     .hover((s) => s.bg(t.hover).text_color(t.foreground))
-    .tooltip(allOpen(view) ? "Fold every space" : "Unfold every space")
+    .tooltip(open ? "Fold every space" : "Unfold every space")
     .on_click((_e, cx) => toggleAll(view, cx))
     .child(svg("mods/workspace-chrome/layers.svg").size(14));
 }
@@ -236,7 +234,7 @@ function tabRows(view, w, t) {
   return w.tabs.flatMap((tab) => {
     const mine = ps.filter((p) => p.tab === tab.id);
     const label = tabLabel(tab, leads.get(tab.id));
-    if (mine.length === 1 && !view.detailed) return [paneRow(view, t, w, mine[0], { label, pad: 35, at })];
+    if (mine.length === 1) return [paneRow(view, t, w, mine[0], { label, pad: 35, at })];
     return [tabHead(t, w, tab, label, mine.length), ...mine.map((p, i) => paneRow(view, t, w, p, {
       label: p.name || p.program?.name || p.title || p.mod || p.pane, pad: 39, line: i === mine.length - 1 ? "└" : "├", at,
     }))];
