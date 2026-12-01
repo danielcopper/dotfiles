@@ -203,11 +203,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 $HOME/.claude/hooks/session_start.py --load-context",
-            "timeout": 10
-          },
-          {
-            "type": "command",
             "command": "python3 $HOME/.claude/hooks/remote_settings_watch.py",
             "timeout": 5
           }

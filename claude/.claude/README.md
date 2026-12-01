@@ -78,7 +78,6 @@ Configured in `settings.json`.
 | `block_disk_wipe.py`    | PreToolUse (Bash) | Denies mkfs, wipefs, dd onto a device node and redirects onto a block device — the one destruction the auto-mode classifier does not name. Every other deletion (`rm`, `git reset --hard`, `checkout -- path`, `branch -D`, force push) is the classifier's call |
 | `session_worktree.py`   | PostToolUse (Bash) | Records the worktree a `mise run worktree-new` call in this session reported ready in `$XDG_RUNTIME_DIR/statusline-session-wt/<session_id>` (else under `~/.cache/claude/`; a private directory, refused when a symlink or owned by someone else), so `statusline.sh` shows that branch |
 | `memory_inject.py`      | PreToolUse (`*`) | On a session's first tool call, inject the repo's memory index (`~/Memory/<repo>/MEMORY.md`) and the headings of today's and yesterday's daily notes |
-| `session_start.py`      | SessionStart     | Load context on session init                        |
 | `remote_settings_watch.py` | SessionStart  | Show what changed in `~/.claude/remote-settings.json` since the last session start, secret-shaped values redacted |
 | `pre_compact.py`        | PreCompact       | Backup transcript before compaction                 |
 | `block_ai_attribution.py` | PreToolUse (Bash) | Block commits, PR/issue/release text, `gh api` writes and `az repos pr` text carrying AI attribution markers |
@@ -162,7 +161,6 @@ Three homes, laid out in `skills/implement/repo-config.md`: the global defaults 
     ├── stop.py                   # Completion TTS
     ├── notification.py           # Input-needed TTS
     ├── subagent_stop.py          # Subagent TTS
-    ├── session_start.py          # Context loader
     ├── remote_settings_watch.py  # Remote settings diff at session start
     ├── pre_compact.py            # Transcript backup
     └── utils/
