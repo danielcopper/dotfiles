@@ -531,7 +531,7 @@ test("keys.json still hands the leader a second ctrl-space and Esc", () => {
   assert.equal(section?.escape, "leader.escape");
 });
 
-// ---- The board as a place in the focus history ----
+// ---- The board and the focus history ----
 
 // layouts/personal.json, its work-stack showing `active`: "main" (the shown
 // tab's content) or "board". `board` renames the stack's board child to that
@@ -544,41 +544,32 @@ function personal(active, board = "board") {
   stack.active = active;
   return tree;
 }
-const SHOW_BOARD = [["layout.select", { stack: "work-stack", child: "board" }], ["lasso.focus", undefined]];
 const SHOW_MAIN = ["layout.select", { stack: "work-stack", child: "main" }];
 
-test("Tab from the board layer's board shows the tab's content again and focuses the place before the board, the pane under it too", async () => {
-  for (const previous of ["p1", "p2"]) {
-    const { cx, leader, host } = await openLeader({ layout: personal("board"), history: { current: "board", previous } });
-    await pressBound(leader, cx, "tab");
-    assert.deepEqual(host.runs, [SHOW_MAIN, ["pane.focus", { pane: previous }]], previous);
-    assert.deepEqual(host.notes, [], previous);
-    assert.deepEqual(host.closed, ["mod-leader"], previous);
+test("Tab from the board layer's board shows the tab's content again and focuses the pane just left, the pane under it too, whatever the board child's id", async () => {
+  for (const board of ["board", "layer-b"]) {
+    for (const current of ["p1", "p2"]) {
+      const what = `${board} ${current}`;
+      const { cx, leader, host } = await openLeader({ layout: personal(board, board), history: { current, previous: current === "p1" ? "p2" : "p1" } });
+      await pressBound(leader, cx, "tab");
+      assert.deepEqual(host.runs, [SHOW_MAIN, ["pane.focus", { pane: current }]], what);
+      assert.deepEqual(host.notes, [], what);
+      assert.deepEqual(host.closed, ["mod-leader"], what);
+    }
   }
 });
 
-test("Tab to the board shows the board layer's board and gives it the keyboard as b does, from a pane or a layout terminal block", async () => {
-  for (const [what, focusedPane, history] of [
-    ["a pane", "p1", { current: "p1", previous: "board" }],
-    ["a layout terminal block", null, { current: "board", previous: "p1" }],
+test("Tab never shows the board: a history that names the board child says there is no previous pane, from a pane, a layout terminal block or the board, and in a layout without a board layer", async () => {
+  for (const [what, layout, focusedPane, history] of [
+    ["a pane", personal("main"), "p1", { current: "p1", previous: "board" }],
+    ["a layout terminal block", personal("main"), null, { current: "board", previous: "p1" }],
+    ["the board", personal("board"), "p1", { current: "board", previous: "p1" }],
+    ["no board layer", HISTORY_LAYOUT, "p1", { current: "p1", previous: "board" }],
   ]) {
-    const { cx, leader, host } = await openLeader({ layout: personal("main"), focusedPane, history });
+    const { cx, leader, host } = await openLeader({ layout, focusedPane, history });
     await pressBound(leader, cx, "tab");
-    assert.deepEqual(host.runs, SHOW_BOARD, what);
-    assert.deepEqual(host.notes, [], what);
-  }
-});
-
-test("Tab with a history that has not recorded the board's place, shown or gone, says so and goes nowhere", async () => {
-  for (const [active, history, body, board] of [
-    ["board", { current: "p1", previous: "p2" }, "It has not recorded the board"],
-    ["layer-b", { current: "p1", previous: "p2" }, "It has not recorded the board", "layer-b"],
-    ["main", { current: "board", previous: "p1" }, "It has not recorded the focused pane"],
-  ]) {
-    const { cx, leader, host } = await openLeader({ layout: personal(active, board), history });
-    await pressBound(leader, cx, "tab");
-    assert.deepEqual(host.runs, [], active);
-    assert.deepEqual(host.notes.map((n) => [n.title, n.body, n.level]), [[NOT_RECORDING, body, "info"]], active);
+    assert.deepEqual(host.runs, [], what);
+    assert.deepEqual(host.notes.map((n) => n.title), ["No previous pane"], what);
   }
 });
 
@@ -593,19 +584,12 @@ test("Tab from a layout terminal block with no focus history at all in a layout 
 const textsOf = (el) =>
   el.calls.flatMap((c) => c.slice(1)).flatMap((a) => (Array.isArray(a) ? a : [a])).flatMap((a) => (typeof a === "string" ? [a] : Array.isArray(a?.calls) ? textsOf(a) : []));
 
-test("the key list names Tab's action last place, since it goes to the board too", async () => {
+test("the key list names Tab's action last place", async () => {
   const { leader, cx } = await openLeader();
   leader.expanded = true;
   const texts = textsOf(leader.render(cx));
   assert.ok(texts.includes("last place"), texts.join(" | "));
   assert.ok(!texts.includes("last pane"));
-});
-
-test("Tab to the board in a layout without a board layer says there is no previous pane", async () => {
-  const { cx, leader, host } = await openLeader({ history: { current: "p1", previous: "board" } });
-  await pressBound(leader, cx, "tab");
-  assert.deepEqual(host.runs, []);
-  assert.deepEqual(host.notes.map((n) => n.title), ["No previous pane"]);
 });
 
 // A fake herdr in the personal layout whose pane.focus and layout.select
@@ -641,19 +625,18 @@ function personalWorld(board = "board") {
   return { world, host, change, tab, recorded: () => host.shared("focus.history") };
 }
 
-test("focus-history records the board as a place while it shows: the pane under it before it, and the board before the pane shown again", () => {
+test("focus-history never records the board: showing it and bringing the tab's content back leave the history as it was, and a pane focused on the way back counts as a focus change", () => {
   const { change, recorded } = personalWorld();
   assert.deepEqual(recorded(), { current: "p1", previous: null });
   change((w) => (w.pane = "p2"));
   assert.deepEqual(recorded(), { current: "p2", previous: "p1" });
   change((w) => (w.active = "board"));
-  assert.deepEqual(recorded(), { current: "board", previous: "p2" });
+  assert.deepEqual(recorded(), { current: "p2", previous: "p1" });
   change((w) => (w.active = "main"));
-  assert.deepEqual(recorded(), { current: "p2", previous: "board" });
-  // A focus change that brings the tab's content back to another pane.
+  assert.deepEqual(recorded(), { current: "p2", previous: "p1" });
   change((w) => (w.active = "board"));
   change((w) => ((w.active = "main"), (w.pane = "p1")));
-  assert.deepEqual(recorded(), { current: "p1", previous: "board" });
+  assert.deepEqual(recorded(), { current: "p1", previous: "p2" });
 });
 
 test("focus-history in a layout without a board layer records the focused pane alone", () => {
@@ -671,29 +654,28 @@ test("focus-history in a layout without a board layer records the focused pane a
   assert.deepEqual(host.shared("focus.history"), { current: "p2", previous: "p1" }, "a layout terminal block is not recorded");
 });
 
-test("pane A, pane B, the board: Tab goes to B with the board hidden, Tab again to the board, and back and forth, whatever the board child's id", async () => {
+test("pane A, pane B, the board: Tab goes to B with the board hidden, Tab again to A, and back and forth, whatever the board child's id", async () => {
   for (const board of ["board", "layer-b"]) {
-    const { world, host, change, tab, recorded } = personalWorld(board);
+    const { world, change, tab, recorded } = personalWorld(board);
     change((w) => (w.pane = "p2"));
     change((w) => (w.active = board));
     await tab();
     assert.deepEqual([world.active, world.pane], ["main", "p2"], board);
-    assert.deepEqual(recorded(), { current: "p2", previous: board }, board);
+    assert.deepEqual(recorded(), { current: "p2", previous: "p1" }, board);
     await tab();
-    assert.deepEqual([world.active, world.pane], [board, "p2"], board);
-    assert.deepEqual(host.runs.slice(-2), [["layout.select", { stack: "work-stack", child: board }], ["lasso.focus", undefined]], board);
+    assert.deepEqual([world.active, world.pane], ["main", "p1"], board);
     await tab();
     assert.deepEqual([world.active, world.pane], ["main", "p2"], board);
   }
 });
 
-test("the board, then a press in pane A that brings the tab's content back: Tab goes to the board, Tab again to A", async () => {
+test("pane A, pane B, the board, then a press in pane A that brings the tab's content back: Tab goes to B, Tab again to A", async () => {
   const { world, change, tab } = personalWorld();
   change((w) => (w.pane = "p2"));
   change((w) => (w.active = "board"));
   change((w) => ((w.active = "main"), (w.pane = "p1")));
   await tab();
-  assert.deepEqual([world.active, world.pane], ["board", "p1"]);
+  assert.deepEqual([world.active, world.pane], ["main", "p2"]);
   await tab();
   assert.deepEqual([world.active, world.pane], ["main", "p1"]);
 });

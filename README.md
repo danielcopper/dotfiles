@@ -224,8 +224,8 @@ width and about two thirds of the space beside the sidebar; `H`, `J`, `K`
 and `L` move the focused pane's border, repeating like `h`, `j`, `k` and
 `l`, and do nothing while the board shows; `ctrl-space ctrl-space <key>`
 is for a tmux in the focused terminal, see below),
-`mods/focus-history/` (it remembers the previous place for the leader's
-`Tab`: a pane, or the board while the personal layout shows it),
+`mods/focus-history/` (it remembers the previous pane for the leader's
+`Tab`, never the board),
 `mods/file-popup/` (a popup with the files of the focused pane's repo or
 folder, or with the repo's changed files, that opens the picked one in nvim
 in a new pane on the right), `mods/tab-bar/` (the tab bar, a copy of
@@ -511,10 +511,11 @@ by that run. Which files of the package git tracks is set in the root
   (`lasso.focus`); a second click on the button or `b` brings the tab's
   content back, with the keyboard. The button is highlighted while the board
   shows, and the tab bar then marks no tab as the shown one
-  (`mods/tab-bar/`, above). The leader's `Tab` counts the board as a
-  place, like a pane: from the board it brings the tab's content back with
-  the place before the board, the pane under it too, and from there it shows
-  the board again. The board layer is found by its shape, not by ids.
+  (`mods/tab-bar/`, above). The leader's `Tab` never shows the board:
+  focus-history does not record it, so showing the board and bringing the
+  tab's content back leave its history as it was, and `Tab` from the board
+  brings the tab's content back with the pane just left, the pane under it
+  too. The board layer is found by its shape, not by ids.
   Without one, the button and `b` show the board's "Board" tab or open one,
   except in the personal layout, where they say the layer is missing. What
   else brings the tab's content back (`Esc`, `Enter` to a session, a click

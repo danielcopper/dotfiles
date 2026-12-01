@@ -26,31 +26,27 @@ const PANEL_PX = 368;
 // ---- place: the same in leader/main.js and focus-history/main.js ----
 // (a mod here is one main.js: README, "herdr app"; tab-bar.test.mjs checks
 // that both copies match.)
-// A focused layout terminal block has no pane, so its place is null.
+// A focused layout terminal block has no pane, and the board is no place,
+// so the place of either is null.
 function place(layer) {
-  return layer?.shown ? layer.board : (focused()?.pane ?? null);
+  return layer?.shown ? null : (focused()?.pane ?? null);
 }
 // ---- end place ----
 
-// Goes to the place focus-history saw before the one the focus is in, and
-// pressed again (ctrl-space Tab) it jumps back. A place is a pane, or the
-// board while the layout's board layer shows it (focus-history's header). To
-// the board it shows the board as b does (showBoard); to a pane it focuses
-// that pane, and while the board shows it first shows the tab's content
-// again, so Tab from the board reaches the pane under it too, which is
-// already herdr's focused pane. pane.focus also shows the pane's space and
-// tab, so focus changes once. It trusts the history only in a layout with a
-// focus-history block, and, from a pane or the board, only while the
-// history's current place is the one the focus is in; otherwise it says the
-// focus history is not recording here and goes nowhere: where focus-history
-// does not run, the history stays where it was left, even across a restart.
-// focus-history's header says where it runs and that it does not record a
-// focused layout terminal block. From such a block, whose pane is null
-// (AGENTS.md, focused()), with the board not shown, it goes to the
-// history's current place, the one just left, like tmux's last-pane; a
-// second Tab from there goes on to the place before that one, not back to
-// the block. With no place to go to, a pane that is gone, or the board in
-// a layout without a board layer, it shows "No previous pane".
+// Goes to the pane focus-history saw before the one the focus is in, and
+// pressed again (ctrl-space Tab) it jumps back. pane.focus also shows the
+// pane's space and tab, so focus changes once. It trusts the history only in
+// a layout with a focus-history block, and, from a pane, only while the
+// history's current pane is the focused one; otherwise it says the focus
+// history is not recording here and goes nowhere: where focus-history does
+// not run, the history stays where it was left, even across a restart.
+// focus-history's header says where it runs and that it records neither a
+// focused layout terminal block, whose pane is null (AGENTS.md, focused()),
+// nor the board. From either it goes to the history's current pane, the one
+// just left, like tmux's last-pane, from the board after showing the tab's
+// content again, so it never lands on the board; a second Tab from there
+// goes on to the pane before that one, not back to the block or the board.
+// With no pane to go to, or one that is gone, it shows "No previous pane".
 function focusPrevious() {
   const title = "Focus history is not recording here";
   const root = layout();
@@ -62,12 +58,10 @@ function focusPrevious() {
   const layer = boardLayer(root);
   const here = place(layer);
   if (here && history?.current !== here) {
-    const what = layer?.shown ? "the board" : "the focused pane";
-    notify({ title, body: `It has not recorded ${what}`, level: "info" });
+    notify({ title, body: "It has not recorded the focused pane", level: "info" });
     return;
   }
   const target = here ? history?.previous : history?.current;
-  if (layer && target === layer.board) return showBoard(layer);
   if (!target || !panes().some((p) => p.pane === target)) {
     notify({ title: "No previous pane", level: "info" });
     return;

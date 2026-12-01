@@ -1,17 +1,13 @@
-// Remembers the place the focus is and the one before it, across tabs and
+// Remembers the pane the focus is in and the one before it, across tabs and
 // spaces, for the leader's Tab, like tmux.conf's Tab across sessions
-// (@alt_cur/@alt_prev). A place is the focused pane, or the board while the
-// layout's board layer shows it (place), since showing the board leaves
-// herdr's focused pane where it was. Herdr re-renders a mod when live data
-// it read changes, the focus and the layout among it (AGENTS.md, live
-// data), so render compares the place with the last one it saw and, when
-// it changed, moves current to previous in one shared value:
-//   shared("focus.history") = { current, previous }
-//   (pane ids, or the id of the layer's board child)
-// So it records the board however it comes to show or goes away (the board
-// button, the leader's b or Tab, a focus change that brings the tab's
-// content back): showing it makes the pane under it previous, and the pane
-// shown again after it has the board as previous.
+// (@alt_cur/@alt_prev). Herdr re-renders a mod when live data it read
+// changes, the focus and the layout among it (AGENTS.md, live data), so
+// render compares the place the focus is in (place) with the last one it
+// saw and, when it changed, moves current to previous in one shared value:
+//   shared("focus.history") = { current, previous }   (pane ids)
+// The board is no place: nothing is recorded while the layout's board layer
+// shows it, so showing the board and bringing the tab's content back leave
+// the history as it was.
 // A copy runs only where something shows it, so the personal layout carries
 // an empty block that keeps it running. A focused layout terminal block has
 // no pane and is not recorded.
@@ -40,9 +36,10 @@ const LEADER_STALE_MS = 10000;
 // ---- place: the same in leader/main.js and focus-history/main.js ----
 // (a mod here is one main.js: README, "herdr app"; tab-bar.test.mjs checks
 // that both copies match.)
-// A focused layout terminal block has no pane, so its place is null.
+// A focused layout terminal block has no pane, and the board is no place,
+// so the place of either is null.
 function place(layer) {
-  return layer?.shown ? layer.board : (focused()?.pane ?? null);
+  return layer?.shown ? null : (focused()?.pane ?? null);
 }
 // ---- end place ----
 
