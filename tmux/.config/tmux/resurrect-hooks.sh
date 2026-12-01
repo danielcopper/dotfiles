@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 # tmux-resurrect hooks for agent sidebars.
 #
-#   pre-restore                @resurrect-hook-pre-restore-all
-#   post-restore <state-file>  @resurrect-hook-post-restore-all
-#
 # Agent sidebars (tmux-agent-sidebar): their panes stay in the state file and
 # come back as shell panes in the saved layout. After the restore each of
 # them is restarted in place as a sidebar (the sidebar binary plus the pane
