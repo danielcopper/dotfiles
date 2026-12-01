@@ -619,7 +619,7 @@ const BAR_LINES = [
   ["+", "          const from = released(this, cx);"],
   ["+", "          if (from && from.tab === undefined) return;"],
   ["+", "          if (from?.tab !== undefined && from.tab !== i && dragged(from, e)) run(\"tab.move\", { id: shown[from.tab].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });"],
-  ["+", "        .map(el => tabTarget(this, el, t, c.id, i))"],
+  ["+", "        .map(el => tabTarget(this, el, t, c.id, i, shown.length))"],
   ["-", "        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down(\"left\", stop).on_click((_e, cx) => { cx.stop_propagation(); run(\"tab.close\", { id: c.id }); }).child(svg(\"mods/pane/close.svg\").size(12))));"],
   ["+", "        .when(marked, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down(\"left\", stop).on_click((_e, cx) => { cx.stop_propagation(); run(\"tab.close\", { id: c.id }); }).child(svg(\"mods/pane/close.svg\").size(12))));"],
   ["-", "    this.syncPanel(space, panel, body, enabled);"],
@@ -1291,14 +1291,16 @@ test("UI: while a button is dragged a line shows where it would land, before or 
   assert.deepEqual(savedSettings(host).order, ["files", "changes", "lasso", "alpha", "beta"], "where the line showed");
 });
 
-test("UI: while a tab is dragged a line shows where it would land: after the tab under the pointer when it came from its left, before it from its right; buttons take no tab", async () => {
+test("UI: while a tab is dragged a line shows where it would land: after the tab under the pointer when it came from its left, before it from its right, inside the first and the last tab, where the tab row clips; buttons take no tab", async () => {
   const { host, render } = await buttonsBar();
   host.spaceList[0].tabs.push({ id: "t3", name: "three", named: true, active: false });
   assert.equal(byId(render(), "tab-t1").calls.some((c) => c[0] === "on_mouse_move"), false, "no press, nothing follows the pointer");
   await heldDrag(render, "tab-t1", async ({ at, over, release }) => {
     at(500);
+    over("tab-t2");
+    assert.deepEqual(dropLines(render()), [["tab-t2", "relative", ["after", -2.5], "absolute"]]);
     over("tab-t3");
-    assert.deepEqual(dropLines(render()), [["tab-t3", "relative", ["after", -2.5], "absolute"]]);
+    assert.deepEqual(dropLines(render()), [["tab-t3", "relative", ["after", 0], "absolute"]], "the last tab");
     over("tab-t1");
     assert.deepEqual(dropLines(render()), [], "over itself");
     assert.equal(byId(render(), "button-files").calls.some((c) => c[0] === "on_mouse_move"), false, "a button");
@@ -1310,5 +1312,7 @@ test("UI: while a tab is dragged a line shows where it would land: after the tab
     at(500);
     over("tab-t2");
     assert.deepEqual(dropLines(render()), [["tab-t2", "relative", ["before", -2.5], "absolute"]]);
+    over("tab-t1");
+    assert.deepEqual(dropLines(render()), [["tab-t1", "relative", ["before", 0], "absolute"]], "the first tab");
   });
 });

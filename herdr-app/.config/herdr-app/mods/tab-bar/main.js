@@ -478,16 +478,17 @@ function dropTarget(view, el, kind, id, after, mark) {
     .when(here(), (el) => mark(el, view.drop.after));
 }
 
-// better-tabs' DropLine (munza/herdr-mods, Apache-2.0), in the bar's 3 px gap.
-function dropLine(t) {
+// better-tabs' DropLine (munza/herdr-mods, Apache-2.0), in the bar's 3 px
+// gap; tab-scroll clips what lies outside its first and last tab.
+function dropLine(t, { first = false, last = false } = {}) {
   return (el, after) => el.relative().child(div().id("drop-line").absolute().top(2).bottom(2).w(2).rounded(1).bg(t.accent)
-    .when(after, (el) => el.right(-2.5))
-    .when(!after, (el) => el.left(-2.5)));
+    .when(after, (el) => el.right(last ? 0 : -2.5))
+    .when(!after, (el) => el.left(first ? 0 : -2.5)));
 }
 
 // A tab lands at the dropped-on tab's place, so after it when it comes
 // from its left.
-const tabTarget = (view, el, t, id, i) => dropTarget(view, el, "tab", id, (from) => (from.tab === i ? null : from.tab < i), dropLine(t));
+const tabTarget = (view, el, t, id, i, count) => dropTarget(view, el, "tab", id, (from) => (from.tab === i ? null : from.tab < i), dropLine(t, { first: i === 0, last: i === count - 1 }));
 
 // Buttons run on the release: their press may begin a drag.
 function release(view, target, e, cx, all, mouse = "left") {
@@ -726,7 +727,7 @@ export default class Tabs extends View {
           if (from?.tab !== undefined && from.tab !== i && dragged(from, e)) run("tab.move", { id: shown[from.tab].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
           else run("tab.select", { id: c.id });
         })
-        .map(el => tabTarget(this, el, t, c.id, i))
+        .map(el => tabTarget(this, el, t, c.id, i, shown.length))
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
