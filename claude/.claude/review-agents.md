@@ -12,8 +12,7 @@ and start every agent whose trigger hits, in parallel in one message. The table 
 - **Code** — production code, a changed test file, or a changed instruction file (agent definition, skill,
   `CLAUDE.md`, `.claude/rules/`, this file).
 - **Production code** — a changed source file outside tests, docs and config, and an instruction file the diff adds a
-  rule, section or skill to. A change to an instruction file's existing rules is only code: on its own it gets
-  `reviewer` alone.
+  rule, section or skill to. A change to an instruction file's existing rules is only code.
 - **Prose** — a comment, docstring, doc page, README, ADR or invariant register the diff adds or changes, and an
   instruction file the diff adds a rule, section or skill to. Docs written for humans (READMEs, `docs/`, ADRs) are
   prose only.
@@ -34,12 +33,12 @@ the lead offers the user a Fable-model reviewer and starts it only on their yes.
 
 ## Fix rounds
 
-After each review, the findings sent to the implementer go out in one fix dispatch. A dispatch carrying a Critical or
-Important finding has its delta reviewed as the next **fix round**; one carrying only Minor findings gets no round, and
-the final pass reads it. A change gets at most two fix rounds. A fix round reviews only the delta,
-`git diff <last-reviewed> HEAD`, also across an autosquash; after a rebase onto a moved base the lead agrees the range
-with the user first (`git range-diff`). Every agent starts fresh. Who runs in a round below holds unless the exception
-in "Which agents run" covers the delta.
+After the first review and each fix round, the findings sent to the implementer go out in one fix dispatch. A dispatch
+carrying a Critical or Important finding has its delta reviewed as the next **fix round**; one carrying only Minor
+findings gets no round, and the final pass reads it. A change gets at most two fix rounds. A fix round reviews only the
+delta, `git diff <last-reviewed> HEAD`, also across an autosquash; after a rebase onto a moved base the lead agrees the
+range with the user first (`git range-diff`). Every agent starts fresh. Who runs in a round below holds unless the
+exception in "Which agents run" covers the delta.
 
 The **findings to judge** are those the last fix dispatch sent to the implementer, plus earlier ones a verdict left not
 or partially addressed — not those waiting on the user's list.
@@ -55,18 +54,22 @@ After fix round 2, every open Critical or Important finding goes on the user's l
 When a fix round's findings are mostly new cases rather than defects in what the change set out to do, the lead stops
 the rounds early the same way.
 
-When the rounds end and a fix dispatch changed the branch since the first review, one **final pass** reads the whole
-change, base to head: `reviewer` in the re-review shape with the findings to judge, and `architecture-reviewer`,
-`prose-reviewer` and `test-reviewer` where their triggers hit the whole change, each with every earlier round's saved
-files, so a topic raised before is no new finding. Its findings go on the user's list.
+When the rounds end, the loop ends with them unless a fix dispatch changed the branch since the first review. Then one
+**final pass** reads the whole change, base to head: `reviewer` in the re-review shape with the findings to judge, and
+`architecture-reviewer`, `prose-reviewer` and `test-reviewer` where their triggers hit the whole change, each with every
+earlier round's saved files, so a topic raised before is no new finding. Its findings are routed like any other, and
+those sent to the implementer, Minor ones included, go out in one fix dispatch that one **verify-only** pass by
+`reviewer` alone checks; what that pass leaves open, and its `### Noticed` items, go on the user's list. The loop ends
+there, or after the final pass when it sends the implementer nothing.
 
-A ruling made while the rounds run joins the next fix dispatch. Once the final pass is done, a finding the user rules
-fix now gets one fix dispatch and one **verify-only** pass by `reviewer` alone; whatever that leaves open goes back on
-the list, and no round follows.
+A finding the user rules fix now — during the rounds, after them, with or without a final pass — gets one fix dispatch
+of its own, reviewed with a fix round's cast but not counted against the two; no round follows it, and what that review
+leaves open or finds goes on the user's list.
 
 A PR re-review (`/pr-review`, after the author pushed fixes) is a fix round with the user's earlier threads as the
-findings to judge; N counts the user's earlier rounds on the PR (ask when unclear). After re-review 2 every open thread
-is a task with the lead's recommendation, and no re-review runs unless the user asks.
+findings to judge, and `security-reviewer` runs as well when its trigger hits the author's new delta; N counts the
+user's earlier rounds on the PR (ask when unclear). After re-review 2 every open thread is a task with the lead's
+recommendation, and no re-review runs unless the user asks.
 
 ## Routing the findings
 
@@ -96,8 +99,9 @@ implementer as "Fix rounds" says.
 Findings become tasks in groups: those sent to the implementer, one task per fix dispatch; on the user's list, findings
 the lead recommends deferring or dropping, one task per theme, deduplicated, ruled as a whole or split; findings whose
 fix changes behaviour or touches a decision, not-confirmed findings, behaviour-changing by-catch, large by-catch, the
-cap's leftovers and the final pass's findings, each a group of its own with its own choices. A group names each finding
-on a line of its own; every finding stays in its saved file (`skills/implement/dispatch.md`). None is dropped.
+cap's leftovers, and what a verify-only pass or a ruling's review leaves open or reports, each a group of its own with
+its own choices. A group names each finding on a line of its own; every finding stays in its saved file
+(`skills/implement/dispatch.md`). None is dropped.
 
 **Someone else's PR** (`/pr-review`) has no implementer: every finding, `pre-existing` included, is a task on the
 user's list, and a `pre-existing` finding's comment asks the contributor whether they fix it in their PR.

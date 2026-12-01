@@ -32,9 +32,10 @@ full report as a message. Your final answer is then one sentence: status and hea
 
 Save every report next to the brief: the implementer's whole to `report-<N>.md`, a fix round's appended; a review
 agent's as an extract to `review-<N>-<round>-<agent>.md` — per finding its file:line, severity, score, what is wrong,
-the evidence and the suggested fix, plus the `reviewer`'s ⚠️ items, its verdicts that are not "addressed", and a
+the evidence and the suggested fix, plus the `reviewer`'s ⚠️ items, every verdict that is not "addressed", and a
 verify-only pass's `### Noticed` items. The final pass saves as `review-<N>-final-<agent>.md`, the verify-only pass as
-`review-<N>-verify-reviewer.md`. Fix dispatches and later rounds work from these files.
+`review-<N>-verify-reviewer.md`, the review of the user's K-th fix-now ruling as `review-<N>-ruling<K>-<agent>.md`. Fix
+dispatches and later rounds work from these files.
 
 ### Status routing
 
@@ -69,4 +70,4 @@ When the routing in `review-agents.md` sends findings to the implementer, spawn 
 the previous one, whose context grows with every round and whose prompt cache has usually expired by then — with the same brief, the saved
 report and review files, and the findings to fix, ending the prompt as above; those files are its memory of the
 earlier rounds. It fixes and reports; then `review-agents.md`, "Fix rounds", says which review follows: a fix round,
-the final pass or the verify-only pass.
+none until the final pass, the verify-only pass, or a ruling's review.

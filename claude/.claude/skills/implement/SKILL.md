@@ -69,7 +69,7 @@ and their cap. The user's list goes to the user when the loop ends, and the run 
 fix is dispatched as `review-agents.md` says.
 
 *Done when:* the loop has ended as `review-agents.md` says — every finding sent to the implementer addressed or on the
-user's list, the final pass run where it applies — and that list is with the user.
+user's list, the final pass and its verify-only pass run where they apply — and that list is with the user.
 
 ## 7. Gate evidence, once
 
