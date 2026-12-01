@@ -89,7 +89,7 @@ class SecretKeys(unittest.TestCase):
         self.assert_hidden(text, "org-alpha", "org-beta")
 
     def test_a_secret_named_dict_hides_values_further_down(self):
-        text = diff({"secretStuff": {"pin": "pin-one"}}, {"secretStuff": {"pin": "pin-two"}})
+        text = diff({"secretStuff": {"inner": {"pin": "pin-one"}}}, {"secretStuff": {"inner": {"pin": "pin-two"}}})
         self.assert_hidden(text, "pin-one", "pin-two")
 
     def test_a_plain_dict_changed_in_place_shows_its_values(self):
