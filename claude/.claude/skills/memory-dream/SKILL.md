@@ -1,6 +1,7 @@
 ---
 name: memory-dream
 description: Triage daily logs - propose promotions to durable memory and archive of older dailies. Plan-then-apply.
+disable-model-invocation: true
 ---
 
 # /memory-dream - Daily triage, promotion, and archive

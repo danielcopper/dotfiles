@@ -2,6 +2,7 @@
 name: handoff
 description: Compact the current conversation into a handoff document for another agent to pick up.
 argument-hint: "What will the next session be used for?"
+disable-model-invocation: true
 ---
 
 Write a handoff document summarising the current conversation so a fresh agent can continue the work. Save it to `~/Memory/<repo>/handoff-<N>-<slug>.md` when the work belongs to issue #N, else `handoff-<slug>.md` (`<repo>` = basename of the main repo root) — persistent, unlike the OS temp dir, which is cleared on restart; never the current workspace.

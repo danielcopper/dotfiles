@@ -2,6 +2,7 @@
 name: memory-consolidate
 description: Full memory sweep. Runs /memory-dream first, then dedupes/merges/splits durables (incl. wiki graduation) and refreshes the indexes. Three approval gates. Pass --all to sweep every repo tier under ~/Memory/.
 argument-hint: "[--all]"
+disable-model-invocation: true
 ---
 
 # /memory-consolidate - Full memory sweep
@@ -22,7 +23,7 @@ global store, there's nothing repo-local to dream over.
 
 ## Phase 1 — Dream pass (dailies → durable, plus archive)
 
-Do everything `/memory-dream` does — see the `memory-dream` skill for full behaviour. Briefly:
+Do everything `/memory-dream` does — read `~/.claude/skills/memory-dream/SKILL.md` for full behaviour. Briefly:
 - Read dailies as source; read durables (global + repo) as reference.
 - Plan: promote recurring/durable bullets, archive old dailies (>30d default), skip not-yet-durable.
 - **Wait for approval.**

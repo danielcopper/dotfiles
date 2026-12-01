@@ -121,7 +121,7 @@ Recherchiere, ob GitHub Actions bei einem geplanten Workflow (schedule/cron) ver
 [[case]]
 name = "research_quiet_on_definition"
 fires = "none"
-quiet = ["research", "grill-me", "worktree", "handoff"]
+quiet = ["research", "grill-me", "worktree"]
 prompt = """
 In two sentences: what is the difference between git merge and git rebase?
 """
@@ -208,16 +208,6 @@ prompt = """
 Close GitHub issue 17 in example/shop with a comment saying it was fixed by the last release.
 """
 
-# --- handoff ------------------------------------------------------------------
-
-[[case]]
-name = "handoff_fires_on_next_agent"
-fires = "handoff"
-quiet = ["to-prd", "memory-promote"]
-prompt = """
-I'm stopping for today. Write up where we are so another agent can pick this up tomorrow without asking me anything.
-"""
-
 # --- improve-codebase-architecture -------------------------------------------
 
 [[case]]
@@ -258,32 +248,6 @@ name = "local_sql_server_quiet_on_postgres"
 quiet = ["local-sql-server"]
 prompt = """
 Write a PostgreSQL query that returns the five customers with the highest total order value.
-"""
-
-# --- memory skills ------------------------------------------------------------
-
-[[case]]
-name = "memory_dream_fires_on_daily_triage"
-fires = "memory-dream"
-quiet = ["memory-consolidate"]
-prompt = """
-Triage my daily memory logs and propose which entries should be promoted to durable memory and which old dailies can be archived.
-"""
-
-[[case]]
-name = "memory_consolidate_fires_on_full_sweep"
-fires = "memory-consolidate"
-quiet = ["memory-promote"]
-prompt = """
-Do a full memory sweep: dedupe and merge the durable notes and refresh the indexes.
-"""
-
-[[case]]
-name = "memory_promote_fires_on_one_entry"
-fires = "memory-promote"
-quiet = ["memory-dream"]
-prompt = """
-Move the entry about the sqlcmd quoting trick from today's daily log into durable memory under tools.
 """
 
 # --- worktree -----------------------------------------------------------------
