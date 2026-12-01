@@ -42,11 +42,11 @@ dispatches and later rounds work from these files.
 | Status | Lead action |
 |---|---|
 | `DONE` | Proceed to review |
-| `DONE_WITH_CONCERNS` | Concerns that touch correctness or scope go to the user before review; others go to the reviewer as named risks |
+| `DONE_WITH_CONCERNS` | Concerns that touch correctness or scope go to the user as [`SKILL.md`](SKILL.md), step 3, routes a question; others go to the reviewer as named risks |
 | `BLOCKED` / `NEEDS_CONTEXT` | Take the specifics to the user; a decision goes into the issue (convention repo) or the brief; then resume it with the answer |
 
-A question an agent asks mid-run goes to the user verbatim; the lead answers only what the issue or the repo's facts
-already answer.
+A question an agent asks mid-run reaches the user verbatim, at the time `SKILL.md`, step 3, sets; the lead answers only
+what the issue or the repo's facts already answer.
 
 ## Review dispatch
 

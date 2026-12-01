@@ -1,6 +1,6 @@
 ---
 name: implement
-description: "Implement a GitHub issue end-to-end — align, worktree, board, implementer + review agents, gates, PR. Argument: the issue number; append --go to skip the align gate when nothing is unclear."
+description: "Implement a GitHub issue end-to-end — align, worktree, board, implementer + review agents, gates, PR. Argument: the issue number; append --go to skip the align gate when nothing is unclear (a fully specified issue skips it without)."
 disable-model-invocation: true
 ---
 
@@ -13,10 +13,10 @@ A **convention repo** has `## Where decisions live` in its `CLAUDE.md`; steps ma
 ## 1. Load the repo's facts
 
 Load them as [`~/.claude/repo-config.md`](../../repo-config.md) says. No profile, or no gate → stop and ask the user to
-run `/setup-repo`.
+run `/setup-repo`. Read `~/Memory/<repo>/handoff-<N>-*.md` when one exists: an earlier session's state of this issue.
 
-*Done when:* gate, review checks, worktree task, board, user gate and every departure from a default are known, and
-whether this is a convention repo.
+*Done when:* gate, review checks, worktree task, board, user gate and every departure from a default are known,
+whether this is a convention repo, and the issue's handoff, if any, read.
 
 ## 2. Understand the issue
 
@@ -29,7 +29,13 @@ explore the code far enough to know the blast radius.
 ## 3. Align
 
 State approach, scope and what stays untouched; ask open questions up to three at a time, as `CLAUDE.md` says; start
-on the user's go. With `--go` (or a standing grant) and no open question, go straight on — open questions always stop.
+on the user's go. Two cases go straight on, that statement still opening the first message so the user can stop it
+there: `--go` (or a standing grant) with no open question, and an issue the user typed `/implement` for that is fully
+specified — `## Decisions` recorded, no open `## To decide` item, `## Done when` present. Open questions always stop.
+
+This is where the questions are asked, every one the issue, the code and the approach raise. After this step the run
+asks the user only when the work cannot go on without the answer; every other question goes on the user's list
+([`review-agents.md`](../../review-agents.md), "Routing the findings"), handed over when the review loop ends.
 
 When the issue still has open `## To decide` items, or its answers would coin a glossary term or meet the ADR criteria,
 offer a `/grill-with-docs` pass before aligning, and on the user's yes read `~/.claude/skills/grill-with-docs/SKILL.md`
@@ -56,8 +62,8 @@ Progress.
 ## 5. Implement
 
 Write the brief to `~/Memory/<repo>/brief-<N>.md` and dispatch the implementer per [`dispatch.md`](dispatch.md), which
-routes its status. Questions, BLOCKED and NEEDS_CONTEXT go to the user. *(convention)* An answer that is a decision goes
-into the issue as `repo-config.md`, "Questions and decisions in an issue", says, before the agent resumes.
+routes its status; an agent's question goes to the user as step 3 says. *(convention)* An answer that is a decision
+goes into the issue as `repo-config.md`, "Questions and decisions in an issue", says, before the agent resumes.
 
 *Done when:* DONE, or DONE_WITH_CONCERNS routed as `dispatch.md` says.
 
@@ -128,10 +134,11 @@ line after the owner's word changes nothing. Any other line of the watcher goes 
 From the main checkout, run `mise run worktree-done <type>/<N>-<slug>`, as the `worktree` skill's "Merge and cleanup"
 says; when it refuses or fails, its output goes to the owner.
 
-Check the issue closed and, where there is a board, reached Done (the epic stays In Progress while siblings are open).
-Delete, by name, each subdirectory of the session scratchpad that an agent of this change worked in. File the issues
-the user chose for large by-catch as `public_text_drafts` says, in the Planned change shape (`## Today`, `## Wanted`,
-`## To decide`, `## Done when`), with generic data shapes and glossary terms.
+Check the issue closed and, where there is a board, reached Done (the epic stays In Progress while siblings are open;
+after the last one, `/epic <E>` closes it). Delete, by name, each subdirectory of the session scratchpad that an agent
+of this change worked in. File the issues the user chose for large by-catch as `public_text_drafts` says, in the
+Planned change shape (`## Today`, `## Wanted`, `## To decide`, `## Done when`), with generic data shapes and glossary
+terms.
 
 *Done when:* `worktree-done` has run, the board is consistent, the scratchpad directories are gone, and those issues
 are filed.
