@@ -148,7 +148,7 @@ function askAccounts(view, cx) {
     let account = null;
     try {
       const r = await exec("claude", ["auth", "status"], { timeout: 10000 });
-      if (r.code !== 0 && !r.stdout.trim()) throw new Error(`exit ${r.code}${r.stderr.trim() ? `: ${r.stderr.trim().split("\n")[0]}` : ""}`);
+      if (r.code !== 0 && !r.stdout.trim()) throw new Error(`exit ${r.code}${r.stderr.trim() ? `: ${r.stderr.trim()}` : ""}`);
       const status = JSON.parse(r.stdout);
       account = status?.email || status?.authMethod || null;
     } catch (e) {
