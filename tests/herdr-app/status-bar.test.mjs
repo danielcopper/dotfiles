@@ -92,7 +92,7 @@ function fakeHost() {
     exec: async (cmd, args, opts) => {
       host.execs.push([cmd, args, opts ?? null]);
       if (cmd === "claude") return host.auth;
-      if (args[0] === "status") return host.git.status;
+      if (args.includes("status")) return host.git.status;
       return host.git.dir;
     },
     readTextFile: async (path, opts) => {
@@ -195,7 +195,12 @@ const drawn = (el) => (typeof el === "string" ? el : {
   calls: el.calls.map(([name, ...args]) => [name, ...args.map((a) => (typeof a === "function" ? "fn" : a))]),
   kids: el.kids.map(drawn),
 });
-const gitAsks = (host) => host.execs.filter(([cmd]) => cmd === "git");
+// git as the status bar runs it, its hardening taken off and checked.
+const HARDENED = ["GIT_OPTIONAL_LOCKS=0", "git", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false"];
+const gitAsks = (host) => host.execs.filter(([cmd, args]) => cmd !== "claude" && args.includes("git")).map(([cmd, args, opts]) => {
+  assert.deepEqual([cmd, ...args.slice(0, HARDENED.length)], ["env", ...HARDENED], "every git call: no fsmonitor, no untracked cache, no optional locks");
+  return ["git", args.slice(HARDENED.length), opts];
+});
 
 // ---- The copy of herdr's workspace-status mod ----
 
@@ -312,6 +317,10 @@ test("UI: after herdr's branch the focused pane's git: ahead and behind, staged,
   assert.deepEqual([git.with.text_size, git.with.font_family, git.with.gap], [[11], ["Mono"], [6]]);
   const at = bar.kids.indexOf(git);
   assert.ok(texts(bar.kids[at - 1]).includes("main") && texts(bar.kids[at + 1]).some((x) => x.includes("agent")), "between the branch and the agents");
+  assert.deepEqual(host.execs.filter(([cmd]) => cmd !== "claude").map(([cmd, args]) => [cmd, ...args]), [
+    ["env", ...HARDENED, "status", "--porcelain=v2", "--branch"],
+    ["env", ...HARDENED, "rev-parse", "--absolute-git-dir"],
+  ], "git runs through env with its config overrides, nothing else is run");
   assert.deepEqual(gitAsks(host), [
     ["git", ["status", "--porcelain=v2", "--branch"], { cwd: "/home/u/dotfiles", on: null }],
     ["git", ["rev-parse", "--absolute-git-dir"], { cwd: "/home/u/dotfiles", on: null }],

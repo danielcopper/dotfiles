@@ -486,7 +486,10 @@ by that run. Which files of the package git tracks is set in the root
   `↑` and `↓` to the upstream (`↑- ↓-` without one), then `●` staged, `▲`
   modified and `?` untracked files. It asks `git` in the pane's folder, on
   the pane's machine, when the focus moves to another folder and every 10 s,
-  and nothing while the window is not seen. After the agents, where the
+  and nothing while the window is not seen. That folder may be a repo you do
+  not trust, so every git call runs as `env GIT_OPTIONAL_LOCKS=0 git -c
+  core.fsmonitor=false -c core.untrackedCache=false …`: the repo's config
+  starts no fsmonitor command, and a status takes no lock. After the agents, where the
   focused pane's terminal has usage labels: the provider's logo, the model,
   the context as `61% · 122k/200k` in the colour of its level and `→` the
   worktree. On the right the limits of the focused pane's provider, from

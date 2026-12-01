@@ -198,11 +198,16 @@ function lookAtGit(view, cx, key) {
   });
 }
 
+// The focused folder may be an untrusted repo: its config must start nothing
+// (core.fsmonitor runs a command) and a status must take no lock. exec takes
+// no environment, hence env.
+const git = (args, opts) => exec("env", ["GIT_OPTIONAL_LOCKS=0", "git", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", ...args], opts);
+
 // Read as claude/.claude/statusline.sh reads it, so both name the same.
 async function readGit(on, cwd) {
   const [status, dir] = await Promise.all([
-    exec("git", ["status", "--porcelain=v2", "--branch"], { cwd, on }),
-    exec("git", ["rev-parse", "--absolute-git-dir"], { cwd, on }),
+    git(["status", "--porcelain=v2", "--branch"], { cwd, on }),
+    git(["rev-parse", "--absolute-git-dir"], { cwd, on }),
   ]);
   if (status.code !== 0) return null;
   const g = { branch: true, upstream: false, ahead: 0, behind: 0, staged: 0, modified: 0, untracked: 0, state: null };
