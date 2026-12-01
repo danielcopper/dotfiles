@@ -411,12 +411,13 @@ by that run. Which files of the package git tracks is set in the root
   need you (`!`), are done and work, dim at zero; a click unfolds the
   list, at most 240 px high with its own scroll, and nothing unfolds it by
   itself. It stays as you left it across starts. It publishes its order
-  for `agent.next` and `agent.prev`, folded too. The palette's "Side bar: jump to the oldest waiting agent" gives
-  the keyboard to the agent that has needed you longest; it works while
-  the side bar is shown, and no key is bound to it. Both mods
-  are herdr's, Apache-2.0; `LICENSE` in the copy's folder is herdr's. The
-  `agents` block holds herdr's agents mod nearly as it is, its class drawn
-  by the side bar. Like the tab bar, the copy compares herdr's
+  for `agent.next` and `agent.prev`, folded too. The palette's "Side bar:
+  jump to the oldest waiting agent" gives the keyboard to the agent that
+  has needed you longest; it works while the side bar is shown, and no key
+  is bound to it. Both mods are herdr's, Apache-2.0; `LICENSE` in the
+  copy's folder is herdr's. The `agents` block holds herdr's agents mod
+  nearly as it is, its class drawn by the side bar. Like the tab bar, the
+  copy compares herdr's
   `~/.config/herdr-app/mods/spaces/main.js` with its `upstream/main.js`,
   and herdr's `mods/agents/main.js` with its `upstream/agents.js`, at
   every start and says in a notice when they differ or one is missing; to
