@@ -116,11 +116,13 @@ in_env() {
 }
 git_clean() { in_env -- git "$@"; }
 
+# commit_in <repo> <message> [commit option...]: a commit with the test's identity.
+commit_in() { git_clean -C "$1" -c user.name=t -c user.email=t@example.invalid commit -q "${@:3}" -m "$2"; }
+
 # new_repo <dir>: a repository on main with one commit.
 new_repo() {
   mkdir -p "$1"
-  git_clean -C "$1" init -q -b main &&
-    git_clean -C "$1" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m init
+  git_clean -C "$1" init -q -b main && commit_in "$1" init --allow-empty
 }
 
 # run_script <script> <cwd> [arg...]: a task script as mise runs it, from HOME
@@ -194,11 +196,16 @@ with open(sys.argv[1], "rb") as f:
   check "parses to the path (got: $parsed)" eq "$parsed" "$repo/.worktrees"
 }
 
+# with_mise_toml: the repo has a committed mise.toml.
+with_mise_toml() {
+  printf '[env]\nFROM_PARENT = "1"\n' >"$ROOT/repo/mise.toml"
+  git_clean -C "$ROOT/repo" add mise.toml
+  commit_in "$ROOT/repo" mise
+}
+
 w5_ceiling_before_setup() {
   local repo=$ROOT/repo
-  printf '[env]\nFROM_PARENT = "1"\n' >"$repo/mise.toml"
-  git_clean -C "$repo" add mise.toml
-  git_clean -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q -m mise
+  with_mise_toml
   task "$repo" feat x
   check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
   local wt=$repo/.worktrees/feat/x
@@ -208,13 +215,6 @@ w5_ceiling_before_setup() {
     "$ROOT/mise.log"
 }
 
-# with_mise_toml: the repo has a committed mise.toml.
-with_mise_toml() {
-  printf '[env]\nFROM_PARENT = "1"\n' >"$ROOT/repo/mise.toml"
-  git_clean -C "$ROOT/repo" add mise.toml
-  git_clean -C "$ROOT/repo" -c user.name=t -c user.email=t@example.invalid commit -q -m mise
-}
-
 w6_trust_failure_visible() {
   local wt=$ROOT/repo/.worktrees/feat/x
   with_mise_toml
@@ -222,8 +222,8 @@ w6_trust_failure_visible() {
   task "$ROOT/repo" feat x
   check "exit 1 (got $RC)" eq "$RC" 1
   check "the worktree is there" test -f "$wt/.git"
-  check "says what failed and how to finish (got: $(err))" grep -qF \
-    "worktree-new: mise trust failed in $wt, which is created; finish by hand: env -C $wt mise trust" "$ROOT/stderr"
+  check "says what failed and how to finish (got: $(err))" grep -qxF \
+    "worktree-new: mise trust failed in $wt, which is created; finish by hand: env -C $wt mise trust, then env -C $wt mise run setup where the repo has that task" "$ROOT/stderr"
   check "no ready line (got: $OUT)" eq "$(grep -c 'worktree ready' <<<"$OUT")" 0
   check "no setup run (log: $(mise_log))" eq "$(grep -c 'run setup' "$ROOT/mise.log")" 0
 }
@@ -235,9 +235,8 @@ w8_task_listing_failure_visible() {
   task "$ROOT/repo" feat x
   check "exit 1 (got $RC)" eq "$RC" 1
   check "the worktree is there" test -f "$wt/.git"
-  check "says what failed and how to finish (got: $(err))" grep -qF \
-    "worktree-new: mise could not list the tasks in $wt, which is created; finish by hand: env -C $wt mise trust" \
-    "$ROOT/stderr"
+  check "says what failed and how to finish (got: $(err))" grep -qxF \
+    "worktree-new: mise could not list the tasks in $wt, which is created; finish by hand: env -C $wt mise trust, then env -C $wt mise run setup where the repo has that task" "$ROOT/stderr"
   check "no ready line (got: $OUT)" eq "$(grep -c 'worktree ready' <<<"$OUT")" 0
   check "no setup run (log: $(mise_log))" eq "$(grep -c 'run setup' "$ROOT/mise.log")" 0
 }
@@ -327,7 +326,7 @@ r3_tracked_file_refused() {
   mkdir "$repo/.worktrees"
   printf 'committed = true\n' >"$repo/.worktrees/.miserc.toml"
   git_clean -C "$repo" add -f .worktrees/.miserc.toml
-  git_clean -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q -m tracked
+  commit_in "$repo" tracked
   expect_refused "worktree-ceiling: no worktree created: $repo/.worktrees/.miserc.toml is tracked by git; take it out"
   check "the file keeps its content" eq "$(cat "$repo/.worktrees/.miserc.toml")" "committed = true"
 }
@@ -337,7 +336,7 @@ r4_tracked_dir_refused() {
   mkdir "$ROOT/outside" "$repo/.worktrees"
   ln -s "$ROOT/outside" "$repo/.worktrees/feat"
   git_clean -C "$repo" add -f .worktrees/feat
-  git_clean -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q -m tracked
+  commit_in "$repo" tracked
   expect_refused "worktree-ceiling: no worktree created: $repo/.worktrees is tracked by git; take it out"
   check "no ceiling file" test ! -e "$repo/.worktrees/.miserc.toml"
   check "nothing written outside (got: $(entries "$ROOT/outside"))" eq "$(entries "$ROOT/outside")" ""
