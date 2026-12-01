@@ -1228,15 +1228,19 @@ test("a terminal's usage labels read as its provider, model, context, worktree a
   }, "an amount, a name taken from the id, a percent that is no whole number left out");
 });
 
-// homelab's Claude (a1, p1, under t1 with a shell) at 61 % with a worktree,
-// dotfiles' Claude (a6, p6, its tab's only pane) at 87 %, the shell (a2) at 23 %.
+// homelab's Claude (a1, p1) at 61 % with a worktree and below it a Codex
+// (a2, p2) at 23 %, dotfiles' Claude (a6, p6, its tab's only pane) at 87 %;
+// the shell a5 still carries the labels of a Claude that ran in it.
+const CODEX = prog("codex", "Codex", { agent: true, tint: false });
 function usageHost(context) {
   const host = agentsHost();
+  host.paneList = host.paneList.map((p) => (p.pane === "p2" ? { ...p, program: CODEX } : p));
   host.terminals = () => [
-    { address: "a1", state: "live", labels: usageLabels(61, { "usage.worktree": "feature/side-bar" }) },
-    { address: "a2", state: "live", labels: usageLabels(23) },
-    { address: "a3", state: "live", labels: { "herdr.space": "s1" } },
-    { address: "a6", state: "live", labels: usageLabels(87) },
+    { address: "a1", state: "live", program: CLAUDE, labels: usageLabels(61, { "usage.worktree": "feature/side-bar" }) },
+    { address: "a2", state: "live", program: CODEX, labels: usageLabels(23, { "usage.provider": "codex", "usage.model": "GPT-5" }) },
+    { address: "a3", state: "live", program: NVIM, labels: { "herdr.space": "s1" } },
+    { address: "a5", state: "live", program: SHELL, labels: usageLabels(23, { "usage.worktree": "feature/gone" }) },
+    { address: "a6", state: "live", program: CLAUDE, labels: usageLabels(87) },
   ];
   if (context) host.files[FIGURE_SETTINGS] = JSON.stringify({ context });
   return host;
@@ -1297,7 +1301,7 @@ test("UI: with context b a pane with usage labels has a 2 px bar under its label
   assert.equal(byId(bar, "pane-p3").kids.find((k) => typeof k !== "string" && k.with.absolute), undefined, "no bar without usage labels");
 });
 
-test("UI: usage labels change no row without them and nothing in the agents list", async () => {
+test("UI: usage labels change no row without them, nor the row of a terminal whose program is no agent (a shell a Claude left them in), nor anything in the agents list", async () => {
   await withRandom(0, async () => {
     const plain = await sideBar({ host: agentsHost() });
     clickOf(byId(plain.render(), "agents-head"))({}, plain.cx);

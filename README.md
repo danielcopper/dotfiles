@@ -542,8 +542,11 @@ by that run. Which files of the package git tracks is set in the root
 - **Usage labels are the contract between the agents and the bars.** A
   supplier writes them on its agent's terminal (`hc label <terminal>
   k=v`), the side bar and the status bar read them from `terminals()`; no
-  file is involved. Every value is text, numbers are whole, times are Unix
-  seconds, an empty value removes the label:
+  file is involved. They count only while the terminal's program is an
+  agent (`program.agent` in herdr's program table): the labels outlive the
+  agent, and a shell left in its terminal still carries them. Every value
+  is text, numbers are whole, times are Unix seconds, an empty value
+  removes the label:
 
   - `usage.provider`: who meters it (`claude`; later `codex`,
     `antigravity`, `openrouter`). Without it the others are ignored.

@@ -43,7 +43,9 @@ const limits = (five, seven, extra = {}) => ({
   "usage.limit.seven_day.name": "7d", "usage.limit.seven_day.kind": "percent", "usage.limit.seven_day.percent": String(seven), "usage.limit.seven_day.resets_at": String(NOW + 3 * 86400 + 4 * 3600),
   ...extra,
 });
-const usage = (provider, at, extra = {}) => ({ "herdr.space": "s1", "usage.provider": provider, "usage.at": String(at), ...extra });
+const usage = (space, provider, at, extra = {}) => ({ "herdr.space": space, "usage.provider": provider, "usage.at": String(at), ...extra });
+const prog = (key, agent = true) => ({ key, name: key, icon: `icons/${key}.svg`, tint: false, agent, shell: key === "shell" });
+const CLAUDE = prog("claude"), SHELL = prog("shell", false);
 
 // dotfiles (s1): a Claude at 61 % with a worktree (t1, focused), an older
 // Claude whose limits are older (t2), a shell (t3); Codex (t4) and
@@ -55,11 +57,11 @@ function world() {
       { id: "s2", name: "homelab", machine: "vps", branch: "main", active: false, tabs: [{ id: "tab2" }] },
     ],
     terminals: [
-      { address: "t1", labels: usage("claude", NOW - 60, { "usage.model": "Opus 5.5", "usage.context.percent": "61", "usage.context.tokens": "122000", "usage.context.size": "200000", "usage.worktree": "feature/side-bar", ...limits(42, 68) }) },
-      { address: "t2", labels: usage("claude", NOW - 600, { "usage.context.percent": "23", ...limits(30, 60) }) },
-      { address: "t3", labels: { "herdr.space": "s1" } },
-      { address: "vps/t4", labels: usage("codex", NOW - 300, { "usage.limits": "five_hour", "usage.limit.five_hour.name": "5h", "usage.limit.five_hour.kind": "percent", "usage.limit.five_hour.percent": "12", "usage.limit.five_hour.resets_at": String(NOW + 4 * 3600 + 120) }) },
-      { address: "vps/t5", labels: usage("antigravity", NOW - 900, { "usage.limits": "day", "usage.limit.day.name": "day", "usage.limit.day.kind": "percent", "usage.limit.day.percent": "40", "usage.limit.day.resets_at": String(NOW + 6 * 3600 + 2400) }) },
+      { address: "t1", program: CLAUDE, labels: usage("s1", "claude", NOW - 60, { "usage.model": "Opus 5.5", "usage.context.percent": "61", "usage.context.tokens": "122000", "usage.context.size": "200000", "usage.worktree": "feature/side-bar", ...limits(42, 68) }) },
+      { address: "t2", program: CLAUDE, labels: usage("s1", "claude", NOW - 600, { "usage.context.percent": "23", ...limits(30, 60) }) },
+      { address: "t3", program: SHELL, labels: { "herdr.space": "s1" } },
+      { address: "vps/t4", program: prog("codex"), labels: usage("s2", "codex", NOW - 300, { "usage.limits": "five_hour", "usage.limit.five_hour.name": "5h", "usage.limit.five_hour.kind": "percent", "usage.limit.five_hour.percent": "12", "usage.limit.five_hour.resets_at": String(NOW + 4 * 3600 + 120) }) },
+      { address: "vps/t5", program: prog("antigravity"), labels: usage("s2", "antigravity", NOW - 900, { "usage.limits": "day", "usage.limit.day.name": "day", "usage.limit.day.kind": "percent", "usage.limit.day.percent": "40", "usage.limit.day.resets_at": String(NOW + 6 * 3600 + 2400) }) },
     ],
   };
 }
@@ -635,12 +637,32 @@ test("UI: the account: claude auth status at the start and when the popup opens,
 
 test("UI: the popup draws a provider without limits as such", async () => {
   const host = fakeHost();
-  host.terminalList.push({ address: "t9", labels: usage("openrouter", NOW - 5) });
+  host.terminalList.push({ address: "t9", program: prog("pi"), labels: usage("s1", "openrouter", NOW - 5) });
   host.propsValue = { providers: true, style: "text" };
   const list = await (await statusBar({ host })).render();
   const row = byId(list, "provider-openrouter");
   assert.deepEqual(texts(row).slice(0, 2), ["OpenRouter", "no limits reported"]);
   assert.deepEqual(row.kids[0].with.path, ["mods/workspace-chrome/square.svg"]);
+});
+
+test("UI: usage labels count only while the terminal's program is an agent: a shell that a Claude or an OpenRouter agent left them in shows no usage, gives no limits, adds no +N and has no row in the popup", async () => {
+  const host = fakeHost();
+  host.terminalList.push(
+    { address: "t6", program: SHELL, labels: usage("s1", "claude", NOW - 1, { "usage.context.percent": "99", ...limits(97, 98) }) },
+    { address: "t7", program: SHELL, labels: usage("s1", "openrouter", NOW - 1, { "usage.limits": "credits", "usage.limit.credits.kind": "amount", "usage.limit.credits.amount": "$1 left" }) },
+  );
+  host.focusedValue = { ...host.focusedValue, terminal: "t6" };
+  const { render, mod } = await statusBar({ host });
+  const bar = await render();
+  assert.equal(byId(bar, "pane-usage"), null, "no usage for the focused shell");
+  assert.deepEqual(chip(bar, "limit-five_hour").slice(0, 2), ["5h · 2h 10m", "42%"], "Claude's limits from t1, the newest agent");
+  assert.deepEqual(texts(byId(bar, "providers-more")), ["+2"], "Codex and Antigravity, not OpenRouter");
+  const popupHost = fakeHost();
+  popupHost.terminalList = host.terminalList;
+  popupHost.propsValue = { providers: true, style: "chips" };
+  const list = await (await statusBar({ host: popupHost, mod })).render();
+  assert.deepEqual(list.kids.map(idOf), ["provider-claude", "provider-codex", "provider-antigravity"]);
+  assert.deepEqual(all(byId(list, "provider-claude"), (e) => idOf(e)?.startsWith("limit-")).map((e) => texts(e)[0]), ["5h · 2h 10m", "7d · 3d 4h"]);
 });
 
 test("the time to reset reads as the statusline's: days and hours from a day on, else hours and minutes", async () => {
