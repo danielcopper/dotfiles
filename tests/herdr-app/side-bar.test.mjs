@@ -306,8 +306,8 @@ const AGENTS_LINES = [
   ["+", ""],
   ["-", "      .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))"],
   ["+", "      .map((el) => {"],
-  ["+", "        const fig = figureCell(this.side, k.address, k.program, st, t, on ? t.raised : t.chrome);"],
-  ["+", "        return fig ? el.child(fig.mr(9)) : el.when(Boolean(pic), el => el.child(div().mr(8).child(pic)));"],
+  ["+", "        const cell = agentCell(this.side, k.address, k.program, st, t, on ? t.raised : t.chrome, pic);"],
+  ["+", "        return cell ? el.child(cell.mr(9)) : el.when(Boolean(pic), el => el.child(div().mr(8).child(pic)));"],
   ["+", "      })"],
   ["-", "  // compact: a ! for blocked where a header already says \"Needs you\"."],
   ["+", "  // compact: a ! for blocked, in a 14 px cell or where a header already says \"Needs you\"."],
@@ -922,6 +922,47 @@ test("UI: a figure keeps 9 px to the label in a tree pane row and a sub-agent ro
   assert.deepEqual(figureCellOf(byId(bar, "pane-p1")).with.mr, [9], "tree pane row");
   assert.deepEqual(figureCellOf(byId(bar, "sub-k1")).with.mr, [9], "sub-agent row");
   assert.deepEqual(byId(bar, "ag-a1").with.gap, [9], "agents row");
+});
+
+// Where a row's label starts, in px from the row's left edge.
+function labelX(row) {
+  const at = row.kids.findIndex((k) => typeof k !== "string" && k.with.truncate);
+  const width = (el) => el.with.w?.[0] ?? el.with.size?.[0] ?? el.kids.reduce((sum, k) => sum + outer(k), 0);
+  const outer = (el) => (el.with.ml?.[0] ?? 0) + width(el) + (el.with.mr?.[0] ?? 0);
+  return (row.with.pl?.[0] ?? row.with.px?.[0] ?? 0) + row.kids.slice(0, at).reduce((sum, k) => sum + outer(k), 0) + at * (row.with.gap?.[0] ?? 0);
+}
+
+test("UI: an agent's label in the tree stays put when it starts or stops working: in a pane row and a sub-agent row its logo sits in the figure's 22 px cell, 9 px before the label", async () => {
+  const host = agentsHost();
+  const kids = [{ address: "a1", state: "live" }, { address: "k1", parent: "a1", state: "live", status: "working", program: CLAUDE }];
+  host.terminals = () => kids;
+  const { render, cx } = await sideBar({ host });
+  clickOf(byId(render(), "agents-head"))({}, cx);
+  const xs = () => {
+    const bar = render();
+    return [labelX(byId(bar, "pane-p1")), labelX(byId(bar, "sub-k1"))];
+  };
+  assert.deepEqual(xs(), [39 + 13 + 22 + 9, 39 + 13 + 22 + 9], "working");
+  for (const status of ["idle", "done", "blocked", null]) {
+    host.paneList[0].status = kids[1].status = status;
+    assert.deepEqual(xs(), [39 + 13 + 22 + 9, 39 + 13 + 22 + 9], String(status));
+  }
+  const cell = byId(render(), "pane-p1").kids.find((k) => typeof k !== "string" && k.with.w?.[0] === 22);
+  assert.deepEqual([cell.with.items_center, cell.with.justify_center, logoOf(byId(render(), "pane-p1"))], [[], [], "icon:icons/claude.svg"], "the logo centred in the cell");
+});
+
+test("UI: where no agent is involved a tree row's label starts where herdr's agents mod starts a sub-agent's, after its 14 px icon and 8 px", async () => {
+  const GEMINI = prog("gemini", "Gemini", { agent: true, tint: false });
+  const host = agentsHost();
+  host.terminals = () => [{ address: "a1", state: "live" }, { address: "g1", parent: "a1", state: "live", status: "working", program: GEMINI }];
+  const herdrs = await sideBar({ Side: await sideModule(join(sideDir, "upstream/agents.js")), host });
+  const theirs = labelX(byId(herdrs.render(), "sub-g1"));
+  assert.equal(theirs, 39 + 13 + 14 + 8);
+  const mine = await sideBar({ host });
+  clickOf(byId(mine.render(), "agents-head"))({}, mine.cx);
+  const bar = mine.render();
+  assert.equal(labelX(byId(bar, "sub-g1")), theirs, "a sub-agent without figures");
+  assert.equal(labelX(byId(bar, "pane-p2")), theirs, "a shell's pane row");
 });
 
 test("UI: the figures: 21 across Claude Code, Codex, Pi and OpenCode, as GIFs that are in the mod's figures folder (one a theme where it needs one, picked by the theme's darkness), loop() or frames()", async () => {

@@ -206,7 +206,7 @@ function paneRow(view, t, w, p, { label, pad, line, at }) {
     .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
     .on_click(() => run("pane.focus", { pane: p.pane }))
     .when(Boolean(line), (el) => el.child(treeLine(t, line)))
-    .child(figureCell(view, p.terminal, p.program, p.status, t, on ? t.raised : t.chrome)?.mr(9) ?? div().mr(8).flex_none().child(paneIcon(t, p, 14)))
+    .child(agentCell(view, p.terminal, p.program, p.status, t, on ? t.raised : t.chrome, paneIcon(t, p, 14))?.mr(9) ?? div().mr(8).flex_none().child(paneIcon(t, p, 14)))
     .child(div().flex_initial().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(label))
     .child(where
       ? div().flex_1().min_w(0).ml(6).truncate().text_size(11).text_color(t.dim).when(typeof mono === "string", (el) => el.font_family(mono)).child(where)
@@ -470,8 +470,8 @@ class Agents {
         .when(Boolean(l), el => el.border_l(1.5).border_color(t.input))
         .when(l === "└" || l === "├", el => el.border_b(1.5).rounded_bl(6))))
       .map((el) => {
-        const fig = figureCell(this.side, k.address, k.program, st, t, on ? t.raised : t.chrome);
-        return fig ? el.child(fig.mr(9)) : el.when(Boolean(pic), el => el.child(div().mr(8).child(pic)));
+        const cell = agentCell(this.side, k.address, k.program, st, t, on ? t.raised : t.chrome, pic);
+        return cell ? el.child(cell.mr(9)) : el.when(Boolean(pic), el => el.child(div().mr(8).child(pic)));
       })
       .child(div().flex_1().truncate().text_color(on ? t.foreground : t.muted).child(k.name || k.template || k.program?.name || k.address))
       .child(this.status(t, { status: st }, compact));
@@ -933,9 +933,16 @@ function pruneFigures(view, working) {
   for (const address of view.figures.keys()) if (!working.has(address)) view.figures.delete(address);
 }
 
+const logoCell = () => h_flex().w(22).h(20).flex_none().items_center().justify_center();
+
 function figureCell(view, address, program, status, t, rowBg) {
   if (status !== "working" || !address || !FIGURES[program?.key]) return null;
-  return h_flex().w(22).h(20).flex_none().items_center().justify_center().child(figure(figureFor(view, address, program.key, Date.now()), t, rowBg));
+  return logoCell().child(figure(figureFor(view, address, program.key, Date.now()), t, rowBg));
+}
+
+function agentCell(view, address, program, status, t, rowBg, logo) {
+  if (!FIGURES[program?.key]) return null;
+  return figureCell(view, address, program, status, t, rowBg) ?? logoCell().when(Boolean(logo), (el) => el.child(logo));
 }
 // ---- end figures ----
 
