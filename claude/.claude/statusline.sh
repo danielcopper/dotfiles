@@ -87,7 +87,7 @@ usage_labels() {
         | ($c.used_percentage | number) as $pct
         | ($c.context_window_size | number) as $size
         | (.rate_limits | obj) as $r
-        | ([["five_hour", "5h"], ["seven_day", "7d"]] | map(select(($r[.[0]] | obj).used_percentage != null))) as $ids
+        | (if $r.five_hour != null or $r.seven_day != null then [["five_hour", "5h"], ["seven_day", "7d"]] else [] end) as $ids
         | {
             "usage.provider": "claude",
             "usage.model": ((.model | obj).display_name | text("") | gsub($suffix; "")),
@@ -101,7 +101,7 @@ usage_labels() {
           + ([$ids[] as [$id, $name] | ($r[$id] | obj) as $l | {
               "usage.limit.\($id).name": $name,
               "usage.limit.\($id).kind": "percent",
-              "usage.limit.\($id).percent": ($l.used_percentage | num),
+              "usage.limit.\($id).percent": ($l.used_percentage // 0 | num),
               "usage.limit.\($id).resets_at": ($l.resets_at | num)
             }] | add // {})
         | . as $want

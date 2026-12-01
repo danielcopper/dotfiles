@@ -588,7 +588,9 @@ by that run. Which files of the package git tracks is set in the root
   in a herdr terminal (`$HC_TERMINAL_ID` set) it prints no line and writes
   these labels from what Claude Code gives it (context, model, the 5-hour
   and 7-day limits once they come, after the first reply), plus the
-  worktree its line would show after `→`. It writes only the labels whose
+  worktree its line would show after `→`. Once Claude Code sends either
+  limit, both are written: a window it leaves out, as it does with one
+  nothing has used yet, shows as 0 % with no reset time. It writes only the labels whose
   value changed since what `hc get` reports, with `usage.at`. Outside herdr
   its line is as before.
 - **herdr's `run` answers ok for a command it does not know,** so a mod

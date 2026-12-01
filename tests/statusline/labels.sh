@@ -37,6 +37,9 @@
 #       workspace.git_worktree or git's dir says (a checkout's or a bare
 #       repo's linked worktree): no worktree chip; in the main checkout it
 #       shows
+#   l14 rate limits with one window left out: both windows written, the
+#       missing one at 0 % without a reset time, its old reset time removed;
+#       without any rate limits still none
 # Every case also checks that nothing reaches stderr, which would land in the
 # status line. The script runs as a copy whose git cache and debug log sit in
 # the temporary directory instead of /tmp.
@@ -52,7 +55,7 @@ shopt -s extglob
 
 CASES=(l1_herdr_labels l2_unchanged_not_written l3_changed_only l4_worktree_no_limits l5_outside_herdr
   l6_hc_unusable l7_tmux_not_asked l8_bad_fields l9_debug_log l10_in_a_worktree l11_bad_percent_keeps_worktree
-  l12_outside_worktree_and_model l13_outside_in_a_worktree)
+  l12_outside_worktree_and_model l13_outside_in_a_worktree l14_one_window_left_out)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
   exit 0
@@ -355,6 +358,23 @@ l13_outside_in_a_worktree() {
   check "in the main checkout, its git no longer cached: the worktree chip (got: $OUT)" grep -q 'feature/side-bar' <<<"$OUT"
   quiet
   rm -rf "$ROOT/run/statusline-session-wt" "$main" "$ROOT/linked" "$ROOT/cache" "$ROOT/bare.git" "$ROOT/bare-linked" "$ROOT/project"
+}
+
+l14_one_window_left_out() {
+  local input
+  input=$(jq -c 'del(.rate_limits.five_hour)' <<<"$FULL")
+  status "$input"
+  written usage.provider=claude "usage.model=Opus 5.5" usage.context.percent=61 usage.context.tokens=122000 \
+    usage.context.size=200000 "usage.limits=five_hour,seven_day" usage.limit.five_hour.name=5h \
+    usage.limit.five_hour.kind=percent usage.limit.five_hour.percent=0 usage.limit.seven_day.name=7d \
+    usage.limit.seven_day.kind=percent usage.limit.seven_day.percent=68 usage.limit.seven_day.resets_at=1900200000
+  quiet
+  status "$input" HC_LABELS="$HAVE"
+  written usage.limit.five_hour.percent=0 usage.limit.five_hour.resets_at=
+  quiet
+  status "$(jq -c 'del(.rate_limits)' <<<"$FULL")"
+  check "no rate limits: no limit labels (calls: $(calls))" eq "$(grep -c 'usage.limit' "$ROOT/calls")" 0
+  quiet
 }
 
 # in_cases <name>: the name is in CASES.
