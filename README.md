@@ -216,7 +216,8 @@ package carries the config that is mine: `keys.json` (the shipped defaults plus
 leader a second `ctrl-space`, and `Esc` while the leader's own bindings are
 missing: a failed bind, or `keys.json` reloaded while a leader is open; a
 `tab` entry there does not beat herdr's own Tab binding after the app starts,
-see below), the mods `mods/leader/` (its `f`
+see below; and `ctrl-shift-a` for the side bar's jump to the agent that has
+waited longest, below), the mods `mods/leader/` (its `f`
 opens a second level for files: `f f` and `f g`, the keys of nvim's
 `<leader>ff` and `<leader>fg`, open the file popup, `f e` and `f G` show the
 right panel on Files or Changes; `Z` switches that panel between its normal
@@ -230,7 +231,8 @@ is for a tmux in the focused terminal, see below),
 folder, or with the repo's changed files, that opens the picked one in nvim
 in a new pane on the right), `mods/tab-bar/` (the tab bar, a copy of
 herdr's with a row of buttons after the tabs, the board's among them, see
-below) and
+below), `mods/side-bar/` (the sidebar's spaces with their tabs and panes
+and the agents list below them, a copy of herdr's spaces mod, see below) and
 `mods/claude-resume/` (v0.3.0 of
 [aolmosj/herdr-claude-resume](https://github.com/aolmosj/herdr-claude-resume),
 Apache-2.0, unchanged: after a reboot or core restart, herdr gives each
@@ -239,7 +241,8 @@ into each local terminal that lost a Claude session and sits idle at its
 shell; a Claude that never reports to herdr's Agents list gets a warning
 toast), the layout `layouts/personal.json` (herdr's `main`, cloned, plus
 empty blocks that keep focus-history and claude-resume running, the tab
-bar's block on `tab-bar` in place of herdr's `tabs`, and the work area as a
+bar's block on `tab-bar` in place of herdr's `tabs`, one block on
+`side-bar` in place of herdr's `spaces` and `agents`, and the work area as a
 stack of
 the shown tab and the board; its right panel has no maximum width)
 and the themes: `themes/copper-light.json` and `themes/copper-dark.json`,
@@ -248,7 +251,8 @@ which `settings.json` picks by the system's light or dark mode, plus
 copper-design release `v0.4.0` (`ports/herdr/`); on a new release, copy both
 files from its tag and update the tag here.
 Everything else in `~/.config/herdr-app` is herdr's own, except the board's
-mod and its settings (below) and the tab bar's settings (below). `stow-packages.sh`
+mod and its settings (below) and the tab bar's and the side bar's settings
+(below). `stow-packages.sh`
 stows the package without folding (the reason is in its comment on
 `no_folding_pkgs`), so relink it
 with `mise run dotfiles-relink herdr-app` rather than a bare `stow -R
@@ -386,6 +390,60 @@ by that run. Which files of the package git tracks is set in the root
   the write; what still fails is said in a notice. The bar writes it
   indented by two spaces; a hand edit shows, its icons looked up, at the
   bar's next start or write.
+- **The side bar (`mods/side-bar/`) is a copy of herdr's spaces mod.**
+  The personal layout shows it alone between workspace-chrome's top and
+  bottom blocks, in place of herdr's spaces and agents. It keeps all the
+  spaces mod does (order, drag, `+`, worktrees under their repo, machine
+  headers, the narrow rail) and adds, on each space's row, how many tabs
+  and panes it has, its most urgent agent (blocked, done, working, idle)
+  and a chevron that folds and unfolds it. Unfolded, its tabs follow: a tab
+  with one pane is one row, its program's icon and the tab's title; a tab
+  with more is a row with its pane count and its panes beneath on tree
+  lines. A pane row names its folder only where it differs from the
+  space's, and the focused pane's row is raised. The button beside `+`
+  switches between compact, where only the shown space is unfolded, and
+  detailed, where every space is and every tab shows its panes; switching
+  it drops the chevrons' choices. Folded, a space shows a spinner while an
+  agent in it works and the red `!` once one needs you. Mode and chevrons
+  are kept in the mod's localStorage. Below the spaces the agents list
+  follows, built from herdr's agents mod (its rows, sort, pins and
+  sub-agents): folded, as it starts, one header that counts the agents
+  that need you (`!`), are done and work, dim at zero; a click unfolds the
+  list, at most 240 px high with its own scroll, and nothing unfolds it by
+  itself. It publishes its order for `agent.next` and `agent.prev`, folded
+  too. The palette's "Jump to the oldest waiting agent" and `ctrl-shift-a`
+  give the keyboard to the agent that has needed you longest. Both mods
+  are herdr's, Apache-2.0; `LICENSE` in the copy's folder is herdr's. Like
+  the tab bar, the copy compares herdr's
+  `~/.config/herdr-app/mods/spaces/main.js` with its `upstream/main.js` at
+  every start and says in a notice when they differ or one is missing; to
+  port, do as for the tab bar, with `mise run herdr-side-bar-test`, whose
+  test lists the lines in which `main.js` differs from `upstream/main.js`
+  beside its marked blocks (`upstream`, `tree`, `agents`, `figures`).
+- **A working agent's row shows a moving figure in place of its logo.**
+  Claude Code, Codex, Pi and OpenCode have 21 figures between them, drawn
+  after the agents' own looks; any other agent, and an agent that does not
+  work, shows its logo. When an agent starts working the side bar draws one
+  of its figures at random, and while it works it changes to another every
+  interval (20 s by default), never the same twice in a row: all change at
+  one tick an interval, a figure shown less than half an interval waits for
+  the next. They move natively: GIFs through `image()`, the others with
+  `loop()` and `frames()`; only the change of figure renders. The GIFs in
+  `mods/side-bar/figures/` come from `tests/herdr-app/side-bar-figures.py`
+  (`uv run --no-project --with pillow python
+  tests/herdr-app/side-bar-figures.py` writes them, `--check` compares; the
+  test task runs the check, and it needs uv): one a figure, or a `-dark`
+  and a `-light` where it uses a theme colour, in the copper themes'
+  colours, picked by whether the shown theme is dark. No figure leaves its
+  cell empty.
+- **The side bar's settings are this machine's alone.** They live in
+  `~/.config/herdr-app/side-bar/settings.json`, outside the dotfiles, and
+  are edited by hand: `{ "rotation": 45 }` sets the seconds between two
+  figures, 1 or more. A missing file means 20 s; a file the side bar cannot
+  use (no JSON, an unknown key, a rotation that is no number of 1 or more)
+  is named in a notice at the start and 20 s hold. The side bar reads it at
+  its start and never writes it. `mise run herdr-side-bar-test` tests the
+  side bar and checks its figures; it needs node and uv.
 - **herdr's `run` answers ok for a command it does not know,** so a mod
   that runs a misspelt one fails without a word. `mise run herdr-app-check`
   checks the commands this package's mods and `keys.json` use against the
