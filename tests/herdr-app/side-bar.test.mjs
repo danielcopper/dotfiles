@@ -6,7 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
@@ -298,7 +298,7 @@ function lineDiff(a, b) {
   return out;
 }
 
-const BLOCKS = ["upstream", "tree", "agents"];
+const BLOCKS = ["upstream", "tree", "agents", "figures"];
 
 // What the side bar changes in herdr's spaces mod besides its marked blocks:
 // a port applies these to herdr's new main.js.
@@ -313,6 +313,7 @@ const SIDE_LINES = [
   ["+", "    compareWithHerdr(cx);"],
   ["+", "    startTree(this);"],
   ["+", "    startAgents(this, cx);"],
+  ["+", "    startFigures(this, cx);"],
   ["-", "    const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));"],
   ["+", "    const draw = (r) => (collapsed ? this.compact(r, t) : withTabs(this, r, t, this.row(r, t)));"],
   ["-", "          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),"],
@@ -465,11 +466,11 @@ test("UI: compact, a tab with one pane is one row, its icon and title; a tab wit
   assert.deepEqual([lines("pane-p1"), lines("pane-p2")], [[true], [true]]);
   assert.deepEqual([byId(bar, "pane-p1").with.pl[0], byId(bar, "pane-p3").with.pl[0]], [39, 35]);
   assert.deepEqual(byId(bar, "pane-p3").kids[0].kids[0].with.path, ["icons/nvim.svg"]);
-  assert.deepEqual(byId(bar, "pane-p1").kids.find((k) => k.kids?.[0]?.kind === "image").kids[0].with.path, ["icons/claude.svg"], "a picture icon as image()");
   clickOf(byId(render(), "space-mode"))({}, cx);
   assert.deepEqual(under(render(), "s1"), ["tab-t1", "pane-p1", "pane-p2", "tab-t2", "pane-p3"]);
   assert.deepEqual(under(render(), "s2"), ["tab-t3", "pane-p4", "pane-p5", "tab-t4", "pane-p6"]);
   assert.deepEqual(texts(byId(render(), "tab-t3")).slice(0, 1), ["nvim config"], "a named tab keeps its name");
+  assert.deepEqual(byId(render(), "pane-p6").kids.find((k) => k.kids?.[0]?.kind === "image").kids[0].with.path, ["icons/claude.svg"], "a picture icon as image()");
 });
 
 test("UI: a click on a pane row focuses that pane, on a tab row shows its space and tab", async () => {
@@ -729,4 +730,164 @@ test("the personal layout shows the side bar in the sidebar between workspace-ch
   };
   walk(layout);
   assert.deepEqual(mods.filter((m) => m === "spaces" || m === "agents"), []);
+});
+
+// ---- The figures of working agents ----
+
+const FIGURE_SETTINGS = "/fake-home/side-bar/settings.json";
+const AGENT_KEYS = { claude: 6, codex: 5, pi: 4, opencode: 6 };
+const programOf = (key) => ({ ...prog(key, key, { agent: true }), tint: false });
+
+// What a logo cell shows: a GIF's path, "loop:<properties>", "frames" or "icon:<path>".
+function logoOf(row) {
+  const cell = row.kids.find((k) => typeof k !== "string" && (k.with.w?.[0] === 22 || k.with.mr?.[0] === 8));
+  const gif = all(cell, (e) => e.kind === "image" && e.with.path[0].startsWith("mods/side-bar/figures/"))[0];
+  if (gif) return gif.with.path[0];
+  if (all(cell, (e) => e.with.frames).length) return "frames";
+  const loops = all(cell, (e) => e.calls.some((c) => c[0] === "loop")).flatMap((e) => e.calls.filter((c) => c[0] === "loop").map((c) => c[1]));
+  if (loops.length) return `loop:${[...new Set(loops)].join(",")}`;
+  return `icon:${all(cell, (e) => e.kind === "svg" || e.kind === "image")[0]?.with.path[0]}`;
+}
+
+async function withRandom(value, fn) {
+  const random = Math.random;
+  Math.random = typeof value === "function" ? value : () => value;
+  try {
+    return await fn();
+  } finally {
+    Math.random = random;
+  }
+}
+
+test("UI: a working agent's row shows a figure in place of its logo, in the tree and in the agents list; a waiting, done or idle agent and any other program show their logo", async () => {
+  const host = agentsHost();
+  const { render, cx } = await sideBar({ host });
+  clickOf(byId(render(), "agents-head"))({}, cx);
+  const bar = render();
+  assert.match(logoOf(byId(bar, "pane-p1")), /^(mods\/side-bar\/figures\/c-|loop:|frames)/, "Claude Code working in the tree");
+  assert.match(logoOf(byId(bar, "ag-a1")), /^(mods\/side-bar\/figures\/c-|loop:|frames)/, "and in the agents list");
+  assert.equal(logoOf(byId(bar, "ag-a1")), logoOf(byId(bar, "pane-p1")), "the same figure in both");
+  assert.equal(logoOf(byId(bar, "ag-a6")), "icon:icons/claude.svg", "blocked");
+  assert.equal(logoOf(byId(bar, "ag-a7")), "icon:icons/claude.svg", "done");
+  for (const status of ["idle", "done", "blocked", null]) {
+    host.paneList[0].status = status;
+    assert.equal(logoOf(byId(render(), "pane-p1")), "icon:icons/claude.svg", String(status));
+  }
+  host.paneList[0].status = "working";
+  host.paneList[0].program = prog("gemini", "Gemini", { agent: true, tint: false });
+  assert.equal(logoOf(byId(render(), "pane-p1")), "icon:icons/gemini.svg", "an agent without figures");
+  host.paneList[1] = { ...host.paneList[1], status: "working", program: NVIM };
+  assert.equal(logoOf(byId(render(), "pane-p2")), "icon:icons/nvim.svg", "no agent");
+});
+
+test("UI: the figures: 21 across Claude Code, Codex, Pi and OpenCode, as GIFs that are in the mod's figures folder (one a theme where it needs one, picked by the theme's darkness), loop() or frames()", async () => {
+  const files = new Set(readdirSync(join(sideDir, "figures")));
+  const seen = new Set(), looks = new Set();
+  for (const [key, n] of Object.entries(AGENT_KEYS)) {
+    for (let i = 0; i < n; i++) {
+      for (const dark of [true, false]) {
+        const host = fakeHost();
+        host.settingsValue = { dark };
+        host.paneList[0].program = programOf(key);
+        // In an object: a drawn element answers every property, then() too.
+        const { row } = await withRandom((i + 0.5) / n, async () => ({ row: byId((await sideBar({ host })).render(), "pane-p1") }));
+        const shown = logoOf(row);
+        if (dark) looks.add(`${key}:${JSON.stringify(drawn(row))}`);
+        seen.add(`${key}:${i}:${shown.replace(/-(dark|light)\.gif$/, ".gif")}`);
+        if (shown.endsWith(".gif")) {
+          assert.ok(files.has(shown.split("/").at(-1)), `${shown} is in figures/`);
+          if (/-(dark|light)\.gif$/.test(shown)) assert.ok(shown.endsWith(dark ? "-dark.gif" : "-light.gif"), shown);
+        }
+      }
+    }
+  }
+  const kinds = [...seen].map((s) => s.split(":").slice(2).join(":").replace(/^mods\/side-bar\/figures\/.*\.gif$/, "gif"));
+  assert.equal(looks.size, 21, "21 figures, each drawn differently");
+  assert.equal(seen.size, 21, [...seen].join("\n"));
+  assert.deepEqual([kinds.filter((k) => k === "gif").length, kinds.filter((k) => k === "frames").length, kinds.filter((k) => k.startsWith("loop:")).length], [14, 1, 6]);
+  assert.ok([...seen].some((x) => x.startsWith("opencode:") && x.endsWith(":loop:width,height,opacity")), "the O pulses: it grows, shrinks and fades");
+  const used = new Set([...seen].map((s) => s.split("/").at(-1)));
+  for (const f of files) if (f.endsWith(".gif")) assert.ok(used.has(f.replace(/-(dark|light)\.gif$/, ".gif")), `${f} is drawn`);
+});
+
+test("UI: Clawd's eyes in the look-around figure take the row's ground, raised on the focused pane's row", async () => {
+  const host = fakeHost();
+  const eyes = async (focused) => {
+    host.paneList[0].focused = focused;
+    const row = byId((await sideBar({ host })).render(), "pane-p1");
+    return all(row, (e) => e.kind === "div" && e.with.bg && e.with.h?.[0] === 2 && e.with.w?.[0] === 2 && e.with.top?.[0] === 6).map((e) => e.with.bg[0]);
+  };
+  await withRandom(1.5 / 6, async () => {
+    assert.deepEqual(await eyes(true), ["#raised", "#raised"]);
+    assert.deepEqual(await eyes(false), ["#chrome", "#chrome"]);
+  });
+});
+
+test("UI: an agent that starts working draws its figure at random; while it works the figures change every interval (20 s at first), never the same twice in a row; working again later draws anew", async () => {
+  const now = Date.now;
+  try {
+    let clock = 100000;
+    Date.now = () => clock;
+    const { host, render, cx } = await withRandom(0, () => sideBar());
+    const shown = () => logoOf(byId(render(), "pane-p1"));
+    const first = await withRandom(0.99, shown);
+    assert.equal(first, "mods/side-bar/figures/c-waddle.gif", "the last of Claude Code's six");
+    const timer = cx.timers.find((t) => t.ms === 20000);
+    assert.ok(timer, `a 20 s timer: ${cx.timers.map((t) => t.ms)}`);
+    const tick = (at) => {
+      clock = at;
+      const tickCx = fakeCx();
+      timer.fn(tickCx);
+      return tickCx.notified;
+    };
+    assert.equal(await withRandom(0, () => tick(100000 + 9999)), 0, "under half an interval: no change, no render");
+    assert.equal(shown(), first);
+    const seen = [first];
+    for (let i = 1; i <= 8; i++) {
+      assert.equal(await withRandom(0.99, () => tick(100000 + 20000 * i)), 1, "one render a change");
+      seen.push(shown());
+    }
+    seen.forEach((id, i) => i && assert.notEqual(id, seen[i - 1], `tick ${i}`));
+    host.paneList[0].status = "idle";
+    render();
+    host.paneList[0].status = "working";
+    assert.equal(await withRandom(0.99, shown), first, "a new draw, which may be any figure");
+    assert.equal(await withRandom(0, () => tick(clock + 9999)), 0, "the new draw's interval starts anew");
+  } finally {
+    Date.now = now;
+  }
+});
+
+test("UI: the interval comes from side-bar/settings.json, hand-edited; without it 20 s; a file it cannot use is said once and 20 s hold; under herdr-app check it reads nothing and starts no timer", async () => {
+  // Beside herdr's spaces mod's 250 ms and 15 s and its agents mod's 30 s.
+  const timers = (cx) => cx.timers.map((t) => t.ms).filter((ms) => ![250, 15000, 30000].includes(ms));
+  for (const [name, text, ms, said] of [
+    ["missing", undefined, 20000, null],
+    ["hand-edited", '{ "rotation": 45 }\n', 45000, null],
+    ["empty object", "{}", 20000, null],
+    ["not JSON", "{ rotation: 45 }", 20000, "not valid JSON"],
+    ["no object", "[45]", 20000, "not a JSON object"],
+    ["unknown key", '{ "rotation": 45, "speed": 2 }', 20000, 'unknown key "speed"'],
+    ["no number", '{ "rotation": "45" }', 20000, '"rotation" is not a number of seconds, 1 or more'],
+    ["under a second", '{ "rotation": 0.5 }', 20000, '"rotation" is not a number of seconds, 1 or more'],
+    ["unreadable", new Error("read broke"), 20000, "cannot be read (read broke)"],
+  ]) {
+    const host = fakeHost();
+    if (text !== undefined) host.files[FIGURE_SETTINGS] = text;
+    const { cx } = await sideBar({ host });
+    assert.deepEqual(timers(cx), [ms], name);
+    const notes = host.notes.filter((n) => n.title === "Side bar: settings unusable");
+    if (!said) assert.deepEqual(notes, [], name);
+    else {
+      assert.equal(notes.length, 1, name);
+      assert.ok(notes[0].body.startsWith(`${FIGURE_SETTINGS}: ${said}`), `${name}: ${notes[0].body}`);
+      assert.ok(notes[0].body.endsWith("the figures change every 20 s."), notes[0].body);
+      assert.equal(notes[0].level, "error");
+    }
+    assert.deepEqual(host.writes ?? [], [], `${name}: never written`);
+  }
+  const host = fakeHost();
+  host.checking = () => true;
+  const { cx } = await sideBar({ host });
+  assert.deepEqual([timers(cx), host.reads], [[], []]);
 });

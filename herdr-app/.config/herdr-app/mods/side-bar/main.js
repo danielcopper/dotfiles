@@ -247,7 +247,7 @@ function paneRow(view, t, w, p, { label, pad, line, at }) {
     .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
     .on_click(() => run("pane.focus", { pane: p.pane }))
     .when(Boolean(line), (el) => el.child(treeLine(t, line)))
-    .child(div().mr(8).flex_none().child(paneIcon(t, p, 14)))
+    .child(figureCell(view, p.terminal, p.program, p.status, t, on ? t.raised : t.chrome) ?? div().mr(8).flex_none().child(paneIcon(t, p, 14)))
     .child(div().flex_initial().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(label))
     .child(where
       ? div().flex_1().min_w(0).ml(6).truncate().text_size(11).text_color(t.dim).when(typeof mono === "string", (el) => el.font_family(mono)).child(where)
@@ -474,7 +474,7 @@ function subRow(view, t, s, shown, compact) {
     .children(s.lines.map(l => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
       .when(Boolean(l), el => el.border_l(1.5).border_color(t.input))
       .when(l === "└" || l === "├", el => el.border_b(1.5).rounded_bl(6))))
-    .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
+    .map((el) => { const fig = figureCell(view, k.address, k.program, st, t, on ? t.raised : t.chrome); return fig ? el.child(fig) : el.when(Boolean(pic), el => el.child(div().mr(8).child(pic))); })
     .child(div().flex_1().truncate().text_color(on ? t.foreground : t.muted).child(k.name || k.template || k.program?.name || k.address))
     .child(statusMark(t, st, compact));
 }
@@ -485,6 +485,11 @@ function agentList(view, t, collapsed) {
   view.listed = new Map(list.map((a) => [a.address, a.status]));
   const all = terminals();
   migratePins(view, all);
+  pruneFigures(view, new Set([
+    ...list.filter((a) => a.status === "working").map((a) => a.address),
+    ...(view.panesNow ?? panes()).filter((p) => p.status === "working").map((p) => p.terminal),
+    ...all.filter((k) => kidStatus(k, view.listed) === "working").map((k) => k.address),
+  ]));
   const shown = focused()?.agent;
   const now = Date.now();
   track(view, list, now);
@@ -625,12 +630,12 @@ function agentList(view, t, collapsed) {
         cx.notify();
       })
       .on_click(() => run("pane.focus", { pane: a.pane }))
-      .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)
+      .when(Boolean(pic), el => el.child(h_flex().id(`agent-fold-${a.address}`).w(22).h(20).flex_none().items_center().justify_center()
         .when(subs.length > 0, el => el.on_click((_e, cx) => {
           cx.stop_propagation();
           view.agentFolded.has(a.address) ? view.agentFolded.delete(a.address) : view.agentFolded.add(a.address);
           cx.notify();
-        })).child(pic)))
+        })).child(figureCell(view, a.address, a.program, a.status, t, a.focused ? t.selected : t.chrome) ?? pic)))
       .child(h_flex().flex_1().min_w(0).gap(5).items_center()
         .child(div().min_w(0).max_w(full && more ? 120 : 200).truncate().text_color(idle ? t.muted : t.foreground).child(name))
         .when(full && Boolean(more), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${more}`))))
@@ -740,12 +745,181 @@ function agentsSection(view, t, collapsed) {
 }
 // ---- end agents ----
 
+// ---- figures: side-bar/main.js alone ----
+// A working agent's row shows a moving figure in place of its logo; README,
+// "herdr app". tests/herdr-app/side-bar-figures.py draws the GIFs; the others
+// move with loop() and frames(), as AGENTS.md wants: never on a timer.
+
+const FIGURE_SETTINGS = "side-bar/settings.json";
+const ROTATION = 20;
+const PX = 2;
+const FIGURES = {
+  claude: ["c-hop", "c-look", "c-star", "c-tap", "c-coin", "c-waddle"],
+  codex: ["x-type", "x-face", "x-keys", "x-run", "x-think"],
+  pi: ["p-hop", "p-run", "p-dots", "p-stack"],
+  opencode: ["o-scan", "o-trail", "o-eyes", "o-breathe", "o-type", "o-build"],
+};
+// Grid width and height, and whether the GIF comes in a -dark and a -light.
+const GIFS = {
+  "c-hop": [11, 10, true], "c-tap": [11, 10, false], "c-coin": [11, 10, true], "c-waddle": [11, 10, false],
+  "x-type": [11, 10, false], "x-run": [11, 10, false], "x-think": [11, 10, false],
+  "p-run": [8, 10, true], "p-dots": [8, 10, true], "p-stack": [8, 10, true],
+  "o-trail": [9, 11, true], "o-eyes": [9, 11, true], "o-type": [9, 11, true], "o-build": [9, 11, true],
+};
+const STAR = ["·", "✢", "*", "✶", "✻", "✽", "✽", "✻", "✶", "*", "✢", "·"];
+const PET_COLORS = { b: "#5B74F6", B: "#3D52C9", k: "#1B2140", w: "#DDE4FF", l: "#2A2F4F", L: "#7F8FD8", K: "#F5F7FF" };
+const OC = ["fffffffff", "fffffffff", ...Array(7).fill("ff.....ff"), "fffffffff", "fffffffff"];
+const LOOPS = {
+  "c-look": {
+    base: ["", "", "..ooooooo..", "..ooooooo..", "..ooooooo..", "ooooooooooo", "..ooooooo..", "..o.o.o.o..", "..o.o.o.o..", ""],
+    parts: [{ rows: { 3: "...c...c...", 4: "...c...c..." }, prop: "left", from: -1, to: 1, period: 2400 }],
+  },
+  "x-face": {
+    base: ["...bbbbb...", "..bbbbbbb..", ".bbbbbbbbb.", ".bkkkkkkkb.", ".bkkkkkkkb.", ".bkkkkkkkb.", ".bbbbbbbbb.", "..bbbbbbb..", "..BB...BB..", ""],
+    parts: [
+      { rows: { 3: ".bwkkkkkkb.", 4: ".bkwkkkkkb.", 5: ".bwkkkwwkb." }, prop: "opacity", from: 1, to: 0, period: 1800 },
+      { rows: { 3: ".bkwkkkwkb.", 4: ".bwkwkwkwb.", 5: ".bkkkkkkkb." }, prop: "opacity", from: 0, to: 1, period: 1800 },
+    ],
+  },
+  "x-keys": {
+    base: ["...bbbbb...", "..bbbbbbb..", ".bbbbbbbbb.", ".bwkkkkkkb.", ".bkwkkkkkb.", ".bwkkkwwkb.", ".bbbbbbbbb.", ".lllllllll.", ".lllllllll.", ".LLLLLLLLL."],
+    parts: [[3, 220], [5, 300], [7, 380]].map(([x, period]) => ({ rows: { 9: `${".".repeat(x)}K` }, prop: "opacity", from: 0.1, to: 1, period, easing: "linear" })),
+  },
+  "p-hop": {
+    base: ["", "", "ffffff..", "ffffff..", "ff..ff..", "ff..ff..", "ffff....", "ffff....", "ff......", "ff......"],
+    parts: [{ rows: { 6: "......ff", 7: "......ff", 8: "......ff", 9: "......ff" }, prop: "top", from: 0, to: -2, period: 520 }],
+  },
+  "o-scan": {
+    base: OC,
+    parts: [{ rows: Object.fromEntries([2, 3, 4, 5, 6, 7, 8].map((y) => [y, "..a"])), prop: "left", from: 0, to: 4, period: 1100 }],
+  },
+};
+
+function figureColors(id, t, rowBg) {
+  if (id.startsWith("c-")) return { o: "#D77757", g: t.dim, c: rowBg };
+  if (id.startsWith("x-")) return PET_COLORS;
+  return { f: t.foreground, a: t.accent };
+}
+
+function pixels(rows, colors) {
+  return Object.entries(rows).flatMap(([y, row]) => {
+    const out = [];
+    for (let x = 0; x < row.length;) {
+      let n = 1;
+      while (row[x + n] === row[x]) n++;
+      if (row[x] !== ".") out.push(div().absolute().left(x * PX).top(Number(y) * PX).w(n * PX).h(PX).bg(colors[row[x]]));
+      x += n;
+    }
+    return out;
+  });
+}
+
+function figure(id, t, rowBg) {
+  const gif = GIFS[id];
+  if (gif) {
+    const theme = gif[2] ? (settings()?.dark ? "-dark" : "-light") : "";
+    return image(`mods/side-bar/figures/${id}${theme}.gif`).w(gif[0] * PX).h(gif[1] * PX).flex_none();
+  }
+  if (id === "c-star") return div().w(22).h(20).flex().items_center().justify_center().text_size(17).text_color("#D77757").frames(STAR, 120);
+  if (id === "o-breathe") {
+    return svg("mods/side-bar/figures/opencode-o.svg").w(18).h(22).flex_none().text_color(t.foreground)
+      .loop("width", { from: 18, to: 15.3, period: 2400 })
+      .loop("height", { from: 22, to: 18.7, period: 2400 })
+      .loop("opacity", { from: 1, to: 0.35, period: 2400 });
+  }
+  const { base, parts } = LOOPS[id];
+  const colors = figureColors(id, t, rowBg);
+  const w = Math.max(...base.map((r) => r.length), ...parts.flatMap((p) => Object.values(p.rows).map((r) => r.length))) * PX, h = base.length * PX;
+  return div().relative().w(w).h(h).flex_none().children(pixels(base, colors))
+    .children(parts.map((p) => div().absolute().left(0).top(0).w(w).h(h)
+      .loop(p.prop, { from: p.prop === "opacity" ? p.from : p.from * PX, to: p.prop === "opacity" ? p.to : p.to * PX, period: p.period, easing: p.easing ?? "ease-in-out" })
+      .children(pixels(p.rows, colors))));
+}
+
+function startFigures(view, cx) {
+  view.figures = new Map();
+  view.rotation = ROTATION;
+  if (checking()) return;
+  cx.spawn(async (cx) => {
+    view.rotation = await readRotation();
+    cx.timer.every(view.rotation * 1000, (cx) => {
+      if (rotate(view, Date.now())) cx.notify();
+    });
+  });
+}
+
+function parseFigureSettings(text) {
+  if (text === null) return { value: {}, problem: null };
+  let v;
+  try {
+    v = JSON.parse(text);
+  } catch (e) {
+    return { problem: `not valid JSON (${String(e?.message ?? e).split("\n")[0]})` };
+  }
+  if (!v || typeof v !== "object" || Array.isArray(v)) return { problem: "not a JSON object" };
+  const unknown = Object.keys(v).filter((k) => k !== "rotation");
+  if (unknown.length) return { problem: `unknown key ${unknown.map((k) => `"${k}"`).join(", ")}` };
+  if (v.rotation !== undefined && !(Number.isFinite(v.rotation) && v.rotation >= 1)) return { problem: '"rotation" is not a number of seconds, 1 or more' };
+  return { value: v, problem: null };
+}
+
+async function readRotation() {
+  const path = `${appHome()}/${FIGURE_SETTINGS}`;
+  let read;
+  try {
+    read = parseFigureSettings(await readTextFile(path));
+  } catch (e) {
+    read = { problem: `cannot be read (${String(e?.message ?? e).split("\n")[0]})` };
+  }
+  if (!read.problem) return read.value.rotation ?? ROTATION;
+  notify({ title: "Side bar: settings unusable", body: `${path}: ${read.problem}. Until it is fixed and the side bar starts again, the figures change every ${ROTATION} s.`, level: "error" });
+  return ROTATION;
+}
+
+function pickFigure(key, not) {
+  const ids = FIGURES[key].filter((id) => id !== not);
+  return ids[Math.floor(Math.random() * ids.length)];
+}
+
+function figureFor(view, address, key, now) {
+  let at = view.figures.get(address);
+  if (!at || at.key !== key) {
+    at = { key, id: pickFigure(key, null), since: now };
+    view.figures.set(address, at);
+  }
+  return at.id;
+}
+
+// One tick an interval for all: a figure shown half an interval or longer
+// gives way, so each stays about an interval.
+function rotate(view, now) {
+  let changed = false;
+  for (const at of view.figures.values()) {
+    if (now - at.since < view.rotation * 500) continue;
+    at.id = pickFigure(at.key, at.id);
+    at.since = now;
+    changed = true;
+  }
+  return changed;
+}
+
+function pruneFigures(view, working) {
+  for (const address of view.figures.keys()) if (!working.has(address)) view.figures.delete(address);
+}
+
+function figureCell(view, address, program, status, t, rowBg) {
+  if (status !== "working" || !address || !FIGURES[program?.key]) return null;
+  return h_flex().w(22).h(20).flex_none().items_center().justify_center().child(figure(figureFor(view, address, program.key, Date.now()), t, rowBg));
+}
+// ---- end figures ----
+
 export default class Spaces extends View {
   init(_props, cx) {
     if (props()?.sortMenu) return;
     compareWithHerdr(cx);
     startTree(this);
     startAgents(this, cx);
+    startFigures(this, cx);
     this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
     this.checked = {}; // where() -> when it was last looked at
     this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
