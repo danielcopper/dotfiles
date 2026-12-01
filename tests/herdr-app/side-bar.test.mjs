@@ -946,6 +946,7 @@ test("UI: an agent's label in the tree stays put when it starts or stops working
   for (const status of ["idle", "done", "blocked", null]) {
     host.paneList[0].status = kids[1].status = status;
     assert.deepEqual(xs(), [39 + 13 + 22 + 9, 39 + 13 + 22 + 9], String(status));
+    assert.equal(logoOf(byId(render(), "sub-k1")), "icon:icons/claude.svg", `${status}: the sub-agent's logo`);
   }
   const cell = byId(render(), "pane-p1").kids.find((k) => typeof k !== "string" && k.with.w?.[0] === 22);
   assert.deepEqual([cell.with.items_center, cell.with.justify_center, logoOf(byId(render(), "pane-p1"))], [[], [], "icon:icons/claude.svg"], "the logo centred in the cell");
