@@ -213,6 +213,16 @@
           "size": {
             "px": 0
           }
+        },
+        {
+          "id": "claude-resume",
+          "type": "block",
+          "content": {
+            "mod": "claude-resume"
+          },
+          "size": {
+            "px": 0
+          }
         }
       ],
       "resizable": false

@@ -229,11 +229,18 @@ is for a tmux in the focused terminal, see below),
 `mods/file-popup/` (a popup with the files of the focused pane's repo or
 folder, or with the repo's changed files, that opens the picked one in nvim
 in a new pane on the right), `mods/board-button/` (a button at the start
-of the tab row that shows the board, as the leader's `b` does, see below)
-and `mods/board-tabs/` (the tab bar, a copy of herdr's, see below), the layout `layouts/personal.json`
-(herdr's `main`, cloned, plus an empty block that keeps focus-history
-running, the board button's block left of the tab bar, the tab bar's block
-on `board-tabs` in place of herdr's `tabs`, and the work area as a stack of
+of the tab row that shows the board, as the leader's `b` does, see below),
+`mods/board-tabs/` (the tab bar, a copy of herdr's, see below) and
+`mods/claude-resume/` (v0.3.0 of
+[aolmosj/herdr-claude-resume](https://github.com/aolmosj/herdr-claude-resume),
+Apache-2.0, unchanged: after a reboot or core restart, herdr gives each
+terminal a bare shell, and this types `cd '<folder>' && claude --resume <id>`
+into each local terminal that lost a Claude session and sits idle at its
+shell; a Claude that never reports to herdr's Agents list gets a warning
+toast), the layout `layouts/personal.json` (herdr's `main`, cloned, plus
+empty blocks that keep focus-history and claude-resume running, the board
+button's block left of the tab bar, the tab bar's block on `board-tabs` in
+place of herdr's `tabs`, and the work area as a stack of
 the shown tab and the board; its right panel has no maximum width)
 and the themes: `themes/copper-light.json` and `themes/copper-dark.json`,
 which `settings.json` picks by the system's light or dark mode, plus
