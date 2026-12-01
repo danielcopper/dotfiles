@@ -3,11 +3,6 @@
 SessionStart hook: surface changes to ~/.claude/remote-settings.json
 (company-applied org policy synced from Anthropic Console) by diffing
 against a snapshot taken on previous session start.
-
-Emits a styled diff via systemMessage (UI banner) and additionalContext
-(model context). A value is redacted when its key matches SECRET_KEY or
-any string in it matches TOKEN_VALUE: a known token prefix, or an unbroken
-run of 32 or more token characters.
 """
 
 import json
@@ -19,14 +14,14 @@ REMOTE = Path.home() / ".claude" / "remote-settings.json"
 SNAPSHOT = Path.home() / ".claude" / "remote-settings.snapshot.json"
 
 SECRET_KEY = re.compile(r"(token|auth|secret|password|key|header|credential)", re.I)
-TOKEN_VALUE = re.compile(
+TOKEN_PREFIX = re.compile(
     r"sk-[A-Za-z0-9_-]{16,}"
     r"|gh[pousr]_[A-Za-z0-9]{20,}"
     r"|github_pat_[A-Za-z0-9_]{20,}"
     r"|xox[abprs]-[A-Za-z0-9-]{10,}"
     r"|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}"
-    r"|[A-Za-z0-9_+/=-]{32,}"
 )
+TOKEN_RUN = re.compile(r"[A-Za-z0-9_+/=-]{32,}")
 
 # ANSI styling. If Claude Code strips ANSI from systemMessage we'll fall back
 # to no-color by setting USE_COLOR=False below.
@@ -50,30 +45,36 @@ def load(path):
 
 
 def looks_like_token(value):
-    if isinstance(value, str):
-        return bool(TOKEN_VALUE.search(value))
     if isinstance(value, dict):
-        return any(looks_like_token(v) for v in value.values())
+        value = list(value.values())
     if isinstance(value, list):
         return any(looks_like_token(v) for v in value)
-    return False
+    if not isinstance(value, str):
+        return False
+    if TOKEN_PREFIX.search(value):
+        return True
+    return any(
+        any(ch.isalpha() for ch in run) and any(ch.isdigit() for ch in run)
+        for run in TOKEN_RUN.findall(value)
+    )
 
 
 def fmt_value(value):
     return json.dumps(value, ensure_ascii=False)
 
 
-def diff_dict(prev, curr, prefix=""):
+def diff_dict(prev, curr, prefix="", under_secret=False):
     lines = []
     prev = prev or {}
     curr = curr or {}
     for key in sorted(set(prev) | set(curr)):
         full = f"{prefix}{key}"
         p, c_val = prev.get(key), curr.get(key)
-        secret = bool(SECRET_KEY.search(key)) or looks_like_token(p) or looks_like_token(c_val)
+        secret_key = under_secret or bool(SECRET_KEY.search(key))
+        secret = secret_key or looks_like_token(p) or looks_like_token(c_val)
 
         if isinstance(p, dict) and isinstance(c_val, dict):
-            lines.extend(diff_dict(p, c_val, prefix=f"{full}."))
+            lines.extend(diff_dict(p, c_val, prefix=f"{full}.", under_secret=secret_key))
             continue
 
         if key not in prev:
