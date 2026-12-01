@@ -96,11 +96,11 @@ body as `--body-file <path>`, and `-R <owner>/<repo>` or the worktree as the wor
 
 ## 9. Watch to green
 
-Poll `gh pr checks` until `green_definition` (`repo-config.md`) holds. A failure goes back to the implementer, or you fix
-it when trivial; a fix that changes behaviour gets its delta reviewed as a fix round (`review-agents.md`). After a
-rebase onto a moved main, `git -C <wt> push --force-with-lease`. *(convention)* A red `decisions` check names its rule:
-a missing `## Decisions` or an open question is fixed in the linked issue, and editing it re-runs the check; the other
-rules are fixed in the PR.
+Poll `gh pr checks` until `green_definition` (`repo-config.md`) holds. A failure goes back to the implementer, or you
+fix it when trivial; a fix that changes behaviour is reviewed in the shape `review-agents.md`, "Fix rounds", gives a
+fix-now ruling. After a rebase onto a moved main, `git -C <wt> push --force-with-lease`. *(convention)* A red
+`decisions` check names its rule: a missing `## Decisions` or an open question is fixed in the linked issue, and editing
+it re-runs the check; the other rules are fixed in the PR.
 
 At green, run the profile's `user_gate` where it applies. Prepare it in full from the issue, its decisions and the
 change, and send it as one message the user runs start to finish: the starting state, the exact steps, the expected

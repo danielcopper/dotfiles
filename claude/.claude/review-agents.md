@@ -22,7 +22,7 @@ and start every agent whose trigger hits, in parallel in one message. The table 
 | `reviewer` | code changed | does the diff deliver the spec; correctness; project-guideline violations |
 | `architecture-reviewer` | production code changed | fit with the tree: reuse, one home per fact, sibling patterns, written rules and design practice, less code, no site left doing the old behaviour |
 | `prose-reviewer` | prose changed | is every sentence true at head, and every comment and instruction needed; in a first review, the comments already in the touched units too; docs for humans and commit messages for truth only |
-| `test-reviewer` | test files changed (`*Tests*`, `*.test.*`, `*.spec.*`, `tests/**`) | do new tests pin the claimed behaviour? At most one mutation probe per new "Done when" test |
+| `test-reviewer` | test files changed (`*Tests*`, `*.test.*`, `*.spec.*`, `test_*.py`, `*_test.py`, `tests/**`) | do new tests pin the claimed behaviour? At most one mutation probe per new "Done when" test |
 | `failure-reviewer` | first review only: error handling changed (`try`/`catch`/`except`, `Result<>`, `.catch(`, fallback branches and defaults, retries, discarded exit codes) | swallowed failures, unasked fallbacks, fail-open paths, messages for the wrong audience |
 | `security-reviewer` | first review only: the change touches a security topic — untrusted input (network, other people's repositories or files, model output) reaching a shell, subprocess, path or URL; auth, tokens or credentials; permissions, guards or safety hooks; deserialising outside data; a service exposed to the network. A shell call or path write with the owner's own values is none | exploitable paths from an untrusted source to a sink |
 
@@ -33,12 +33,12 @@ the lead offers the user a Fable-model reviewer and starts it only on their yes.
 
 ## Fix rounds
 
-After the first review and each fix round, the findings sent to the implementer go out in one fix dispatch. A dispatch
-carrying a Critical or Important finding has its delta reviewed as the next **fix round**; one carrying only Minor
-findings gets no round, and the final pass reads it. A change gets at most two fix rounds. A fix round reviews only the
-delta, `git diff <last-reviewed> HEAD`, also across an autosquash; after a rebase onto a moved base the lead agrees the
-range with the user first (`git range-diff`). Every agent starts fresh. Who runs in a round below holds unless the
-exception in "Which agents run" covers the delta.
+After the first review and each fix round, the findings sent to the implementer go out in one fix dispatch. Such a
+dispatch carrying a Critical or Important finding has its delta reviewed as the next **fix round**; one carrying only
+Minor findings gets no round, and the final pass reads it. A change gets at most two fix rounds. A fix round reviews
+only the delta, `git diff <last-reviewed> HEAD`, also across an autosquash; after a rebase onto a moved base the lead
+agrees the range with the user first (`git range-diff`). Every agent starts fresh. Who runs in a round below holds
+unless the exception in "Which agents run" covers the delta.
 
 The **findings to judge** are those the last fix dispatch sent to the implementer, plus earlier ones a verdict left not
 or partially addressed — not those waiting on the user's list.
@@ -59,12 +59,13 @@ When the rounds end, the loop ends with them unless a fix dispatch changed the b
 `architecture-reviewer`, `prose-reviewer` and `test-reviewer` where their triggers hit the whole change, each with every
 earlier round's saved files, so a topic raised before is no new finding. Its findings are routed like any other, and
 those sent to the implementer, Minor ones included, go out in one fix dispatch that one **verify-only** pass by
-`reviewer` alone checks; what that pass leaves open, and its `### Noticed` items, go on the user's list. The loop ends
-there, or after the final pass when it sends the implementer nothing.
+`reviewer` alone checks; what that pass leaves open, the breakage it reports and its `### Noticed` items go on the
+user's list. The loop ends there, or after the final pass when it sends the implementer nothing.
 
 A finding the user rules fix now — during the rounds, after them, with or without a final pass — gets one fix dispatch
 of its own, reviewed with a fix round's cast but not counted against the two; no round follows it, and what that review
-leaves open or finds goes on the user's list.
+leaves open or finds goes on the user's list. One landing during the rounds counts as a fix that changed the branch, so
+the final pass still follows them.
 
 A PR re-review (`/pr-review`, after the author pushed fixes) is a fix round with the user's earlier threads as the
 findings to judge, and `security-reviewer` runs as well when its trigger hits the author's new delta; N counts the
