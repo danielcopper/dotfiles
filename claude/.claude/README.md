@@ -77,7 +77,9 @@ Configured in `settings.json`.
 | `block_pr_merge.py`     | PreToolUse (Bash) | Denies what `merge_policy` in `skills/implement/repo-config.md` describes as a merge path — see [Guard hooks](#guard-hooks) |
 | `block_disk_wipe.py`    | PreToolUse (Bash) | Denies mkfs, wipefs, dd onto a device node and redirects onto a block device — the one destruction the auto-mode classifier does not name. Every other deletion (`rm`, `git reset --hard`, `checkout -- path`, `branch -D`, force push) is the classifier's call |
 | `session_worktree.py`   | PostToolUse (Bash) | Records the worktree a `mise run worktree-new` call in this session reported ready in `$XDG_RUNTIME_DIR/statusline-session-wt/<session_id>` (else under `~/.cache/claude/`; a private directory, refused when a symlink or owned by someone else), so `statusline.sh` shows that branch |
+| `memory_inject.py`      | PreToolUse (`*`) | On a session's first tool call, inject the repo's memory index (`~/Memory/<repo>/MEMORY.md`) and the headings of today's and yesterday's daily notes |
 | `session_start.py`      | SessionStart     | Load context on session init                        |
+| `remote_settings_watch.py` | SessionStart  | Show what changed in `~/.claude/remote-settings.json` since the last session start, secret-shaped values redacted |
 | `pre_compact.py`        | PreCompact       | Backup transcript before compaction                 |
 | `block_ai_attribution.py` | PreToolUse (Bash) | Block commits, PR/issue/release text, `gh api` writes and `az repos pr` text carrying AI attribution markers |
 | `lint_published_markdown.py` | PreToolUse (Bash) | Block PR/issue/comment/release text and `gh api` writes whose markdown GitHub would render differently than intended — so far an issue reference (`#N`, `owner/repo#N`, `GH-N`, an issue, PR or discussion URL) inside a list item, which renders as a large title card. Reads the text through `hooks/utils/published_text.py` |
@@ -154,12 +156,14 @@ Three homes, laid out in `skills/implement/repo-config.md`: the global defaults 
     ├── block_commit_on_main.py   # Commit guard: worktree branches only
     ├── block_pr_merge.py         # Merge guard: the owner merges every PR
     ├── merge_corpus.py           # Merge guard's acceptance run over the transcripts (repo only, not stowed)
+    ├── memory_inject.py          # Memory index and daily headings on the first tool call
     ├── post_tool_use.py          # Error TTS
     ├── session_worktree.py       # Statusline: the worktree this session created
     ├── stop.py                   # Completion TTS
     ├── notification.py           # Input-needed TTS
     ├── subagent_stop.py          # Subagent TTS
     ├── session_start.py          # Context loader
+    ├── remote_settings_watch.py  # Remote settings diff at session start
     ├── pre_compact.py            # Transcript backup
     └── utils/
         ├── common.py             # Shared: TTS messages, logging, announce()
