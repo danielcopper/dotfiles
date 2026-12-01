@@ -119,5 +119,6 @@ with ELSPROBLEMS"), no filler, no AI mention.
 ## Phase 6 - Wrap up
 
 Once the user has closed every task (on GitHub, with the batch submitted), print `# | outcome | comment link`. Then
-remove the review worktree, where one was created (`git worktree remove <path>`), and its `review` and
-`<repo>.worktrees` directories once empty (`rmdir`); a later re-review creates a fresh one.
+remove the review worktree, where one was created (`git worktree remove --force <path>`: it holds the installs and
+probes, nothing to keep), and its `review` and `<repo>.worktrees` directories once empty (`rmdir`); a later re-review
+creates a fresh one.

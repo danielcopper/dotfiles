@@ -12,7 +12,7 @@ description: Worktree-based branching workflow. Use when creating a new branch o
 - Mise ceiling: `<repo>/.worktrees/.miserc.toml` keeps mise running inside a worktree from loading the main checkout's `mise.toml` (its `.venv/bin`, its `[env]`); only the worktree's own and the global config load. What a mise process started in the main checkout has already set still passes down to what it starts: `mise run worktree-new` hands the main checkout's `[env]` to the worktree's `setup`. `worktree-new` and the `WorktreeCreate` hook write the file through the hidden task `worktree-ceiling` before each creation; before a `git worktree add` there by hand, run `~/.config/mise/tasks/worktree-ceiling <repo>`. When it refuses, add no worktree there and tell the user.
 - Base branch is the current branch unless specified otherwise.
 - Worktrees Claude Code creates under an auto-generated name (`claude --worktree`, `isolation: "worktree"` agents) go through the same `WorktreeCreate` hook and land flat at `<repo>/.worktrees/<name>`.
-- Older worktrees in the sibling directory `<repo-parent>/<repo-name>.worktrees/`, under `.claude/worktrees/` or `<repo>__worktrees/` stay where they are and keep working until removed after their merge.
+- The sibling directory `<repo-parent>/<repo-name>.worktrees/` holds `/pr-review`'s review worktrees and older worktrees from before `.worktrees/`; those, and older ones under `.claude/worktrees/` or `<repo>__worktrees/`, stay where they are and keep working until removed after their merge.
 
 ## Create
 
@@ -46,6 +46,6 @@ Push with `git -C <worktree> push -u origin <type>/<slug>` — the new branch ha
   git branch -D <type>/<slug>
   ```
 
-  The repos squash-merge, so the branch never counts as merged for git and `git branch -d` refuses. Remove the `<type>` directory when nothing is left in it (`rmdir` refuses a non-empty one); `.worktrees/` stays, it holds the mise ceiling. For a worktree in the older sibling directory, remove its `<type>` and `<repo>.worktrees` directories the same way.
+  The repos squash-merge, so the branch never counts as merged for git and `git branch -d` refuses. Remove the `<type>` directory when nothing is left in it (`rmdir` refuses a non-empty one); `.worktrees/` stays, it holds the mise ceiling. For a worktree in the sibling directory, remove its `<type>` and `<repo>.worktrees` directories the same way.
 
   Then delete, by name, each subdirectory of the session scratchpad that an agent of this change worked in.

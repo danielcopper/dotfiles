@@ -5,8 +5,8 @@
 # the path is not ours to write. Run before adding a worktree under
 # <repo>/.worktrees.
 #
-# Usage: mise run worktree-ceiling [dir]   (dir: any directory of the repo,
-#        default the caller's)
+# Usage: ~/.config/mise/tasks/worktree-ceiling [dir]   (dir: any directory of
+#        the repo, default the caller's)
 set -euo pipefail
 
 orig="${1:-${MISE_ORIGINAL_CWD:-$PWD}}"
