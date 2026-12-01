@@ -96,7 +96,7 @@ const TTY = "/dev/pts/7";
 function historyLayout(history = true) {
   const children = [
     { id: "tab", type: "block", content: { tab: "active" } },
-    { id: "status", type: "block", content: { mod: "workspace-status" }, size: { px: 28 } },
+    { id: "status", type: "block", content: { mod: "status-bar" }, size: { px: 28 } },
   ];
   if (history) children.push({ id: "focus-history", type: "block", content: { mod: "focus-history" }, size: { px: 0 } });
   return { id: "root", type: "row", children };
