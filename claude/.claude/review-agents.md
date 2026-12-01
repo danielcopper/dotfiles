@@ -69,8 +69,8 @@ the final pass still follows them.
 
 A PR re-review (`/pr-review`, after the author pushed fixes) is a fix round with the user's earlier threads as the
 findings to judge, and `security-reviewer` runs as well when its trigger hits the author's new delta; N counts the
-user's earlier rounds on the PR (ask when unclear). After re-review 2 every open thread is a task with the lead's
-recommendation, and no re-review runs unless the user asks.
+user's earlier rounds on the PR (ask when unclear). After re-review 2 every open thread goes on the user's list with the
+lead's recommendation, and no re-review runs unless the user asks.
 
 ## Routing the findings
 
@@ -97,12 +97,12 @@ The user's list is one list, each entry with the lead's recommendation, handed t
 it stops the run earlier only when the work cannot go on without an answer. Whatever the user rules fix now goes to the
 implementer as "Fix rounds" says.
 
-Findings become tasks in groups: those sent to the implementer, one task per fix dispatch; on the user's list, findings
-the lead recommends deferring or dropping, one task per theme, deduplicated, ruled as a whole or split; findings whose
-fix changes behaviour or touches a decision, not-confirmed findings, behaviour-changing by-catch, large by-catch, the
-cap's leftovers, and what a verify-only pass or a ruling's review leaves open or reports, each a group of its own with
-its own choices. A group names each finding on a line of its own; every finding stays in its saved file
-(`skills/implement/dispatch.md`). None is dropped.
+On the user's list, findings are grouped: those the lead recommends deferring or dropping, one group per theme,
+deduplicated, ruled as a whole or split; findings whose fix changes behaviour or touches a decision, not-confirmed
+findings, behaviour-changing by-catch, large by-catch, the cap's leftovers, and what a verify-only pass or a ruling's
+review leaves open or reports, each a group of its own with its own choices. A group names each finding on a line of its
+own; every finding stays in its saved file (`skills/implement/dispatch.md`). None is dropped.
 
-**Someone else's PR** (`/pr-review`) has no implementer: every finding, `pre-existing` included, is a task on the
-user's list, and a `pre-existing` finding's comment asks the contributor whether they fix it in their PR.
+**Someone else's PR** (`/pr-review`) has no implementer: every finding, `pre-existing` included, goes on the user's
+list, which `/pr-review` keeps as one task per finding, and a `pre-existing` finding's comment asks the contributor
+whether they fix it in their PR.
