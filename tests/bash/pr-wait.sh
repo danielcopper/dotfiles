@@ -5,15 +5,15 @@
 # pr-state, and worktree-done archives through the hidden task memory-archive.
 # Each case runs in a clean environment (env -i, TZ=UTC) whose HOME is a
 # directory of the test, on a scratch repository "repo" with one commit whose
-# origin is $ROOT/github.com/o/repo.git: a local path, so that no git call can
-# reach the network, which pr-state still reads as GitHub's o/repo. Stand-ins
-# for gh and az on PATH log
-# their working directory and arguments to $ROOT/gh.log and $ROOT/az.log and
-# answer call n from line n of $ROOT/gh.states or $ROOT/az.states (the last
-# line once past the end): "<state> [<merge date>|-] [<head commit>|-]",
-# FAIL, which exits 1 with "HTTP 502: Bad Gateway" on stderr, or EMPTY, which
-# gives az's list no PR. The head commit defaults to the local branch asked
-# about, else a fixed one; "-" leaves the PR without one. gh prints its --jq expression evaluated on the PR's
+# origin is $ROOT/github.com/o/repo.git, which pr-state still reads as GitHub's
+# o/repo: a local path, so that no git call can reach the network. Stand-ins
+# for gh and az on PATH log their working directory and arguments to
+# $ROOT/gh.log and $ROOT/az.log and answer call n from line n of
+# $ROOT/gh.states or $ROOT/az.states (the last line once past the end):
+# "<state> [<merge date>|-] [<head commit>|-]", FAIL, which exits 1 with
+# "HTTP 502: Bad Gateway" on stderr, or EMPTY, which gives az's list no PR. The
+# head commit defaults to the local branch asked about, else a fixed one; "-"
+# leaves the PR without one. gh prints its --jq expression evaluated on the PR's
 # fields named in --json, as gh exports only those; az prints the PR as JSON,
 # as az does with -o json and without --query (--query, or an output format
 # other than json, exits 2): `pr show` the PR, `pr list` it between two older
@@ -510,7 +510,7 @@ d8_archive_clash_refused() {
 
 d9_azure_branch() {
   local before
-  git_clean -C "$ROOT/repo" remote set-url origin git@ssh.dev.azure.com:v3/org/project/repo
+  git_clean -C "$ROOT/repo" remote set-url origin "$ROOT/dev.azure.com/org/project/_git/repo"
   staged_feat
   before=$(snapshot)
   states az EMPTY
