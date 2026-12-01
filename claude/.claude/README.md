@@ -79,7 +79,6 @@ Configured in `settings.json`.
 | `session_worktree.py`   | PostToolUse (Bash) | Records the worktree a `mise run worktree-new` call in this session reported ready in `$XDG_RUNTIME_DIR/statusline-session-wt/<session_id>` (else under `~/.cache/claude/`; a private directory, refused when a symlink or owned by someone else), so `statusline.sh` shows that branch |
 | `memory_inject.py`      | PreToolUse (`*`) | On a session's first tool call, inject the repo's memory index (`~/Memory/<repo>/MEMORY.md`) and the headings of today's and yesterday's daily notes |
 | `remote_settings_watch.py` | SessionStart  | Show what changed in `~/.claude/remote-settings.json` since the last session start. Redacted: every value at or below a key that names a secret (token, auth, secret, password, key, header, credential), and every value holding a token-shaped string: a known token prefix (`sk-`, `gh?_`, `github_pat_`, `xox?-`, a JWT) or a run of 32 or more token characters that mixes letters and digits |
-| `pre_compact.py`        | PreCompact       | Backup transcript before compaction                 |
 | `block_ai_attribution.py` | PreToolUse (Bash) | Block commits, PR/issue/release text, `gh api` writes and `az repos pr` text carrying AI attribution markers |
 | `lint_published_markdown.py` | PreToolUse (Bash) | Block PR/issue/comment/release text and `gh api` writes whose markdown GitHub would render differently than intended — so far an issue reference (`#N`, `owner/repo#N`, `GH-N`, an issue, PR or discussion URL) inside a list item, which renders as a large title card. Reads the text through `hooks/utils/published_text.py` |
 | `block_commit_on_main.py` | PreToolUse (Bash) | Refuses writes to a protected branch — see [Guard hooks](#guard-hooks) |
@@ -162,7 +161,6 @@ Three homes, laid out in `skills/implement/repo-config.md`: the global defaults 
     ├── notification.py           # Input-needed TTS
     ├── subagent_stop.py          # Subagent TTS
     ├── remote_settings_watch.py  # Remote settings diff at session start
-    ├── pre_compact.py            # Transcript backup
     └── utils/
         ├── common.py             # Shared: TTS messages, logging, announce()
         ├── config.py             # TOML/JSON config loader

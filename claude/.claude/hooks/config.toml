@@ -7,7 +7,6 @@ notification      = true
 stop              = true
 subagent_stop     = true
 post_tool_use     = true
-pre_compact       = true
 
 # ============================================================================
 # TTS (Text-to-Speech)
