@@ -149,7 +149,7 @@ Three homes, laid out in `skills/implement/repo-config.md`: the global defaults 
 ├── agents/                       # Custom subagents (Workflow system → Agents)
 ├── skills/                       # User-invoked skills (implement, epic, wayfinder, …)
 └── hooks/
-    ├── config.toml               # Hook toggles, TTS config, logging
+    ├── config.toml               # Hook toggles, TTS config
     ├── block_ai_attribution.py   # Commit guard: no AI attribution
     ├── lint_published_markdown.py  # Publish guard: no issue reference in a list item
     ├── block_commit_on_main.py   # Commit guard: worktree branches only

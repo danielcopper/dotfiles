@@ -57,10 +57,3 @@ voice = "am_michael"
 #   en_GB-alan-medium    (British English, male)
 #   de_DE-thorsten-high  (German, male)
 piper_model = "en_US-lessac-high"
-
-# ============================================================================
-# Logging
-# ============================================================================
-[logging]
-enabled     = true
-max_entries = 100

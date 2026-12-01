@@ -41,11 +41,3 @@ def get_tts_config():
     """Get full TTS configuration."""
     config = get_config()
     return config.get("tts", {})
-
-def get_logging_config():
-    """Get logging configuration."""
-    config = get_config()
-    return config.get("logging", {
-        "enabled": True,
-        "max_entries": 100
-    })
