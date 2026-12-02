@@ -143,11 +143,12 @@ async function compareRelease(entry, before, failures, failed, lock) {
     latest = await latestRelease(repo, lock);
   } catch (e) {
     const why = firstLine(e);
-    const failure = { count: (before?.count ?? 0) + 1, at: Date.now(), said: before?.said ?? null };
+    const said = before?.said ?? {};
+    const failure = { count: (before?.count ?? 0) + 1, at: Date.now(), said };
     // Any other failure's text changes with the way the network fails.
-    const said = e?.lasting ? why : "unreachable";
-    if ((e?.lasting || failure.count >= FAILS_SAID) && failure.said !== said) {
-      failure.said = said;
+    const [kind, version] = e?.lasting ? ["lasting", why] : ["transient", "unreachable"];
+    if ((e?.lasting || failure.count >= FAILS_SAID) && said[kind] !== version) {
+      failure.said = { ...said, [kind]: version };
       notify({ title: `Cannot ask GitHub for ${entry.name}'s latest release`, body: `${why}. Check gh and the entry in upstreams.json: README, "herdr app".`, level: "warning" });
     }
     failures[entry.name] = failure;

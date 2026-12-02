@@ -830,7 +830,9 @@ by that run. Which files of the package git tracks is set in the root
   failure is also a warning, until the release answers again: at once where
   asking again will not help (`gh` not logged in, its exit code 4; HTTP 404,
   no such repo or no release; an answer that is no tag), once per such
-  failure; else once at the third in a row, whatever each one's text. One
+  failure; else once at the third in a row, whatever each one's text. The
+  two keep apart what they said, so a lasting failure that alternates with
+  offline ones is not said again at each switch. One
   check runs at a time across the windows; `gh` gets herdr's 30 s timeout,
   and a check whose last question to `gh` is 35 s old is taken for lost, so
   the next copy to look checks. An entry of a kind it does not know is one

@@ -397,6 +397,29 @@ test("UI: any other failure is said once at the third in a row, whatever each on
   assert.deepEqual(host.notes.slice(1), [cannotAsk(first.name, "gh: Server Error (HTTP 502)")], "after an answer");
 });
 
+test("UI: a lasting failure and any other are each said once on their own: a 404 that alternates hourly with offline is two notices, and both are said again after an answer", async () => {
+  fresh();
+  const [first] = releases;
+  const notFound = { code: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" };
+  const offline = { code: 1, stdout: "", stderr: "error connecting to api.github.com\n" };
+  const said = [cannotAsk(first.name, "gh: Not Found (HTTP 404)"), cannotAsk(first.name, "error connecting to api.github.com")];
+  const host = fakeHost({ latest: { [first.source.repo]: notFound } });
+  const run = await start(host);
+  const t0 = host.now;
+  const at = async (now, answer) => {
+    host.latest[first.source.repo] = answer;
+    host.now = now;
+    await run.tick();
+  };
+  for (let hour = 1; hour <= 10; hour++) await at(t0 + hour * HOUR, hour % 2 ? offline : notFound);
+  assert.deepEqual([host.execs.length, host.notes], [ASKS.length + 10, said], "ten hours alternating");
+  await at(t0 + 11 * HOUR, first.source.tag);
+  await at(t0 + DAY, notFound);
+  await at(t0 + DAY + HOUR, offline);
+  await at(t0 + DAY + 2 * HOUR, offline);
+  assert.deepEqual(host.notes.slice(2), said, "after an answer");
+});
+
 test("UI: a release entry that failed is asked again alone at the first tick an hour after, a tick or a reload within the hour waits, and the next check is due a day after the last", async () => {
   fresh();
   const [first] = releases;
@@ -502,12 +525,12 @@ test("UI: a check taken for lost that ends after all leaves the next check's tur
   host.latest[first.source.repo] = new Promise(() => {});
   host.now = t0 + DAY;
   await start(host, Watch);
-  assert.equal(host.execs.length, 2 * ASKS.length, "the next day's check, asking");
+  assert.deepEqual(host.execs.slice(ASKS.length), [ASK(first.source.repo), ASK(first.source.repo)], "the next day's check, asking");
   host.now += 1;
   await run.run(() => lost.answer(answered(first.source.tag)));
   host.now += 1;
   await start(host, Watch);
-  assert.equal(host.execs.length, 2 * ASKS.length, "another copy while the next day's check asks");
+  assert.deepEqual(host.execs.slice(ASKS.length), [ASK(first.source.repo), ASK(first.source.repo)], "another copy while the next day's check asks");
 });
 
 test("UI: an upstreams.json it cannot use is said in a notice at each daily check, and nothing is asked or compared", async () => {
@@ -547,9 +570,13 @@ test("UI: an upstreams.json that breaks while a release waits to be asked again 
   await run.tick();
   const unusable = () => host.notes.filter((n) => n[0] === "Upstream watch: upstreams.json unusable").length;
   assert.deepEqual([host.execs.length, unusable()], [ASKS.length, 1], "the retry");
-  host.now = t0 + HOUR + 15 * MINUTE;
-  await run.tick();
-  assert.deepEqual([host.execs.length, unusable()], [ASKS.length, 1], "the next tick");
+  const ticks = [];
+  for (let now = t0 + HOUR + 15 * MINUTE; now < t0 + DAY; now += 15 * MINUTE) ticks.push(now);
+  for (const now of [...ticks, t0 + DAY - 1]) {
+    host.now = now;
+    await run.tick();
+    assert.deepEqual([host.execs.length, unusable()], [ASKS.length, 1], `the tick at +${(now - t0) / MINUTE} min`);
+  }
   host.now = t0 + DAY;
   await run.tick();
   assert.deepEqual([host.execs.length, unusable()], [ASKS.length, 2], "the next day's check");
