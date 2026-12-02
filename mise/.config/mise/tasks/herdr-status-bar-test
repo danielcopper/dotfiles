@@ -4,7 +4,8 @@
 # what they cover. They run under node's permission model: reads only in the
 # repo, no writes. Child processes are allowed (the runner starts each test
 # file as one, under the same limits). STATUS_BAR_TEST_PERMISSION tells the
-# tests they must run under those limits.
+# tests they must run under those limits. Then the tests of
+# herdr-usage-check's script run, in a throwaway home.
 #
 # Usage: mise run herdr-status-bar-test [node --test option...]
 #   e.g. --test-name-pattern=git
@@ -18,5 +19,6 @@ test="$dotfiles/tests/herdr-app/status-bar.test.mjs"
 # path up from /, which the permission model does not let it read.
 cd "$dotfiles"
 export STATUS_BAR_TEST_PERMISSION=1
-exec env -u TMUX -u TMUX_PANE -u HC_TERMINAL_ID node --permission --allow-fs-read="$dotfiles" \
+env -u TMUX -u TMUX_PANE -u HC_TERMINAL_ID node --permission --allow-fs-read="$dotfiles" \
   --allow-child-process --test "$@" tests/herdr-app/status-bar.test.mjs
+exec python3 -I -W error tests/herdr-app/usage-check-test.py

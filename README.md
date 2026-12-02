@@ -544,25 +544,30 @@ by that run. Which files of the package git tracks is set in the root
   `upstream/main.js` at every start; to port, do as for the tab bar, with
   `mise run herdr-status-bar-test`, whose test lists the lines in which
   `main.js` differs from `upstream/main.js` beside its marked blocks
-  (`compare`, `usage`, `read`, `git`, `bar`). The `usage` block, which
-  reads the labels, is the same in the side bar, the `read` block, git's
-  overrides, in the side bar and `mods/file-popup/`, and the `git` block,
-  the filter check, in `mods/file-popup/`; the test checks all three. herdr's mods are
-  Apache-2.0; `LICENSE` in the copy's folder is herdr's.
+  (`compare`, `usage`, `read`, `git`, `supply`, `bar`). The `usage`
+  block, which reads the labels, is the same in the side bar, the `read`
+  block, git's overrides, in the side bar and `mods/file-popup/`, and the
+  `git` block, the filter check, in `mods/file-popup/`; the test checks
+  all three. herdr's mods are Apache-2.0; `LICENSE` in the copy's folder is
+  herdr's.
 - **The status bar's settings are this machine's alone.** They live in
   `~/.config/herdr-app/status-bar/settings.json`, outside the dotfiles, and
   are edited by hand: `{ "limits": "bars" }` draws each limit as its name,
   a 54 px bar, its percent and the time to reset; `"text"` leaves the bar
   out; `"chips"`, the default, draws a 124 px chip filled to the percent
   with the name, the percent and the time to reset in it (`7d 29% · 4d
-  13h`), wide enough for `5h 100% · 23h 59m` in a mono font. A
-  missing file means chips; a file the bar cannot use (no JSON, an unknown
-  key, another value) is named in one notice a start and chips hold. The
-  bar reads it at its start and never writes it. `mise run
+  13h`), wide enough for `5h 100% · 23h 59m` in a mono font.
+  `"limits_every": 300` asks for Claude's limits every 300 s, 60 or more;
+  180 without it. A missing file means chips and 180 s; a file the bar
+  cannot use (no JSON, an unknown key, another value) is named in one
+  notice a start and the defaults hold. The bar reads it at its start and
+  never writes it. `mise run
   herdr-status-bar-test` (without mise, `node --test
-  tests/herdr-app/status-bar.test.mjs` from the repo) tests the status bar,
-  its settings, its git, its popup and its comparison with herdr's mod. It
-  needs node.
+  tests/herdr-app/status-bar.test.mjs` and `python3 -I
+  tests/herdr-app/usage-check-test.py` from the repo) tests the status bar,
+  its settings, its git, its popup, its supply of the usage labels from
+  fixture transcripts and its comparison with herdr's mod, and
+  herdr-usage-check's script. It needs node and python3.
 - **Usage labels are the contract between the agents and the bars.** A
   supplier writes them on its agent's terminal (`hc label <terminal>
   k=v`), the side bar and the status bar read them from `terminals()`; no
@@ -576,17 +581,67 @@ by that run. Which files of the package git tracks is set in the root
     `antigravity`, `openrouter`). Without it the others are ignored.
   - `usage.model`: the model's name for people (`Opus 5.5`).
   - `usage.context.percent`, `usage.context.tokens`, `usage.context.size`:
-    how full the context is, in percent and tokens, and its size in tokens.
-  - `usage.worktree`: the branch of the worktree the session made, if any.
+    how full the context is, in percent and tokens, and its size in tokens;
+    `usage.context.guessed` is `1` where the size is a guess.
+  - `usage.compactions`: how often the session was compacted; the last
+    time's `usage.compaction.trigger` (`auto` or `manual`) and the tokens
+    before and after it, `usage.compaction.pre` and `.post`.
+  - `usage.worktree`: the branch of the linked worktree the session works
+    in, if any.
   - `usage.limits`: the ids of its limits, comma-separated, in the order
-    they show (`five_hour,seven_day`); for each id
+    they show (`session,weekly_all,weekly_fable`); for each id
     `usage.limit.<id>.name` (`5h`), `.kind` (`percent` or `amount`),
-    `.percent` (used), `.resets_at` and, for an amount, `.amount` (text to
-    show, such as `$4.20 left`).
+    `.percent` (used), `.resets_at`, `.window` (the window's length in
+    seconds), `.scope` (the model a limit is kept for alone, such as
+    `Fable`), `.severity` (the provider's word for how close it is) and,
+    for an amount, `.amount` (text to show, such as `$4.20 left`).
+  - `usage.limits.at`: when the limits were read; `usage.extra`: extra
+    usage beyond the limits, as text (`off`, `4.2 of 50 USD`).
   - `usage.at`: when the supplier last wrote them; the newest terminal of
     a provider that carries limits gives that provider's limits.
 
   Nothing secret goes into a label: no token, key, session id or account.
+  Claude Code's supplier is the status bar: every 5 s while the window is
+  seen, for each terminal on this computer whose program is Claude Code,
+  it asks `hc get` for the terminal's foreground process, reads that
+  process's `~/.claude/sessions/<pid>.json` for the session and its
+  folder, and from the session's transcript under `~/.claude/projects/`
+  (its folder's name, else the one file of that session there) the end
+  with `tail`, from 256 KiB up to 2 MiB until a reply is in it: the newest
+  reply of the session itself (not a sub-agent's, a synthetic one or an
+  API error) gives the model and the context (its input, cache creation
+  and cache read tokens), the newest record the folder and branch, which
+  count as the worktree where that folder's git dir holds `commondir`.
+  `grep` counts the compactions. The window's size is the one Claude
+  Code's model-config documents for the model (1M for Fable, Sonnet 5 and
+  later, Haiku 5.5 and Opus 4.7 and later, and a `[1m]` model; 200k for
+  the others), 200k where `CLAUDE_CODE_DISABLE_1M_CONTEXT=1` is in the
+  process's environment, and a guessed 200k for a model it does not know.
+  A transcript whose size has not changed is not read again. The limits
+  come from `claude -p /usage --output-format stream-json --verbose
+  --no-session-persistence` with hooks off, a built-in command that runs
+  no model turn: at the start and then every 180 s (`limits_every`,
+  below) while the window is seen and a Claude terminal is there, never
+  two at once; every Claude terminal gets them, a new one from the newest.
+  Claude's limits are the 5-hour window (`5h`, 0 % where the report leaves
+  it out), the week (`wk`) and a model's week (`wk Fable`). A run that
+  fails keeps the limits the terminals have, with the time they were
+  read, and is said once on the console. It writes only the labels whose
+  value changed, with `usage.at`, and reads nothing else: no credential
+  file, no `~/.claude.json`; nothing of a transcript leaves the bar but
+  numbers, the model and the branch. The transcript's format is Claude
+  Code's own and may change with any release: `mise run
+  herdr-usage-check` (below) says whether the fields still are where the
+  bar looks.
+- **`mise run herdr-usage-check` is for your machine, after a Claude Code
+  update.** With a Claude Code session open it takes the newest session
+  whose process still runs, its transcript and a run of `claude -p
+  /usage`, and prints `pass`, `FAIL` or `not seen` (a field only some
+  sessions have, such as a compaction's) for each field the status bar
+  reads, and no value: no text, model, folder or number. It exits 1 when a
+  field fails, 2 without a live session; `--no-usage` leaves the `claude`
+  run out. It needs python3. Its own tests run with `mise run
+  herdr-status-bar-test`, in a throwaway home with a stand-in claude.
 - **herdr's `run` answers ok for a command it does not know,** so a mod
   that runs a misspelt one fails without a word. `mise run herdr-app-check`
   checks the commands this package's mods and `keys.json` use against the

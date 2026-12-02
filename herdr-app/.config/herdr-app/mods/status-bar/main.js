@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { spaces, agents, theme, run, window, keys, focused, terminals, exec, readTextFile, appHome, checking, notify, openOverlay, props, settings } from "herdr";
+import { spaces, agents, theme, run, window, keys, focused, terminals, exec, hc, home, readTextFile, appHome, checking, notify, openOverlay, props, settings } from "herdr";
 
 // ---- compare: the same in tab-bar/main.js, side-bar/main.js and status-bar/main.js ----
 // A copy of a herdr mod: herdr's file as it was (under upstream/) plus the
@@ -36,7 +36,8 @@ function compareWithHerdr(cx, shipped, copy) {
 
 // ---- usage: the same in side-bar/main.js and status-bar/main.js ----
 // What a terminal's usage.* labels say: its provider, model, context,
-// worktree and limits. README, "herdr app", holds the label contract.
+// compactions, worktree and limits. README, "herdr app", holds the label
+// contract.
 
 const whole = (v) => (/^\d+$/.test(v ?? "") ? Number(v) : null);
 
@@ -48,15 +49,22 @@ export function readUsage(labels) {
   const percent = context("percent");
   const limits = (at("limits") ?? "").split(",").filter(Boolean).map((id) => {
     const of = (key) => at(`limit.${id}.${key}`);
-    return { id, name: of("name") ?? id, kind: of("kind") === "amount" ? "amount" : "percent", percent: whole(of("percent")), resetsAt: whole(of("resets_at")), amount: of("amount") };
+    return {
+      id, name: of("name") ?? id, kind: of("kind") === "amount" ? "amount" : "percent", percent: whole(of("percent")), resetsAt: whole(of("resets_at")),
+      window: whole(of("window")), scope: of("scope"), severity: of("severity"), amount: of("amount"),
+    };
   });
+  const compactions = whole(at("compactions"));
   return {
     provider,
     model: at("model"),
-    context: percent === null ? null : { percent, tokens: context("tokens"), size: context("size") },
+    context: percent === null ? null : { percent, tokens: context("tokens"), size: context("size"), guessed: at("context.guessed") === "1" },
+    compactions: compactions ? { count: compactions, trigger: at("compaction.trigger"), pre: whole(at("compaction.pre")), post: whole(at("compaction.post")) } : null,
     worktree: at("worktree"),
     at: whole(at("at")) ?? 0,
     limits,
+    limitsAt: whole(at("limits.at")),
+    extra: at("extra"),
   };
 }
 
@@ -98,6 +106,272 @@ async function repoFilter(cwd, on) {
 }
 // ---- end git ----
 
+// ---- supply: status-bar/main.js alone ----
+// The bar writes the usage labels of Claude Code's terminals on this
+// computer; README, "herdr app", says what it reads for them.
+
+const SUPPLY_EVERY = 5000;
+const LIMITS_EVERY = 180, LIMITS_LEAST = 60;
+// readTextFile stops at 1 MiB; tail reads the end of a longer transcript.
+const TAILS = [256 * 1024, 512 * 1024, 1024 * 1024, 2 * 1024 * 1024];
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const MILLION = 1000000, WINDOW = 200000;
+const CONTEXT_KEYS = ["model", "context.percent", "context.tokens", "context.size", "context.guessed", "worktree", "compactions", "compaction.trigger", "compaction.pre", "compaction.post"];
+const isLimitKey = (key) => key === "usage.limits" || key === "usage.limits.at" || key === "usage.extra" || key.startsWith("usage.limit.");
+
+export const suppliedBy = (t) => Boolean(t.program?.agent) && t.program.key === "claude" && !String(t.address).includes("/");
+
+const parsed = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+
+function modelParts(id) {
+  const bare = String(id ?? "").replace(/\[1m\]$/, "").replace(/-\d{8}$/, "");
+  if (!bare.startsWith("claude-")) return null;
+  const parts = bare.slice(7).split("-");
+  const family = parts.find((p) => /^[a-z]+$/.test(p));
+  const version = parts.filter((p) => /^\d+$/.test(p));
+  return family ? { family, version } : null;
+}
+
+export function modelName(id) {
+  const m = modelParts(id);
+  return m ? [m.family[0].toUpperCase() + m.family.slice(1), m.version.join(".")].filter(Boolean).join(" ") : String(id ?? "");
+}
+
+// Claude Code's windows as model-config.md lists them.
+export function contextWindow(id, noMillion) {
+  const m = modelParts(id);
+  const known = Boolean(m) && ["fable", "opus", "sonnet", "haiku"].includes(m.family);
+  const v = known ? Number(m.version[0] ?? 0) + Number(m.version[1] ?? 0) / 10 : 0;
+  const million = /\[1m\]$/.test(String(id)) || (known && (m.family === "fable" || (m.family === "sonnet" && v >= 5) || (m.family === "haiku" && v >= 5.5) || (m.family === "opus" && v >= 4.7)));
+  return { size: million && !noMillion ? MILLION : WINDOW, guessed: !known && !/\[1m\]$/.test(String(id)) };
+}
+
+// The newest main-chain reply's model and context, and the newest record's
+// folder and branch; `cut`: the text starts inside a line.
+export function lastTurn(text, cut) {
+  const lines = text.split("\n");
+  if (cut) lines.shift();
+  let turn = null, place = null;
+  for (let i = lines.length - 1; i >= 0 && !(turn && place); i--) {
+    const r = lines[i] ? parsed(lines[i]) : null;
+    if (!r || typeof r !== "object" || r.isSidechain) continue;
+    if (!place && typeof r.cwd === "string") place = { cwd: r.cwd, branch: typeof r.gitBranch === "string" && r.gitBranch ? r.gitBranch : null };
+    const m = r.message;
+    if (turn || r.type !== "assistant" || r.isApiErrorMessage || !m?.usage || typeof m.model !== "string" || m.model === "<synthetic>") continue;
+    const n = (key) => (Number.isFinite(m.usage[key]) ? m.usage[key] : 0);
+    turn = { model: m.model, tokens: n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens") };
+  }
+  return turn && { ...turn, cwd: place?.cwd ?? null, branch: place?.branch ?? null };
+}
+
+export function compactionsIn(text) {
+  const found = text.split("\n").map(parsed).filter((r) => r?.type === "system" && r.subtype === "compact_boundary" && !r.isSidechain);
+  if (!found.length) return null;
+  const m = found.at(-1).compactMetadata ?? {};
+  const n = (v) => (Number.isFinite(v) ? Math.round(v) : null);
+  return { count: found.length, trigger: typeof m.trigger === "string" ? m.trigger : null, pre: n(m.preTokens), post: n(m.postTokens) };
+}
+
+const KINDS = { session: ["5h", 5 * 3600], weekly_all: ["wk", 7 * 86400], weekly_scoped: ["wk", 7 * 86400] };
+
+// `claude -p /usage`'s usage_report; a 5-hour window it leaves out shows as 0 %.
+export function limitsIn(stdout) {
+  const report = stdout.split("\n").map(parsed).find((r) => r?.type === "assistant" && r.usage_report)?.usage_report;
+  const list = report?.rate_limits?.limits;
+  if (!Array.isArray(list)) return null;
+  const limits = [];
+  for (const l of list) {
+    if (!KINDS[l?.kind]) continue;
+    const [name, window] = KINDS[l.kind];
+    const scope = l.kind === "weekly_scoped" ? l.scope?.model?.display_name ?? null : null;
+    if (l.kind === "weekly_scoped" && !scope) continue;
+    const resets = Date.parse(l.resets_at ?? "");
+    limits.push({
+      id: scope ? `weekly_${scope.toLowerCase().replace(/[^a-z0-9]+/g, "_")}` : l.kind,
+      name: scope ? `${name} ${scope}` : name, window, scope,
+      percent: Number.isFinite(l.percent) ? Math.round(l.percent) : null,
+      resetsAt: Number.isFinite(resets) ? Math.floor(resets / 1000) : null,
+      severity: typeof l.severity === "string" ? l.severity : null,
+    });
+  }
+  if (!limits.some((l) => l.id === "session")) limits.unshift({ id: "session", name: "5h", window: 5 * 3600, scope: null, percent: 0, resetsAt: null, severity: null });
+  const order = (l) => (l.id === "session" ? 0 : l.id === "weekly_all" ? 1 : 2);
+  limits.sort((a, b) => order(a) - order(b));
+  const extra = report.rate_limits.extra_usage;
+  const amount = extra?.monthly_limit != null ? `${extra.used_credits ?? 0} of ${extra.monthly_limit}${extra.currency ? ` ${extra.currency}` : ""}` : "on";
+  return { limits, extra: extra ? (extra.is_enabled ? amount : "off") : null };
+}
+
+function limitLabels(read, at) {
+  const out = { "usage.limits": read.limits.map((l) => l.id).join(","), "usage.limits.at": String(at), "usage.extra": read.extra ?? "" };
+  for (const l of read.limits) {
+    const key = (k) => `usage.limit.${l.id}.${k}`;
+    Object.assign(out, {
+      [key("name")]: l.name, [key("kind")]: "percent", [key("percent")]: l.percent === null ? "" : String(l.percent),
+      [key("resets_at")]: l.resetsAt === null ? "" : String(l.resetsAt), [key("window")]: String(l.window), [key("scope")]: l.scope ?? "", [key("severity")]: l.severity ?? "",
+    });
+  }
+  return out;
+}
+
+function sessionLabels(s) {
+  const out = Object.fromEntries(CONTEXT_KEYS.map((k) => [`usage.${k}`, ""]));
+  out["usage.provider"] = "claude";
+  if (!s) return out;
+  const c = s.compactions;
+  return Object.assign(out, {
+    "usage.model": modelName(s.model),
+    "usage.context.percent": String(Math.round((100 * s.tokens) / s.size)),
+    "usage.context.tokens": String(s.tokens),
+    "usage.context.size": String(s.size),
+    "usage.context.guessed": s.guessed ? "1" : "",
+    "usage.worktree": s.worktree ?? "",
+    ...(c ? { "usage.compactions": String(c.count), "usage.compaction.trigger": c.trigger ?? "", "usage.compaction.pre": c.pre === null ? "" : String(c.pre), "usage.compaction.post": c.post === null ? "" : String(c.post) } : {}),
+  });
+}
+
+function startSupply(view, cx) {
+  view.reading = new Set();
+  view.sessions = new Map();
+  view.noMillion = new Map();
+  view.trees = new Map();
+  view.supplySaid = new Set();
+  cx.timer.every(SUPPLY_EVERY, (cx) => supply(view, cx));
+}
+
+function sayOnce(view, key, text) {
+  if (view.supplySaid.has(key)) return;
+  view.supplySaid.add(key);
+  console.warn(`status-bar: ${text}`);
+}
+
+function supply(view, cx) {
+  if (!window()?.visible) return;
+  const mine = terminals().filter(suppliedBy);
+  for (const t of mine) {
+    if (view.reading.has(t.address)) continue;
+    view.reading.add(t.address);
+    cx.spawn(async () => {
+      try {
+        const s = await readSession(view, t.address);
+        if (s !== undefined) await writeLabels(t.address, { ...sessionLabels(s), ...newestLimits(t.address) });
+      } catch (e) {
+        sayOnce(view, `read ${t.address}`, `cannot read Claude Code's session in ${t.address}: ${String(e?.message ?? e).split("\n")[0]}`);
+      } finally {
+        view.reading.delete(t.address);
+      }
+    });
+  }
+  if (mine.length) askLimits(view, cx);
+}
+
+// The limits of the Claude terminal that has the newest, for one that has older ones or none.
+function newestLimits(address) {
+  const all = terminals().filter(suppliedBy);
+  const newest = all.reduce((a, t) => ((whole(t.labels?.["usage.limits.at"]) ?? -1) > (whole(a?.labels?.["usage.limits.at"]) ?? -1) ? t : a), null);
+  const own = all.find((t) => t.address === address);
+  if (!newest || newest === own || whole(newest.labels?.["usage.limits.at"]) === null) return {};
+  return Object.fromEntries(Object.entries(newest.labels).filter(([k]) => isLimitKey(k)));
+}
+
+async function writeLabels(address, want) {
+  const have = terminals().find((t) => t.address === address)?.labels ?? {};
+  const limits = Object.keys(want).some(isLimitKey);
+  const gone = limits ? Object.keys(have).filter((k) => isLimitKey(k) && !(k in want)) : [];
+  const changes = [...Object.entries(want), ...gone.map((k) => [k, ""])].filter(([k, v]) => (have[k] ?? "") !== v).map(([k, v]) => `${k}=${v}`);
+  if (!changes.length) return;
+  const r = await hc(["label", address, ...changes, `usage.at=${Math.floor(Date.now() / 1000)}`]);
+  if (r.code !== 0) throw new Error(`hc label failed with ${r.code}: ${r.stderr.trim().split("\n")[0]}`);
+}
+
+// undefined: not a Claude session this can read; null: one without a reply yet.
+async function readSession(view, address) {
+  const got = await hc(["get", address, "--json"]);
+  const fg = got.code === 0 ? parsed(got.stdout)?.foreground : null;
+  // On macOS the foreground's name is Claude's version; argv[0] is still "claude".
+  if (!(fg?.name === "claude" || /(^|\/)claude$/.test(fg?.argv?.[0] ?? "")) || !Number.isInteger(fg.pid)) return undefined;
+  const pid = fg.pid;
+  const session = parsed(await readTextFile(`${home()}/.claude/sessions/${pid}.json`));
+  if (!SESSION_ID.test(session?.sessionId ?? "") || typeof session.cwd !== "string") return undefined;
+  const file = await transcriptOf(view, session);
+  if (!file) return null;
+  const stat = await exec("stat", ["-c", "%s", "--", file]);
+  if (stat.code !== 0) throw new Error(`stat failed with ${stat.code}`);
+  const size = Number(stat.stdout.trim());
+  const known = view.sessions.get(address);
+  if (known && known.file === file && known.size === size) return known.read;
+  let turn = null;
+  for (const bytes of TAILS) {
+    const r = await exec("tail", ["-c", String(bytes), "--", file]);
+    if (r.code !== 0) throw new Error(`tail failed with ${r.code}`);
+    turn = lastTurn(r.stdout, size > bytes);
+    if (turn || size <= bytes) break;
+  }
+  let read = null;
+  if (turn) {
+    const marks = await exec("grep", ["-F", "--", '"subtype":"compact_boundary"', file]);
+    if (!view.noMillion.has(pid)) view.noMillion.set(pid, (await exec("grep", ["-qzx", "CLAUDE_CODE_DISABLE_1M_CONTEXT=1", `/proc/${pid}/environ`])).code === 0);
+    read = { ...turn, ...contextWindow(turn.model, view.noMillion.get(pid)), compactions: marks.code === 0 ? compactionsIn(marks.stdout) : null, worktree: (await linkedWorktree(view, turn.cwd)) ? turn.branch : null };
+  }
+  view.sessions.set(address, { file, size, read });
+  return read;
+}
+
+async function transcriptOf(view, session) {
+  const projects = `${home()}/.claude/projects`;
+  const file = `${projects}/${session.cwd.replace(/[^A-Za-z0-9]/g, "-")}/${session.sessionId}.jsonl`;
+  if ((await exec("test", ["-f", file])).code === 0) return file;
+  const r = await exec("find", [projects, "-mindepth", "2", "-maxdepth", "2", "-type", "f", "-name", `${session.sessionId}.jsonl`]);
+  const found = r.code === 0 ? r.stdout.split("\n").filter(Boolean) : [];
+  return found.length === 1 ? found[0] : null;
+}
+
+async function linkedWorktree(view, cwd) {
+  if (!cwd) return false;
+  if (!view.trees.has(cwd)) {
+    let linked = false;
+    try {
+      const dir = await revParse(cwd, null, ["--absolute-git-dir"], null);
+      linked = dir !== null && (await readTextFile(`${dir}/commondir`).catch(() => null)) !== null;
+    } catch {
+      linked = false;
+    }
+    view.trees.set(cwd, linked);
+  }
+  return view.trees.get(cwd);
+}
+
+// One run of `claude -p /usage` at a time for every copy of the bar.
+let limitsRunning = false, limitsTried = 0;
+
+function askLimits(view, cx) {
+  const now = Date.now();
+  if (limitsRunning || now - limitsTried < view.limitsEvery * 1000) return;
+  limitsRunning = true;
+  limitsTried = now;
+  cx.spawn(async () => {
+    try {
+      const r = await exec("claude", ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--settings", '{"disableAllHooks":true}'], { timeout: 60000 });
+      const read = limitsIn(r.stdout);
+      if (!read) throw new Error(`exit ${r.code}${r.stderr.trim() ? `: ${r.stderr.trim()}` : ", no usage report"}`);
+      view.supplySaid.delete("limits");
+      const want = limitLabels(read, Math.floor(Date.now() / 1000));
+      for (const t of terminals().filter(suppliedBy)) await writeLabels(t.address, want);
+    } catch (e) {
+      sayOnce(view, "limits", `claude -p /usage failed: ${String(e?.message ?? e).split("\n")[0]}`);
+    } finally {
+      limitsRunning = false;
+    }
+  });
+}
+// ---- end supply ----
+
 // ---- bar: status-bar/main.js alone ----
 // README, "herdr app", says what the bar adds to herdr's.
 
@@ -121,6 +395,7 @@ const providerOrder = (a, b) => {
 
 function startBar(view, cx) {
   view.style = STYLE;
+  view.limitsEvery = LIMITS_EVERY;
   view.gitKey = null;
   view.gits = new Map();
   view.asking = new Set();
@@ -135,10 +410,11 @@ function startBar(view, cx) {
   }
   compareWithHerdr(cx, "workspace-status/main.js", "status-bar/upstream/main.js");
   cx.spawn(async (cx) => {
-    view.style = await readBarSettings();
+    ({ style: view.style, limitsEvery: view.limitsEvery } = await readBarSettings());
     cx.notify();
   });
   cx.timer.every(GIT_EVERY, (cx) => tick(view, cx));
+  startSupply(view, cx);
 }
 
 let accountSaid = false;
@@ -170,9 +446,10 @@ export function parseBarSettings(text) {
     return { problem: `not valid JSON (${String(e?.message ?? e).split("\n")[0]})` };
   }
   if (!v || typeof v !== "object" || Array.isArray(v)) return { problem: "not a JSON object" };
-  const unknown = Object.keys(v).filter((k) => k !== "limits");
+  const unknown = Object.keys(v).filter((k) => k !== "limits" && k !== "limits_every");
   if (unknown.length) return { problem: `unknown key ${unknown.map((k) => `"${k}"`).join(", ")}` };
   if (v.limits !== undefined && !STYLES.includes(v.limits)) return { problem: '"limits" is not "bars", "chips" or "text"' };
+  if (v.limits_every !== undefined && !(Number.isInteger(v.limits_every) && v.limits_every >= LIMITS_LEAST)) return { problem: `"limits_every" is not a whole number of seconds, ${LIMITS_LEAST} or more` };
   return { value: v, problem: null };
 }
 
@@ -186,12 +463,12 @@ async function readBarSettings() {
   } catch (e) {
     read = { problem: `cannot be read (${String(e?.message ?? e).split("\n")[0]})` };
   }
-  if (!read.problem) return read.value.limits ?? STYLE;
+  if (!read.problem) return { style: read.value.limits ?? STYLE, limitsEvery: read.value.limits_every ?? LIMITS_EVERY };
   if (!barSaid) {
     barSaid = true;
-    notify({ title: "Status bar: settings unusable", body: `${path}: ${read.problem}. Until it is fixed and the status bar starts again, the limits show as ${STYLE}.`, level: "error" });
+    notify({ title: "Status bar: settings unusable", body: `${path}: ${read.problem}. Until it is fixed and the status bar starts again, the limits show as ${STYLE} and are asked for every ${LIMITS_EVERY} s.`, level: "error" });
   }
-  return STYLE;
+  return { style: STYLE, limitsEvery: LIMITS_EVERY };
 }
 
 // Mod timers keep running while the window is not seen; then they ask nothing.

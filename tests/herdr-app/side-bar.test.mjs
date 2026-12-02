@@ -1268,20 +1268,28 @@ const usageLabels = (percent, extra = {}) => ({
   "usage.context.tokens": String(percent * 2000), "usage.context.size": "200000", "usage.at": "1800000000", ...LIMITS, ...extra,
 });
 
-test("a terminal's usage labels read as its provider, model, context, worktree and limits in their listed order; without usage.provider as none", async () => {
+test("a terminal's usage labels read as its provider, model, context, compactions, worktree, limits in their listed order, their age and extra usage; without usage.provider as none", async () => {
   const { readUsage } = await import(`${pathToFileURL(join(sideDir, "main.js")).href}?start=${++imports}`);
-  assert.deepEqual(readUsage(usageLabels(61, { "usage.worktree": "feature/side-bar" })), {
-    provider: "claude", model: "Opus 5.5", context: { percent: 61, tokens: 122000, size: 200000 }, worktree: "feature/side-bar", at: 1800000000,
+  const more = {
+    "usage.worktree": "feature/side-bar", "usage.context.guessed": "1", "usage.compactions": "2", "usage.compaction.trigger": "auto", "usage.compaction.pre": "390000", "usage.compaction.post": "18000",
+    "usage.limits.at": "1799999900", "usage.extra": "off", "usage.limit.seven_day.window": "604800", "usage.limit.seven_day.scope": "Fable", "usage.limit.seven_day.severity": "warning",
+  };
+  assert.deepEqual(readUsage(usageLabels(61, more)), {
+    provider: "claude", model: "Opus 5.5", context: { percent: 61, tokens: 122000, size: 200000, guessed: true }, worktree: "feature/side-bar", at: 1800000000,
+    compactions: { count: 2, trigger: "auto", pre: 390000, post: 18000 },
     limits: [
-      { id: "five_hour", name: "5h", kind: "percent", percent: 42, resetsAt: 1900000000, amount: null },
-      { id: "seven_day", name: "7d", kind: "percent", percent: 68, resetsAt: 1900200000, amount: null },
+      { id: "five_hour", name: "5h", kind: "percent", percent: 42, resetsAt: 1900000000, window: null, scope: null, severity: null, amount: null },
+      { id: "seven_day", name: "7d", kind: "percent", percent: 68, resetsAt: 1900200000, window: 604800, scope: "Fable", severity: "warning", amount: null },
     ],
+    limitsAt: 1799999900, extra: "off",
   });
+  assert.deepEqual([readUsage(usageLabels(61)).context.guessed, readUsage(usageLabels(61)).compactions], [false, null], "no guess, no compaction");
   assert.equal(readUsage({ "usage.model": "Opus 5.5", "usage.context.percent": "61" }), null);
   assert.equal(readUsage(undefined), null);
   assert.deepEqual(readUsage({ "usage.provider": "openrouter", "usage.limits": "credits", "usage.limit.credits.kind": "amount", "usage.limit.credits.amount": "$4.20 left", "usage.context.percent": "6.5" }), {
-    provider: "openrouter", model: null, context: null, worktree: null, at: 0,
-    limits: [{ id: "credits", name: "credits", kind: "amount", percent: null, resetsAt: null, amount: "$4.20 left" }],
+    provider: "openrouter", model: null, context: null, compactions: null, worktree: null, at: 0,
+    limits: [{ id: "credits", name: "credits", kind: "amount", percent: null, resetsAt: null, window: null, scope: null, severity: null, amount: "$4.20 left" }],
+    limitsAt: null, extra: null,
   }, "an amount, a name taken from the id, a percent that is no whole number left out");
 });
 

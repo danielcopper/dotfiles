@@ -68,6 +68,38 @@ function world() {
 
 const STATUS_OK = "# branch.oid abc\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +2 -0\n1 M. N... 100644 100644 100644 a b staged.txt\n1 .M N... 100644 100644 100644 a b one.txt\n1 MM N... 100644 100644 100644 a b both.txt\n? new1\n? new2\n";
 
+// What `claude -p /usage --output-format stream-json --verbose` printed in
+// a measured run, its text and ids left out: a weekly limit for all models
+// and one for Fable, no 5-hour window, extra usage off.
+const usageReport = (limits, extra = { is_enabled: false, monthly_limit: null, used_credits: null, utilization: null, currency: null }) => ({
+  type: "assistant", message: { model: "<synthetic>", content: [{ type: "text", text: "…" }] }, usage_report: { session: { total_cost_usd: 0 }, rate_limits: { limits, extra_usage: extra } },
+});
+const WEEKLY = [
+  { kind: "weekly_all", group: "weekly", percent: 31, resets_at: "2027-01-15T08:00:00.032307+00:00", scope: null, severity: "normal", is_active: true },
+  { kind: "weekly_scoped", group: "weekly", percent: 0, resets_at: "2027-01-15T08:00:00+00:00", scope: { model: { display_name: "Fable" }, surface: null }, severity: "normal", is_active: false },
+];
+const USAGE_OUT = [{ type: "system", subtype: "init" }, usageReport(WEEKLY), { type: "result", subtype: "success", total_cost_usd: 0 }].map((r) => JSON.stringify(r)).join("\n") + "\n";
+
+// The commands the supplier reads files with, over `host.disk`.
+function onDisk(host, cmd, args) {
+  const file = args.at(-1);
+  const text = host.disk[file];
+  const no = { code: 1, stdout: "", stderr: "" };
+  if (cmd === "test") return text === undefined ? no : { code: 0, stdout: "", stderr: "" };
+  if (cmd === "stat") return text === undefined ? { code: 1, stdout: "", stderr: "stat: cannot stat" } : { code: 0, stdout: `${Buffer.byteLength(text)}\n`, stderr: "" };
+  if (cmd === "tail") return { code: 0, stdout: Buffer.from(text).subarray(-Number(args[1])).toString(), stderr: "" };
+  if (cmd === "find") {
+    const found = Object.keys(host.disk).filter((f) => f.startsWith(`${args[0]}/`) && f.split("/").at(-1) === args.at(-1));
+    return { code: 0, stdout: found.map((f) => `${f}\n`).join(""), stderr: "" };
+  }
+  if (cmd === "grep" && args[0] === "-qzx") return host.environ[file]?.includes(args[1]) ? { code: 0, stdout: "", stderr: "" } : no;
+  if (cmd === "grep") {
+    const lines = (text ?? "").split("\n").filter((l) => l.includes(args[2]));
+    return lines.length ? { code: 0, stdout: lines.map((l) => `${l}\n`).join(""), stderr: "" } : no;
+  }
+  throw new Error(`no stand-in for ${cmd}`);
+}
+
 function fakeHost() {
   const w = world();
   const host = {
@@ -89,6 +121,23 @@ function fakeHost() {
       "rev-list": { code: 0, stdout: "1\t2\n", stderr: "" },
     },
     auth: { code: 0, stdout: '{"loggedIn":true,"authMethod":"claude.ai","email":"someone@example.com"}', stderr: "" },
+    usageRun: { code: 0, stdout: USAGE_OUT, stderr: "" },
+    disk: {},
+    environ: {},
+    hcCalls: [],
+    hcGot: {},
+    hc: async (args) => {
+      host.hcCalls.push(args);
+      if (args[0] === "get") return host.hcGot[args[1]] ?? { code: 1, stdout: "", stderr: "no such terminal" };
+      const t = host.terminalList.find((x) => x.address === args[1]);
+      for (const kv of args.slice(2)) {
+        const [k, ...v] = kv.split("=");
+        if (v.join("=") === "") delete t.labels[k];
+        else t.labels[k] = v.join("=");
+      }
+      return { code: 0, stdout: "", stderr: "" };
+    },
+    home: () => "/home/u",
     spaces: () => host.spaceList,
     agents: () => [],
     terminals: () => host.terminalList,
@@ -100,8 +149,9 @@ function fakeHost() {
     window: () => host.windowValue,
     exec: async (cmd, args, opts) => {
       host.execs.push([cmd, args, opts ?? null]);
-      if (cmd === "claude") return host.auth;
-      return host.git[(cmd === "env" ? args.slice(2) : args)[HARDENED.length]];
+      if (cmd === "claude") return args[0] === "-p" ? host.usageRun : host.auth;
+      if (cmd === "git" || cmd === "env") return host.git[(cmd === "env" ? args.slice(2) : args)[HARDENED.length]];
+      return onDisk(host, cmd, args);
     },
     readTextFile: async (path, opts) => {
       host.reads.push([path, opts?.on ?? null]);
@@ -224,7 +274,7 @@ const drawn = (el) => (typeof el === "string" ? el : {
 });
 // git as the status bar runs it, its hardening taken off and checked.
 const HARDENED = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];
-const gitAsks = (host) => host.execs.filter(([cmd]) => cmd !== "claude").map(([cmd, args, opts]) => {
+const gitAsks = (host) => host.execs.filter(([cmd]) => cmd === "git" || cmd === "env").map(([cmd, args, opts]) => {
   const argv = cmd === "env" && args[0] === "LC_ALL=C" ? args.slice(1) : [cmd, ...args];
   assert.deepEqual(argv.slice(0, HARDENED.length + 1), ["git", ...HARDENED], "every git call: no fsmonitor, no untracked cache, no optional locks, no lazy fetch, no bare repo it was not pointed at");
   return ["git", argv.slice(HARDENED.length + 1), opts];
@@ -233,7 +283,7 @@ const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filte
 
 // ---- The copy of herdr's workspace-status mod ----
 
-const BLOCKS = ["compare", "usage", "read", "git", "bar"];
+const BLOCKS = ["compare", "usage", "read", "git", "supply", "bar"];
 
 // What the status bar changes in herdr's workspace-status mod besides its
 // marked blocks: a port applies these to herdr's new main.js.
@@ -243,7 +293,7 @@ const STATUS_LINES = [
   ["-", "import { spaces, agents, theme, run, window, keys } from \"herdr\";"],
   ["+", "import { View, div, svg, image } from \"gpui-kit\";"],
   ["+", "import { h_flex, v_flex } from \"gpui-base\";"],
-  ["+", "import { spaces, agents, theme, run, window, keys, focused, terminals, exec, readTextFile, appHome, checking, notify, openOverlay, props, settings } from \"herdr\";"],
+  ["+", "import { spaces, agents, theme, run, window, keys, focused, terminals, exec, hc, home, readTextFile, appHome, checking, notify, openOverlay, props, settings } from \"herdr\";"],
   ["+", "  init(_props, cx) {"],
   ["+", "    startBar(this, cx);"],
   ["+", "  }"],
@@ -737,7 +787,7 @@ test("UI: \"limits\" in status-bar/settings.json draws them as bars (name, a 54 
     else {
       assert.equal(notes.length, 1, name);
       assert.ok(notes[0].body.startsWith(`${SETTINGS}: ${said}`), notes[0].body);
-      assert.ok(notes[0].body.endsWith("the limits show as chips."), notes[0].body);
+      assert.ok(notes[0].body.endsWith("the limits show as chips and are asked for every 180 s."), notes[0].body);
     }
   }
   const { mod } = await statusBar({ host: Object.assign(fakeHost(), { files: { [SHIPPED]: UPSTREAM, [BASE]: UPSTREAM, [SETTINGS]: "[]" } }) });
@@ -926,4 +976,260 @@ test("UI: usage labels count only while the terminal's program is an agent: a sh
 test("the time to reset: days and hours from a day on, else hours and minutes", async () => {
   const { timeLeft } = await barModule();
   assert.deepEqual([timeLeft(59), timeLeft(3600 + 120), timeLeft(86399), timeLeft(86400), timeLeft(3 * 86400 + 4 * 3600 + 59)], ["0h 0m", "1h 2m", "23h 59m", "1d 0h", "3d 4h"]);
+});
+
+// ---- The supplier of Claude Code's usage labels ----
+
+const SID = "0b5c3a52-1f2e-4d6a-9c1b-7e8f9a0b1c2d";
+const SESSION_FILE = "/home/u/.claude/sessions/4242.json";
+const TRANSCRIPT = `/home/u/.claude/projects/-home-u-dotfiles/${SID}.jsonl`;
+const TREE_DIR = "/home/u/dotfiles/.git/worktrees/feat";
+const line = (r) => JSON.stringify(r);
+const reply = (id, model, [input, create, read], more = {}) => line({ type: "assistant", cwd: "/home/u/dotfiles/.worktrees/feat", gitBranch: "feat/x", isSidechain: false, message: { id, model, usage: { input_tokens: input, cache_creation_input_tokens: create, cache_read_input_tokens: read, output_tokens: 7 } }, ...more });
+const compact = (trigger, pre, post) => line({ type: "system", subtype: "compact_boundary", isSidechain: false, compactMetadata: { trigger, preTokens: pre, ...(post === undefined ? {} : { postTokens: post }) } });
+// Two compactions, a reply of Opus 5.5 at 489k, then what does not count: a
+// sub-agent's reply, a synthetic one, an API error.
+const TURNS = [
+  compact("manual", 300000, 20000),
+  compact("auto", 390000, 18000),
+  line({ type: "user", cwd: "/home/u/dotfiles/.worktrees/feat", gitBranch: "feat/x", isSidechain: false, message: { role: "user", content: "secret words" } }),
+  reply("m1", "claude-opus-5-5", [1000, 2000, 486000]),
+  reply("m2", "claude-haiku-5-5", [5, 0, 0], { isSidechain: true }),
+  reply("m3", "<synthetic>", [0, 0, 0]),
+  reply("m4", "claude-opus-5-5", [1, 1, 1], { isApiErrorMessage: true }),
+];
+const transcript = (lines) => `${lines.join("\n")}\n`;
+
+// A Claude Code session in t1 (pid 4242) in a linked worktree of dotfiles;
+// a shell, a Codex and a Claude on another machine beside it.
+function supplyHost() {
+  const host = fakeHost();
+  host.terminalList = [
+    { address: "t1", program: CLAUDE, labels: { "herdr.space": "s1" } },
+    { address: "t3", program: SHELL, labels: { "herdr.space": "s1" } },
+    { address: "t6", program: prog("codex"), labels: { "herdr.space": "s1" } },
+    { address: "vps/t8", program: CLAUDE, labels: { "herdr.space": "s2" } },
+  ];
+  host.hcGot.t1 = { code: 0, stdout: JSON.stringify({ address: "t1", pid: 100, foreground: { pid: 4242, name: "claude" } }), stderr: "" };
+  host.files[SESSION_FILE] = JSON.stringify({ pid: 4242, sessionId: SID, cwd: "/home/u/dotfiles", startedAt: 1 });
+  host.files[`${TREE_DIR}/commondir`] = "../..\n";
+  host.git["rev-parse"] = { code: 0, stdout: `${TREE_DIR}\n`, stderr: "" };
+  host.disk[TRANSCRIPT] = transcript(TURNS);
+  return host;
+}
+
+const supplyTimer = (cx) => cx.timers.find((t) => t.ms === 5000);
+async function supplyTick(cx, at = NOW) {
+  await withClock(at, async () => {
+    supplyTimer(cx).fn(cx);
+    await settle();
+  });
+}
+const isLimitKey = (k) => k === "usage.limits" || k === "usage.limits.at" || k === "usage.extra" || k.startsWith("usage.limit.");
+const usageOf = (host, address) => Object.fromEntries(Object.entries(host.terminalList.find((t) => t.address === address).labels).filter(([k]) => k.startsWith("usage.")));
+const contextOf = (host, address) => Object.fromEntries(Object.entries(usageOf(host, address)).filter(([k]) => !isLimitKey(k)));
+// The writes of a session's labels, not of the limits.
+const labelCalls = (host) => host.hcCalls.filter((a) => a[0] === "label" && !a.slice(2, -1).some((kv) => isLimitKey(kv.split("=")[0])));
+const SESSION_LABELS = {
+  "usage.provider": "claude", "usage.model": "Opus 5.5", "usage.context.percent": "49", "usage.context.tokens": "489000", "usage.context.size": "1000000",
+  "usage.worktree": "feat/x", "usage.compactions": "2", "usage.compaction.trigger": "auto", "usage.compaction.pre": "390000", "usage.compaction.post": "18000",
+};
+
+test("supplier: the model's name for people from its id, its context window as model-config.md lists it, 200k where Claude Code is told to keep to it, a guessed 200k for a model the table does not know", async () => {
+  const { modelName, contextWindow } = await barModule();
+  assert.deepEqual(["claude-opus-5-5", "claude-sonnet-4-6[1m]", "claude-haiku-4-5-20251001", "claude-fable-1", "claude-3-5-sonnet-20241022", "gpt-5"].map(modelName), ["Opus 5.5", "Sonnet 4.6", "Haiku 4.5", "Fable 1", "Sonnet 3.5", "gpt-5"]);
+  const size = (id, no = false) => Object.values(contextWindow(id, no));
+  assert.deepEqual(size("claude-opus-5-5"), [1000000, false]);
+  assert.deepEqual(size("claude-opus-4-7"), [1000000, false]);
+  assert.deepEqual(size("claude-opus-4-6"), [200000, false], "Opus 4.6 without [1m]");
+  assert.deepEqual(size("claude-opus-4-6[1m]"), [1000000, false]);
+  assert.deepEqual(size("claude-sonnet-4-6"), [200000, false]);
+  assert.deepEqual(size("claude-sonnet-5"), [1000000, false]);
+  assert.deepEqual(size("claude-haiku-5-5"), [1000000, false]);
+  assert.deepEqual(size("claude-haiku-4-5-20251001"), [200000, false]);
+  assert.deepEqual(size("claude-fable-1"), [1000000, false]);
+  assert.deepEqual(size("claude-opus-5-5", true), [200000, false], "CLAUDE_CODE_DISABLE_1M_CONTEXT=1");
+  assert.deepEqual(size("claude-opus-4-6[1m]", true), [200000, false]);
+  assert.deepEqual(size("my-gateway-model"), [200000, true]);
+  assert.deepEqual(size("claude-mystery-9"), [200000, true]);
+});
+
+test("supplier: a transcript's tail gives the newest main-chain reply's model and context (input, cache creation and cache read), skipping a sub-agent's, a synthetic one and an API error, the newest record's folder and branch, and a line cut at the start is left out", async () => {
+  const { lastTurn, compactionsIn } = await barModule();
+  const want = { model: "claude-opus-5-5", tokens: 489000, cwd: "/home/u/dotfiles/.worktrees/feat", branch: "feat/x" };
+  assert.deepEqual(lastTurn(transcript(TURNS), false), want);
+  assert.deepEqual(lastTurn(transcript([reply("m0", "claude-opus-5-5", [9, 9, 9]), ...TURNS.slice(3)]).slice(40), true), want, "cut inside the first line");
+  assert.equal(lastTurn(transcript([reply("m0", "claude-opus-5-5", [9, 9, 9])]).slice(5), true), null, "only a cut line");
+  assert.equal(lastTurn(transcript(TURNS.slice(4)), false), null, "nothing that counts");
+  assert.deepEqual(lastTurn(transcript([...TURNS, line({ type: "user", cwd: "/home/u/other", gitBranch: "", isSidechain: false })]), false), { ...want, cwd: "/home/u/other", branch: null }, "the newest record's folder");
+  assert.deepEqual(compactionsIn(transcript(TURNS)), { count: 2, trigger: "auto", pre: 390000, post: 18000 });
+  assert.deepEqual(compactionsIn(transcript([compact("manual", 300000)])), { count: 1, trigger: "manual", pre: 300000, post: null }, "no post tokens");
+  assert.equal(compactionsIn(""), null);
+});
+
+test("supplier: /usage's report gives the limits: the 5-hour window as 5h (0 % where the report leaves it out), the week as wk, a model's week as wk and its name, each with its percent, reset, window and severity; extra usage off or its amount of the limit", async () => {
+  const { limitsIn } = await barModule();
+  const week = { id: "weekly_all", name: "wk", window: 604800, scope: null, percent: 31, resetsAt: Math.floor(Date.parse(WEEKLY[0].resets_at) / 1000), severity: "normal" };
+  const fable = { id: "weekly_fable", name: "wk Fable", window: 604800, scope: "Fable", percent: 0, resetsAt: Math.floor(Date.parse(WEEKLY[1].resets_at) / 1000), severity: "normal" };
+  const five = { id: "session", name: "5h", window: 18000, scope: null, percent: 0, resetsAt: null, severity: null };
+  assert.deepEqual(limitsIn(USAGE_OUT), { limits: [five, week, fable], extra: "off" });
+  const session = { kind: "session", group: "session", percent: 12.4, resets_at: "2027-01-15T11:50:00+00:00", scope: null, severity: "warning", is_active: true };
+  const out = [usageReport([WEEKLY[1], session, WEEKLY[0]], { is_enabled: true, monthly_limit: 50, used_credits: 4.2, utilization: 8, currency: "USD" })].map(line).join("\n");
+  assert.deepEqual(limitsIn(out), { limits: [{ ...five, percent: 12, resetsAt: NOW + 3 * 3600 + 50 * 60, severity: "warning" }, week, fable], extra: "4.2 of 50 USD" });
+  assert.equal(limitsIn("not json\n"), null);
+  assert.equal(limitsIn(line({ type: "result" })), null);
+});
+
+test("supplier: every 5 s while the window is seen, a Claude terminal on this computer gets its session's labels from its transcript: model, context, window, compactions and the worktree's branch; read through hc get, sessions/<pid>.json and the transcript's tail, nothing else", async () => {
+  const host = supplyHost();
+  const { cx } = await statusBar({ host });
+  assert.ok(supplyTimer(cx), "a 5 s timer");
+  const warned = await consoleWarnings(() => supplyTick(cx));
+  assert.deepEqual(contextOf(host, "t1"), { ...SESSION_LABELS, "usage.at": String(NOW) });
+  assert.deepEqual(host.hcCalls.filter((a) => a[0] === "get"), [["get", "t1", "--json"]], "only the local Claude");
+  assert.deepEqual(["t3", "t6", "vps/t8"].map((a) => usageOf(host, a)), [{}, {}, {}], "a shell, a Codex, a Claude on another machine: nothing");
+  assert.deepEqual(host.reads.map(([path]) => path).filter((p) => !p.startsWith("/fake-home/")), [SESSION_FILE, `${TREE_DIR}/commondir`], "no credential, no ~/.claude.json");
+  assert.deepEqual(host.execs.filter(([cmd]) => !["claude"].includes(cmd)).map(([cmd, args]) => [cmd, ...args.slice(0, 2)]), [
+    ["test", "-f", TRANSCRIPT],
+    ["stat", "-c", "%s"],
+    ["tail", "-c", "262144"],
+    ["grep", "-F", "--"],
+    ["grep", "-qzx", "CLAUDE_CODE_DISABLE_1M_CONTEXT=1"],
+    ["env", "LC_ALL=C", "git"],
+  ]);
+  assert.deepEqual(host.execs.find(([cmd]) => cmd === "grep")[1], ["-F", "--", '"subtype":"compact_boundary"', TRANSCRIPT]);
+  assert.deepEqual(host.execs.find(([cmd, args]) => cmd === "grep" && args[0] === "-qzx")[1].at(-1), "/proc/4242/environ");
+  assert.deepEqual(gitAsks(host), [["git", ["rev-parse", "--absolute-git-dir"], { cwd: "/home/u/dotfiles/.worktrees/feat", on: null }]]);
+  assert.deepEqual(warned, [], "nothing said, no transcript text anywhere");
+});
+
+test("supplier: labels are written only when a value changed, with usage.at; an unchanged transcript is not read again", async () => {
+  const host = supplyHost();
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  assert.equal(labelCalls(host).length, 1);
+  const tails = () => host.execs.filter(([cmd]) => cmd === "tail").length;
+  await supplyTick(cx, NOW + 5);
+  assert.deepEqual([labelCalls(host).length, tails()], [1, 1], "the same size: no tail, no write");
+  host.disk[TRANSCRIPT] = transcript([...TURNS, reply("m5", "claude-opus-5-5", [1000, 3000, 596000])]);
+  await supplyTick(cx, NOW + 10);
+  assert.deepEqual(labelCalls(host).at(-1), ["label", "t1", "usage.context.percent=60", "usage.context.tokens=600000", `usage.at=${NOW + 10}`]);
+  host.disk[TRANSCRIPT] += `${line({ type: "user", isSidechain: false, cwd: "/home/u/dotfiles/.worktrees/feat", gitBranch: "feat/x" })}\n`;
+  await supplyTick(cx, NOW + 15);
+  assert.equal(labelCalls(host).length, 2, "grown, but the same values");
+});
+
+test("supplier: a reply farther back than 256 KiB is looked for in a tail twice as long, up to 2 MiB", async () => {
+  const host = supplyHost();
+  const long = line({ type: "user", isSidechain: false, cwd: "/home/u/dotfiles", message: { content: "x".repeat(400 * 1024) } });
+  host.disk[TRANSCRIPT] = transcript([...TURNS, long]);
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  assert.deepEqual(host.execs.filter(([cmd]) => cmd === "tail").map(([, args]) => args[1]), ["262144", "524288"]);
+  assert.equal(contextOf(host, "t1")["usage.context.percent"], "49");
+  const far = supplyHost();
+  far.disk[TRANSCRIPT] = transcript([...TURNS, line({ type: "user", isSidechain: false, message: { content: "x".repeat(2100 * 1024) } })]);
+  const second = await statusBar({ host: far });
+  await supplyTick(second.cx);
+  assert.deepEqual(far.execs.filter(([cmd]) => cmd === "tail").map(([, args]) => args[1]), ["262144", "524288", "1048576", "2097152"]);
+  assert.deepEqual(contextOf(far, "t1"), { "usage.provider": "claude", "usage.at": String(NOW) }, "no reply within 2 MiB: the provider alone");
+});
+
+test("supplier: a transcript not under the folder's name is the one file of that session under projects/; a session with no transcript or no reply yet has the provider alone, and a stale context is cleared", async () => {
+  const host = supplyHost();
+  const moved = `/home/u/.claude/projects/-home-u-long-name-cut/${SID}.jsonl`;
+  host.disk = { [moved]: host.disk[TRANSCRIPT] };
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  assert.deepEqual(contextOf(host, "t1"), { ...SESSION_LABELS, "usage.at": String(NOW) });
+  assert.deepEqual(host.execs.find(([cmd]) => cmd === "find")[1], ["/home/u/.claude/projects", "-mindepth", "2", "-maxdepth", "2", "-type", "f", "-name", `${SID}.jsonl`]);
+  host.disk = {};
+  await supplyTick(cx, NOW + 5);
+  assert.deepEqual(contextOf(host, "t1"), { "usage.provider": "claude", "usage.at": String(NOW + 5) });
+});
+
+test("supplier: no worktree label outside a linked worktree; a Claude Code told to keep to 200k gets that window", async () => {
+  const host = supplyHost();
+  delete host.files[`${TREE_DIR}/commondir`];
+  host.environ["/proc/4242/environ"] = ["PATH=/bin", "CLAUDE_CODE_DISABLE_1M_CONTEXT=1"];
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  const labels = contextOf(host, "t1");
+  assert.deepEqual([labels["usage.worktree"], labels["usage.context.size"], labels["usage.context.percent"]], [undefined, "200000", "245"]);
+});
+
+test("supplier: nothing is read or written while the window is not seen, for a terminal whose foreground is no Claude session, or under herdr-app check", async () => {
+  const host = supplyHost();
+  const { cx } = await statusBar({ host });
+  host.windowValue = { platform: "linux", visible: false };
+  await supplyTick(cx);
+  assert.deepEqual([host.hcCalls, host.execs], [[], []]);
+  host.windowValue = { platform: "linux", visible: true };
+  host.hcGot.t1 = { code: 0, stdout: JSON.stringify({ address: "t1", pid: 100, foreground: { pid: 100, name: "bash" } }), stderr: "" };
+  await supplyTick(cx);
+  assert.deepEqual([contextOf(host, "t1")["usage.provider"], host.reads.filter(([path]) => path.includes("/.claude/"))], [undefined, []], "no sessions/<pid>.json for bash, no provider");
+});
+
+test("supplier: the limits come from claude -p /usage, asked with hooks off and no session kept, at the start and then every 180 s while a Claude terminal is there, never twice at once; every Claude terminal gets them, a new one from the newest", async () => {
+  const host = supplyHost();
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  const runs = () => host.execs.filter(([cmd, args]) => cmd === "claude" && args[0] === "-p");
+  assert.deepEqual(runs().map(([cmd, args, opts]) => [cmd, ...args, opts.timeout]), [["claude", "-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--settings", '{"disableAllHooks":true}', 60000]]);
+  const resets = String(Math.floor(Date.parse(WEEKLY[0].resets_at) / 1000));
+  const LIMIT_LABELS = {
+    "usage.limits": "session,weekly_all,weekly_fable", "usage.limits.at": String(NOW), "usage.extra": "off",
+    "usage.limit.session.name": "5h", "usage.limit.session.kind": "percent", "usage.limit.session.percent": "0", "usage.limit.session.window": "18000",
+    "usage.limit.weekly_all.name": "wk", "usage.limit.weekly_all.kind": "percent", "usage.limit.weekly_all.percent": "31", "usage.limit.weekly_all.resets_at": resets, "usage.limit.weekly_all.window": "604800", "usage.limit.weekly_all.severity": "normal",
+    "usage.limit.weekly_fable.name": "wk Fable", "usage.limit.weekly_fable.kind": "percent", "usage.limit.weekly_fable.percent": "0", "usage.limit.weekly_fable.resets_at": String(Math.floor(Date.parse(WEEKLY[1].resets_at) / 1000)), "usage.limit.weekly_fable.window": "604800", "usage.limit.weekly_fable.scope": "Fable", "usage.limit.weekly_fable.severity": "normal",
+  };
+  assert.deepEqual(usageOf(host, "t1"), { ...SESSION_LABELS, ...LIMIT_LABELS, "usage.at": String(NOW) });
+  await supplyTick(cx, NOW + 179);
+  assert.equal(runs().length, 1, "not within 180 s");
+  host.terminalList.push({ address: "t9", program: CLAUDE, labels: { "herdr.space": "s1", "usage.limits": "five_hour", "usage.limit.five_hour.name": "5h" } });
+  host.hcGot.t9 = host.hcGot.t1;
+  await supplyTick(cx, NOW + 179);
+  assert.deepEqual(usageOf(host, "t9"), { ...SESSION_LABELS, ...LIMIT_LABELS, "usage.at": String(NOW + 179) }, "a new Claude terminal: the newest limits, its old ones gone, before the next ask");
+  let answer;
+  host.usageRun = new Promise((resolve) => (answer = resolve));
+  await supplyTick(cx, NOW + 180);
+  await supplyTick(cx, NOW + 600);
+  assert.equal(runs().length, 2, "one at a time");
+  answer({ code: 0, stdout: USAGE_OUT.replace('"percent":31', '"percent":40'), stderr: "" });
+  await settle();
+  assert.deepEqual(["t1", "t9"].map((a) => usageOf(host, a)["usage.limit.weekly_all.percent"]), ["40", "40"]);
+  host.terminalList = host.terminalList.filter((t) => t.address !== "t1" && t.address !== "t9");
+  await supplyTick(cx, NOW + 1200);
+  assert.equal(runs().length, 2, "no Claude terminal: no ask");
+});
+
+test("supplier: a failed /usage keeps the limits with the time they were read, said once on the console until one works again", async () => {
+  const host = supplyHost();
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  host.usageRun = { code: 1, stdout: "", stderr: "API Error: 529 overloaded\nmore" };
+  const warned = await consoleWarnings(async () => {
+    await supplyTick(cx, NOW + 180);
+    await supplyTick(cx, NOW + 360);
+  });
+  assert.deepEqual(warned, ["status-bar: claude -p /usage failed: exit 1: API Error: 529 overloaded"]);
+  assert.deepEqual([usageOf(host, "t1")["usage.limits.at"], usageOf(host, "t1")["usage.limit.weekly_all.percent"]], [String(NOW), "31"]);
+  host.usageRun = { code: 0, stdout: USAGE_OUT, stderr: "" };
+  await supplyTick(cx, NOW + 540);
+  host.usageRun = { code: 0, stdout: "{}\n", stderr: "" };
+  assert.deepEqual(await consoleWarnings(() => supplyTick(cx, NOW + 720)), ["status-bar: claude -p /usage failed: exit 0, no usage report"], "said again after one that worked");
+});
+
+test("supplier: \"limits_every\" in status-bar/settings.json sets the seconds between two asks, 60 or more; another value is said once a start and 180 holds", async () => {
+  for (const [text, every, said] of [['{ "limits_every": 60 }', 60, null], ['{ "limits_every": 59 }', 180, '"limits_every" is not a whole number of seconds, 60 or more'], ['{ "limits_every": "5m" }', 180, '"limits_every" is not a whole number of seconds, 60 or more']]) {
+    const host = supplyHost();
+    host.files[SETTINGS] = text;
+    const { cx } = await statusBar({ host });
+    await supplyTick(cx);
+    await supplyTick(cx, NOW + every - 1);
+    await supplyTick(cx, NOW + every);
+    assert.equal(host.execs.filter(([cmd, args]) => cmd === "claude" && args[0] === "-p").length, 2, text);
+    const notes = host.notes.filter((n) => n.title === "Status bar: settings unusable");
+    assert.deepEqual(notes.map((n) => n.body.includes(said)), said ? [true] : [], text);
+  }
 });

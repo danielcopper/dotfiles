@@ -111,7 +111,8 @@ function compareWithHerdr(cx, shipped, copy) {
 
 // ---- usage: the same in side-bar/main.js and status-bar/main.js ----
 // What a terminal's usage.* labels say: its provider, model, context,
-// worktree and limits. README, "herdr app", holds the label contract.
+// compactions, worktree and limits. README, "herdr app", holds the label
+// contract.
 
 const whole = (v) => (/^\d+$/.test(v ?? "") ? Number(v) : null);
 
@@ -123,15 +124,22 @@ export function readUsage(labels) {
   const percent = context("percent");
   const limits = (at("limits") ?? "").split(",").filter(Boolean).map((id) => {
     const of = (key) => at(`limit.${id}.${key}`);
-    return { id, name: of("name") ?? id, kind: of("kind") === "amount" ? "amount" : "percent", percent: whole(of("percent")), resetsAt: whole(of("resets_at")), amount: of("amount") };
+    return {
+      id, name: of("name") ?? id, kind: of("kind") === "amount" ? "amount" : "percent", percent: whole(of("percent")), resetsAt: whole(of("resets_at")),
+      window: whole(of("window")), scope: of("scope"), severity: of("severity"), amount: of("amount"),
+    };
   });
+  const compactions = whole(at("compactions"));
   return {
     provider,
     model: at("model"),
-    context: percent === null ? null : { percent, tokens: context("tokens"), size: context("size") },
+    context: percent === null ? null : { percent, tokens: context("tokens"), size: context("size"), guessed: at("context.guessed") === "1" },
+    compactions: compactions ? { count: compactions, trigger: at("compaction.trigger"), pre: whole(at("compaction.pre")), post: whole(at("compaction.post")) } : null,
     worktree: at("worktree"),
     at: whole(at("at")) ?? 0,
     limits,
+    limitsAt: whole(at("limits.at")),
+    extra: at("extra"),
   };
 }
 

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Global mise task: say whether Claude Code still writes the fields the herdr
+# status bar reads for its usage labels, from the newest live session and a
+# run of `claude -p /usage`; pass, fail or not seen per field, no values.
+# README, "herdr app", says when to run it.
+#
+# Usage: mise run herdr-usage-check [--no-usage]
+set -euo pipefail
+
+dotfiles="${DOTFILES_DIR:-$HOME/dotfiles}"
+check="$dotfiles/tests/herdr-app/usage-check.py"
+[ -f "$check" ] || { echo "herdr-usage-check: no such file: $check" >&2; exit 1; }
+exec python3 -I "$check" "$@"
