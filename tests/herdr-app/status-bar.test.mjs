@@ -1450,6 +1450,24 @@ test("supplier: the limits come from claude -p /usage, asked in the home folder 
   assert.equal(runs().length, 2, "no Claude terminal: no ask");
 });
 
+test("supplier: a /usage run that fails after a newer one started is not said; a failure after that is", async () => {
+  const host = supplyHost();
+  host.files[SETTINGS] = '{ "limits_every": 60 }';
+  let fail;
+  host.usageRun = new Promise((_resolve, reject) => (fail = reject));
+  const { cx } = await statusBar({ host });
+  const warned = await consoleWarnings(async () => {
+    await supplyTick(cx);
+    host.usageRun = { code: 0, stdout: USAGE_OUT, stderr: "" };
+    await supplyTick(cx, NOW + 65);
+    fail(new Error("timed out after 60000 ms"));
+    await settle();
+    host.usageRun = { code: 1, stdout: "", stderr: "Not logged in" };
+    await supplyTick(cx, NOW + 130);
+  });
+  assert.deepEqual(warned, ["status-bar: claude -p /usage failed: exit 1: Not logged in"]);
+});
+
 test("supplier: a failed /usage keeps the limits with the time they were read, said once on the console until one works again", async () => {
   const host = supplyHost();
   const { cx } = await statusBar({ host });

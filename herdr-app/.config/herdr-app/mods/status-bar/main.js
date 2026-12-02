@@ -405,17 +405,20 @@ function askLimits(view, cx) {
   if ((limitsStarted !== null && now - limitsStarted < USAGE_TIMEOUT + 5000) || now - limitsTried < view.limitsEvery * 1000) return;
   const started = (limitsStarted = limitsTried = now);
   cx.spawn(async () => {
-    let read = null;
+    let read = null, failure = null;
     try {
       const r = await exec("claude", USAGE_ARGS, { cwd: home(), timeout: USAGE_TIMEOUT });
       read = limitsIn(r.stdout);
       if (!read) throw new Error(`exit ${r.code}${r.stderr.trim() ? `: ${r.stderr.trim()}` : ", no usage report"}`);
     } catch (e) {
-      sayOnce(view, "limits", `claude -p /usage failed: ${firstLine(e)}`);
+      failure = e;
     }
     if (limitsStarted !== started) return;
     limitsStarted = null;
-    if (!read) return;
+    if (!read) {
+      sayOnce(view, "limits", `claude -p /usage failed: ${firstLine(failure)}`);
+      return;
+    }
     view.supplySaid.delete("limits");
     const want = limitLabels(read, Math.floor(Date.now() / 1000));
     for (const t of terminals().filter(suppliedBy)) await writeLabels(view, t.address, want);
