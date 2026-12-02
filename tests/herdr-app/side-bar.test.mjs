@@ -1295,11 +1295,15 @@ test("UI: the interval comes from side-bar/settings.json, hand-edited; without i
 
 // ---- Context and worktree of a pane whose terminal has usage labels ----
 
-const LIMITS = {
-  "usage.limits": "five_hour,seven_day",
-  "usage.limit.five_hour.name": "5h", "usage.limit.five_hour.kind": "percent", "usage.limit.five_hour.percent": "42", "usage.limit.five_hour.resets_at": "1900000000",
-  "usage.limit.seven_day.name": "7d", "usage.limit.seven_day.kind": "percent", "usage.limit.seven_day.percent": "68", "usage.limit.seven_day.resets_at": "1900200000",
-};
+// Claude's limits as the status bar's supplier writes them from a /usage report.
+const supplier = await import(`${pathToFileURL(join(modsDir, "status-bar/main.js")).href}?supplier`);
+const LIMITS = Object.fromEntries(Object.entries(supplier.limitLabels(supplier.limitsIn(JSON.stringify({
+  type: "assistant", usage_report: { rate_limits: { limits: [
+    { kind: "session", percent: 42, resets_at: "2030-03-17T17:46:40Z", severity: "normal" },
+    { kind: "weekly_all", percent: 68, resets_at: "2030-03-20T01:20:00Z", severity: "normal" },
+    { kind: "weekly_scoped", percent: 0, resets_at: "2030-03-20T01:20:00Z", severity: "warning", scope: { model: { display_name: "Fable" } } },
+  ], extra_usage: { is_enabled: false } } },
+})), 1800000000)).filter(([, v]) => v !== ""));
 const usageLabels = (percent, extra = {}) => ({
   "herdr.space": "s1", "usage.provider": "claude", "usage.model": "Opus 5.5", "usage.context.percent": String(percent),
   "usage.context.tokens": String(percent * 2000), "usage.context.size": "200000", "usage.at": "1800000000", ...LIMITS, ...extra,
@@ -1309,14 +1313,15 @@ test("a terminal's usage labels read as its provider, model, context, compaction
   const { readUsage } = await import(`${pathToFileURL(join(sideDir, "main.js")).href}?start=${++imports}`);
   const more = {
     "usage.worktree": "feature/side-bar", "usage.context.guessed": "1", "usage.compactions": "2", "usage.compaction.trigger": "auto", "usage.compaction.pre": "390000", "usage.compaction.post": "18000",
-    "usage.limits.at": "1799999900", "usage.extra": "off", "usage.limit.seven_day.window": "604800", "usage.limit.seven_day.scope": "Fable", "usage.limit.seven_day.severity": "warning",
+    "usage.limits.at": "1799999900",
   };
   assert.deepEqual(readUsage(usageLabels(61, more)), {
     provider: "claude", model: "Opus 5.5", context: { percent: 61, tokens: 122000, size: 200000, guessed: true }, worktree: "feature/side-bar", at: 1800000000,
     compactions: { count: 2, trigger: "auto", pre: 390000, post: 18000 },
     limits: [
-      { id: "five_hour", name: "5h", kind: "percent", percent: 42, resetsAt: 1900000000, window: null, scope: null, severity: null, amount: null },
-      { id: "seven_day", name: "7d", kind: "percent", percent: 68, resetsAt: 1900200000, window: 604800, scope: "Fable", severity: "warning", amount: null },
+      { id: "session", name: "5h", kind: "percent", percent: 42, resetsAt: 1900000000, window: 18000, scope: null, severity: "normal", amount: null },
+      { id: "weekly_all", name: "wk", kind: "percent", percent: 68, resetsAt: 1900200000, window: 604800, scope: null, severity: "normal", amount: null },
+      { id: "weekly_fable", name: "wk Fable", kind: "percent", percent: 0, resetsAt: 1900200000, window: 604800, scope: "Fable", severity: "warning", amount: null },
     ],
     limitsAt: 1799999900, extra: "off",
   });
