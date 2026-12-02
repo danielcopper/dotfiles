@@ -694,9 +694,9 @@ by that run. Which files of the package git tracks is set in the root
   a line in a tool result passes where the bar reads it, fails where it does
   not, and is not seen without one (a quoted one, such as a `grep` hit, is
   none). A `find` for a moved transcript that exits other than 0 fails the
-  transcript, with its exit code and the first line it wrote. It exits 1
-  when a field fails, 2 without a live session; `--no-usage` leaves the
-  `claude` run out. It needs node.
+  transcript, with its exit code and the first line it wrote, and one that
+  cannot start fails it saying so. It exits 1 when a field fails, 2 without
+  a live session; `--no-usage` leaves the `claude` run out. It needs node.
 - **herdr's `run` answers ok for a command it does not know,** so a mod
   that runs a misspelt one fails without a word. `mise run herdr-app-check`
   checks the commands this package's mods and `keys.json` use against the

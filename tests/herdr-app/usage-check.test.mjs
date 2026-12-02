@@ -46,7 +46,8 @@ function place(t) {
       chmodSync(join(bin, "claude"), 0o755);
     },
     run: (...more) => {
-      const r = spawnSync(process.execPath, [CHECK, "--home", home, ...more], { encoding: "utf8", env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home } });
+      const env = typeof more.at(-1) === "object" ? more.pop() : {};
+      const r = spawnSync(process.execPath, [CHECK, "--home", home, ...more], { encoding: "utf8", env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, ...env } });
       assert.ok(!(r.stdout + r.stderr).includes(SECRET), "no transcript text");
       assert.ok(!(r.stdout + r.stderr).includes("/w/dotfiles"), "no folder");
       return { code: r.status, lines: r.stdout.split("\n").filter(Boolean), stderr: r.stderr };
@@ -181,6 +182,17 @@ test("mise run worktree-new's last ready line in a tool result passes, a grep -n
   assert.equal(said(real, "✓ worktree ready: /w/.worktrees/feat/y (branch feat/y)\n"), `FAIL  ${name}`, "the last one changed");
   assert.equal(said("done\n"), `not seen  ${name}`);
   assert.equal(said(grep, read), `not seen  ${name}`, "quoted alone");
+});
+
+test("a find that cannot start while it looks for a moved transcript fails the transcript, saying so", (t) => {
+  const at = place(t);
+  unlinkSync(join(at.project, `${SID}.jsonl`));
+  at.transcript([reply()], join(at.home, ".claude", "projects", "-w-cut"));
+  writeFileSync(join(at.bin, "find"), "#!/bin/sh\nexit 0\n");
+  chmodSync(join(at.bin, "find"), 0o644);
+  const { code, lines } = at.run("--no-usage", { PATH: at.bin });
+  assert.equal(code, 1);
+  assert.deepEqual(lines.filter((l) => !l.startsWith("pass  ") && !l.startsWith("not seen  ")), ["FAIL  transcript: under projects/ (find could not start (EACCES))"]);
 });
 
 test("no live session: exit 2", (t) => {
