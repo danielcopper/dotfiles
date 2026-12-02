@@ -87,6 +87,8 @@ function checkTranscript(path, say) {
   say("record: cwd", typeof place?.cwd === "string");
   say("record: gitBranch", typeof place?.gitBranch === "string");
   const lines = readFileSync(path, "utf8").split("\n");
+  const ready = lines.filter((l) => l.includes(bar.READY) && parsed(l)?.type === "user");
+  say("worktree: the bar reads mise run worktree-new's ready line in a tool result", ready.length ? bar.madeWorktree(ready.join("\n")) !== null : null);
   const marks = lines.filter((l) => parsed(l)?.type === "system" && parsed(l).subtype === "compact_boundary");
   if (!marks.length) {
     say("compaction: compactMetadata", null);

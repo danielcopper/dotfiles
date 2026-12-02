@@ -20,6 +20,7 @@ const reply = (usage = {}, more = {}) => {
     message: { model: "claude-opus-5-5", content: SECRET, usage: Object.fromEntries(Object.entries(u).filter(([, v]) => v !== null)) }, ...more,
   };
 };
+const MADE = (content) => ({ type: "user", isSidechain: false, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_1", content }] } });
 const COMPACT = { type: "system", subtype: "compact_boundary", isSidechain: false, compactMetadata: { trigger: "auto", preTokens: 390000, postTokens: 18000 } };
 const WEEKLY = [
   { kind: "weekly_all", percent: 31, resets_at: "2027-01-15T08:00:00.032307+00:00", severity: "normal" },
@@ -52,7 +53,7 @@ function place(t) {
     },
   };
   at.session({ pid: process.pid, sessionId: SID, cwd: "/w/dotfiles" });
-  at.transcript([COMPACT, reply()]);
+  at.transcript([MADE("✓ worktree ready: /w/.worktrees/feat/x  (branch feat/x, base main)\n"), COMPACT, reply()]);
   at.claude(`${JSON.stringify({ type: "system" })}\n${JSON.stringify(report())}\n`);
   return at;
 }
@@ -162,6 +163,18 @@ test("a find that fails while it looks for a moved transcript fails the transcri
   const { code, lines } = at.run("--no-usage");
   assert.equal(code, 1);
   assert.deepEqual(lines.filter((l) => !l.startsWith("pass  ") && !l.startsWith("not seen  ")), ["FAIL  transcript: under projects/ (find failed with 1: find: '-x': Permission denied)"]);
+});
+
+test("mise run worktree-new's ready line in a tool result passes, one the bar cannot read fails, none is not seen", (t) => {
+  const at = place(t);
+  const name = "worktree: the bar reads mise run worktree-new's ready line in a tool result";
+  const said = (content) => {
+    at.transcript([MADE(content), reply()]);
+    return at.run("--no-usage").lines.find((l) => l.endsWith(name));
+  };
+  assert.equal(said("✓ worktree ready: /w/.worktrees/feat/x  (branch feat/x, base main)\n"), `pass  ${name}`);
+  assert.equal(said("✓ worktree ready: /w/.worktrees/feat/x (branch feat/x)\n"), `FAIL  ${name}`);
+  assert.equal(said("done\n"), `not seen  ${name}`);
 });
 
 test("no live session: exit 2", (t) => {

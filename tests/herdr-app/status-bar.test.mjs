@@ -1366,7 +1366,7 @@ test("supplier: /usage's report gives the limits: the 5-hour window as 5h (0 % w
   assert.equal(limitsIn(line({ type: "result" })), null);
 });
 
-test("supplier: every 5 s while the window is seen, a Claude terminal on this computer gets its session's labels from its transcript: model, context, window, compactions and the worktree's branch; what it reads: hc get, sessions/<pid>.json, the transcript's path (test), size (stat), tail and compactions (grep), the process's environment for the 1M switch, git rev-parse and commondir for the worktree; nothing else", async () => {
+test("supplier: every 5 s while the window is seen, a Claude terminal on this computer gets its session's labels from its transcript: model, context, window, compactions and the worktree's branch; what it reads: hc get, sessions/<pid>.json, the transcript's path (test), size (stat), tail, compactions and mise run worktree-new's ready line (grep), the process's environment for the 1M switch, git rev-parse and commondir for the worktree; nothing else", async () => {
   const host = supplyHost();
   const { cx } = await statusBar({ host });
   assert.ok(supplyTimer(cx), "a 5 s timer");
@@ -1380,10 +1380,11 @@ test("supplier: every 5 s while the window is seen, a Claude terminal on this co
     ["stat", "-c", "%s"],
     ["tail", "-c", "262144"],
     ["grep", "-F", "--"],
+    ["grep", "-F", "--"],
     ["grep", "-qzx", "CLAUDE_CODE_DISABLE_1M_CONTEXT=1"],
     ["env", "LC_ALL=C", "git"],
   ]);
-  assert.deepEqual(host.execs.find(([cmd]) => cmd === "grep")[1], ["-F", "--", '"subtype":"compact_boundary"', TRANSCRIPT]);
+  assert.deepEqual(host.execs.filter(([cmd, args]) => cmd === "grep" && args[0] === "-F").map(([, args]) => args), [["-F", "--", '"subtype":"compact_boundary"', TRANSCRIPT], ["-F", "--", "✓ worktree ready: ", TRANSCRIPT]]);
   assert.deepEqual(host.execs.find(([cmd, args]) => cmd === "grep" && args[0] === "-qzx")[1].at(-1), "/proc/4242/environ");
   assert.deepEqual(gitAsks(host), [["git", ["rev-parse", "--absolute-git-dir"], { cwd: "/home/u/dotfiles/.worktrees/feat", on: null }]]);
   assert.deepEqual(warned, [], "nothing said, no transcript text anywhere");
@@ -1465,6 +1466,46 @@ test("supplier: no worktree label outside a linked worktree; a Claude Code told 
   host.disk[TRANSCRIPT] += `${reply("m6", "claude-opus-5-5", [1000, 2000, 297000])}\n`;
   await supplyTick(cx, NOW + 5);
   assert.deepEqual(shown(), [undefined, "1000000", "30", "1"]);
+});
+
+// A Bash tool result of `mise run worktree-new` in the session's transcript.
+const made = (path, branch, more = {}, content = `Preparing worktree (new branch '${branch}')\n✓ worktree ready: ${path}  (branch ${branch}, base main)\n`) =>
+  line({ type: "user", cwd: "/home/u/dotfiles", gitBranch: "main", isSidechain: false, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_1", content }] }, ...more });
+
+test("supplier: outside a linked worktree the worktree is the one the session's tool results last said mise run worktree-new made, from main chain or sidechain, while its folder is there; a linked worktree of Claude's own last turn wins; the line quoted anywhere else counts not", async () => {
+  const host = supplyHost();
+  delete host.files[`${TREE_DIR}/commondir`];
+  const one = "/home/u/dotfiles/.worktrees/fix/a", two = "/home/u/dotfiles/.worktrees/feature/b c";
+  host.disk[TRANSCRIPT] = transcript([
+    made(one, "fix/a"),
+    made(two, "feature/b-c", { isSidechain: true }, [{ type: "text", text: `✓ worktree ready: ${two}  (branch feature/b-c, base main)` }]),
+    ...TURNS,
+    line({ type: "assistant", isSidechain: false, message: { model: "claude-opus-5-5", content: [{ type: "text", text: `✓ worktree ready: ${one}  (branch fix/a, base main)` }] } }),
+    line({ type: "user", isSidechain: false, message: { role: "user", content: `✓ worktree ready: ${one}  (branch fix/a, base main)` } }),
+  ]);
+  host.disk[one] = "";
+  host.disk[two] = "";
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  assert.equal(contextOf(host, "t1")["usage.worktree"], "feature/b-c", "the last one made, a sub-agent's too");
+  assert.deepEqual(host.execs.filter(([cmd, args]) => cmd === "grep" && args[2] === "✓ worktree ready: ").map(([, args]) => args), [["-F", "--", "✓ worktree ready: ", TRANSCRIPT]]);
+  assert.deepEqual(host.execs.filter(([cmd]) => cmd === "test").map(([, args]) => args).at(-1), ["-d", two]);
+  delete host.disk[two];
+  await supplyTick(cx, NOW + 5);
+  assert.equal(contextOf(host, "t1")["usage.worktree"], undefined, "its folder gone: none, not the one before");
+  const inTree = supplyHost();
+  inTree.disk = { ...host.disk, [two]: "" };
+  const linked = await statusBar({ host: inTree });
+  await supplyTick(linked.cx);
+  assert.equal(contextOf(inTree, "t1")["usage.worktree"], "feat/x", "Claude's own turn in a linked worktree wins");
+});
+
+test("supplier: the ready line the bar looks for is the one mise run worktree-new prints", () => {
+  const task = readFileSync(join(here, "../../mise/.config/mise/tasks/worktree-new"), "utf8");
+  const echo = task.match(/^echo "(✓ worktree ready: .*)"$/m)?.[1];
+  assert.ok(echo, "worktree-new echoes its ready line");
+  const printed = echo.replace("$wt", "/r/.worktrees/feat/x y").replace("${type}/${slug}", "feat/x").replace("${base}", "main");
+  assert.deepEqual(supplier.madeWorktree(made("/ignored", "ignored", {}, `${printed}\n`)), { path: "/r/.worktrees/feat/x y", branch: "feat/x" });
 });
 
 test("supplier: nothing is read or written while the window is not seen, for a terminal whose foreground is no Claude session, or under herdr-app check", async () => {
@@ -1633,10 +1674,10 @@ test("supplier: a git that cannot tell whether the session's folder is a linked 
   assert.deepEqual(warned, ["status-bar: cannot tell whether Claude Code's session in t1 works in a linked worktree: fatal: detected dubious ownership in repository"]);
   const { "usage.worktree": _tree, ...noTree } = SESSION_LABELS;
   assert.deepEqual(contextOf(host, "t1"), { ...noTree, "usage.at": String(NOW) });
-  assert.deepEqual([gitAsks(host).length, transcriptReads()], [2, 3], "not kept: git asked again; the tail and the two greps once");
+  assert.deepEqual([gitAsks(host).length, transcriptReads()], [2, 4], "not kept: git asked again; the tail and the three greps once");
   host.git["rev-parse"] = { code: 0, stdout: `${TREE_DIR}\n`, stderr: "" };
   await supplyTick(cx, NOW + 10);
-  assert.deepEqual([contextOf(host, "t1")["usage.worktree"], transcriptReads()], ["feat/x", 3], "the answer comes without a read of the transcript");
+  assert.deepEqual([contextOf(host, "t1")["usage.worktree"], transcriptReads()], ["feat/x", 4], "the answer comes without a read of the transcript");
   host.disk[TRANSCRIPT] += `${reply("m5", "claude-opus-5-5", [1000, 3000, 596000])}\n`;
   await supplyTick(cx, NOW + 15);
   assert.deepEqual([contextOf(host, "t1")["usage.worktree"], gitAsks(host).length], ["feat/x", 3], "a definite answer is kept");

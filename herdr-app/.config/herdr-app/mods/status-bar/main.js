@@ -116,6 +116,9 @@ const LIMITS_EVERY = 180, LIMITS_LEAST = 60;
 export const TAILS = [256 * 1024, 512 * 1024, 1024 * 1024, 2 * 1024 * 1024];
 export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const COMPACTION = '"subtype":"compact_boundary"';
+// The line `mise run worktree-new` ends with: `✓ worktree ready: <path>  (branch <branch>, base <base>)`.
+export const READY = "✓ worktree ready: ";
+const READY_LINE = /✓ worktree ready: (.+?) {2}\(branch ([^,()]+), base /g;
 export const TOKENS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"];
 export const USAGE_ARGS = ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--setting-sources", "user", "--strict-mcp-config", "--settings", '{"disableAllHooks":true}'];
 export const USAGE_TIMEOUT = 60000;
@@ -192,6 +195,20 @@ export function compactionsIn(text) {
   const m = found.at(-1).compactMetadata ?? {};
   const n = (v) => (Number.isFinite(v) ? Math.round(v) : null);
   return { count: found.length, trigger: typeof m.trigger === "string" ? m.trigger : null, pre: n(m.preTokens), post: n(m.postTokens) };
+}
+
+// The worktree the session's tool results said `mise run worktree-new` made last.
+export function madeWorktree(text) {
+  let made = null;
+  for (const r of text.split("\n").map(parsed)) {
+    if (r?.type !== "user" || !Array.isArray(r.message?.content)) continue;
+    for (const part of r.message.content) {
+      if (part?.type !== "tool_result") continue;
+      const body = typeof part.content === "string" ? part.content : Array.isArray(part.content) ? part.content.map((c) => (typeof c?.text === "string" ? c.text : "")).join("\n") : "";
+      for (const m of body.matchAll(READY_LINE)) made = { path: m[1], branch: m[2] };
+    }
+  }
+  return made;
 }
 
 export const KINDS = { session: ["5h", 5 * 3600], weekly_all: ["wk", 7 * 86400], weekly_scoped: ["wk", 7 * 86400] };
@@ -354,6 +371,8 @@ async function readSession(view, address) {
   } catch (e) {
     sayOnce(view, `worktree ${address}`, `cannot tell whether Claude Code's session in ${address} works in a linked worktree: ${firstLine(e)}`);
   }
+  const made = known.read.made;
+  if (worktree === null && made && (await exec("test", ["-d", made.path])).code === 0) worktree = made.branch;
   return { ...known.read, worktree };
 }
 
@@ -367,8 +386,9 @@ async function readTranscript(view, pid, file, size) {
   }
   if (!turn) return null;
   const marks = await exec("grep", ["-F", "--", COMPACTION, file]);
+  const ready = await exec("grep", ["-F", "--", READY, file]);
   if (!view.noMillion.has(pid)) view.noMillion.set(pid, (await exec("grep", ["-qzx", "CLAUDE_CODE_DISABLE_1M_CONTEXT=1", `/proc/${pid}/environ`])).code === 0);
-  return { ...turn, ...contextWindow(turn.model, view.noMillion.get(pid), turn.tokens), compactions: marks.code === 0 ? compactionsIn(marks.stdout) : null };
+  return { ...turn, ...contextWindow(turn.model, view.noMillion.get(pid), turn.tokens), compactions: marks.code === 0 ? compactionsIn(marks.stdout) : null, made: ready.code === 0 ? madeWorktree(ready.stdout) : null };
 }
 
 async function sessionOf(pid) {

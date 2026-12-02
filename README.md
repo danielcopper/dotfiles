@@ -463,10 +463,10 @@ by that run. Which files of the package git tracks is set in the root
   empty for a frame, and he walks in from the left.
 - **A pane row shows its agent's context and worktree.** Where the pane's
   terminal has usage labels (below), its row shows how full the context is,
-  in the colour of its level: under 50 % done's, under 80 % working's,
-  else blocked's; and the linked worktree the session works in, if any.
-  How is the side bar's setting `context`: `"c"` (the default) draws a
-  12 px ring before the row's mark, its arc 5 % steps
+  in the colour of its level: under 50 % done's, under 80 % working's, else
+  blocked's; and the session's worktree (`usage.worktree`, below), if any.
+  How is the side bar's setting `context`: `"c"` (the default) draws a 12 px
+  ring before the row's mark, its arc 5 % steps
   (`mods/side-bar/rings/`) on a raised track, and puts the worktree on a
   second line right under the name, `→` and its branch in 10 px mono, the
   row then 37 px high; `"a"`
@@ -614,8 +614,9 @@ by that run. Which files of the package git tracks is set in the root
   - `usage.compactions`: how often the session was compacted; the last
     time's `usage.compaction.trigger` (`auto` or `manual`) and the tokens
     before and after it, `usage.compaction.pre` and `.post`.
-  - `usage.worktree`: the branch of the linked worktree the session works
-    in, if any.
+  - `usage.worktree`: the branch of the session's worktree, if any: the
+    linked worktree Claude's last turn runs in, else the one the session
+    last made with `mise run worktree-new`, while its folder is there.
   - `usage.limits`: the ids of its limits, comma-separated, in the order
     they show (`session,weekly_all,weekly_fable`); for each id
     `usage.limit.<id>.name` (`5h`), `.kind` (`percent` or `amount`),
@@ -641,15 +642,19 @@ by that run. Which files of the package git tracks is set in the root
   synthetic one or an API error) gives the model and the context (its input,
   cache creation and cache read tokens), the newest record the folder and
   branch, which count as the worktree where that folder's git dir holds
-  `commondir`. `grep` counts the compactions. The window's size is the one
-  Claude Code's model-config documents for the model (1M for Fable, Sonnet 5
-  and later, Haiku 5.5 and Opus 4.7 and later, and a `[1m]` model; 200k for
-  the others), 200k where `CLAUDE_CODE_DISABLE_1M_CONTEXT=1` is in the
-  process's environment, and a guessed 200k for a model it does not know.
-  The transcript names no window: a context past 200k on a 200k window
-  counts as a guessed 1M. A transcript whose size has not changed is not
-  read again. The limits come from `claude -p /usage --output-format
-  stream-json --verbose --no-session-persistence --setting-sources user
+  `commondir`. `grep` counts the compactions and finds the last line `mise
+  run worktree-new` printed in a tool result of the session, a sub-agent's
+  in the same transcript too (`✓ worktree ready: <path> (branch <branch>,
+  base <base>)`); outside a linked worktree that branch is the worktree
+  while `test -d` finds its folder. The window's size is the one Claude
+  Code's model-config documents for the model (1M for Fable, Sonnet 5 and
+  later, Haiku 5.5 and Opus 4.7 and later, and a `[1m]` model; 200k for the
+  others), 200k where `CLAUDE_CODE_DISABLE_1M_CONTEXT=1` is in the process's
+  environment, and a guessed 200k for a model it does not know. The
+  transcript names no window: a context past 200k on a 200k window counts as
+  a guessed 1M. A transcript whose size has not changed is not read again.
+  The limits come from `claude -p /usage --output-format stream-json
+  --verbose --no-session-persistence --setting-sources user
   --strict-mcp-config` in the home folder with hooks off (your user settings
   alone, no MCP server), a built-in command that runs no model turn: at the
   start and then every 180 s (`limits_every`, below) while the window is
@@ -683,8 +688,10 @@ by that run. Which files of the package git tracks is set in the root
   compaction the bar's `grep` would miss. A `claude` that cannot start,
   times out (`--timeout`, 60 s) or exits other than 0 without a report is
   one `FAIL` line that says which: `could not start`, `timed out` or its
-  exit code. A `find` for a moved transcript that exits other than 0 fails
-  the transcript, with its exit code and the first line it wrote. It exits 1
+  exit code. A tool result with `mise run worktree-new`'s ready line passes
+  where the bar reads it, fails where it does not, and is not seen without
+  one. A `find` for a moved transcript that exits other than 0 fails the
+  transcript, with its exit code and the first line it wrote. It exits 1
   when a field fails, 2 without a live session; `--no-usage` leaves the
   `claude` run out. It needs node.
 - **herdr's `run` answers ok for a command it does not know,** so a mod
