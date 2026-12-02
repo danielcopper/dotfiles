@@ -25,7 +25,7 @@ test("under mise run herdr-file-popup-test the file popup's reads stay in the re
   assert.equal(process.permission.has("fs.read", join(popupDir, "main.js")), true);
 });
 
-test("the file popup asks for no scroll area: the tests here draw no tree the scroll height check (side-bar.test.mjs) could read", () => {
+test("the file popup asks for no scroll area, by scrollCallsIn in herdr-stub.mjs: the tests here draw no tree the scroll height check could read. It sees only a scroll call or lazy list written out by its name in its source, none reached another way", () => {
   assert.deepEqual(scrollCallsIn(readFileSync(join(popupDir, "main.js"), "utf8")), []);
 });
 

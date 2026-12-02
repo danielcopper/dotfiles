@@ -320,8 +320,9 @@ by that run. Which files of the package git tracks is set in the root
   definite height. The check reads the drawn tree, not a layout: it sees
   only what the tests draw and looks at heights alone, so a live look
   stays the proof. The leader, focus-history and the file popup ask for
-  no scroll area, and their tests say so, as theirs draw no tree the
-  check could read.
+  no scroll area. Their tests draw no tree the check could read, so they
+  look for the scroll calls and lazy lists by name in the source
+  (`scrollCallsIn`, same file) and see only one written out by its name.
 - **The tab bar (`mods/tab-bar/`) is a copy of herdr's tabs mod.**
   herdr's marks the shown tab as shown also while the board layer shows the
   board in its place, and no setting changes that; its shipped mods are
@@ -497,8 +498,10 @@ by that run. Which files of the package git tracks is set in the root
   defaults hold; a value it cannot use is named the same way and only that
   setting's default holds. The side bar reads it at its start and never
   writes it. `mise run herdr-side-bar-test` tests the side bar, its
-  settings, the rings and its comparisons with herdr's mods, checks its
-  figures with `side-bar-figures.py --check` and runs that script's tests
+  settings, the rings, its comparisons with herdr's mods and the scroll
+  height of every side bar it draws ("A scroll area needs a definite
+  height" above), checks its figures with `side-bar-figures.py --check`
+  and runs that script's tests
   (`tests/herdr-app/side-bar-figures-test.py`); it needs node and uv.
 - **The status bar (`mods/status-bar/`) is a copy of herdr's
   workspace-status mod.** The personal layout shows it in the `status`
@@ -612,8 +615,9 @@ by that run. Which files of the package git tracks is set in the root
   --test tests/herdr-app/status-bar.test.mjs
   tests/herdr-app/usage-check.test.mjs` from the repo) tests the status bar,
   its settings, its git, its card, its supply of the usage labels from
-  fixture transcripts and its comparison with herdr's mod, and
-  herdr-usage-check's script. It needs node.
+  fixture transcripts, its comparison with herdr's mod and the scroll
+  height of every bar it draws, and herdr-usage-check's script. It needs
+  node.
 - **Usage labels are the contract between the agents and the bars.** A
   supplier writes them on its agent's terminal (`hc label <terminal>
   k=v`), the side bar and the status bar read them from `terminals()`; no
@@ -753,10 +757,12 @@ by that run. Which files of the package git tracks is set in the root
   `mods/leader/main.js` says how and why. `mise run herdr-leader-test`
   (without mise, `node --test tests/herdr-app/leader.test.mjs` from the
   repo) tests what the leader binds and what Tab, shift-Tab and Esc then
-  do, in the leader and on their way to tmux, and what focus-history
-  records for Tab. It needs node. `mise run herdr-file-popup-test` (without
-  mise, `node --test tests/herdr-app/file-popup.test.mjs` from the repo)
-  tests the git the leader's file popup runs. It needs node.
+  do, in the leader and on their way to tmux, what focus-history
+  records for Tab, and that neither names a scroll area. It needs node.
+  `mise run herdr-file-popup-test` (without mise, `node --test
+  tests/herdr-app/file-popup.test.mjs` from the repo) tests the git the
+  leader's file popup runs and that the popup names no scroll area. It
+  needs node.
 - **The board is the lasso mod, from its own repo.** lasso lives in
   [herdr-lasso](https://github.com/danielcopper/herdr-lasso), whose README
   says what it shows and how it works. It is installed from a checkout by a
@@ -782,8 +788,9 @@ by that run. Which files of the package git tracks is set in the root
   outside the board, a focus elsewhere) is the board's own, in herdr-lasso's
   README, "Showing the board". `mise run herdr-tab-bar-test` (without mise,
   `node --test tests/herdr-app/tab-bar.test.mjs` from the repo) tests the
-  tab bar with its buttons, settings and drags, its place in the personal
-  layout, and that the mods' copies of the layer's blocks and the tab
+  tab bar with its buttons, settings and drags, the scroll height of every
+  tab bar it draws, its place in the personal layout, and that the mods'
+  copies of the layer's blocks and the tab
   bar's, side bar's and status bar's compare blocks match; where a herdr-lasso checkout
   exists (`HERDR_LASSO_DIR`, by default `~/Repos/herdr-lasso`; a set one
   must exist), it compares that checkout's layer block's code too. It

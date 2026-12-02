@@ -78,7 +78,7 @@ test("under mise run herdr-leader-test reads stay in the repo and nothing is wri
   assert.equal(process.permission.has("fs.read", mainPath), true);
 });
 
-test("the leader and focus-history ask for no scroll area: the tests here record calls and draw no tree the scroll height check (side-bar.test.mjs) could read", () => {
+test("the leader and focus-history ask for no scroll area, by scrollCallsIn in herdr-stub.mjs: the tests here record calls and draw no tree the scroll height check could read. It sees only a scroll call or lazy list written out by its name in their source, none reached another way", () => {
   for (const path of [mainPath, historyPath]) assert.deepEqual(scrollCallsIn(readFileSync(path, "utf8")), [], path);
 });
 
