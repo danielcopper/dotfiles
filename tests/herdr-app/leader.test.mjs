@@ -26,6 +26,7 @@ import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { scrollCallsIn } from "./herdr-stub.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const modDir = resolve(here, "../../herdr-app/.config/herdr-app/mods/leader");
@@ -75,6 +76,10 @@ test("under mise run herdr-leader-test reads stay in the repo and nothing is wri
   assert.equal(process.permission.has("fs.write", process.env.HOME), false);
   assert.equal(process.permission.has("fs.write", modDir), false);
   assert.equal(process.permission.has("fs.read", mainPath), true);
+});
+
+test("the leader and focus-history ask for no scroll area: the tests here record calls and draw no tree the scroll height check (side-bar.test.mjs) could read", () => {
+  for (const path of [mainPath, historyPath]) assert.deepEqual(scrollCallsIn(readFileSync(path, "utf8")), [], path);
 });
 
 // An element that records every builder call and returns itself.

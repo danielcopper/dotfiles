@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { setImmediate } from "node:timers";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { element, installHerdr, lineDiff, markedCopy } from "./herdr-stub.mjs";
+import { element, installHerdr, lineDiff, markedCopy, sized } from "./herdr-stub.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = resolve(here, "../../herdr-app/.config/herdr-app");
@@ -251,7 +251,7 @@ async function statusBar({ host = fakeHost(), mod } = {}) {
   // A drawn element answers every property, then() too: it would pass for a promise.
   const render = async () => {
     const { out } = await withClock(NOW, async () => {
-      const drawn = view.render(cx);
+      const drawn = sized(view.render(cx));
       await settle();
       return { out: drawn };
     });

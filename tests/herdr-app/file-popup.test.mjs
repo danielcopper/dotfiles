@@ -3,11 +3,12 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { setImmediate } from "node:timers";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { element, installHerdr } from "./herdr-stub.mjs";
+import { element, installHerdr, scrollCallsIn } from "./herdr-stub.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const popupDir = resolve(here, "../../herdr-app/.config/herdr-app/mods/file-popup");
@@ -22,6 +23,10 @@ test("under mise run herdr-file-popup-test the file popup's reads stay in the re
   assert.equal(process.permission.has("fs.read", join(realHome, ".bashrc")), false);
   assert.equal(process.permission.has("fs.write", realHome), false);
   assert.equal(process.permission.has("fs.read", join(popupDir, "main.js")), true);
+});
+
+test("the file popup asks for no scroll area: the tests here draw no tree the scroll height check (side-bar.test.mjs) could read", () => {
+  assert.deepEqual(scrollCallsIn(readFileSync(join(popupDir, "main.js"), "utf8")), []);
 });
 
 const HARDENED = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];

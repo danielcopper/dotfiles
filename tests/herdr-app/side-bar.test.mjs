@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { setImmediate } from "node:timers";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { element, installHerdr, lineDiff, markedCopy } from "./herdr-stub.mjs";
+import { element, installHerdr, lineDiff, markedCopy, sized, unsizedScrolls } from "./herdr-stub.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = resolve(here, "../../herdr-app/.config/herdr-app");
@@ -195,7 +195,7 @@ async function sideBar({ Side, host = fakeHost(), keep = false } = {}) {
   const cx = fakeCx();
   view.init({}, cx);
   await settle();
-  return { host, view, cx, render: () => view.render(cx) };
+  return { host, view, cx, render: () => sized(view.render(cx)) };
 }
 
 // ---- The copies of herdr's spaces and agents mods ----
@@ -908,6 +908,22 @@ test("UI: the open list is as tall as its rows and the 8 px below them, at most 
   host.tree = { id: "sidebar", size: { px: 44 } };
   list = byId(render(), "ag-list");
   assert.deepEqual([list.kids.map((row) => row.with.h[0]), list.with.h], [[26, 26, 26], [78]]);
+});
+
+test("every tree the side bar, tab bar and status bar tests draw passes the scroll height check: a scroll area has h() or size() of its own, or flex_1(), size_full() or h_full() under a parent with a definite height. It reads drawn trees, so it sees only what the tests draw and no layout: heights alone, flex_1() in a row taken as height too. The agents list as it was, flex_1() in a part with only max_h, fails", async () => {
+  const before = element("v_flex").size_full().child(element("v_flex").flex_none().border_t(1).max_h(240)
+    .child(element("v_flex").id("ag-list").flex_1().min_h(0).px(8).overflow_y_scrollbar().mode("always")));
+  assert.deepEqual(unsizedScrolls(before), ["v_flex > v_flex > ag-list"]);
+  assert.throws(() => sized(before), /ag-list/);
+  const { host, render, cx } = await sideBar({ host: agentsHost() });
+  clickOf(byId(render(), "agents-head"))({}, cx);
+  for (const [name, tree] of [["wide", null], ["the narrow rail", { id: "sidebar", size: { px: 44 } }]]) {
+    host.tree = tree;
+    const unsized = render();
+    delete byId(unsized, "ag-list").with.h;
+    delete unsized.with.size_full;
+    assert.deepEqual(unsizedScrolls(unsized), ["v_flex > v_flex", "v_flex > v_flex > ag-list"], `${name}: the spaces list without the root's height, the agents list without its own`);
+  }
 });
 
 test("UI: every render publishes the list's order with setAgentOrder, folded too: most urgent first, pinned ones before", async () => {

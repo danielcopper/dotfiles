@@ -1,6 +1,6 @@
 // What herdr gives a mod, for the tests of the mods here: its globals, the
 // modules "gpui-kit", "gpui-base" and "herdr", which only herdr provides,
-// and a stand-in for the elements a mod draws.
+// a stand-in for the elements a mod draws and a check of their scroll areas.
 
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -98,6 +98,37 @@ export function element(kind) {
   });
   return proxy;
 }
+
+const SCROLL_CALLS = ["overflow_scroll", "overflow_x_scroll", "overflow_y_scroll", "overflow_scrollbar", "overflow_x_scrollbar", "overflow_y_scrollbar"];
+const LIST_KINDS = new Set(["list", "uniform_list", "v_virtual_list", "h_virtual_list"]);
+
+// herdr's AGENTS.md: a scroll area or lazy list without a definite height lays
+// out at 0 px. The root's parent is its block, which has one.
+export function unsizedScrolls(root) {
+  const found = [];
+  const walk = (el, path, parentHas) => {
+    if (!el || typeof el !== "object") return;
+    const w = el.with;
+    const fixed = (p) => w[p] !== undefined && !String(w[p][0]).endsWith("%");
+    const grows = ["flex_1", "size_full", "h_full"].some((p) => w[p]) || ["h", "size"].some((p) => w[p] && String(w[p][0]).endsWith("%"));
+    const has = fixed("h") || fixed("size") || (grows && parentHas);
+    const here = [...path, w.id?.[0] ?? el.kind];
+    if (!has && (LIST_KINDS.has(el.kind) || SCROLL_CALLS.some((p) => w[p]))) found.push(here.join(" > "));
+    for (const kid of el.kids) walk(kid, here, has);
+  };
+  walk(root, [], true);
+  return found;
+}
+
+// For a render helper: `tree`, failing when a scroll area in it lacks a definite height.
+export function sized(tree) {
+  const unsized = unsizedScrolls(tree);
+  if (unsized.length) throw new Error(`a scroll area without a definite height: ${unsized.join("; ")}`);
+  return tree;
+}
+
+// The scroll areas a mod's source asks for, for mods whose tests draw no tree.
+export const scrollCallsIn = (source) => source.match(new RegExp(`\\.(?:${SCROLL_CALLS.join("|")})\\(|(?<![.\\w])(?:${[...LIST_KINDS].join("|")})\\(`, "g")) ?? [];
 
 // A marked block of `file`: from its "// ---- <block>:" line up to its end line.
 export const markedCopy = (file, block) => {

@@ -11,7 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { setImmediate } from "node:timers";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { element, installHerdr, lineDiff, markedCopy } from "./herdr-stub.mjs";
+import { element, installHerdr, lineDiff, markedCopy, sized, unsizedScrolls } from "./herdr-stub.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const modsDir = resolve(here, "../../herdr-app/.config/herdr-app/mods");
@@ -431,8 +431,14 @@ async function tabBar({ Tabs, tree = () => null, host = tabsHost() } = {}) {
   const cx = fakeCx();
   view.init({}, cx);
   await settle();
-  return { host, view, render: () => view.render(cx) };
+  return { host, view, render: () => sized(view.render(cx)) };
 }
+
+test("UI: every tab bar the tests here draw passes the scroll height check (side-bar.test.mjs says what it reads); the tab strip passes it by its h_full() under the bar's size_full() and fails it without the bar's", async () => {
+  const bar = (await tabBar()).render();
+  delete bar.with.size_full;
+  assert.deepEqual(unsizedScrolls(bar), ["tab-bar > tab-scroll"]);
+});
 
 const drawn = (el) => (typeof el === "string" ? el : {
   kind: el.kind,

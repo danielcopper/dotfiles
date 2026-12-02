@@ -310,6 +310,18 @@ by that run. Which files of the package git tracks is set in the root
   and a copy of the leader's place block (the place the focus is in, for
   `Tab`). An icon is no module: `mods/tab-bar/board.svg` draws through its
   link.
+- **A scroll area needs a definite height.** Without one it lays out at
+  0 px and draws nothing, as the side bar's agents list once did: in a
+  part with only `max_h`, its `flex_1()` got no height. Every tree the
+  side bar, tab bar and status bar tests draw is checked for it
+  (`unsizedScrolls` in `tests/herdr-app/herdr-stub.mjs`): a scroll area
+  or lazy list has `h()` or `size()` of its own, or `flex_1()`,
+  `size_full()` or `h_full()` under a parent that has a definite height.
+  The check reads the drawn tree, not a layout: it sees only what the
+  tests draw, looks at heights alone and takes `flex_1()` in a row for
+  height too, so a live look stays the proof. The leader, focus-history
+  and the file popup ask for no scroll area, and their tests say so, as
+  theirs draw no tree the check could read.
 - **The tab bar (`mods/tab-bar/`) is a copy of herdr's tabs mod.**
   herdr's marks the shown tab as shown also while the board layer shows the
   board in its place, and no setting changes that; its shipped mods are
