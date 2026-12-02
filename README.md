@@ -428,10 +428,10 @@ by that run. Which files of the package git tracks is set in the root
   runs with the status bar's overrides (below). Where git refuses a
   space's folder (a git older than 2.44, a bare repo it was not pointed
   at, a folder of another owner), the space keeps what it showed, is asked
-  again later and is said once on the console. Both mods are herdr's, Apache-2.0; `LICENSE` in the
-  copy's folder is herdr's. The `agents` block holds herdr's agents mod
-  nearly as it is, its class drawn by the side bar. Like the tab bar, the
-  copy compares herdr's
+  again later and is said once on the console. Both mods are herdr's,
+  Apache-2.0; `LICENSE` in the copy's folder is herdr's. The `agents` block
+  holds herdr's agents mod nearly as it is, its class drawn by the side bar.
+  Like the tab bar, the copy compares herdr's
   `~/.config/herdr-app/mods/spaces/main.js` with its `upstream/main.js`,
   and herdr's `mods/agents/main.js` with its `upstream/agents.js`, at
   every start and says in a notice when they differ or one is missing; to
@@ -481,10 +481,9 @@ by that run. Which files of the package git tracks is set in the root
   is `"a"`, `"b"` or `"c"`, `"c"` without it. A file the side bar cannot
   use (no JSON, an unknown key) is named in one notice a start and the
   defaults hold; a value it cannot use is named the same way and only that
-  setting's default holds. The side bar reads it at
-  its start and never writes it. `mise run herdr-side-bar-test` tests the
-  side bar, its settings, the rings and its comparisons with herdr's mods,
-  checks its
+  setting's default holds. The side bar reads it at its start and never
+  writes it. `mise run herdr-side-bar-test` tests the side bar, its
+  settings, the rings and its comparisons with herdr's mods, checks its
   figures with `side-bar-figures.py --check` and runs that script's tests
   (`tests/herdr-app/side-bar-figures-test.py`); it needs node and uv.
 - **The status bar (`mods/status-bar/`) is a copy of herdr's workspace-status
@@ -496,15 +495,14 @@ by that run. Which files of the package git tracks is set in the root
   colour when files are staged, modified or untracked, `↑2` in done's
   colour for two commits ahead of its upstream and `↓3` in working's for
   three behind; no sign is a dot the agents' could be taken for. The
-  pointer over them opens the git card above them, as the usage card
-  opens (a click pins it): the branch (or a detached HEAD), the merge,
-  rebase, cherry-pick, revert or bisect under way, the upstream with the
-  commits ahead and behind (or that there is none), and the staged,
-  modified and untracked files; each but the branch's name has a dim line
-  saying what it means. It asks `git` in the pane's
-  folder, on the pane's machine, when the focus moves to another folder and
-  every 10 s, and nothing while the window is not seen. Outside a repo it
-  shows no git.
+  pointer over them opens the git card above them, as the usage card opens
+  (a click pins it): the branch (or a detached HEAD), the merge, rebase,
+  cherry-pick, revert or bisect under way, the upstream with the commits
+  ahead and behind (or that there is none), and the staged, modified and
+  untracked files; each but the branch's name has a dim line saying what it
+  means. It asks `git` in the pane's folder, on the pane's machine, when the
+  focus moves to another folder and every 10 s, and nothing while the window
+  is not seen. Outside a repo it shows no git.
   Where `rev-parse` refuses the folder (as it does for a config git cannot
   read) or `git status` or `symbolic-ref` fails, it shows none either and
   says so once on the console for that folder; a failed `for-each-ref`
@@ -553,14 +551,14 @@ by that run. Which files of the package git tracks is set in the root
   closes it). Its tabs name every provider with usage labels and its
   highest percent; the focused pane's provider's is open, from `+N` the
   first other one's. Under them the provider's logo, name, account and
-  how long ago its limits were read, then each limit with a 150 px bar
-  and its pace tick, the percent and the time to its reset with the
-  reset's clock time (the card is as wide as these rows, its reset column
-  sized for the longest a week draws, `6d 23h · Wed 23:59`); under the 5-hour window and the week a line with
-  how far into the window it is, how many points under or over the pace
-  the use is, and the percent at the reset at this pace; a dim line says
-  what the tick is (`tick = how much of the window has passed; a bar left
-  of it is under pace`); then extra usage.
+  how long ago its limits were read, then each limit with a 150 px bar and
+  its pace tick, the percent and the time to its reset with the reset's
+  clock time (the card is as wide as these rows, its reset column sized for
+  the longest a week draws, `6d 23h · Wed 23:59`); under the 5-hour window
+  and the week a line with how far into the window it is, how many points
+  under or over the pace the use is, and the percent at the reset at this
+  pace; a dim line says what the tick is (`tick = how much of the window has
+  passed; a bar left of it is under pace`); then extra usage.
   Below, "This session" for the focused pane: model and window, the
   context with its tokens of the window, the compactions (how many, the
   last one's trigger and tokens before and after) and the worktree. No
@@ -587,15 +585,14 @@ by that run. Which files of the package git tracks is set in the root
   `~/.config/herdr-app/status-bar/settings.json`, outside the dotfiles, and
   are edited by hand: `{ "limits_every": 300 }` asks for Claude's limits
   every 300 s, 60 or more; 180 without it. A missing file means 180 s; a
-  file the bar cannot use (no JSON, an unknown key, another value) is
-  named in one notice a start and 180 s holds. The bar reads it at its start and
-  never writes it. `mise run
-  herdr-status-bar-test` (without mise, `node --test
-  tests/herdr-app/status-bar.test.mjs tests/herdr-app/usage-check.test.mjs`
-  from the repo) tests the status bar, its settings, its git, its card,
-  its supply of the usage labels from fixture transcripts and its
-  comparison with herdr's mod, and herdr-usage-check's script. It needs
-  node.
+  file the bar cannot use (no JSON, an unknown key, another value) is named
+  in one notice a start and 180 s holds. The bar reads it at its start and
+  never writes it. `mise run herdr-status-bar-test` (without mise, `node
+  --test tests/herdr-app/status-bar.test.mjs
+  tests/herdr-app/usage-check.test.mjs` from the repo) tests the status bar,
+  its settings, its git, its card, its supply of the usage labels from
+  fixture transcripts and its comparison with herdr's mod, and
+  herdr-usage-check's script. It needs node.
 - **Usage labels are the contract between the agents and the bars.** A
   supplier writes them on its agent's terminal (`hc label <terminal>
   k=v`), the side bar and the status bar read them from `terminals()`; no
@@ -666,14 +663,13 @@ by that run. Which files of the package git tracks is set in the root
   a session id and folder) gets the provider alone. That, a failed `hc
   label` and a git that cannot tell whether the folder is a linked
   worktree (the worktree is then left out and asked again) are each said
-  once on the console, and again when they fail after a time that
-  worked. It writes only the labels whose
-  value changed, with `usage.at`, and reads nothing else: no credential
-  file, no `~/.claude.json`; nothing of a transcript leaves the bar but
-  numbers, the model and the branch. The transcript's format is Claude
-  Code's own and may change with any release: `mise run
-  herdr-usage-check` (below) says whether the fields still are where the
-  bar looks.
+  once on the console, and again when they fail after a time that worked. It
+  writes only the labels whose value changed, with `usage.at`, and reads
+  nothing else: no credential file, no `~/.claude.json`; nothing of a
+  transcript leaves the bar but numbers, the model and the branch. The
+  transcript's format is Claude Code's own and may change with any release:
+  `mise run herdr-usage-check` (below) says whether the fields still are
+  where the bar looks.
 - **`mise run herdr-usage-check` is for your machine, after a Claude Code
   update.** With a Claude Code session open it takes the newest session
   whose process still runs, its transcript and a run of `claude -p
@@ -686,9 +682,8 @@ by that run. Which files of the package git tracks is set in the root
   compaction the bar's `grep` would miss. A `claude` that cannot start,
   times out (`--timeout`, 60 s) or exits other than 0 without a report is
   one `FAIL` line that says which: `could not start`, `timed out` or its
-  exit code. It exits 1 when a field fails, 2
-  without a live session; `--no-usage` leaves the `claude` run out. It
-  needs node.
+  exit code. It exits 1 when a field fails, 2 without a live session;
+  `--no-usage` leaves the `claude` run out. It needs node.
 - **herdr's `run` answers ok for a command it does not know,** so a mod
   that runs a misspelt one fails without a word. `mise run herdr-app-check`
   checks the commands this package's mods and `keys.json` use against the
