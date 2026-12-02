@@ -770,7 +770,6 @@ function limitParts(view, t, use) {
 }
 
 // A card is a window, not a popup: it leaves the keyboard where it is.
-// `spec` gives the card's props and size when it opens.
 function cardZone(view, el, spec, side) {
   return el
     .on_mouse_move((e) => {
