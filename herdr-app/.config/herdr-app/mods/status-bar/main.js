@@ -383,8 +383,9 @@ export const transcriptPath = (projects, session) => `${projects}/${session.cwd.
 
 export const transcriptSearch = (projects, session) => [projects, "-mindepth", "2", "-maxdepth", "2", "-type", "f", "-name", `${session.sessionId}.jsonl`];
 
-export function transcriptFound(code, stdout) {
-  const found = code === 0 ? stdout.split("\n").filter(Boolean) : [];
+export function transcriptFound(code, stdout, stderr) {
+  if (code !== 0) throw new Error(`find failed with ${code}${stderr.trim() ? `: ${firstLine(stderr.trim())}` : ""}`);
+  const found = stdout.split("\n").filter(Boolean);
   return found.length === 1 ? found[0] : null;
 }
 
@@ -393,7 +394,7 @@ async function transcriptOf(session) {
   const file = transcriptPath(projects, session);
   if ((await exec("test", ["-f", file])).code === 0) return file;
   const r = await exec("find", transcriptSearch(projects, session));
-  return transcriptFound(r.code, r.stdout);
+  return transcriptFound(r.code, r.stdout, r.stderr);
 }
 
 async function linkedWorktree(view, cwd) {

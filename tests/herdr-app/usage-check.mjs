@@ -51,7 +51,8 @@ function transcriptOf(home, session) {
   const named = bar.transcriptPath(projects, session);
   if (existsSync(named)) return named;
   const r = spawnSync("find", bar.transcriptSearch(projects, session), { encoding: "utf8" });
-  return bar.transcriptFound(r.status, r.stdout ?? "");
+  if (r.error) throw new Error(`find could not start (${r.error.code})`);
+  return bar.transcriptFound(r.status, r.stdout, r.stderr);
 }
 
 function tail(path, bytes) {
@@ -144,8 +145,13 @@ function main() {
   }
   say("sessions/<pid>.json: sessionId", bar.SESSION_ID.test(session.sessionId ?? ""));
   say("sessions/<pid>.json: cwd", typeof session.cwd === "string");
-  const path = failed.length ? null : transcriptOf(home, session);
-  say("transcript: under projects/", path !== null);
+  let path = null, why = "";
+  try {
+    if (!failed.length) path = transcriptOf(home, session);
+  } catch (e) {
+    why = ` (${e.message})`;
+  }
+  say(`transcript: under projects/${why}`, path !== null);
   if (path) checkTranscript(path, say);
   if (!values["no-usage"]) checkUsage(home, timeout, say);
   return failed.length ? 1 : 0;

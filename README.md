@@ -657,16 +657,17 @@ by that run. Which files of the package git tracks is set in the root
   (`wk`) and a model's week (`wk Fable`). A run that fails keeps the limits
   the terminals have, with the time they were read, and is said once on the
   console. A Claude terminal whose session cannot be read (`hc get` fails,
-  no `sessions/<pid>.json` or one without a session id and folder) gets the
-  provider alone. That, a failed `hc label` and a git that cannot tell
-  whether the folder is a linked worktree (the worktree is then left out and
-  asked again) are each said once on the console, and again when they fail
-  after a time that worked. It writes only the labels whose value changed,
-  with `usage.at`, and reads nothing else: no credential file, no
-  `~/.claude.json`; nothing of a transcript leaves the bar but numbers, the
-  model and the branch. The transcript's format is Claude Code's own and may
-  change with any release: `mise run herdr-usage-check` (below) says whether
-  the fields still are where the bar looks.
+  no `sessions/<pid>.json` or one without a session id and folder, a `find`
+  for a moved transcript that exits other than 0) gets the provider alone.
+  That, a failed `hc label` and a git that cannot tell whether the folder is
+  a linked worktree (the worktree is then left out and asked again) are each
+  said once on the console, and again when they fail after a time that
+  worked. It writes only the labels whose value changed, with `usage.at`,
+  and reads nothing else: no credential file, no `~/.claude.json`; nothing
+  of a transcript leaves the bar but numbers, the model and the branch. The
+  transcript's format is Claude Code's own and may change with any release:
+  `mise run herdr-usage-check` (below) says whether the fields still are
+  where the bar looks.
 - **`mise run herdr-usage-check` is for your machine, after a Claude Code
   update.** With a Claude Code session open it takes the newest session
   whose process still runs, its transcript and a run of `claude -p
@@ -679,8 +680,10 @@ by that run. Which files of the package git tracks is set in the root
   compaction the bar's `grep` would miss. A `claude` that cannot start,
   times out (`--timeout`, 60 s) or exits other than 0 without a report is
   one `FAIL` line that says which: `could not start`, `timed out` or its
-  exit code. It exits 1 when a field fails, 2 without a live session;
-  `--no-usage` leaves the `claude` run out. It needs node.
+  exit code. A `find` for a moved transcript that exits other than 0 fails
+  the transcript, with its exit code and the first line it wrote. It exits 1
+  when a field fails, 2 without a live session; `--no-usage` leaves the
+  `claude` run out. It needs node.
 - **herdr's `run` answers ok for a command it does not know,** so a mod
   that runs a misspelt one fails without a word. `mise run herdr-app-check`
   checks the commands this package's mods and `keys.json` use against the

@@ -95,6 +95,7 @@ function onDisk(host, cmd, args) {
   if (cmd === "stat") return text === undefined ? { code: 1, stdout: "", stderr: "stat: cannot stat" } : { code: 0, stdout: `${Buffer.byteLength(text)}\n`, stderr: "" };
   if (cmd === "tail") return { code: 0, stdout: Buffer.from(text).subarray(-Number(args[1])).toString(), stderr: "" };
   if (cmd === "find") {
+    if (host.findRun) return host.findRun;
     const found = Object.keys(host.disk).filter((f) => f.startsWith(`${args[0]}/`) && f.split("/").at(-1) === args.at(-1));
     return { code: 0, stdout: found.map((f) => `${f}\n`).join(""), stderr: "" };
   }
@@ -1395,6 +1396,20 @@ test("supplier: a transcript not under the folder's name is the one file of that
   const second = await statusBar({ host: twice });
   await supplyTick(second.cx);
   assert.deepEqual(contextOf(twice, "t1"), { "usage.provider": "claude", "usage.at": String(NOW) }, "two files of that session: neither");
+});
+
+test("supplier: a find that fails while it looks for a moved transcript, though it printed one, gives the provider alone, said once on the console with its exit code and first line", async () => {
+  const host = supplyHost();
+  const moved = `/home/u/.claude/projects/-home-u-long-name-cut/${SID}.jsonl`;
+  host.disk = { [moved]: host.disk[TRANSCRIPT] };
+  host.findRun = { code: 1, stdout: `${moved}\n`, stderr: "find: '/home/u/.claude/projects/-x': Permission denied\nmore" };
+  const { cx } = await statusBar({ host });
+  const warned = await consoleWarnings(async () => {
+    await supplyTick(cx);
+    await supplyTick(cx, NOW + 5);
+  });
+  assert.deepEqual(warned, ["status-bar: cannot read Claude Code's session in t1: find failed with 1: find: '/home/u/.claude/projects/-x': Permission denied"]);
+  assert.deepEqual(contextOf(host, "t1"), { "usage.provider": "claude", "usage.at": String(NOW) });
 });
 
 test("supplier: no worktree label outside a linked worktree; a Claude Code told to keep to 200k gets that window, unless its context is past it: then a guessed 1M", async () => {

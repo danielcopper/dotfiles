@@ -153,6 +153,17 @@ test("the transcript is found by its session alone where it is not under the fol
   assert.ok(lines.includes("pass  transcript: under projects/"));
 });
 
+test("a find that fails while it looks for a moved transcript fails the transcript, naming its exit code and first line", (t) => {
+  const at = place(t);
+  unlinkSync(join(at.project, `${SID}.jsonl`));
+  at.transcript([reply()], join(at.home, ".claude", "projects", "-w-cut"));
+  writeFileSync(join(at.bin, "find"), "#!/bin/sh\necho \"find: '-x': Permission denied\" >&2\necho more >&2\nexit 1\n");
+  chmodSync(join(at.bin, "find"), 0o755);
+  const { code, lines } = at.run("--no-usage");
+  assert.equal(code, 1);
+  assert.deepEqual(lines.filter((l) => !l.startsWith("pass  ") && !l.startsWith("not seen  ")), ["FAIL  transcript: under projects/ (find failed with 1: find: '-x': Permission denied)"]);
+});
+
 test("no live session: exit 2", (t) => {
   const at = place(t);
   unlinkSync(join(at.home, ".claude", "sessions", `${process.pid}.json`));
