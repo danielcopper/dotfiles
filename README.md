@@ -497,10 +497,11 @@ by that run. Which files of the package git tracks is set in the root
   colour for two commits ahead of its upstream and `↓3` in working's for
   three behind; no sign is a dot the agents' could be taken for. The
   pointer over them opens the git card above them, as the usage card
-  opens (a click pins it): the branch (or a detached HEAD), the upstream
-  with the commits ahead and behind (or that there is none), the merge
-  or rebase under way, and the staged, modified and untracked files, each
-  with a dim line saying what it means. It asks `git` in the pane's
+  opens (a click pins it): the branch (or a detached HEAD), the merge,
+  rebase, cherry-pick, revert or bisect under way, the upstream with the
+  commits ahead and behind (or that there is none), and the staged,
+  modified and untracked files; each but the branch's name has a dim line
+  saying what it means. It asks `git` in the pane's
   folder, on the pane's machine, when the focus moves to another folder and
   every 10 s, and nothing while the window is not seen. Outside a repo it
   shows no git.
@@ -684,7 +685,8 @@ by that run. Which files of the package git tracks is set in the root
   model the bar's window table does not know fails, and so does a
   compaction the bar's `grep` would miss. A `claude` that cannot start,
   times out (`--timeout`, 60 s) or exits other than 0 without a report is
-  one `FAIL` line with its exit code. It exits 1 when a field fails, 2
+  one `FAIL` line that says which: `could not start`, `timed out` or its
+  exit code. It exits 1 when a field fails, 2
   without a live session; `--no-usage` leaves the `claude` run out. It
   needs node.
 - **herdr's `run` answers ok for a command it does not know,** so a mod

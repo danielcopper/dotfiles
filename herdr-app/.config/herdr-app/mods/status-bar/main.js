@@ -406,8 +406,7 @@ async function linkedWorktree(view, cwd) {
   return view.trees.get(cwd);
 }
 
-// One run of `claude -p /usage` at a time for every copy of the bar; one
-// still out after its timeout counts as gone.
+// One run of `claude -p /usage` at a time for every copy of the bar.
 let limitsStarted = null, limitsTried = 0;
 
 function askLimits(view, cx) {
@@ -445,8 +444,7 @@ const LOGO = 13;
 const MINI = 36;
 // GeistMono's glyphs are 0.6 em wide; 0.65 leaves room where the text falls back to the UI font.
 const GLYPH = 0.65 * 11;
-// The card's parts at a fixed height each, so the bar knows how high it is before it opens; as
-// wide as its limit rows, whose reset column holds the longest a week draws.
+// The card's parts at a fixed height each, so the bar knows how high it is before it opens.
 const CARD = { padX: 14, padY: 12, gap: 8, tabs: 22, head: 18, row: 16, note: 14, rule: 1, label: 78, kv: 110, bar: 150, percent: 34, reset: Math.ceil("6d 23h · Wed 23:59".length * GLYPH), above: 6 };
 CARD.w = 2 * CARD.padX + CARD.label + CARD.bar + CARD.percent + CARD.reset + 3 * CARD.gap;
 const CARD_KEY = "status-bar.card";

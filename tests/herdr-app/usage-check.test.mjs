@@ -120,7 +120,7 @@ test("a new limit kind, a model's week without its name, no report fail; extra u
   assert.ok(none.lines.includes("FAIL  /usage: usage_report.rate_limits.limits"));
 });
 
-test("a claude that fails without a report, or cannot start, is one line with its exit code and nothing else", (t) => {
+test("a claude that fails without a report, cannot start or times out is one line saying which, the first with its exit code, and nothing else", (t) => {
   const at = place(t);
   at.claude("API Error: 529 overloaded\n", 3);
   let r = at.run();

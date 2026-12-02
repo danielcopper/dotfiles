@@ -594,7 +594,7 @@ async function gitCardFrom(host, git, mod) {
   return card;
 }
 
-test("UI: the pointer over the git part opens the git card above it, left-aligned, as high as its rows draw: the branch, the upstream with commits ahead and behind, the file counts, each with a line saying what it means; leaving closes it", async () => {
+test("UI: the pointer over the git part opens the git card above it, left-aligned, as high as its rows draw: the branch, then the upstream with commits ahead and behind and the file counts, each of these two with a line saying what it means; leaving closes it", async () => {
   const { host, render, mod } = await statusBar();
   host.closed = [];
   host.closeOverlay = (id) => (host.closed.push(id), null);
