@@ -311,9 +311,9 @@ by that run. Which files of the package git tracks is set in the root
   `Tab`). An icon is no module: `mods/tab-bar/board.svg` draws through its
   link.
 - **A scroll area needs a definite height.** Without one it lays out at
-  0 px and draws nothing, as the side bar's agents list once did: in a
-  part with only `max_h`, its `flex_1()` got no height. Every tree the
-  side bar, tab bar and status bar tests draw is checked for it
+  0 px and draws nothing, as the side bar's agents list once did:
+  `flex_none()` with only `max_h()`, in a part without a height. Every
+  tree the side bar, tab bar and status bar tests draw is checked for it
   (`unsizedScrolls` in `tests/herdr-app/herdr-stub.mjs`): a scroll area
   or lazy list has `h()` or `size()` of its own, or `flex_1()`,
   `size_full()` or `h_full()` under a parent that has a definite height.

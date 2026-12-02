@@ -910,11 +910,14 @@ test("UI: the open list is as tall as its rows and the 8 px below them, at most 
   assert.deepEqual([list.kids.map((row) => row.with.h[0]), list.with.h], [[26, 26, 26], [78]]);
 });
 
-test("every tree the side bar, tab bar and status bar tests draw passes the scroll height check: a scroll area has h() or size() of its own, or flex_1(), size_full() or h_full() under a parent with a definite height. It reads drawn trees, so it sees only what the tests draw and no layout: heights alone, flex_1() in a row taken as height too. The agents list as it was, flex_1() in a part with only max_h, fails", async () => {
-  const before = element("v_flex").size_full().child(element("v_flex").flex_none().border_t(1).max_h(240)
+test("every tree the side bar, tab bar and status bar tests draw passes the scroll height check: a scroll area has h() or size() of its own, or flex_1(), size_full() or h_full() under a parent with a definite height. It reads drawn trees, so it sees only what the tests draw and no layout: heights alone, flex_1() in a row taken as height too. The agents list as it was, flex_none() with only max_h() in a part without a height, fails, and so does flex_1() in a part with only max_h()", async () => {
+  const was = element("v_flex").size_full().child(element("v_flex").flex_none().border_t(1)
+    .child(element("v_flex").id("ag-list").flex_none().max_h(240).min_h(0).px(8).pb(8).overflow_y_scrollbar().mode("always")));
+  assert.deepEqual(unsizedScrolls(was), ["v_flex > v_flex > ag-list"]);
+  assert.throws(() => sized(was), /ag-list/);
+  const grown = element("v_flex").size_full().child(element("v_flex").flex_none().border_t(1).max_h(240)
     .child(element("v_flex").id("ag-list").flex_1().min_h(0).px(8).overflow_y_scrollbar().mode("always")));
-  assert.deepEqual(unsizedScrolls(before), ["v_flex > v_flex > ag-list"]);
-  assert.throws(() => sized(before), /ag-list/);
+  assert.deepEqual(unsizedScrolls(grown), ["v_flex > v_flex > ag-list"]);
   const { host, render, cx } = await sideBar({ host: agentsHost() });
   clickOf(byId(render(), "agents-head"))({}, cx);
   for (const [name, tree] of [["wide", null], ["the narrow rail", { id: "sidebar", size: { px: 44 } }]]) {
