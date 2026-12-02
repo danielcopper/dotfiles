@@ -553,29 +553,32 @@ by that run. Which files of the package git tracks is set in the root
   stays open while the pointer is over its zone or over the card, so its
   tabs can be clicked, and closes 300 ms after the pointer left both, at
   once when the bar no longer draws its zone (the focus moved to a pane
-  without it); it has no `×`, and a click on the zone does nothing. Its tabs
-  name every provider with usage labels and its highest percent; the focused
-  pane's provider's is open, from `+N` the first other one's. Under them the
-  provider's logo, name, account and how long ago its limits were read, then
-  each limit with a 150 px bar and its pace tick, the percent and the time
-  to its reset with the reset's clock time (the card is as wide as these
-  rows, its reset column sized for the longest a week draws, `6d 23h · Wed
-  23:59`); under the 5-hour window and the week a line with how far into the
-  window it is, how many points under or over the pace the use is, and the
-  percent at the reset at this pace; a dim line says what the tick is (`tick
-  = how much of the window has passed; a bar left of it is under pace`);
-  then extra usage. Below, "This session" for the focused pane: model and
-  window, the context with its tokens of the window and the compactions (how
-  many, the last one's trigger and tokens before and after); the git card
-  names the worktree. No plan and no cost: no source the bar reads gives
-  them reliably. Claude's account is the `email` of `claude auth status`,
-  else its `authMethod`; the card asks once when it opens, the bar never,
-  and neither reads a credential file. The card keeps the answer in its own
-  memory and saves it nowhere; where the ask fails it shows no account and
-  says why once on the console: for an exit other than 0 without output its
-  exit code and the first line claude wrote to stderr, for output that is no
-  JSON the JSON parser's message. Like the side bar, the copy compares
-  herdr's `~/.config/herdr-app/mods/workspace-status/main.js` with its
+  without it); it has no `×`, and a click on the zone does nothing.
+  herdr-app starts its overlay ids again with each run and keeps shared
+  values across runs, so the bar clears its card's shared values at its
+  start. Its tabs name every provider with usage labels and its highest
+  percent; the focused pane's provider's is open, from `+N` the first other
+  one's. Under them the provider's logo, name, account and how long ago its
+  limits were read, then each limit with a 150 px bar and its pace tick, the
+  percent and the time to its reset with the reset's clock time (the card is
+  as wide as these rows, its reset column sized for the longest a week
+  draws, `6d 23h · Wed 23:59`); under the 5-hour window and the week a line
+  with how far into the window it is, how many points under or over the pace
+  the use is, and the percent at the reset at this pace; a dim line says
+  what the tick is (`tick = how much of the window has passed; a bar left of
+  it is under pace`); then extra usage. Below, "This session" for the
+  focused pane: model and window, the context with its tokens of the window
+  and the compactions (how many, the last one's trigger and tokens before
+  and after); the git card names the worktree. No plan and no cost: no
+  source the bar reads gives them reliably. Claude's account is the `email`
+  of `claude auth status`, else its `authMethod`; the card asks once when it
+  opens, the bar never, and neither reads a credential file. The card keeps
+  the answer in its own memory and saves it nowhere; where the ask fails it
+  shows no account and says why once on the console: for an exit other than
+  0 without output its exit code and the first line claude wrote to stderr,
+  for output that is no JSON the JSON parser's message. Like the side bar,
+  the copy compares herdr's
+  `~/.config/herdr-app/mods/workspace-status/main.js` with its
   `upstream/main.js` at every start; to port, do as for the tab bar, with
   `mise run herdr-status-bar-test`, whose test lists the lines in which
   `main.js` differs from `upstream/main.js` beside its marked blocks

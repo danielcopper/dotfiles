@@ -506,6 +506,9 @@ function startBar(view, cx) {
     });
     return;
   }
+  // Overlay ids start again with each herdr-app run; shared values outlive it.
+  setShared(CARD_KEY, null);
+  setShared(CARD_OVER, null);
   compareWithHerdr(cx, "workspace-status/main.js", "status-bar/upstream/main.js");
   cx.spawn(async (cx) => {
     view.limitsEvery = await readBarSettings();
@@ -859,6 +862,11 @@ function closeCard(view) {
   view.card = null;
 }
 
+function cardClosed() {
+  setShared(CARD_KEY, props().overlay);
+  if (shared(CARD_OVER) === props().overlay) setShared(CARD_OVER, null);
+}
+
 // A zone no longer drawn reports no hover end.
 function closeCardOfGoneZone(view) {
   if (view.card && !view.zones.has(view.card.zone)) closeCard(view);
@@ -994,7 +1002,7 @@ export default class WorkspaceStatus extends View {
   }
 
   async close() {
-    if (props()?.card) setShared(CARD_KEY, props().overlay);
+    if (props()?.card) cardClosed();
   }
 
   // The palette key as actually bound, not a hardcoded one; without a

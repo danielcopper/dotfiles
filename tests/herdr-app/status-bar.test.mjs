@@ -307,7 +307,7 @@ const STATUS_LINES = [
   ["+", "  }"],
   ["+", ""],
   ["+", "  async close() {"],
-  ["+", "    if (props()?.card) setShared(CARD_KEY, props().overlay);"],
+  ["+", "    if (props()?.card) cardClosed();"],
   ["+", "  }"],
   ["+", ""],
   ["-", "  render() {"],
@@ -1127,6 +1127,27 @@ test("UI: a card whose zone a render no longer draws closes with that render, on
   assert.deepEqual([host.overlays.length, host.closed], [2, ["overlay-1"]], "the limits' card opens and stays");
 });
 
+test("UI: the bar starts without the card and the pointer mark shared values kept from herdr-app's last run, whose overlay ids come again; a card that closes clears its own pointer mark, not another's", async () => {
+  const host = cardHost();
+  host.closed = [];
+  host.sharedValues = { "status-bar.card": "overlay-1", "status-bar.card-over": "overlay-1" };
+  const { render } = await statusBar({ host });
+  assert.deepEqual(host.sharedValues, { "status-bar.card": null, "status-bar.card-over": null });
+  let bar = await render();
+  hoverOver(byId(bar, "limits"));
+  bar = await render();
+  hoverOver(byId(bar, "limits"));
+  assert.equal(host.overlays.length, 1, "the new overlay-1 is not taken for the old one");
+  leave(byId(bar, "limits"));
+  assert.deepEqual(host.closed, ["overlay-1"], "no old pointer mark keeps it open");
+  for (const [over, left] of [["overlay-7", null], ["overlay-8", "overlay-8"]]) {
+    const cardSide = Object.assign(cardHost(), { sharedValues: { "status-bar.card-over": over } });
+    const { view } = await openedCard({ card: true, provider: "claude", overlay: "overlay-7" }, cardSide);
+    await view.close();
+    assert.deepEqual(cardSide.sharedValues, { "status-bar.card": "overlay-7", "status-bar.card-over": left }, over);
+  }
+});
+
 test("UI: +N after the limits counts the other providers with usage labels and opens the card on the first one's tab; it turns blocked, text and border, when one of them is at 80 % or more, not for the shown provider's own; with no other provider there is none", async () => {
   const { host, render } = await statusBar({ host: cardHost() });
   let more = byId(await render(), "providers-more");
@@ -1214,7 +1235,7 @@ test("UI: the account: claude auth status once when the card opens, never from t
   });
   await render();
   assert.equal(host.execs.filter(([cmd]) => cmd === "claude").length, 0, "the bar never asks");
-  assert.deepEqual(host.sharedValues, {}, "the bar shares nothing");
+  assert.deepEqual(host.sharedValues, { "status-bar.card": null, "status-bar.card-over": null }, "the bar shares no account, only its card's keys, cleared at its start");
   const opened = await statusBar({ host: Object.assign(fakeHost(), { propsValue: { card: true, provider: "claude", overlay: "o1" } }), mod });
   assert.equal(texts(byId(await opened.render(), "card-head"))[1], "someone@example.com · 1 min ago");
   await opened.render();
