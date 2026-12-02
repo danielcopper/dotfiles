@@ -107,13 +107,19 @@ async function repoFilter(cwd, on) {
 
 // ---- supply: status-bar/main.js alone ----
 // The bar writes the usage labels of Claude Code's terminals on this
-// computer; README, "herdr app", says what it reads for them.
+// computer; README, "herdr app", says what it reads for them. Where
+// mods/claude-resume has labelled a terminal with its session, that label
+// names the session.
 
 const SUPPLY_EVERY = 5000;
 const LIMITS_EVERY = 180, LIMITS_LEAST = 60;
 // readTextFile stops at 1 MiB; tail reads the end of a longer transcript.
-const TAILS = [256 * 1024, 512 * 1024, 1024 * 1024, 2 * 1024 * 1024];
-const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const TAILS = [256 * 1024, 512 * 1024, 1024 * 1024, 2 * 1024 * 1024];
+export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const COMPACTION = '"subtype":"compact_boundary"';
+export const TOKENS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"];
+export const USAGE_ARGS = ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--setting-sources", "user", "--strict-mcp-config", "--settings", '{"disableAllHooks":true}'];
+export const USAGE_TIMEOUT = 60000;
 const MILLION = 1000000, WINDOW = 200000;
 const CONTEXT_KEYS = ["usage.model", "usage.context.percent", "usage.context.tokens", "usage.context.size", "usage.context.guessed", "usage.worktree", "usage.compactions", "usage.compaction.trigger", "usage.compaction.pre", "usage.compaction.post"];
 const isLimitKey = (key) => ["usage.limits", "usage.limits.at", "usage.extra"].includes(key) || key.startsWith("usage.limit.");
@@ -127,6 +133,8 @@ const parsed = (text) => {
     return null;
   }
 };
+
+const firstLine = (e) => String(e?.message ?? e).split("\n")[0];
 
 function modelParts(id) {
   const bare = String(id ?? "").replace(/\[1m\]$/, "").replace(/-\d{8}$/, "");
@@ -142,28 +150,41 @@ export function modelName(id) {
   return m ? [m.family[0].toUpperCase() + m.family.slice(1), m.version.join(".")].filter(Boolean).join(" ") : String(id ?? "");
 }
 
-// Claude Code's windows as model-config.md lists them.
-export function contextWindow(id, noMillion) {
+// Claude Code's windows as model-config.md lists them. The transcript names
+// no window: a context past 200k shows the window is the larger one.
+export function contextWindow(id, noMillion, tokens = 0) {
   const m = modelParts(id);
   const known = Boolean(m) && ["fable", "opus", "sonnet", "haiku"].includes(m.family);
   const v = known ? Number(m.version[0] ?? 0) + Number(m.version[1] ?? 0) / 10 : 0;
   const million = /\[1m\]$/.test(String(id)) || (known && (m.family === "fable" || (m.family === "sonnet" && v >= 5) || (m.family === "haiku" && v >= 5.5) || (m.family === "opus" && v >= 4.7)));
-  return { size: million && !noMillion ? MILLION : WINDOW, guessed: !known && !/\[1m\]$/.test(String(id)) };
+  const size = million && !noMillion ? MILLION : WINDOW;
+  if (size === WINDOW && tokens > WINDOW) return { size: MILLION, guessed: true };
+  return { size, guessed: !known && !/\[1m\]$/.test(String(id)) };
+}
+
+export function lastRecords(text) {
+  const lines = text.split("\n");
+  let reply = null, place = null;
+  for (let i = lines.length - 1; i >= 0 && !(reply && place); i--) {
+    const r = lines[i] ? parsed(lines[i]) : null;
+    if (!r || typeof r !== "object" || r.isSidechain) continue;
+    if (!place && typeof r.cwd === "string") place = r;
+    const m = r.message;
+    if (!reply && r.type === "assistant" && !r.isApiErrorMessage && m?.usage && typeof m.model === "string" && m.model !== "<synthetic>") reply = r;
+  }
+  return { reply, place };
 }
 
 export function lastTurn(text) {
-  const lines = text.split("\n");
-  let turn = null, place = null;
-  for (let i = lines.length - 1; i >= 0 && !(turn && place); i--) {
-    const r = lines[i] ? parsed(lines[i]) : null;
-    if (!r || typeof r !== "object" || r.isSidechain) continue;
-    if (!place && typeof r.cwd === "string") place = { cwd: r.cwd, branch: typeof r.gitBranch === "string" && r.gitBranch ? r.gitBranch : null };
-    const m = r.message;
-    if (turn || r.type !== "assistant" || r.isApiErrorMessage || !m?.usage || typeof m.model !== "string" || m.model === "<synthetic>") continue;
-    const n = (key) => (Number.isFinite(m.usage[key]) ? m.usage[key] : 0);
-    turn = { model: m.model, tokens: n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens") };
-  }
-  return turn && { ...turn, cwd: place?.cwd ?? null, branch: place?.branch ?? null };
+  const { reply, place } = lastRecords(text);
+  if (!reply) return null;
+  const u = reply.message.usage;
+  return {
+    model: reply.message.model,
+    tokens: TOKENS.reduce((sum, key) => sum + (Number.isFinite(u[key]) ? u[key] : 0), 0),
+    cwd: place?.cwd ?? null,
+    branch: typeof place?.gitBranch === "string" && place.gitBranch ? place.gitBranch : null,
+  };
 }
 
 export function compactionsIn(text) {
@@ -174,36 +195,46 @@ export function compactionsIn(text) {
   return { count: found.length, trigger: typeof m.trigger === "string" ? m.trigger : null, pre: n(m.preTokens), post: n(m.postTokens) };
 }
 
-const KINDS = { session: ["5h", 5 * 3600], weekly_all: ["wk", 7 * 86400], weekly_scoped: ["wk", 7 * 86400] };
+export const KINDS = { session: ["5h", 5 * 3600], weekly_all: ["wk", 7 * 86400], weekly_scoped: ["wk", 7 * 86400] };
+
+export function usageReport(stdout) {
+  return stdout.split("\n").map(parsed).find((r) => r?.type === "assistant" && r.usage_report)?.usage_report ?? null;
+}
+
+export function limitOf(l) {
+  if (!KINDS[l?.kind]) return null;
+  const [name, window] = KINDS[l.kind];
+  const model = l.scope?.model?.display_name;
+  const scope = l.kind === "weekly_scoped" && typeof model === "string" && model ? model : null;
+  if (l.kind === "weekly_scoped" && !scope) return null;
+  const resets = Date.parse(l.resets_at ?? "");
+  return {
+    id: scope ? `weekly_${scope.toLowerCase().replace(/[^a-z0-9]+/g, "_")}` : l.kind,
+    name: scope ? `${name} ${scope}` : name, window, scope,
+    percent: Number.isFinite(l.percent) ? Math.round(l.percent) : null,
+    resetsAt: Number.isFinite(resets) ? Math.floor(resets / 1000) : null,
+    severity: typeof l.severity === "string" ? l.severity : null,
+  };
+}
+
+export function extraOf(extra) {
+  if (!extra) return null;
+  if (!extra.is_enabled) return "off";
+  return extra.monthly_limit != null ? `${extra.used_credits ?? 0} of ${extra.monthly_limit}${extra.currency ? ` ${extra.currency}` : ""}` : "on";
+}
 
 export function limitsIn(stdout) {
-  const report = stdout.split("\n").map(parsed).find((r) => r?.type === "assistant" && r.usage_report)?.usage_report;
+  const report = usageReport(stdout);
   const list = report?.rate_limits?.limits;
   if (!Array.isArray(list)) return null;
-  const limits = [];
-  for (const l of list) {
-    if (!KINDS[l?.kind]) continue;
-    const [name, window] = KINDS[l.kind];
-    const scope = l.kind === "weekly_scoped" ? l.scope?.model?.display_name ?? null : null;
-    if (l.kind === "weekly_scoped" && !scope) continue;
-    const resets = Date.parse(l.resets_at ?? "");
-    limits.push({
-      id: scope ? `weekly_${scope.toLowerCase().replace(/[^a-z0-9]+/g, "_")}` : l.kind,
-      name: scope ? `${name} ${scope}` : name, window, scope,
-      percent: Number.isFinite(l.percent) ? Math.round(l.percent) : null,
-      resetsAt: Number.isFinite(resets) ? Math.floor(resets / 1000) : null,
-      severity: typeof l.severity === "string" ? l.severity : null,
-    });
-  }
+  const limits = list.map(limitOf).filter(Boolean);
   if (!limits.some((l) => l.id === "session")) limits.unshift({ id: "session", name: "5h", window: 5 * 3600, scope: null, percent: 0, resetsAt: null, severity: null });
   const order = (l) => (l.id === "session" ? 0 : l.id === "weekly_all" ? 1 : 2);
   limits.sort((a, b) => order(a) - order(b));
-  const extra = report.rate_limits.extra_usage;
-  const amount = extra?.monthly_limit != null ? `${extra.used_credits ?? 0} of ${extra.monthly_limit}${extra.currency ? ` ${extra.currency}` : ""}` : "on";
-  return { limits, extra: extra ? (extra.is_enabled ? amount : "off") : null };
+  return { limits, extra: extraOf(report.rate_limits.extra_usage) };
 }
 
-function limitLabels(read, at) {
+export function limitLabels(read, at) {
   const out = { "usage.limits": read.limits.map((l) => l.id).join(","), "usage.limits.at": String(at), "usage.extra": read.extra ?? "" };
   for (const l of read.limits) {
     const key = (k) => `usage.limit.${l.id}.${k}`;
@@ -254,10 +285,14 @@ function supply(view, cx) {
     view.reading.add(t.address);
     cx.spawn(async () => {
       try {
-        const s = await readSession(view, t.address);
-        if (s !== undefined) await writeLabels(t.address, { ...sessionLabels(s), ...newestLimits(t.address) });
-      } catch (e) {
-        sayOnce(view, `read ${t.address}`, `cannot read Claude Code's session in ${t.address}: ${String(e?.message ?? e).split("\n")[0]}`);
+        let s = null;
+        try {
+          s = await readSession(view, t.address);
+          view.supplySaid.delete(`read ${t.address}`);
+        } catch (e) {
+          sayOnce(view, `read ${t.address}`, `cannot read Claude Code's session in ${t.address}: ${firstLine(e)}`);
+        }
+        if (s !== undefined) await writeLabels(view, t.address, { ...sessionLabels(s), ...newestLimits(t.address) });
       } finally {
         view.reading.delete(t.address);
       }
@@ -275,26 +310,34 @@ function newestLimits(address) {
   return Object.fromEntries(Object.entries(newest.labels).filter(([k]) => isLimitKey(k)));
 }
 
-async function writeLabels(address, want) {
+async function writeLabels(view, address, want) {
   const have = terminals().find((t) => t.address === address)?.labels ?? {};
   const limits = Object.keys(want).some(isLimitKey);
   const gone = limits ? Object.keys(have).filter((k) => isLimitKey(k) && !(k in want)) : [];
   const changes = [...Object.entries(want), ...gone.map((k) => [k, ""])].filter(([k, v]) => (have[k] ?? "") !== v).map(([k, v]) => `${k}=${v}`);
   if (!changes.length) return;
-  const r = await hc(["label", address, ...changes, `usage.at=${Math.floor(Date.now() / 1000)}`]);
-  if (r.code !== 0) throw new Error(`hc label failed with ${r.code}: ${r.stderr.trim().split("\n")[0]}`);
+  let failed = null;
+  try {
+    const r = await hc(["label", address, ...changes, `usage.at=${Math.floor(Date.now() / 1000)}`]);
+    if (r.code !== 0) failed = `failed with ${r.code}${r.stderr.trim() ? `: ${firstLine(r.stderr.trim())}` : ""}`;
+  } catch (e) {
+    failed = `failed: ${firstLine(e)}`;
+  }
+  if (failed) sayOnce(view, `label ${address}`, `hc label ${address} ${failed}`);
+  else view.supplySaid.delete(`label ${address}`);
 }
 
-// undefined: not a Claude session this can read; null: one without a reply yet.
 async function readSession(view, address) {
   const got = await hc(["get", address, "--json"]);
-  const fg = got.code === 0 ? parsed(got.stdout)?.foreground : null;
+  const g = got.code === 0 ? parsed(got.stdout) : null;
+  if (!g || typeof g !== "object") throw new Error(`hc get ${address} ${got.code === 0 ? "gave no JSON" : `failed with ${got.code}`}`);
+  const fg = g.foreground;
   // On macOS the foreground's name is Claude's version; argv[0] is still "claude".
-  if (!(fg?.name === "claude" || /(^|\/)claude$/.test(fg?.argv?.[0] ?? "")) || !Number.isInteger(fg.pid)) return undefined;
+  if (!(fg?.name === "claude" || /(^|\/)claude$/.test(fg?.argv?.[0] ?? ""))) return undefined;
+  if (!Number.isInteger(fg.pid)) throw new Error(`hc get ${address} names no pid for Claude Code`);
   const pid = fg.pid;
-  const session = parsed(await readTextFile(`${home()}/.claude/sessions/${pid}.json`));
-  if (!SESSION_ID.test(session?.sessionId ?? "") || typeof session.cwd !== "string") return undefined;
-  const file = await transcriptOf(view, session);
+  const session = await sessionOf(g, pid);
+  const file = await transcriptOf(session);
   if (!file) return null;
   const stat = await exec("stat", ["-c", "%s", "--", file]);
   if (stat.code !== 0) throw new Error(`stat failed with ${stat.code}`);
@@ -308,19 +351,39 @@ async function readSession(view, address) {
     turn = lastTurn(r.stdout);
     if (turn || size <= bytes) break;
   }
-  let read = null;
+  let read = null, sure = true;
   if (turn) {
-    const marks = await exec("grep", ["-F", "--", '"subtype":"compact_boundary"', file]);
+    const marks = await exec("grep", ["-F", "--", COMPACTION, file]);
     if (!view.noMillion.has(pid)) view.noMillion.set(pid, (await exec("grep", ["-qzx", "CLAUDE_CODE_DISABLE_1M_CONTEXT=1", `/proc/${pid}/environ`])).code === 0);
-    read = { ...turn, ...contextWindow(turn.model, view.noMillion.get(pid)), compactions: marks.code === 0 ? compactionsIn(marks.stdout) : null, worktree: (await linkedWorktree(view, turn.cwd)) ? turn.branch : null };
+    let worktree = null;
+    try {
+      worktree = (await linkedWorktree(view, turn.cwd)) ? turn.branch : null;
+      view.supplySaid.delete(`worktree ${address}`);
+    } catch (e) {
+      sure = false;
+      sayOnce(view, `worktree ${address}`, `cannot tell whether Claude Code's session in ${address} works in a linked worktree: ${firstLine(e)}`);
+    }
+    read = { ...turn, ...contextWindow(turn.model, view.noMillion.get(pid), turn.tokens), compactions: marks.code === 0 ? compactionsIn(marks.stdout) : null, worktree };
   }
-  view.sessions.set(address, { file, size, read });
+  if (sure) view.sessions.set(address, { file, size, read });
   return read;
 }
 
-async function transcriptOf(view, session) {
+async function sessionOf(got, pid) {
+  const kept = parsed(got.labels?.["claude-resume"] ?? "");
+  if (kept?.shell === got.pid && SESSION_ID.test(kept.session ?? "") && typeof kept.cwd === "string") return { sessionId: kept.session, cwd: kept.cwd };
+  const text = await readTextFile(`${home()}/.claude/sessions/${pid}.json`);
+  if (text === null) throw new Error(`no ~/.claude/sessions/${pid}.json`);
+  const s = parsed(text);
+  if (!SESSION_ID.test(s?.sessionId ?? "") || typeof s.cwd !== "string") throw new Error(`~/.claude/sessions/${pid}.json holds no session id and folder`);
+  return s;
+}
+
+export const transcriptPath = (projects, session) => `${projects}/${session.cwd.replace(/[^A-Za-z0-9]/g, "-")}/${session.sessionId}.jsonl`;
+
+async function transcriptOf(session) {
   const projects = `${home()}/.claude/projects`;
-  const file = `${projects}/${session.cwd.replace(/[^A-Za-z0-9]/g, "-")}/${session.sessionId}.jsonl`;
+  const file = transcriptPath(projects, session);
   if ((await exec("test", ["-f", file])).code === 0) return file;
   const r = await exec("find", [projects, "-mindepth", "2", "-maxdepth", "2", "-type", "f", "-name", `${session.sessionId}.jsonl`]);
   const found = r.code === 0 ? r.stdout.split("\n").filter(Boolean) : [];
@@ -330,39 +393,35 @@ async function transcriptOf(view, session) {
 async function linkedWorktree(view, cwd) {
   if (!cwd) return false;
   if (!view.trees.has(cwd)) {
-    let linked = false;
-    try {
-      const dir = await revParse(cwd, null, ["--absolute-git-dir"], null);
-      linked = dir !== null && (await readTextFile(`${dir}/commondir`).catch(() => null)) !== null;
-    } catch {
-      linked = false;
-    }
-    view.trees.set(cwd, linked);
+    const dir = await revParse(cwd, null, ["--absolute-git-dir"], null);
+    view.trees.set(cwd, dir !== null && (await readTextFile(`${dir}/commondir`)) !== null);
   }
   return view.trees.get(cwd);
 }
 
-// One run of `claude -p /usage` at a time for every copy of the bar.
-let limitsRunning = false, limitsTried = 0;
+// One run of `claude -p /usage` at a time for every copy of the bar; one
+// still out after its timeout counts as gone.
+let limitsStarted = null, limitsTried = 0;
 
 function askLimits(view, cx) {
   const now = Date.now();
-  if (limitsRunning || now - limitsTried < view.limitsEvery * 1000) return;
-  limitsRunning = true;
-  limitsTried = now;
+  if ((limitsStarted !== null && now - limitsStarted < USAGE_TIMEOUT + 5000) || now - limitsTried < view.limitsEvery * 1000) return;
+  const started = (limitsStarted = limitsTried = now);
   cx.spawn(async () => {
+    let read = null;
     try {
-      const r = await exec("claude", ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--settings", '{"disableAllHooks":true}'], { timeout: 60000 });
-      const read = limitsIn(r.stdout);
+      const r = await exec("claude", USAGE_ARGS, { cwd: home(), timeout: USAGE_TIMEOUT });
+      read = limitsIn(r.stdout);
       if (!read) throw new Error(`exit ${r.code}${r.stderr.trim() ? `: ${r.stderr.trim()}` : ", no usage report"}`);
-      view.supplySaid.delete("limits");
-      const want = limitLabels(read, Math.floor(Date.now() / 1000));
-      for (const t of terminals().filter(suppliedBy)) await writeLabels(t.address, want);
     } catch (e) {
-      sayOnce(view, "limits", `claude -p /usage failed: ${String(e?.message ?? e).split("\n")[0]}`);
-    } finally {
-      limitsRunning = false;
+      sayOnce(view, "limits", `claude -p /usage failed: ${firstLine(e)}`);
     }
+    if (limitsStarted !== started) return;
+    limitsStarted = null;
+    if (!read) return;
+    view.supplySaid.delete("limits");
+    const want = limitLabels(read, Math.floor(Date.now() / 1000));
+    for (const t of terminals().filter(suppliedBy)) await writeLabels(view, t.address, want);
   });
 }
 // ---- end supply ----
@@ -420,7 +479,7 @@ function askAccounts(view, cx) {
   cx.spawn(async (cx) => {
     let account = null;
     try {
-      const r = await exec("claude", ["auth", "status"], { timeout: 10000 });
+      const r = await exec("claude", ["auth", "status"], { cwd: home(), timeout: 10000 });
       if (r.code !== 0 && !r.stdout.trim()) throw new Error(`exit ${r.code}${r.stderr.trim() ? `: ${r.stderr.trim()}` : ""}`);
       const status = JSON.parse(r.stdout);
       account = status?.email || status?.authMethod || null;

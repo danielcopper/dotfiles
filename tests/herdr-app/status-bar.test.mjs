@@ -449,6 +449,7 @@ test("UI: git's state comes first in the blocked colour; no upstream and a detac
     const git = byId(await render(), "git");
     assert.deepEqual(git.kids.map((k) => texts(k)[0]), want, JSON.stringify(files));
     assert.equal(git.kids[0].with.text_color[0], "#blocked");
+    for (const k of git.kids.filter((k) => ["↑", "↓"].includes(texts(k)[0]))) assert.equal(k.with.text_color[0], texts(k)[0] === "↑" ? "#done" : "#working", texts(k)[0]);
     if (tip) assert.equal(git.with.tooltip[0], tip);
   }
   const host = fakeHost();
@@ -782,7 +783,7 @@ test("UI: a limit whose reset time has passed shows as reset, empty; the time to
 });
 
 test("UI: limits read longer ago than twice the time between two asks show their age after them, dim; fresher ones none", async () => {
-  for (const [age, every, want] of [[300, undefined, null], [361, undefined, "6 min ago"], [121, 60, "2 min ago"], [7300, undefined, "2 h ago"]]) {
+  for (const [age, every, want] of [[300, undefined, null], [360, undefined, null], [361, undefined, "6 min ago"], [121, 60, "2 min ago"], [7300, undefined, "2 h ago"]]) {
     const host = fakeHost();
     host.terminalList[0].labels["usage.limits.at"] = String(NOW - age);
     host.terminalList[1].labels["usage.limits.at"] = String(NOW - 9000);
@@ -949,14 +950,23 @@ test("UI: a click pins the card, so leaving keeps it; a second click closes it; 
   assert.equal(host.overlays.length, 3, "closed by its × or a layout switch: the pointer opens a new one");
 });
 
-test("UI: +N opens the card on the first other provider's tab, by the pointer or a click; it turns blocked when one of them is at 80 % or more", async () => {
+test("UI: +N after the limits counts the other providers with usage labels and opens the card on the first one's tab; it turns blocked, text and border, when one of them is at 80 % or more, not for the shown provider's own; with no other provider there is none", async () => {
   const { host, render } = await statusBar({ host: cardHost() });
-  const more = byId(await render(), "providers-more");
-  assert.deepEqual([texts(more), more.with.text_color[0]], [["+2"], "#muted"]);
+  let more = byId(await render(), "providers-more");
+  assert.deepEqual([texts(more), more.with.text_color[0], more.with.border_color[0]], [["+2"], "#muted", "#border"]);
   hoverOver(more);
   assert.deepEqual(host.overlays[0].props, { card: true, provider: "codex" });
+  host.terminalList[4].labels["usage.limit.day.percent"] = "79";
+  more = byId(await render(), "providers-more");
+  assert.deepEqual([more.with.text_color[0], more.with.border_color[0]], ["#muted", "#border"], "79 %");
   host.terminalList[4].labels["usage.limit.day.percent"] = "80";
-  assert.equal(byId(await render(), "providers-more").with.text_color[0], "#blocked");
+  more = byId(await render(), "providers-more");
+  assert.deepEqual([more.with.text_color[0], more.with.border_color[0]], ["#blocked", "#blocked"], "80 %");
+  host.terminalList[0].labels["usage.limit.session.percent"] = "95";
+  host.terminalList[4].labels["usage.limit.day.percent"] = "40";
+  assert.equal(byId(await render(), "providers-more").with.text_color[0], "#muted", "the shown provider's own 95 % does not count");
+  host.terminalList = host.terminalList.slice(0, 3);
+  assert.equal(byId(await render(), "providers-more"), null);
 });
 
 test("UI: the card: tabs for every provider with usage labels, each with its highest percent, the asked one open; under it the provider's logo, name, account and the limits' age, a × that closes the card", async () => {
@@ -1026,7 +1036,7 @@ test("UI: the account: claude auth status once when the card opens, never from t
   const opened = await statusBar({ host: Object.assign(fakeHost(), { propsValue: { card: true, provider: "claude", overlay: "o1" } }), mod });
   assert.equal(texts(byId(await opened.render(), "card-head"))[1], "someone@example.com");
   await opened.render();
-  assert.deepEqual([opened.host.execs.map(([cmd, args]) => [cmd, ...args]), opened.host.reads, opened.host.sharedValues], [[["claude", "auth", "status"]], [], {}], "the card: once, no file read, nothing shared");
+  assert.deepEqual([opened.host.execs, opened.host.reads, opened.host.sharedValues], [[["claude", ["auth", "status"], { cwd: "/home/u", timeout: 10000 }]], [], {}], "the card: once, in the home folder, no file read, nothing shared");
   await opened.view.close();
   assert.deepEqual(opened.host.sharedValues, { "status-bar.card": "o1" }, "its closing, not the account");
   for (const [code, stdout, stderr, want, said] of [
@@ -1103,6 +1113,11 @@ test("UI: usage labels count only while the terminal's program is an agent: a sh
   assert.deepEqual(all(card, (e) => idOf(e)?.startsWith("card-limit-")).map((e) => texts(e)[1]), ["42%", "68%"]);
 });
 
+test("the age of the limits: just now under a minute, then minutes, hours, days", async () => {
+  const { ago } = await barModule();
+  assert.deepEqual([0, 59, 60, 3599, 3600, 86399, 86400, 2 * 86400 + 5].map(ago), ["just now", "just now", "1 min ago", "59 min ago", "1 h ago", "23 h ago", "1 d ago", "2 d ago"]);
+});
+
 test("the time to reset: days and hours from a day on, else hours and minutes", async () => {
   const { timeLeft } = await barModule();
   assert.deepEqual([timeLeft(59), timeLeft(3600 + 120), timeLeft(86399), timeLeft(86400), timeLeft(3 * 86400 + 4 * 3600 + 59)], ["0h 0m", "1h 2m", "23h 59m", "1d 0h", "3d 4h"]);
@@ -1165,7 +1180,7 @@ const SESSION_LABELS = {
   "usage.worktree": "feat/x", "usage.compactions": "2", "usage.compaction.trigger": "auto", "usage.compaction.pre": "390000", "usage.compaction.post": "18000",
 };
 
-test("supplier: the model's name for people from its id, its context window as model-config.md lists it, 200k where Claude Code is told to keep to it, a guessed 200k for a model the table does not know", async () => {
+test("supplier: the model's name for people from its id, its context window as model-config.md lists it, 200k where Claude Code is told to keep to it, a guessed 200k for a model the table does not know, a guessed 1M for a context past 200k", async () => {
   const { modelName, contextWindow } = await barModule();
   assert.deepEqual(["claude-opus-5-5", "claude-sonnet-4-6[1m]", "claude-haiku-4-5-20251001", "claude-fable-1", "claude-3-5-sonnet-20241022", "gpt-5"].map(modelName), ["Opus 5.5", "Sonnet 4.6", "Haiku 4.5", "Fable 1", "Sonnet 3.5", "gpt-5"]);
   const size = (id, no = false) => Object.values(contextWindow(id, no));
@@ -1182,9 +1197,15 @@ test("supplier: the model's name for people from its id, its context window as m
   assert.deepEqual(size("claude-opus-4-6[1m]", true), [200000, false]);
   assert.deepEqual(size("my-gateway-model"), [200000, true]);
   assert.deepEqual(size("claude-mystery-9"), [200000, true]);
+  const past = (id, tokens, no = false) => Object.values(contextWindow(id, no, tokens));
+  assert.deepEqual(past("claude-opus-4-6", 200000), [200000, false]);
+  assert.deepEqual(past("claude-opus-4-6", 200001), [1000000, true], "a 200k model past 200k: a guessed 1M");
+  assert.deepEqual(past("claude-mystery-9", 300000), [1000000, true]);
+  assert.deepEqual(past("claude-opus-5-5", 300000, true), [1000000, true]);
+  assert.deepEqual(past("claude-opus-5-5", 300000), [1000000, false], "a 1M model stays sure");
 });
 
-test("supplier: a transcript's tail gives the newest main-chain reply's model and context (input, cache creation and cache read), skipping a sub-agent's, a synthetic one and an API error, the newest record's folder and branch; a line cut at the start does not parse and counts as none", async () => {
+test("supplier: a transcript's tail gives the newest main-chain reply's model and context (input, cache creation and cache read), skipping a sub-agent's, a synthetic one and an API error, the newest record's folder and branch; a line cut at the start does not parse and counts as none; the compactions of the session itself", async () => {
   const { lastTurn, compactionsIn } = await barModule();
   const want = { model: "claude-opus-5-5", tokens: 489000, cwd: "/home/u/dotfiles/.worktrees/feat", branch: "feat/x" };
   assert.deepEqual(lastTurn(transcript(TURNS)), want);
@@ -1194,10 +1215,12 @@ test("supplier: a transcript's tail gives the newest main-chain reply's model an
   assert.deepEqual(lastTurn(transcript([...TURNS, line({ type: "user", cwd: "/home/u/other", gitBranch: "", isSidechain: false })])), { ...want, cwd: "/home/u/other", branch: null }, "the newest record's folder");
   assert.deepEqual(compactionsIn(transcript(TURNS)), { count: 2, trigger: "auto", pre: 390000, post: 18000 });
   assert.deepEqual(compactionsIn(transcript([compact("manual", 300000)])), { count: 1, trigger: "manual", pre: 300000, post: null }, "no post tokens");
+  const sideways = line({ ...JSON.parse(compact("auto", 90000, 9000)), isSidechain: true });
+  assert.deepEqual(compactionsIn(transcript([...TURNS, sideways])), { count: 2, trigger: "auto", pre: 390000, post: 18000 }, "a sub-agent's compaction does not count");
   assert.equal(compactionsIn(""), null);
 });
 
-test("supplier: /usage's report gives the limits: the 5-hour window as 5h (0 % where the report leaves it out), the week as wk, a model's week as wk and its name, each with its percent, reset, window and severity; extra usage off or its amount of the limit", async () => {
+test("supplier: /usage's report gives the limits: the 5-hour window as 5h (0 % where the report leaves it out), the week as wk, a model's week as wk and its name, each with its percent, reset, window and severity; a model's week without its name and a kind it does not know left out; extra usage off or its amount of the limit", async () => {
   const { limitsIn } = await barModule();
   const week = { id: "weekly_all", name: "wk", window: 604800, scope: null, percent: 31, resetsAt: Math.floor(Date.parse(WEEKLY[0].resets_at) / 1000), severity: "normal" };
   const fable = { id: "weekly_fable", name: "wk Fable", window: 604800, scope: "Fable", percent: 0, resetsAt: Math.floor(Date.parse(WEEKLY[1].resets_at) / 1000), severity: "normal" };
@@ -1206,11 +1229,14 @@ test("supplier: /usage's report gives the limits: the 5-hour window as 5h (0 % w
   const session = { kind: "session", group: "session", percent: 12.4, resets_at: "2027-01-15T11:50:00+00:00", scope: null, severity: "warning", is_active: true };
   const out = [usageReport([WEEKLY[1], session, WEEKLY[0]], { is_enabled: true, monthly_limit: 50, used_credits: 4.2, utilization: 8, currency: "USD" })].map(line).join("\n");
   assert.deepEqual(limitsIn(out), { limits: [{ ...five, percent: 12, resetsAt: NOW + 3 * 3600 + 50 * 60, severity: "warning" }, week, fable], extra: "4.2 of 50 USD" });
+  const nameless = [{ ...WEEKLY[1], scope: null }, { ...WEEKLY[1], scope: { model: null } }, { ...WEEKLY[1], scope: { model: { display_name: 7 } } }, { ...WEEKLY[1], scope: { model: { display_name: "" } } }];
+  assert.deepEqual(limitsIn(line(usageReport([WEEKLY[0], ...nameless]))).limits.map((l) => l.id), ["session", "weekly_all"], "a model's week without the model's name is left out");
+  assert.deepEqual(limitsIn(line(usageReport([{ ...WEEKLY[0], kind: "monthly" }, WEEKLY[0]]))).limits.map((l) => l.id), ["session", "weekly_all"], "a kind the bar does not know is left out");
   assert.equal(limitsIn("not json\n"), null);
   assert.equal(limitsIn(line({ type: "result" })), null);
 });
 
-test("supplier: every 5 s while the window is seen, a Claude terminal on this computer gets its session's labels from its transcript: model, context, window, compactions and the worktree's branch; read through hc get, sessions/<pid>.json and the transcript's tail, nothing else", async () => {
+test("supplier: every 5 s while the window is seen, a Claude terminal on this computer gets its session's labels from its transcript: model, context, window, compactions and the worktree's branch; what it reads: hc get, sessions/<pid>.json, the transcript's path (test), size (stat), tail and compactions (grep), the process's environment for the 1M switch, git rev-parse and commondir for the worktree; nothing else", async () => {
   const host = supplyHost();
   const { cx } = await statusBar({ host });
   assert.ok(supplyTimer(cx), "a 5 s timer");
@@ -1265,7 +1291,7 @@ test("supplier: a reply farther back than 256 KiB is looked for in a tail twice 
   assert.deepEqual(contextOf(far, "t1"), { "usage.provider": "claude", "usage.at": String(NOW) }, "no reply within 2 MiB: the provider alone");
 });
 
-test("supplier: a transcript not under the folder's name is the one file of that session under projects/; a session with no transcript or no reply yet has the provider alone, and a stale context is cleared", async () => {
+test("supplier: a transcript not under the folder's name is the one file of that session under projects/; a session with no transcript, two of them or no reply yet has the provider alone, and a stale context is cleared", async () => {
   const host = supplyHost();
   const moved = `/home/u/.claude/projects/-home-u-long-name-cut/${SID}.jsonl`;
   host.disk = { [moved]: host.disk[TRANSCRIPT] };
@@ -1276,16 +1302,25 @@ test("supplier: a transcript not under the folder's name is the one file of that
   host.disk = {};
   await supplyTick(cx, NOW + 5);
   assert.deepEqual(contextOf(host, "t1"), { "usage.provider": "claude", "usage.at": String(NOW + 5) });
+  const twice = supplyHost();
+  twice.disk = { [moved]: twice.disk[TRANSCRIPT], [`/home/u/.claude/projects/-home-u-other/${SID}.jsonl`]: twice.disk[TRANSCRIPT] };
+  const second = await statusBar({ host: twice });
+  await supplyTick(second.cx);
+  assert.deepEqual(contextOf(twice, "t1"), { "usage.provider": "claude", "usage.at": String(NOW) }, "two files of that session: neither");
 });
 
-test("supplier: no worktree label outside a linked worktree; a Claude Code told to keep to 200k gets that window", async () => {
+test("supplier: no worktree label outside a linked worktree; a Claude Code told to keep to 200k gets that window, unless its context is past it: then a guessed 1M", async () => {
   const host = supplyHost();
   delete host.files[`${TREE_DIR}/commondir`];
   host.environ["/proc/4242/environ"] = ["PATH=/bin", "CLAUDE_CODE_DISABLE_1M_CONTEXT=1"];
+  host.disk[TRANSCRIPT] = transcript([...TURNS, reply("m5", "claude-opus-5-5", [1000, 2000, 147000])]);
   const { cx } = await statusBar({ host });
   await supplyTick(cx);
-  const labels = contextOf(host, "t1");
-  assert.deepEqual([labels["usage.worktree"], labels["usage.context.size"], labels["usage.context.percent"]], [undefined, "200000", "245"]);
+  const shown = () => ["usage.worktree", "usage.context.size", "usage.context.percent", "usage.context.guessed"].map((k) => contextOf(host, "t1")[k]);
+  assert.deepEqual(shown(), [undefined, "200000", "75", undefined]);
+  host.disk[TRANSCRIPT] += `${reply("m6", "claude-opus-5-5", [1000, 2000, 297000])}\n`;
+  await supplyTick(cx, NOW + 5);
+  assert.deepEqual(shown(), [undefined, "1000000", "30", "1"]);
 });
 
 test("supplier: nothing is read or written while the window is not seen, for a terminal whose foreground is no Claude session, or under herdr-app check", async () => {
@@ -1300,12 +1335,12 @@ test("supplier: nothing is read or written while the window is not seen, for a t
   assert.deepEqual([contextOf(host, "t1")["usage.provider"], host.reads.filter(([path]) => path.includes("/.claude/"))], [undefined, []], "no sessions/<pid>.json for bash, no provider");
 });
 
-test("supplier: the limits come from claude -p /usage, asked with hooks off and no session kept, at the start and then every 180 s while a Claude terminal is there, never twice at once; every Claude terminal gets them, a new one from the newest", async () => {
+test("supplier: the limits come from claude -p /usage, asked in the home folder with the user's settings alone, hooks and MCP servers off and no session kept, at the start and then every 180 s while a Claude terminal is there; every Claude terminal gets them, a new one from the newest", async () => {
   const host = supplyHost();
   const { cx } = await statusBar({ host });
   await supplyTick(cx);
   const runs = () => host.execs.filter(([cmd, args]) => cmd === "claude" && args[0] === "-p");
-  assert.deepEqual(runs().map(([cmd, args, opts]) => [cmd, ...args, opts.timeout]), [["claude", "-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--settings", '{"disableAllHooks":true}', 60000]]);
+  assert.deepEqual(runs().map(([cmd, args, opts]) => [cmd, args, opts]), [["claude", ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--setting-sources", "user", "--strict-mcp-config", "--settings", '{"disableAllHooks":true}'], { cwd: "/home/u", timeout: 60000 }]], "only the user's settings, no MCP server, in the home folder");
   const resets = String(Math.floor(Date.parse(WEEKLY[0].resets_at) / 1000));
   const LIMIT_LABELS = {
     "usage.limits": "session,weekly_all,weekly_fable", "usage.limits.at": String(NOW), "usage.extra": "off",
@@ -1320,13 +1355,9 @@ test("supplier: the limits come from claude -p /usage, asked with hooks off and 
   host.hcGot.t9 = host.hcGot.t1;
   await supplyTick(cx, NOW + 179);
   assert.deepEqual(usageOf(host, "t9"), { ...SESSION_LABELS, ...LIMIT_LABELS, "usage.at": String(NOW + 179) }, "a new Claude terminal: the newest limits, its old ones gone, before the next ask");
-  let answer;
-  host.usageRun = new Promise((resolve) => (answer = resolve));
+  host.usageRun = { code: 0, stdout: USAGE_OUT.replace('"percent":31', '"percent":40'), stderr: "" };
   await supplyTick(cx, NOW + 180);
-  await supplyTick(cx, NOW + 600);
-  assert.equal(runs().length, 2, "one at a time");
-  answer({ code: 0, stdout: USAGE_OUT.replace('"percent":31', '"percent":40'), stderr: "" });
-  await settle();
+  assert.equal(runs().length, 2);
   assert.deepEqual(["t1", "t9"].map((a) => usageOf(host, a)["usage.limit.weekly_all.percent"]), ["40", "40"]);
   host.terminalList = host.terminalList.filter((t) => t.address !== "t1" && t.address !== "t9");
   await supplyTick(cx, NOW + 1200);
@@ -1362,4 +1393,132 @@ test("supplier: \"limits_every\" in status-bar/settings.json sets the seconds be
     const notes = host.notes.filter((n) => n.title === "Status bar: settings unusable");
     assert.deepEqual(notes.map((n) => n.body.includes(said)), said ? [true] : [], text);
   }
+});
+
+test("supplier: a model the window table does not know gets a guessed window, marked, and the mark goes once a known model replies", async () => {
+  const host = supplyHost();
+  host.disk[TRANSCRIPT] = transcript([...TURNS, reply("m5", "claude-mystery-9", [1000, 2000, 97000])]);
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  const shown = () => ["usage.model", "usage.context.size", "usage.context.guessed"].map((k) => contextOf(host, "t1")[k]);
+  assert.deepEqual(shown(), ["Mystery 9", "200000", "1"]);
+  host.disk[TRANSCRIPT] += `${reply("m6", "claude-opus-5-5", [1000, 2000, 97000])}\n`;
+  await supplyTick(cx, NOW + 5);
+  assert.deepEqual(shown(), ["Opus 5.5", "1000000", undefined]);
+});
+
+test("supplier: where claude-resume's label names the session for the terminal's shell, the session comes from it and sessions/<pid>.json is not read; a label of another shell or with no session id does not count", async () => {
+  const resumed = (label) => ({ code: 0, stdout: JSON.stringify({ address: "t1", pid: 100, foreground: { pid: 4242, name: "claude" }, labels: { "claude-resume": JSON.stringify(label) } }), stderr: "" });
+  const sessionReads = (host) => host.reads.map(([path]) => path).filter((path) => path.includes("/.claude/"));
+  const host = supplyHost();
+  host.hcGot.t1 = resumed({ session: SID, cwd: "/home/u/dotfiles", shell: 100, boot: "b1" });
+  delete host.files[SESSION_FILE];
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  assert.deepEqual([contextOf(host, "t1"), sessionReads(host)], [{ ...SESSION_LABELS, "usage.at": String(NOW) }, []]);
+  for (const [name, label] of [["another shell", { session: SID, cwd: "/home/u/dotfiles", shell: 99, boot: "b1" }], ["no session id", { session: "../../x", cwd: "/home/u/dotfiles", shell: 100, boot: "b1" }]]) {
+    const other = supplyHost();
+    other.hcGot.t1 = resumed(label);
+    const second = await statusBar({ host: other });
+    await supplyTick(second.cx);
+    assert.deepEqual([contextOf(other, "t1"), sessionReads(other)], [{ ...SESSION_LABELS, "usage.at": String(NOW) }, [SESSION_FILE]], name);
+  }
+});
+
+test("supplier: a Claude terminal whose hc get fails, or whose session file is missing or holds no session id and folder, has the provider alone, said once on the console; a session id that is no id goes into no path", async () => {
+  const noSession = "~/.claude/sessions/4242.json holds no session id and folder";
+  for (const [name, change, said] of [
+    ["hc get fails", (host) => (host.hcGot.t1 = { code: 1, stdout: "", stderr: "no such terminal" }), "hc get t1 failed with 1"],
+    ["hc get gives no JSON", (host) => (host.hcGot.t1 = { code: 0, stdout: "nope", stderr: "" }), "hc get t1 gave no JSON"],
+    ["no pid", (host) => (host.hcGot.t1 = { code: 0, stdout: JSON.stringify({ pid: 100, foreground: { name: "claude" } }), stderr: "" }), "hc get t1 names no pid for Claude Code"],
+    ["no session file", (host) => delete host.files[SESSION_FILE], "no ~/.claude/sessions/4242.json"],
+    ["a path for a session id", (host) => (host.files[SESSION_FILE] = JSON.stringify({ sessionId: "../../x", cwd: "/home/u/dotfiles" })), noSession],
+    ["a pattern for a session id", (host) => (host.files[SESSION_FILE] = JSON.stringify({ sessionId: "*", cwd: "/home/u/dotfiles" })), noSession],
+    ["no folder", (host) => (host.files[SESSION_FILE] = JSON.stringify({ sessionId: SID })), noSession],
+    ["no JSON", (host) => (host.files[SESSION_FILE] = "{"), noSession],
+  ]) {
+    const host = supplyHost();
+    change(host);
+    const { cx } = await statusBar({ host });
+    const warned = await consoleWarnings(async () => {
+      await supplyTick(cx);
+      await supplyTick(cx, NOW + 5);
+    });
+    assert.deepEqual(warned, [`status-bar: cannot read Claude Code's session in t1: ${said}`], name);
+    assert.deepEqual(contextOf(host, "t1"), { "usage.provider": "claude", "usage.at": String(NOW) }, name);
+    assert.deepEqual(host.execs.filter(([cmd]) => cmd !== "claude"), [], `${name}: no path built, nothing run`);
+  }
+});
+
+test("supplier: a read that fails after one that worked is said again", async () => {
+  const host = supplyHost();
+  const { cx } = await statusBar({ host });
+  const kept = host.files[SESSION_FILE];
+  const warned = await consoleWarnings(async () => {
+    delete host.files[SESSION_FILE];
+    await supplyTick(cx);
+    host.files[SESSION_FILE] = kept;
+    await supplyTick(cx, NOW + 5);
+    assert.deepEqual(contextOf(host, "t1"), { ...SESSION_LABELS, "usage.at": String(NOW + 5) });
+    delete host.files[SESSION_FILE];
+    await supplyTick(cx, NOW + 10);
+  });
+  assert.deepEqual(warned, Array(2).fill("status-bar: cannot read Claude Code's session in t1: no ~/.claude/sessions/4242.json"));
+});
+
+test("supplier: a git that cannot tell whether the session's folder is a linked worktree leaves the worktree out, said once on the console, and is asked again on the next tick; a definite answer is kept", async () => {
+  const host = supplyHost();
+  host.git["rev-parse"] = { code: 128, stdout: "", stderr: "fatal: detected dubious ownership in repository\nmore" };
+  const { cx } = await statusBar({ host });
+  const warned = await consoleWarnings(async () => {
+    await supplyTick(cx);
+    await supplyTick(cx, NOW + 5);
+  });
+  assert.deepEqual(warned, ["status-bar: cannot tell whether Claude Code's session in t1 works in a linked worktree: fatal: detected dubious ownership in repository"]);
+  const { "usage.worktree": _tree, ...noTree } = SESSION_LABELS;
+  assert.deepEqual(contextOf(host, "t1"), { ...noTree, "usage.at": String(NOW) });
+  assert.equal(gitAsks(host).length, 2, "not kept: asked again");
+  host.git["rev-parse"] = { code: 0, stdout: `${TREE_DIR}\n`, stderr: "" };
+  await supplyTick(cx, NOW + 10);
+  host.disk[TRANSCRIPT] += `${reply("m5", "claude-opus-5-5", [1000, 3000, 596000])}\n`;
+  await supplyTick(cx, NOW + 15);
+  assert.deepEqual([contextOf(host, "t1")["usage.worktree"], gitAsks(host).length], ["feat/x", 3], "a definite answer is kept");
+  const unread = supplyHost();
+  unread.files[`${TREE_DIR}/commondir`] = new Error("permission denied");
+  const second = await statusBar({ host: unread });
+  assert.deepEqual(await consoleWarnings(() => supplyTick(second.cx)), ["status-bar: cannot tell whether Claude Code's session in t1 works in a linked worktree: permission denied"]);
+});
+
+test("supplier: an hc label that fails is said once on the console with its terminal, is tried again on the next tick alone, and the limits still reach the next terminal", async () => {
+  const host = supplyHost();
+  host.terminalList.push({ address: "t9", program: CLAUDE, labels: { "herdr.space": "s1" } });
+  host.hcGot.t9 = host.hcGot.t1;
+  const hc = host.hc;
+  host.hc = async (args) => (args[0] === "label" && args[1] === "t1" ? (host.hcCalls.push(args), { code: 1, stdout: "", stderr: "no such terminal\nmore" }) : hc(args));
+  const { cx } = await statusBar({ host });
+  const warned = await consoleWarnings(async () => {
+    for (const at of [NOW, NOW + 5, NOW + 10]) await supplyTick(cx, at);
+  });
+  assert.deepEqual(warned, ["status-bar: hc label t1 failed with 1: no such terminal"]);
+  assert.equal(host.hcCalls.filter((a) => a[0] === "label" && a[1] === "t1").length, 4, "the session's and the limits' at the first tick, the session's at each one after");
+  assert.equal(usageOf(host, "t9")["usage.limits"], "session,weekly_all,weekly_fable");
+});
+
+test("supplier: one /usage run at a time; one still out 5 s after its timeout counts as gone, the next ask starts another, and the late answer is dropped", async () => {
+  const host = supplyHost();
+  host.files[SETTINGS] = '{ "limits_every": 60 }';
+  let answer;
+  host.usageRun = new Promise((resolve) => (answer = resolve));
+  const { cx } = await statusBar({ host });
+  const runs = () => host.execs.filter(([cmd, args]) => cmd === "claude" && args[0] === "-p").length;
+  await supplyTick(cx);
+  await supplyTick(cx, NOW + 64);
+  assert.equal(runs(), 1, "64 s: still out");
+  host.usageRun = { code: 0, stdout: USAGE_OUT, stderr: "" };
+  await supplyTick(cx, NOW + 65);
+  assert.equal(runs(), 2, "65 s: gone");
+  assert.equal(usageOf(host, "t1")["usage.limit.weekly_all.percent"], "31");
+  answer({ code: 0, stdout: USAGE_OUT.replace('"percent":31', '"percent":99'), stderr: "" });
+  await settle();
+  assert.equal(usageOf(host, "t1")["usage.limit.weekly_all.percent"], "31", "the late answer is dropped");
 });
