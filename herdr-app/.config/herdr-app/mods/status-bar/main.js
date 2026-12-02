@@ -152,8 +152,7 @@ export function contextWindow(id, noMillion) {
   return { size: million && !noMillion ? MILLION : WINDOW, guessed: !known && !/\[1m\]$/.test(String(id)) };
 }
 
-// The newest main-chain reply's model and context, and the newest record's
-// folder and branch; `cut`: the text starts inside a line.
+// `cut`: the text starts inside a line.
 export function lastTurn(text, cut) {
   const lines = text.split("\n");
   if (cut) lines.shift();
@@ -180,7 +179,6 @@ export function compactionsIn(text) {
 
 const KINDS = { session: ["5h", 5 * 3600], weekly_all: ["wk", 7 * 86400], weekly_scoped: ["wk", 7 * 86400] };
 
-// `claude -p /usage`'s usage_report; a 5-hour window it leaves out shows as 0 %.
 export function limitsIn(stdout) {
   const report = stdout.split("\n").map(parsed).find((r) => r?.type === "assistant" && r.usage_report)?.usage_report;
   const list = report?.rate_limits?.limits;
@@ -271,7 +269,6 @@ function supply(view, cx) {
   if (mine.length) askLimits(view, cx);
 }
 
-// The limits of the Claude terminal that has the newest, for one that has older ones or none.
 function newestLimits(address) {
   const all = terminals().filter(suppliedBy);
   const newest = all.reduce((a, t) => ((whole(t.labels?.["usage.limits.at"]) ?? -1) > (whole(a?.labels?.["usage.limits.at"]) ?? -1) ? t : a), null);
