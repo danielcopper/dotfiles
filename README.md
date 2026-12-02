@@ -464,11 +464,12 @@ by that run. Which files of the package git tracks is set in the root
 - **A pane row shows its agent's context and worktree.** Where the pane's
   terminal has usage labels (below), its row shows how full the context is,
   in the colour of its level: under 50 % done's, under 80 % working's,
-  else blocked's; and the worktree the session made, if any. How is the
-  side bar's setting `context`: `"c"` (the default) draws a 12 px ring
-  before the row's mark, its arc 5 % steps (`mods/side-bar/rings/`) on a
-  raised track, and puts the worktree on a second line right under the
-  name, `→` and its branch in 10 px mono, the row then 37 px high; `"a"`
+  else blocked's; and the linked worktree the session works in, if any.
+  How is the side bar's setting `context`: `"c"` (the default) draws a
+  12 px ring before the row's mark, its arc 5 % steps
+  (`mods/side-bar/rings/`) on a raised track, and puts the worktree on a
+  second line right under the name, `→` and its branch in 10 px mono, the
+  row then 37 px high; `"a"`
   writes the percent before the mark and `"b"` draws a 2 px bar under the
   label and folder, as long as the context, its numbers in the row's
   tooltip; with both the worktree, `⑂` and its branch, takes the folder's
