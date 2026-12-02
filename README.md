@@ -632,10 +632,10 @@ by that run. Which files of the package git tracks is set in the root
   Claude Code's supplier is the status bar: every 5 s while the window is
   seen, for each terminal on this computer whose program is Claude Code,
   it asks `hc get` for the terminal's foreground process and takes the
-  session and its folder from the `claude-resume` label
-  `mods/claude-resume` keeps for the terminal's shell, else from that
-  process's `~/.claude/sessions/<pid>.json`; from the session's transcript under `~/.claude/projects/`
-  (its folder's name, else the one file of that session there) the end
+  session and its folder from that process's
+  `~/.claude/sessions/<pid>.json`; from the session's transcript under
+  `~/.claude/projects/` (its folder's name, else the one file of that
+  session there) the end
   with `tail`, from 256 KiB up to 2 MiB until a reply is in it: the newest
   reply of the session itself (not a sub-agent's, a synthetic one or an
   API error) gives the model and the context (its input, cache creation

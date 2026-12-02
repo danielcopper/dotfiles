@@ -1493,22 +1493,15 @@ test("supplier: a model the window table does not know gets a guessed window, ma
   assert.deepEqual(shown(), ["Opus 5.5", "1000000", undefined]);
 });
 
-test("supplier: where claude-resume's label names the session for the terminal's shell, the session comes from it and sessions/<pid>.json is not read; a label of another shell or with no session id does not count", async () => {
-  const resumed = (label) => ({ code: 0, stdout: JSON.stringify({ address: "t1", pid: 100, foreground: { pid: 4242, name: "claude" }, labels: { "claude-resume": JSON.stringify(label) } }), stderr: "" });
-  const sessionReads = (host) => host.reads.map(([path]) => path).filter((path) => path.includes("/.claude/"));
+test("supplier: the session is the one sessions/<pid>.json names for the Claude Code that runs, also where claude-resume's label for the terminal's shell names another", async () => {
+  const NEW = "11111111-2222-3333-4444-555555555555";
   const host = supplyHost();
-  host.hcGot.t1 = resumed({ session: SID, cwd: "/home/u/dotfiles", shell: 100, boot: "b1" });
-  delete host.files[SESSION_FILE];
+  host.hcGot.t1 = { code: 0, stdout: JSON.stringify({ address: "t1", pid: 100, foreground: { pid: 4242, name: "claude" }, labels: { "claude-resume": JSON.stringify({ session: SID, cwd: "/home/u/dotfiles", shell: 100, boot: "b1" }) } }), stderr: "" };
+  host.files[SESSION_FILE] = JSON.stringify({ pid: 4242, sessionId: NEW, cwd: "/home/u/dotfiles" });
+  host.disk[`/home/u/.claude/projects/-home-u-dotfiles/${NEW}.jsonl`] = transcript([reply("n1", "claude-opus-5-5", [1000, 2000, 297000])]);
   const { cx } = await statusBar({ host });
   await supplyTick(cx);
-  assert.deepEqual([contextOf(host, "t1"), sessionReads(host)], [{ ...SESSION_LABELS, "usage.at": String(NOW) }, []]);
-  for (const [name, label] of [["another shell", { session: SID, cwd: "/home/u/dotfiles", shell: 99, boot: "b1" }], ["no session id", { session: "../../x", cwd: "/home/u/dotfiles", shell: 100, boot: "b1" }]]) {
-    const other = supplyHost();
-    other.hcGot.t1 = resumed(label);
-    const second = await statusBar({ host: other });
-    await supplyTick(second.cx);
-    assert.deepEqual([contextOf(other, "t1"), sessionReads(other)], [{ ...SESSION_LABELS, "usage.at": String(NOW) }, [SESSION_FILE]], name);
-  }
+  assert.deepEqual([contextOf(host, "t1")["usage.context.percent"], host.reads.map(([path]) => path).filter((path) => path.includes("/.claude/"))], ["30", [SESSION_FILE]]);
 });
 
 test("supplier: a Claude terminal whose hc get fails, or whose session file is missing or holds no session id and folder, has the provider alone, said once on the console; a session id that is no id goes into no path", async () => {

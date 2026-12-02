@@ -107,9 +107,8 @@ async function repoFilter(cwd, on) {
 
 // ---- supply: status-bar/main.js alone ----
 // The bar writes the usage labels of Claude Code's terminals on this
-// computer; README, "herdr app", says what it reads for them. Where
-// mods/claude-resume has labelled a terminal with its session, that label
-// names the session.
+// computer; README, "herdr app", says what it reads for them.
+// claude-resume's label is not read: it is not tied to the Claude Code that runs.
 
 const SUPPLY_EVERY = 5000;
 const LIMITS_EVERY = 180, LIMITS_LEAST = 60;
@@ -336,7 +335,7 @@ async function readSession(view, address) {
   if (!(fg?.name === "claude" || /(^|\/)claude$/.test(fg?.argv?.[0] ?? ""))) return undefined;
   if (!Number.isInteger(fg.pid)) throw new Error(`hc get ${address} names no pid for Claude Code`);
   const pid = fg.pid;
-  const session = await sessionOf(g, pid);
+  const session = await sessionOf(pid);
   const file = await transcriptOf(session);
   if (!file) return null;
   const stat = await exec("stat", ["-c", "%s", "--", file]);
@@ -369,9 +368,7 @@ async function readSession(view, address) {
   return read;
 }
 
-async function sessionOf(got, pid) {
-  const kept = parsed(got.labels?.["claude-resume"] ?? "");
-  if (kept?.shell === got.pid && SESSION_ID.test(kept.session ?? "") && typeof kept.cwd === "string") return { sessionId: kept.session, cwd: kept.cwd };
+async function sessionOf(pid) {
   const text = await readTextFile(`${home()}/.claude/sessions/${pid}.json`);
   if (text === null) throw new Error(`no ~/.claude/sessions/${pid}.json`);
   const s = parsed(text);
