@@ -633,43 +633,40 @@ by that run. Which files of the package git tracks is set in the root
   session and its folder from that process's
   `~/.claude/sessions/<pid>.json`; from the session's transcript under
   `~/.claude/projects/` (its folder's name, else the one file of that
-  session there) the end
-  with `tail`, from 256 KiB up to 2 MiB until a reply is in it: the newest
-  reply of the session itself (not a sub-agent's, a synthetic one or an
-  API error) gives the model and the context (its input, cache creation
-  and cache read tokens), the newest record the folder and branch, which
-  count as the worktree where that folder's git dir holds `commondir`.
-  `grep` counts the compactions. The window's size is the one Claude
-  Code's model-config documents for the model (1M for Fable, Sonnet 5 and
-  later, Haiku 5.5 and Opus 4.7 and later, and a `[1m]` model; 200k for
+  session there) the end with `tail`, from 256 KiB up to 2 MiB until a reply
+  is in it: the newest reply of the session itself (not a sub-agent's, a
+  synthetic one or an API error) gives the model and the context (its input,
+  cache creation and cache read tokens), the newest record the folder and
+  branch, which count as the worktree where that folder's git dir holds
+  `commondir`. `grep` counts the compactions. The window's size is the one
+  Claude Code's model-config documents for the model (1M for Fable, Sonnet 5
+  and later, Haiku 5.5 and Opus 4.7 and later, and a `[1m]` model; 200k for
   the others), 200k where `CLAUDE_CODE_DISABLE_1M_CONTEXT=1` is in the
   process's environment, and a guessed 200k for a model it does not know.
   The transcript names no window: a context past 200k on a 200k window
-  counts as a guessed 1M.
-  A transcript whose size has not changed is not read again. The limits
-  come from `claude -p /usage --output-format stream-json --verbose
-  --no-session-persistence --setting-sources user --strict-mcp-config`
-  in the home folder with hooks off (your user settings alone, no MCP
-  server), a built-in command that runs no model turn: at the start and
-  then every 180 s (`limits_every`, below) while the window is seen and a
-  Claude terminal is there, never two at once (one still out 5 s after
-  its 60 s timeout counts as gone, its late answer dropped); every Claude
-  terminal gets them, a new one from the newest.
-  Claude's limits are the 5-hour window (`5h`, 0 % where the report leaves
-  it out), the week (`wk`) and a model's week (`wk Fable`). A run that
-  fails keeps the limits the terminals have, with the time they were
-  read, and is said once on the console. A Claude terminal whose session
-  cannot be read (`hc get` fails, no `sessions/<pid>.json` or one without
-  a session id and folder) gets the provider alone. That, a failed `hc
-  label` and a git that cannot tell whether the folder is a linked
-  worktree (the worktree is then left out and asked again) are each said
-  once on the console, and again when they fail after a time that worked. It
-  writes only the labels whose value changed, with `usage.at`, and reads
-  nothing else: no credential file, no `~/.claude.json`; nothing of a
-  transcript leaves the bar but numbers, the model and the branch. The
-  transcript's format is Claude Code's own and may change with any release:
-  `mise run herdr-usage-check` (below) says whether the fields still are
-  where the bar looks.
+  counts as a guessed 1M. A transcript whose size has not changed is not
+  read again. The limits come from `claude -p /usage --output-format
+  stream-json --verbose --no-session-persistence --setting-sources user
+  --strict-mcp-config` in the home folder with hooks off (your user settings
+  alone, no MCP server), a built-in command that runs no model turn: at the
+  start and then every 180 s (`limits_every`, below) while the window is
+  seen and a Claude terminal is there, never two at once (one still out 5 s
+  after its 60 s timeout counts as gone, its late answer dropped); every
+  Claude terminal gets them, a new one from the newest. Claude's limits are
+  the 5-hour window (`5h`, 0 % where the report leaves it out), the week
+  (`wk`) and a model's week (`wk Fable`). A run that fails keeps the limits
+  the terminals have, with the time they were read, and is said once on the
+  console. A Claude terminal whose session cannot be read (`hc get` fails,
+  no `sessions/<pid>.json` or one without a session id and folder) gets the
+  provider alone. That, a failed `hc label` and a git that cannot tell
+  whether the folder is a linked worktree (the worktree is then left out and
+  asked again) are each said once on the console, and again when they fail
+  after a time that worked. It writes only the labels whose value changed,
+  with `usage.at`, and reads nothing else: no credential file, no
+  `~/.claude.json`; nothing of a transcript leaves the bar but numbers, the
+  model and the branch. The transcript's format is Claude Code's own and may
+  change with any release: `mise run herdr-usage-check` (below) says whether
+  the fields still are where the bar looks.
 - **`mise run herdr-usage-check` is for your machine, after a Claude Code
   update.** With a Claude Code session open it takes the newest session
   whose process still runs, its transcript and a run of `claude -p
