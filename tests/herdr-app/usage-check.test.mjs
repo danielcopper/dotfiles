@@ -177,6 +177,7 @@ test("mise run worktree-new's last ready line in a tool result passes, a grep -n
   const grep = "mise/.config/mise/tasks/worktree-new:56:echo \"✓ worktree ready: $wt  (branch ${type}/${slug}, base ${base})\"\n";
   const read = "    56→echo \"✓ worktree ready: $wt  (branch ${type}/${slug}, base ${base})\"\n";
   assert.equal(said(real), `pass  ${name}`);
+  assert.equal(said(`Preparing worktree (new branch 'feat/x')\n${real}`), `pass  ${name}`, "after other output lines");
   assert.equal(said(real, grep, read), `pass  ${name}`, "quoted after the real one");
   assert.equal(said("✓ worktree ready: /w/.worktrees/feat/x (branch feat/x)\n"), `FAIL  ${name}`);
   assert.equal(said(real, "✓ worktree ready: /w/.worktrees/feat/y (branch feat/y)\n"), `FAIL  ${name}`, "the last one changed");
