@@ -492,12 +492,15 @@ by that run. Which files of the package git tracks is set in the root
   herdr's shows (machine, the space's branch, the agents and who needs you,
   the palette hint) and adds, after the branch, the focused pane's git
   state, one sign each: the state of a merge, rebase (`REBASE 2/5`),
-  cherry-pick, revert or bisect in blocked's colour, `↑` in done's colour
-  when the branch is ahead of its upstream, `↓` in working's when it is
-  behind, and `●` when files are staged, modified or untracked, in
-  working's colour, dim for untracked files alone. Its tooltip has the
-  numbers: staged, modified and untracked files, and how far ahead and
-  behind the upstream (or that there is none). It asks `git` in the pane's
+  cherry-pick, revert or bisect in blocked's colour, `±` in working's
+  colour when files are staged, modified or untracked, `↑2` in done's
+  colour for two commits ahead of its upstream and `↓3` in working's for
+  three behind; no sign is a dot the agents' could be taken for. The
+  pointer over them opens the git card above them, as the usage card
+  opens (a click pins it): the branch (or a detached HEAD), the upstream
+  with the commits ahead and behind (or that there is none), the merge
+  or rebase under way, and the staged, modified and untracked files, each
+  with a dim line saying what it means. It asks `git` in the pane's
   folder, on the pane's machine, when the focus moves to another folder and
   every 10 s, and nothing while the window is not seen. Outside a repo it
   shows no git.
@@ -516,8 +519,8 @@ by that run. Which files of the package git tracks is set in the root
   not know `--no-lazy-fetch` and refuses every call; the bar then shows no
   git. A filter's `clean`, `smudge` or `process` command runs on
   `git status`; where the repo's own config (or a file it includes) names
-  one, the bar runs no status and shows a dim `●?` in place of `●`, whose
-  tooltip says why, beside the git state and how far the branch is from
+  one, the bar runs no status and shows a dim `±?` in place of `±`, the
+  card saying why, beside the git state and how far the branch is from
   its upstream (`symbolic-ref`, `for-each-ref`, `rev-list`). Should
   that check (`git config`) fail while `rev-parse` works, the repo counts
   as one that names a filter, and the failure is said once on the

@@ -460,6 +460,7 @@ function startBar(view, cx) {
   view.accounts = {};
   if (checking()) return;
   if (props()?.card) {
+    if (props().git) return;
     view.tab = props().provider ?? null;
     askAccounts(view, cx);
     cx.timer.every(30000, (cx) => {
@@ -577,7 +578,7 @@ function lookAtGit(view, cx, key) {
 
 const git = (args, opts) => exec("git", [...READ, ...args], opts);
 
-const noChanges = () => ({ branch: true, upstream: false, ahead: 0, behind: 0, staged: 0, modified: 0, untracked: 0, unread: null, state: null });
+const noChanges = () => ({ branch: true, head: null, upstream: false, ahead: 0, behind: 0, staged: 0, modified: 0, untracked: 0, unread: null, state: null });
 
 async function readStatus(on, cwd) {
   const status = await git(["status", "--porcelain=v2", "--branch", "--ignore-submodules=dirty"], { cwd, on });
@@ -585,7 +586,7 @@ async function readStatus(on, cwd) {
   const g = noChanges();
   for (const line of status.stdout.split("\n")) {
     const f = line.split(" ");
-    if (line.startsWith("# branch.head ")) g.branch = f[2] !== "(detached)";
+    if (line.startsWith("# branch.head ")) [g.branch, g.head] = f[2] === "(detached)" ? [false, null] : [true, f[2]];
     else if (line.startsWith("# branch.upstream ")) g.upstream = true;
     else if (line.startsWith("# branch.ab ")) [g.ahead, g.behind] = [Math.abs(Number(f[2])), Math.abs(Number(f[3]))];
     else if (/^[12u] /.test(line)) {
@@ -600,7 +601,7 @@ async function readStatus(on, cwd) {
 async function readBranch(on, cwd) {
   const head = await git(["symbolic-ref", "-q", "HEAD"], { cwd, on });
   if (head.code !== 0 && head.code !== 1) throw gitFailed("symbolic-ref", head);
-  const g = { ...noChanges(), branch: head.code === 0 };
+  const g = { ...noChanges(), branch: head.code === 0, head: head.code === 0 ? head.stdout.trim().replace(/^refs\/heads\//, "") : null };
   if (!g.branch) return g;
   const ref = await git(["for-each-ref", "--format=%(upstream)", head.stdout.trim()], { cwd, on });
   const upstream = ref.code === 0 ? ref.stdout.trim() : "";
@@ -644,17 +645,15 @@ function gitParts(view, t) {
   if (!g) return [];
   const bits = [];
   if (g.state) bits.push([g.state, t.blocked]);
-  if (g.ahead) bits.push(["↑", t.done]);
-  if (g.behind) bits.push(["↓", t.working]);
-  if (g.unread) bits.push(["●?", t.dim, `counts not read: ${g.unread.why === "filter" ? "this repo's git config names a filter command" : "git's filter check failed"}`]);
-  if (g.staged || g.modified || g.untracked) bits.push(["●", g.staged || g.modified ? t.working : t.dim]);
+  if (g.unread) bits.push(["±?", t.dim]);
+  else if (g.staged || g.modified || g.untracked) bits.push(["±", t.working]);
+  if (g.ahead) bits.push([`↑${g.ahead}`, t.done]);
+  if (g.behind) bits.push([`↓${g.behind}`, t.working]);
   if (!bits.length) return [];
-  const counts = [
-    g.unread ? null : `${g.staged} staged, ${g.modified} modified, ${g.untracked} untracked`,
-    !g.branch ? null : g.upstream ? `${g.ahead} ahead, ${g.behind} behind` : "no upstream",
-  ].filter(Boolean).join(" · ");
-  return [monoText(h_flex().id("git").gap(6).items_center()).when(Boolean(counts), (el) => el.tooltip(counts))
-    .children(bits.map(([text, color, tip]) => div().when(Boolean(tip), (el) => el.id("git-unread").tooltip(tip)).text_color(color).child(text)))];
+  const [on, cwd] = JSON.parse(view.gitKey);
+  const snapshot = { ...g, folder: cwd.split("/").filter(Boolean).at(-1) ?? cwd, on };
+  return [cardZone(view, monoText(h_flex().id("git").gap(6).items_center()), () => ({ props: { card: true, git: snapshot }, width: CARD.w, height: gitCardHeight(snapshot) }), "left")
+    .children(bits.map(([text, color]) => div().text_color(color).child(text)))];
 }
 
 function providerGlyph(t, key, size) {
@@ -683,7 +682,7 @@ function paneParts(view, t, use) {
   const ctx = use.context;
   return [
     div().w(1).h(14).flex_none().bg(t.border),
-    cardZone(view, h_flex().id("pane-usage").gap(6).items_center(), use.provider, "left")
+    cardZone(view, h_flex().id("pane-usage").gap(6).items_center(), usageCard(view, use.provider), "left")
       .child(providerGlyph(t, use.provider, LOGO))
       .when(Boolean(use.model), (el) => el.child(div().text_color(t.foreground).child(use.model)))
       .when(Boolean(sizeText(ctx)), (el) => el.child(monoText(div().text_color(t.dim)).child(sizeText(ctx))))
@@ -760,22 +759,23 @@ function limitParts(view, t, use) {
   const limits = (shown?.limits ?? []).filter((lim) => !lim.scope).map((lim) => limitView(t, lim, now));
   const stale = shown?.limitsAt != null && now - shown.limitsAt > 2 * view.limitsEvery;
   return [
-    ...(limits.length ? [cardZone(view, h_flex().id("limits").flex_none().gap(12).items_center(), view.provider, "right")
+    ...(limits.length ? [cardZone(view, h_flex().id("limits").flex_none().gap(12).items_center(), usageCard(view, view.provider), "right")
       .child(providerGlyph(t, view.provider, LOGO))
       .children(limits)
       .when(stale, (el) => el.child(monoText(div().id("limits-age").text_color(t.dim)).tooltip("When the limits were read last").child(ago(now - shown.limitsAt))))] : []),
     ...(others.length ? [cardZone(view, monoText(div().id("providers-more").flex_none().h(16).px(6).rounded(4).bg(t.raised).border(1)
-      .border_color(heat ? t.blocked : t.border).text_color(heat ? t.blocked : t.muted).flex().items_center()), others.sort((a, b) => providerOrder(a.key, b.key))[0].key, "right")
+      .border_color(heat ? t.blocked : t.border).text_color(heat ? t.blocked : t.muted).flex().items_center()), usageCard(view, others.sort((a, b) => providerOrder(a.key, b.key))[0].key), "right")
       .child(`+${others.length}`)] : []),
   ];
 }
 
-// The card is a window, not a popup: it leaves the keyboard where it is.
-function cardZone(view, el, provider, side) {
+// A card is a window, not a popup: it leaves the keyboard where it is.
+// `spec` gives the card's props and size when it opens.
+function cardZone(view, el, spec, side) {
   return el
     .on_mouse_move((e) => {
       view.cardAt = { bounds: e.bounds, side };
-      if (!view.card) openCard(view, provider, false);
+      if (!view.card) openCard(view, spec, false);
     })
     .on_hover((on) => {
       if (!on && view.card && !view.card.pinned) closeCard(view);
@@ -783,16 +783,21 @@ function cardZone(view, el, provider, side) {
     .on_click(() => {
       if (view.card?.pinned) closeCard(view);
       else if (view.card) view.card.pinned = true;
-      else openCard(view, provider, true);
+      else openCard(view, spec, true);
     });
 }
 
-function openCard(view, provider, pinned) {
+const usageCard = (view, provider) => () => ({
+  props: { card: true, provider }, width: CARD.w,
+  height: cardHeight(providersNow(view.usageNow ?? usageByTerminal()).get(provider), view.usageNow?.get(focused()?.terminal) ?? null),
+});
+
+function openCard(view, spec, pinned) {
   const zoom = Number(settings()?.zoom) || 1;
   const b = view.cardAt?.bounds;
-  const height = cardHeight(providersNow(view.usageNow ?? usageByTerminal()).get(provider), view.usageNow?.get(focused()?.terminal) ?? null);
-  const at = b ? { x: Math.max(0, view.cardAt.side === "right" ? b.x + b.width - CARD.w * zoom : b.x), y: Math.max(0, b.y - (height + CARD.above) * zoom) } : "pointer";
-  view.card = { id: openOverlay({ mod: "status-bar", kind: "window", props: { card: true, provider }, width: CARD.w, at }), pinned };
+  const { props: shown, width, height } = spec();
+  const at = b ? { x: Math.max(0, view.cardAt.side === "right" ? b.x + b.width - width * zoom : b.x), y: Math.max(0, b.y - (height + CARD.above) * zoom) } : "pointer";
+  view.card = { id: openOverlay({ mod: "status-bar", kind: "window", props: shown, width, at }), pinned };
 }
 
 function closeCard(view) {
@@ -857,6 +862,7 @@ function cardLimit(t, raw, now) {
 }
 
 function card(view, t) {
+  if (props().git) return gitCard(t, props().git);
   const now = Math.floor(Date.now() / 1000);
   const usage = usageByTerminal();
   const providers = providersNow(usage);
@@ -895,6 +901,38 @@ function card(view, t) {
         .child(div().text_size(12.5).font_semibold().text_color(t.foreground).child("This session"))
         .child(div().flex_1().min_w(0).truncate().text_right().text_color(t.dim).child(space?.name ?? "")))
       .children(sessionRows(use).map(([label, value, level]) => kv(t, `card-${label}`, label, value, level && t[level]))));
+}
+const STATE_NOTES = { MERGING: "a merge waits for its commit", REBASE: "a rebase is under way", "CHERRY-PICK": "a cherry-pick is under way", REVERT: "a revert is under way", BISECT: "a bisect is under way" };
+
+export function gitRows(g) {
+  return [
+    ["branch", "branch", g.branch ? g.head : "detached HEAD", null, g.branch ? null : "HEAD is on a commit, not a branch"],
+    g.state ? ["state", "in progress", g.state, "blocked", STATE_NOTES[g.state.split(" ")[0]]] : null,
+    g.branch ? ["upstream", "upstream", g.upstream ? `${g.ahead} ahead, ${g.behind} behind` : "none", null, g.upstream ? "↑ commits to push, ↓ commits to pull" : "this branch tracks no remote branch"] : null,
+    g.unread
+      ? ["changes", "changes", "not read", null, g.unread.why === "filter" ? "±?: its git config names a filter, which git status would run" : "±?: git's check for a filter command failed"]
+      : ["changes", "changes", `${g.staged} staged · ${g.modified} modified · ${g.untracked} untracked`, null, "±: something is staged, modified or untracked"],
+  ].filter(Boolean);
+}
+
+export function gitCardHeight(g) {
+  const parts = [CARD.head, ...gitRows(g).flatMap(([, , , , note]) => (note ? [CARD.row, CARD.note] : [CARD.row]))];
+  return 2 * CARD.padY + parts.reduce((a, b) => a + b, 0) + (parts.length - 1) * CARD.gap;
+}
+
+function gitCard(t, g) {
+  return v_flex().id("card").w(CARD.w).px(CARD.padX).py(CARD.padY).gap(CARD.gap).bg(t.popover).text_size(11.8).text_color(t.muted)
+    .child(h_flex().id("card-head").h(CARD.head).gap(8).items_center()
+      .child(svg("mods/workspace-chrome/branch.svg").size(16).flex_none())
+      .child(div().text_size(12.5).font_semibold().text_color(t.foreground).child("Git"))
+      .child(div().flex_1().min_w(0).truncate().text_right().text_color(t.dim).child([g.folder, g.on].filter(Boolean).join(" on ")))
+      .child(div().id("card-close").px(4).rounded(4).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click(() => closeOverlay(props().overlay)).child("×")))
+    .children(gitRows(g).flatMap(([id, label, value, level, note]) => [
+      kv(t, `card-git-${id}`, label, value, level && t[level]),
+      ...(note ? [div().id(`card-git-${id}-note`).h(CARD.note).truncate().text_size(11).text_color(t.dim).child(note)] : []),
+    ]));
 }
 // ---- end bar ----
 

@@ -412,13 +412,14 @@ test("UI: with no usage labels and the focus on no terminal the status bar draws
 
 // ---- Git ----
 
-test("UI: after herdr's branch the focused pane's git as one sign each: ● for changed files, ↑ ahead, ↓ behind, in their colours, the numbers in the tooltip; asked in the pane's folder on its machine", async () => {
+test("UI: after herdr's branch the focused pane's git as one sign each: ± in working's colour for changed files, ↑ and ↓ with how many commits ahead and behind, no dot the agents' could be taken for; asked in the pane's folder on its machine", async () => {
   const { host, render } = await statusBar();
   let bar = await render();
   bar = await render();
   const git = byId(bar, "git");
-  assert.deepEqual(git.kids.map((k) => [texts(k)[0], k.with.text_color?.[0] ?? null]), [["↑", "#done"], ["●", "#working"]]);
-  assert.deepEqual([git.with.text_size, git.with.font_family, git.with.gap, git.with.tooltip], [[11], ["Mono"], [6], ["2 staged, 2 modified, 2 untracked · 2 ahead, 0 behind"]]);
+  assert.deepEqual(git.kids.map((k) => [texts(k)[0], k.with.text_color?.[0] ?? null]), [["±", "#working"], ["↑2", "#done"]]);
+  assert.deepEqual([git.with.text_size, git.with.font_family, git.with.gap, git.with.tooltip], [[11], ["Mono"], [6], undefined]);
+  assert.ok(!texts(git).some((x) => x.includes("●")), "no dot");
   const at = bar.kids.indexOf(git);
   assert.ok(texts(bar.kids[at - 1]).includes("main") && texts(bar.kids[at + 1]).some((x) => x.includes("agent")), "between the branch and the agents");
   assert.deepEqual(host.execs.filter(([cmd]) => cmd !== "claude").map(([cmd, args]) => [cmd, ...args]), [
@@ -437,17 +438,17 @@ test("UI: after herdr's branch the focused pane's git as one sign each: ● for 
   assert.ok(host.reads.some(([path, on]) => path === "/home/u/dotfiles/.git/MERGE_HEAD" && on === null));
 });
 
-test("UI: git's state comes first in the blocked colour; no upstream and a detached HEAD have no sign, the tooltip says so; nothing in a folder that is no repo", async () => {
+test("UI: git's state comes first in the blocked colour; no upstream and a detached HEAD have no sign; ± in working's colour for untracked files alone too; nothing in a folder that is no repo", async () => {
   const cases = [
-    [{ "/g/MERGE_HEAD": "abc\n" }, STATUS_OK, ["MERGING", "↑", "●"], "2 staged, 2 modified, 2 untracked · 2 ahead, 0 behind"],
-    [{ "/g/rebase-merge/head-name": "refs/heads/x\n", "/g/rebase-merge/msgnum": "2\n", "/g/rebase-merge/end": "5\n" }, "# branch.head (detached)\n", ["REBASE 2/5"], "0 staged, 0 modified, 0 untracked"],
+    [{ "/g/MERGE_HEAD": "abc\n" }, STATUS_OK, ["MERGING", "±", "↑2"]],
+    [{ "/g/rebase-merge/head-name": "refs/heads/x\n", "/g/rebase-merge/msgnum": "2\n", "/g/rebase-merge/end": "5\n" }, "# branch.head (detached)\n", ["REBASE 2/5"]],
     [{ "/g/rebase-apply/next": "1\n", "/g/rebase-apply/last": "3\n" }, "# branch.head (detached)\n", ["REBASE 1/3"]],
     [{ "/g/rebase-merge/head-name": "refs/heads/x\n" }, "# branch.head (detached)\n", ["REBASE"]],
-    [{ "/g/CHERRY_PICK_HEAD": "x" }, "# branch.head main\n? new\n", ["CHERRY-PICK", "●"], "0 staged, 0 modified, 1 untracked · no upstream"],
+    [{ "/g/CHERRY_PICK_HEAD": "x" }, "# branch.head main\n? new\n", ["CHERRY-PICK", "±"]],
     [{ "/g/REVERT_HEAD": "x" }, "# branch.head main\n# branch.upstream o/main\n# branch.ab +0 -0\n", ["REVERT"]],
-    [{ "/g/BISECT_LOG": "x" }, "# branch.head main\n# branch.upstream o/main\n# branch.ab +0 -3\n", ["BISECT", "↓"], "0 staged, 0 modified, 0 untracked · 0 ahead, 3 behind"],
+    [{ "/g/BISECT_LOG": "x" }, "# branch.head main\n# branch.upstream o/main\n# branch.ab +0 -3\n", ["BISECT", "↓3"]],
   ];
-  for (const [files, status, want, tip] of cases) {
+  for (const [files, status, want] of cases) {
     const host = fakeHost();
     Object.assign(host.files, files);
     Object.assign(host.git, { status: { code: 0, stdout: status, stderr: "" }, "rev-parse": { code: 0, stdout: "/g\n", stderr: "" } });
@@ -456,14 +457,14 @@ test("UI: git's state comes first in the blocked colour; no upstream and a detac
     const git = byId(await render(), "git");
     assert.deepEqual(git.kids.map((k) => texts(k)[0]), want, JSON.stringify(files));
     assert.equal(git.kids[0].with.text_color[0], "#blocked");
-    for (const k of git.kids.filter((k) => ["↑", "↓"].includes(texts(k)[0]))) assert.equal(k.with.text_color[0], texts(k)[0] === "↑" ? "#done" : "#working", texts(k)[0]);
-    if (tip) assert.equal(git.with.tooltip[0], tip);
+    const colour = { "±": "#working", "↑": "#done", "↓": "#working" };
+    for (const k of git.kids.slice(1)) assert.equal(k.with.text_color[0], colour[texts(k)[0][0]], texts(k)[0]);
   }
   const host = fakeHost();
   host.git.status = { code: 0, stdout: "# branch.head main\n# branch.upstream o/main\n# branch.ab +0 -0\n? new\n", stderr: "" };
   const only = await statusBar({ host });
   await only.render();
-  assert.deepEqual(byId(await only.render(), "git").kids.map((k) => [texts(k)[0], k.with.text_color[0]]), [["●", "#dim"]], "untracked files alone: a dim ●");
+  assert.deepEqual(byId(await only.render(), "git").kids.map((k) => [texts(k)[0], k.with.text_color[0]]), [["±", "#working"]], "untracked files alone");
   const clean = fakeHost();
   clean.git.status = { code: 0, stdout: "# branch.head main\n# branch.upstream o/main\n# branch.ab +0 -0\n", stderr: "" };
   const none = await statusBar({ host: clean });
@@ -516,7 +517,7 @@ test("UI: a rev-parse that refuses the folder, a config git cannot read among th
   }
 });
 
-test("UI: a repo whose own config names a filter command gets no git status, which would run it: no file counts, ●? in their place, and the git state and how far the branch is from its upstream, from symbolic-ref, for-each-ref and rev-list; the system's and the user's filters count as none, a filter check that fails as one", async () => {
+test("UI: a repo whose own config names a filter command gets no git status, which would run it: no file counts, ±? in their place, and the git state and how far the branch is from its upstream, from symbolic-ref, for-each-ref and rev-list; the system's and the user's filters count as none, a filter check that fails as one", async () => {
   const subs = (host) => gitAsks(host).map(([, args]) => args[0]);
   const shown = async (config, more = {}) => {
     const host = fakeHost();
@@ -529,11 +530,11 @@ test("UI: a repo whose own config names a filter command gets no git status, whi
   const filter = (scope) => ({ code: 0, stdout: `${scope}\tfilter.x.clean sh -c 'touch PWNED; cat'\n`, stderr: "" });
   const BRANCH_ONLY = ["config", "rev-parse", "symbolic-ref", "for-each-ref", "rev-list"];
   for (const scope of ["local", "worktree", "command"]) {
-    assert.deepEqual(await shown(filter(scope)), [["↑", "↓", "●?"], BRANCH_ONLY], scope);
+    assert.deepEqual(await shown(filter(scope)), [["±?", "↑1", "↓2"], BRANCH_ONLY], scope);
   }
-  assert.deepEqual(await shown({ code: 128, stdout: "", stderr: "fatal: bad config line 1" }), [["↑", "↓", "●?"], BRANCH_ONLY], "a filter check that fails");
+  assert.deepEqual(await shown({ code: 128, stdout: "", stderr: "fatal: bad config line 1" }), [["±?", "↑1", "↓2"], BRANCH_ONLY], "a filter check that fails");
   const trusted = { code: 0, stdout: "global\tfilter.lfs.clean git-lfs clean -- %f\nsystem\tfilter.lfs.process git-lfs filter-process\n", stderr: "" };
-  assert.deepEqual(await shown(trusted), [["↑", "●"], ["config", "rev-parse", "status"]], "git-lfs in the user's config");
+  assert.deepEqual(await shown(trusted), [["±", "↑2"], ["config", "rev-parse", "status"]], "git-lfs in the user's config");
   const host = fakeHost();
   host.git.config = filter("local");
   await (await statusBar({ host })).render();
@@ -542,12 +543,12 @@ test("UI: a repo whose own config names a filter command gets no git status, whi
     ["git", ["for-each-ref", "--format=%(upstream)", "refs/heads/main"], { cwd: "/home/u/dotfiles", on: null }],
     ["git", ["rev-list", "--left-right", "--count", "HEAD...refs/remotes/origin/main"], { cwd: "/home/u/dotfiles", on: null }],
   ]);
-  assert.deepEqual(await shown(filter("local"), { "for-each-ref": { code: 0, stdout: "\n", stderr: "" } }), [["●?"], ["config", "rev-parse", "symbolic-ref", "for-each-ref"]], "no upstream");
-  assert.deepEqual(await shown(filter("local"), { "rev-list": { code: 128, stdout: "", stderr: "fatal: bad revision" } }), [["●?"], BRANCH_ONLY], "an upstream that is gone");
-  assert.deepEqual(await shown(filter("local"), { "symbolic-ref": { code: 1, stdout: "", stderr: "" } }), [["●?"], ["config", "rev-parse", "symbolic-ref"]], "a detached HEAD");
+  assert.deepEqual(await shown(filter("local"), { "for-each-ref": { code: 0, stdout: "\n", stderr: "" } }), [["±?"], ["config", "rev-parse", "symbolic-ref", "for-each-ref"]], "no upstream");
+  assert.deepEqual(await shown(filter("local"), { "rev-list": { code: 128, stdout: "", stderr: "fatal: bad revision" } }), [["±?"], BRANCH_ONLY], "an upstream that is gone");
+  assert.deepEqual(await shown(filter("local"), { "symbolic-ref": { code: 1, stdout: "", stderr: "" } }), [["±?"], ["config", "rev-parse", "symbolic-ref"]], "a detached HEAD");
   for (const [name, more, files, want] of [
-    ["merging", {}, { "/home/u/dotfiles/.git/MERGE_HEAD": "abc\n" }, ["MERGING", "↑", "↓", "●?"]],
-    ["rebasing, detached", { "symbolic-ref": { code: 1, stdout: "", stderr: "" } }, { "/home/u/dotfiles/.git/rebase-merge/msgnum": "2\n", "/home/u/dotfiles/.git/rebase-merge/end": "5\n" }, ["REBASE 2/5", "●?"]],
+    ["merging", {}, { "/home/u/dotfiles/.git/MERGE_HEAD": "abc\n" }, ["MERGING", "±?", "↑1", "↓2"]],
+    ["rebasing, detached", { "symbolic-ref": { code: 1, stdout: "", stderr: "" } }, { "/home/u/dotfiles/.git/rebase-merge/msgnum": "2\n", "/home/u/dotfiles/.git/rebase-merge/end": "5\n" }, ["REBASE 2/5", "±?"]],
   ]) {
     const host = fakeHost();
     Object.assign(host.git, { config: filter("local") }, more);
@@ -558,21 +559,20 @@ test("UI: a repo whose own config names a filter command gets no git status, whi
   }
 });
 
-test("UI: ●? is dim, after the upstream, and its tooltip says why the counts were not read, the bar's tooltip how far the branch is; a filter check that fails is said on the console once for that folder", async () => {
-  for (const [config, tip, said] of [
-    [{ code: 0, stdout: "local\tfilter.x.clean cat\n", stderr: "" }, "counts not read: this repo's git config names a filter command", []],
-    [{ code: 128, stdout: "", stderr: "fatal: bad config line 1\nmore" }, "counts not read: git's filter check failed", ["status-bar: git in /home/u/dotfiles failed in its filter check: fatal: bad config line 1"]],
+test("UI: ±? is dim and comes after the state, and the git card says why the counts were not read; a filter check that fails is said on the console once for that folder", async () => {
+  for (const [config, note, said] of [
+    [{ code: 0, stdout: "local\tfilter.x.clean cat\n", stderr: "" }, "±?: its git config names a filter, which git status would run", []],
+    [{ code: 128, stdout: "", stderr: "fatal: bad config line 1\nmore" }, "±?: git's check for a filter command failed", ["status-bar: git in /home/u/dotfiles failed in its filter check: fatal: bad config line 1"]],
   ]) {
     const warned = await consoleWarnings(async () => {
       const host = fakeHost();
       host.git.config = config;
-      const { cx, render } = await statusBar({ host });
+      const { cx, render, mod } = await statusBar({ host });
       await render();
       const git = byId(await render(), "git");
-      const mark = git.kids.at(-1);
-      assert.deepEqual([texts(mark), idOf(mark), mark.with.text_color[0], mark.with.tooltip[0]], [["●?"], "git-unread", "#dim", tip]);
-      assert.deepEqual(git.kids.slice(0, -1).map((k) => k.with.tooltip ?? null), [null, null], "no tooltip on the others");
-      assert.equal(git.with.tooltip[0], "1 ahead, 2 behind", "no file counts");
+      assert.deepEqual(git.kids.map((k) => [texts(k)[0], k.with.text_color[0]]), [["±?", "#dim"], ["↑1", "#done"], ["↓2", "#working"]]);
+      const card = await gitCardFrom(host, git, mod);
+      assert.deepEqual([texts(byId(card, "card-git-changes")), texts(byId(card, "card-git-changes-note"))], [["changes", "not read"], [note]]);
       await withClock(NOW + 10, async () => {
         cx.timers.find((t) => t.ms === 10000).fn(cx);
         await settle();
@@ -580,6 +580,63 @@ test("UI: ●? is dim, after the upstream, and its tooltip says why the counts w
     });
     assert.deepEqual(warned, said);
   }
+});
+
+// The git card the bar opens from its git part, drawn.
+async function gitCardFrom(host, git, mod) {
+  host.closeOverlay ??= () => null;
+  hoverOver(git, { x: 300, y: 700, width: 60, height: 20 });
+  const spec = host.overlays.at(-1);
+  const cardHost = fakeHost();
+  cardHost.propsValue = { ...spec.props, overlay: "o1" };
+  const card = await (await statusBar({ host: cardHost, mod })).render();
+  globalThis.__barHost = host;
+  return card;
+}
+
+test("UI: the pointer over the git part opens the git card above it, left-aligned, as high as its rows draw: the branch, the upstream with commits ahead and behind, the file counts, each with a line saying what it means; leaving closes it", async () => {
+  const { host, render, mod } = await statusBar();
+  host.closed = [];
+  host.closeOverlay = (id) => (host.closed.push(id), null);
+  await render();
+  const git = byId(await render(), "git");
+  const card = await gitCardFrom(host, git, mod);
+  const spec = host.overlays.at(-1);
+  const drawnH = 2 * card.with.py[0] + card.kids.reduce((a, k) => a + k.with.h[0], 0) + (card.kids.length - 1) * card.with.gap[0];
+  assert.deepEqual([spec.mod, spec.kind, spec.width, spec.at], ["status-bar", "window", card.with.w[0], { x: 300, y: 700 - (drawnH + 6) }]);
+  assert.deepEqual(texts(byId(card, "card-head")), ["Git", "dotfiles", "×"]);
+  assert.deepEqual(card.kids.slice(1).map((k) => texts(k)), [
+    ["branch", "main"],
+    ["upstream", "2 ahead, 0 behind"], ["↑ commits to push, ↓ commits to pull"],
+    ["changes", "2 staged · 2 modified · 2 untracked"], ["±: something is staged, modified or untracked"],
+  ]);
+  leave(git);
+  assert.deepEqual(host.closed, ["overlay-1"]);
+});
+
+test("UI: the git card names a merge or rebase under way in blocked's colour, a detached HEAD, a branch without upstream, and the branch symbolic-ref names where the counts are not read; it runs and reads nothing itself", async () => {
+  const shown = async (more, files = {}) => {
+    const host = fakeHost();
+    Object.assign(host.git, more);
+    Object.assign(host.files, files);
+    const { render, mod } = await statusBar({ host });
+    await render();
+    const card = await gitCardFrom(host, byId(await render(), "git"), mod);
+    return Object.fromEntries(card.kids.slice(1).map((k) => [idOf(k), [texts(k), k.kids[1]?.with?.text_color?.[0] ?? null]]));
+  };
+  const merging = await shown({}, { "/home/u/dotfiles/.git/MERGE_HEAD": "abc\n" });
+  assert.deepEqual([merging["card-git-state"], merging["card-git-state-note"][0]], [[["in progress", "MERGING"], "#blocked"], ["a merge waits for its commit"]]);
+  const detached = await shown({ status: { code: 0, stdout: "# branch.head (detached)\n? new\n", stderr: "" } });
+  assert.deepEqual([detached["card-git-branch"][0], detached["card-git-branch-note"][0], detached["card-git-upstream"]], [["branch", "detached HEAD"], ["HEAD is on a commit, not a branch"], undefined]);
+  const alone = await shown({ status: { code: 0, stdout: "# branch.head topic\n? new\n", stderr: "" } });
+  assert.deepEqual([alone["card-git-branch"][0], alone["card-git-upstream"][0], alone["card-git-upstream-note"][0]], [["branch", "topic"], ["upstream", "none"], ["this branch tracks no remote branch"]]);
+  const filtered = await shown({ config: { code: 0, stdout: "local\tfilter.x.clean cat\n", stderr: "" } });
+  assert.deepEqual([filtered["card-git-branch"][0], filtered["card-git-upstream"][0]], [["branch", "main"], ["upstream", "1 ahead, 2 behind"]]);
+  const host = fakeHost();
+  host.propsValue = { card: true, git: { branch: true, head: "main", upstream: false, ahead: 0, behind: 0, staged: 1, modified: 0, untracked: 0, unread: null, state: null, folder: "x", on: null }, overlay: "o1" };
+  const { cx, render } = await statusBar({ host });
+  await render();
+  assert.deepEqual([host.execs, host.reads, cx.timers], [[], [], []], "no git, no claude auth status, no file, no timer");
 });
 
 test("UI: git is asked again when the focus moves to another folder and every 10 s while the window is seen; not while it is not seen, nor on a render within the 10 s", async () => {
