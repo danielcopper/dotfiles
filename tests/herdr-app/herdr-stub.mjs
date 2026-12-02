@@ -23,9 +23,7 @@ const HERDR_GLOBALS = new Set([
 ]);
 
 // Leaves only herdr's globals, `process` cut down to what herdr grants and
-// a localStorage over `memory`, and resolves the three modules to calls of
-// `globalThis[host]`'s function of the same name ("ScrollHandle.new" for
-// ScrollHandle.new()).
+// a localStorage over `memory`, and stubs the three modules for `host`.
 export function installHerdr(host) {
   for (const name of Object.getOwnPropertyNames(globalThis)) if (!HERDR_GLOBALS.has(name)) delete globalThis[name];
   const real = globalThis.process;
@@ -41,6 +39,13 @@ export function installHerdr(host) {
       },
     },
   });
+  stubModules(host);
+  return memory;
+}
+
+// Resolves the three modules to calls of `globalThis[host]`'s function of
+// the same name ("ScrollHandle.new" for ScrollHandle.new()).
+export function stubModules(host) {
   registerHooks({
     resolve(specifier, context, next) {
       if (!STUBBED.has(specifier)) return next(specifier, context);
@@ -70,7 +75,6 @@ export function installHerdr(host) {
       return { format: "module", source, shortCircuit: true };
     },
   });
-  return memory;
 }
 
 // `when` and `map` run their function at once, as herdr's do.

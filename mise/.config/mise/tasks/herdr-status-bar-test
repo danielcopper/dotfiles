@@ -5,7 +5,7 @@
 # repo, no writes. Child processes are allowed (the runner starts each test
 # file as one, under the same limits). STATUS_BAR_TEST_PERMISSION tells the
 # tests they must run under those limits. Then the tests of
-# herdr-usage-check's script run, in a throwaway home.
+# herdr-usage-check's script run, in a throwaway home, outside those limits.
 #
 # Usage: mise run herdr-status-bar-test [node --test option...]
 #   e.g. --test-name-pattern=git
@@ -21,4 +21,4 @@ cd "$dotfiles"
 export STATUS_BAR_TEST_PERMISSION=1
 env -u TMUX -u TMUX_PANE -u HC_TERMINAL_ID node --permission --allow-fs-read="$dotfiles" \
   --allow-child-process --test "$@" tests/herdr-app/status-bar.test.mjs
-exec python3 -I -W error tests/herdr-app/usage-check-test.py
+exec env -u TMUX -u TMUX_PANE -u HC_TERMINAL_ID node --test "$@" tests/herdr-app/usage-check.test.mjs
