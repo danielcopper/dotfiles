@@ -135,6 +135,15 @@ test("a claude that fails without a report, or cannot start, is one line with it
   assert.deepEqual(r.lines.filter((l) => l.includes("/usage")), ["FAIL  /usage: claude ran (timed out)"]);
 });
 
+test("a session file without its folder fails it and the transcript, and nothing else", (t) => {
+  const at = place(t);
+  at.session({ pid: process.pid, sessionId: SID });
+  const { code, lines, stderr } = at.run();
+  assert.equal(code, 1);
+  assert.deepEqual(lines.filter((l) => !l.startsWith("pass  ") && !l.startsWith("not seen  ")), ["FAIL  sessions/<pid>.json: cwd", "FAIL  transcript: under projects/"]);
+  assert.equal(stderr, "");
+});
+
 test("the transcript is found by its session alone where it is not under the folder's name", (t) => {
   const at = place(t);
   unlinkSync(join(at.project, `${SID}.jsonl`));

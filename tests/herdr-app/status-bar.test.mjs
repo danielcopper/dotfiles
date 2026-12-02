@@ -626,6 +626,8 @@ test("UI: the git card names a merge or rebase under way in blocked's colour, a 
   };
   const merging = await shown({}, { "/home/u/dotfiles/.git/MERGE_HEAD": "abc\n" });
   assert.deepEqual([merging["card-git-state"], merging["card-git-state-note"][0]], [[["in progress", "MERGING"], "#blocked"], ["a merge waits for its commit"]]);
+  const rebasing = await shown({}, { "/home/u/dotfiles/.git/rebase-merge/msgnum": "2\n", "/home/u/dotfiles/.git/rebase-merge/end": "5\n" });
+  assert.deepEqual([rebasing["card-git-state"], rebasing["card-git-state-note"][0]], [[["in progress", "REBASE 2/5"], "#blocked"], ["a rebase is under way"]]);
   const detached = await shown({ status: { code: 0, stdout: "# branch.head (detached)\n? new\n", stderr: "" } });
   assert.deepEqual([detached["card-git-branch"][0], detached["card-git-branch-note"][0], detached["card-git-upstream"]], [["branch", "detached HEAD"], ["HEAD is on a commit, not a branch"], undefined]);
   const alone = await shown({ status: { code: 0, stdout: "# branch.head topic\n? new\n", stderr: "" } });
@@ -1600,6 +1602,39 @@ test("supplier: an hc label that fails is said once on the console with its term
   });
   assert.deepEqual(warned, ["status-bar: hc label t1 failed with 1: no such terminal"]);
   assert.equal(host.hcCalls.filter((a) => a[0] === "label" && a[1] === "t1").length, 4, "the session's and the limits' at the first tick, the session's at each one after");
+  assert.equal(usageOf(host, "t9")["usage.limits"], "session,weekly_all,weekly_fable");
+});
+
+test("supplier: an hc label that fails after one that worked is said again", async () => {
+  const host = supplyHost();
+  let failing = true;
+  const hc = host.hc;
+  host.hc = async (args) => (args[0] === "label" && failing ? (host.hcCalls.push(args), { code: 1, stdout: "", stderr: "no such terminal" }) : hc(args));
+  const { cx } = await statusBar({ host });
+  const warned = await consoleWarnings(async () => {
+    await supplyTick(cx);
+    failing = false;
+    await supplyTick(cx, NOW + 5);
+    assert.equal(contextOf(host, "t1")["usage.context.percent"], "49");
+    failing = true;
+    host.disk[TRANSCRIPT] += `${reply("m5", "claude-opus-5-5", [1000, 3000, 596000])}\n`;
+    await supplyTick(cx, NOW + 10);
+  });
+  assert.deepEqual(warned, Array(2).fill("status-bar: hc label t1 failed with 1: no such terminal"));
+});
+
+test("supplier: an hc label that throws is said once on the console with its terminal and its message, and the limits still reach the next terminal", async () => {
+  const host = supplyHost();
+  host.terminalList.push({ address: "t9", program: CLAUDE, labels: { "herdr.space": "s1" } });
+  host.hcGot.t9 = host.hcGot.t1;
+  const hc = host.hc;
+  host.hc = async (args) => (args[0] === "label" && args[1] === "t1" ? Promise.reject(new Error("socket gone\nmore")) : hc(args));
+  const { cx } = await statusBar({ host });
+  const warned = await consoleWarnings(async () => {
+    await supplyTick(cx);
+    await supplyTick(cx, NOW + 5);
+  });
+  assert.deepEqual(warned, ["status-bar: hc label t1 failed: socket gone"]);
   assert.equal(usageOf(host, "t9")["usage.limits"], "session,weekly_all,weekly_fable");
 });
 
