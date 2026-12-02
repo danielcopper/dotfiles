@@ -45,7 +45,7 @@ A `mise install` that fails does not stop the steps after it: the run ends with 
 | `stow-packages.sh [--backup] <pkg>…` | Makes the directories real that must be ("Install / update"), stows the given packages and seeds missing live files of reference copies; with `--backup` it first moves conflicting files into the backup. `install-dotfiles.sh` and `mise run dotfiles-relink` stow through it. |
 | `bootstrap.sh <class>` | Wrapper that runs both `install-packages.sh` and `install-dotfiles.sh`. |
 | `samples/` | Snapshots that aren't dotfiles and aren't stow-managed (SDDM theme + login wallpapers — they live under `/usr/share/sddm/`, manual root deploy). Kept in repo as a record. |
-| `tests/` | Tests for scripts in this repo (`tests/memex-sync/`, `tests/install-dotfiles/`), for the Claude Code status line's width and its labels in herdr (`tests/statusline/width.sh`, `labels.sh`), the bash startup (`tests/bash/startup.sh`), `preview-serve` (`tests/bash/preview-serve.sh`), `image-page` (`tests/bash/image-page.sh`) and `agent-env` (`tests/bash/agent-env.sh`), for the herdr app's command check and mods (`tests/herdr-app/`), and whether the Claude Code skills fire on the right prompts (`tests/skill-triggers/`); `tests/run-listed.sh` hands each named case to the test file that lists it. Not a stow package: `install-dotfiles.sh` stows only the packages it lists. |
+| `tests/` | Tests for scripts in this repo (`tests/memex-sync/`, `tests/install-dotfiles/`), the bash startup (`tests/bash/startup.sh`), `preview-serve` (`tests/bash/preview-serve.sh`), `image-page` (`tests/bash/image-page.sh`) and `agent-env` (`tests/bash/agent-env.sh`), for the herdr app's command check and mods (`tests/herdr-app/`), and whether the Claude Code skills fire on the right prompts (`tests/skill-triggers/`); `tests/run-listed.sh` hands each named case to the test file that lists it. Not a stow package: `install-dotfiles.sh` stows only the packages it lists. |
 | `.stowrc` | Default stow flags (`--target=~`, ignores `install-*.sh`, `bootstrap.sh`, `packages/`, `samples/`, `host-*/`). |
 
 ## Adding or changing a file
@@ -487,7 +487,7 @@ by that run. Which files of the package git tracks is set in the root
   mod.** The personal layout shows it in the `status` block. It keeps what
   herdr's shows (machine, the space's branch, the agents and who needs you,
   the palette hint) and adds, after the branch, the focused pane's git
-  state as the Claude Code status line shows it: the state of a merge,
+  state: the state of a merge,
   rebase (`REBASE 2/5`), cherry-pick, revert or bisect in blocked's colour,
   `↑` and `↓` to the upstream (`↑- ↓-` without one), then `●` staged, `▲`
   modified and `?` untracked files. It asks `git` in the pane's folder, on
@@ -517,8 +517,7 @@ by that run. Which files of the package git tracks is set in the root
   count as yours. A
   submodule's own config may name one too, so the status does not look at
   the files in a submodule (`--ignore-submodules=dirty`): one on another
-  commit still counts as modified, one with changes of its own does not;
-  the Claude Code status line counts the same way.
+  commit still counts as modified, one with changes of its own does not.
   After the agents, where the
   focused pane's terminal has usage labels: the provider's logo, the
   context as a chip drawn like the limits', filled to its percent in the
@@ -588,15 +587,6 @@ by that run. Which files of the package git tracks is set in the root
     a provider that carries limits gives that provider's limits.
 
   Nothing secret goes into a label: no token, key, session id or account.
-  Claude Code's supplier is its status line, `claude/.claude/statusline.sh`:
-  in a herdr terminal (`$HC_TERMINAL_ID` set) it prints no line and writes
-  these labels from what Claude Code gives it (context, model, the 5-hour
-  and 7-day limits once they come, after the first reply), plus the
-  worktree its line would show after `→`. Once Claude Code sends either
-  limit, both are written: a window it leaves out, as it does with one
-  nothing has used yet, shows as 0 % with no reset time. It writes only the labels whose
-  value changed since what `hc get` reports, with `usage.at`. Outside herdr
-  its line is as before.
 - **herdr's `run` answers ok for a command it does not know,** so a mod
   that runs a misspelt one fails without a word. `mise run herdr-app-check`
   checks the commands this package's mods and `keys.json` use against the
@@ -904,18 +894,16 @@ the directories that must be real ("Install / update" above), in
 throwaway homes. Each file's header lists its cases, `--list` prints their
 names, and naming cases runs only those. It needs stow, git and tar.
 
-`mise run shell-test` (without mise, `tests/statusline/width.sh`,
-`tests/statusline/labels.sh`, `tests/bash/startup.sh`, `tests/bash/preview-serve.sh`,
-`tests/bash/image-page.sh`, `tests/bash/agent-env.sh`,
-`tests/bash/worktree-new.sh` and `tests/bash/pr-wait.sh`) checks how the
-Claude Code status line finds the terminal's width and which labels it
-writes in a herdr terminal, and the startup of an
-interactive bash: the greeter, the TMUX variables a herdr terminal unsets and,
-on wsl-arch, how a shell finds or starts the keyring daemon, and the one line
-it prints on stderr when the lock stays busy or the start fails. Stand-ins
-take the place of hc, tmux, fastfetch and gnome-keyring-daemon, and flock and
-mkdir run through logging wrappers around the real tools, so no herdr or tmux
-server is asked and no real keyring daemon starts. It also checks how
+`mise run shell-test` (without mise, `tests/bash/startup.sh`,
+`tests/bash/preview-serve.sh`, `tests/bash/image-page.sh`,
+`tests/bash/agent-env.sh`, `tests/bash/worktree-new.sh` and
+`tests/bash/pr-wait.sh`) checks the startup of an interactive bash: the
+greeter, the TMUX variables a herdr terminal unsets and, on wsl-arch, how a
+shell finds or starts the keyring daemon, and the one line it prints on
+stderr when the lock stays busy or the start fails. Stand-ins take the place
+of tmux, fastfetch and gnome-keyring-daemon, and flock and mkdir run through
+logging wrappers around the real tools, so no tmux server is asked and no
+real keyring daemon starts. It also checks how
 `preview-serve` picks its port, refuses a directory, waits for its server and
 stops it, with stand-ins for ip, ss and python3, so no real port is taken,
 how `image-page` reads each format's pixel size, sizes and captions the

@@ -209,12 +209,6 @@
       }
     ]
   },
-  "statusLine": {
-    "type": "command",
-    "command": "~/.claude/statusline.sh",
-    "padding": 1,
-    "refreshInterval": 10
-  },
   "enabledPlugins": {
     "claude-md-management@claude-plugins-official": false,
     "commit-commands@claude-plugins-official": false,

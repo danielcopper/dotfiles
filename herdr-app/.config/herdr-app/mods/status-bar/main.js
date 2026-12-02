@@ -244,7 +244,6 @@ const git = (args, opts) => exec("git", [...READ, ...args], opts);
 
 const noChanges = () => ({ branch: true, upstream: false, ahead: 0, behind: 0, staged: 0, modified: 0, untracked: 0, unread: null, state: null });
 
-// Read as claude/.claude/statusline.sh reads it.
 async function readStatus(on, cwd) {
   const status = await git(["status", "--porcelain=v2", "--branch", "--ignore-submodules=dirty"], { cwd, on });
   if (status.code !== 0) throw gitFailed("status", status);

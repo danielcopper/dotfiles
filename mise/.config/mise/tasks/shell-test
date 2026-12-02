@@ -10,7 +10,6 @@ dotfiles="${DOTFILES_DIR:-$HOME/dotfiles}"
 run_listed="$dotfiles/tests/run-listed.sh"
 [ -f "$run_listed" ] || { echo "shell-test: no such file: $run_listed" >&2; exit 1; }
 
-exec "$run_listed" shell-test "$dotfiles/tests/statusline/width.sh" "$dotfiles/tests/statusline/labels.sh" \
-  "$dotfiles/tests/bash/startup.sh" \
+exec "$run_listed" shell-test "$dotfiles/tests/bash/startup.sh" \
   "$dotfiles/tests/bash/preview-serve.sh" "$dotfiles/tests/bash/image-page.sh" \
   "$dotfiles/tests/bash/agent-env.sh" "$dotfiles/tests/bash/worktree-new.sh" "$dotfiles/tests/bash/pr-wait.sh" -- "$@"

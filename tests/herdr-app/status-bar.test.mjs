@@ -350,7 +350,7 @@ test("UI: with no usage labels and the focus on no terminal the status bar draws
 
 // ---- Git ----
 
-test("UI: after herdr's branch the focused pane's git: ahead and behind, staged, modified and untracked, in the statusline's colours, asked in the pane's folder on its machine", async () => {
+test("UI: after herdr's branch the focused pane's git: ahead and behind, staged, modified and untracked, in their colours, asked in the pane's folder on its machine", async () => {
   const { host, render } = await statusBar();
   let bar = await render();
   bar = await render();
@@ -375,7 +375,7 @@ test("UI: after herdr's branch the focused pane's git: ahead and behind, staged,
   assert.ok(host.reads.some(([path, on]) => path === "/home/u/dotfiles/.git/MERGE_HEAD" && on === null));
 });
 
-test("UI: git's state comes first in the blocked colour, as the statusline names it; no upstream shows ↑- ↓-, a detached HEAD neither, nothing in a folder that is no repo", async () => {
+test("UI: git's state comes first in the blocked colour; no upstream shows ↑- ↓-, a detached HEAD neither, nothing in a folder that is no repo", async () => {
   const cases = [
     [{ "/g/MERGE_HEAD": "abc\n" }, STATUS_OK, ["MERGING", "↑2", "↓0", "●2", "▲2", "?2"]],
     [{ "/g/rebase-merge/head-name": "refs/heads/x\n", "/g/rebase-merge/msgnum": "2\n", "/g/rebase-merge/end": "5\n" }, "# branch.head (detached)\n", ["REBASE 2/5"]],
@@ -643,7 +643,7 @@ test("UI: on the right the limits of the focused pane's provider after its logo,
   assert.equal(byId(await (await statusBar({ host })).render(), "limits"), null, "a provider without limits: no logo either");
 });
 
-test("UI: a chip holds its limit's name, percent and time to reset; a limit without a reset time, as the status line writes a window Claude Code left out, shows name and percent; one whose percent cannot be read, name and time; the widest Claude chip fits at the mono font's 0.6 em", async () => {
+test("UI: a chip holds its limit's name, percent and time to reset; a limit without a reset time shows name and percent; one whose percent cannot be read, name and time; the widest Claude chip fits at the mono font's 0.6 em", async () => {
   const shown = async (labels) => {
     const host = fakeHost();
     Object.assign(host.terminalList[0].labels, labels);
@@ -923,7 +923,7 @@ test("UI: usage labels count only while the terminal's program is an agent: a sh
   assert.deepEqual(all(byId(list, "provider-claude"), (e) => idOf(e)?.startsWith("limit-")).map((e) => texts(e)[0]), ["5h 42% · 2h 10m", "7d 68% · 3d 4h"]);
 });
 
-test("the time to reset reads as the statusline's: days and hours from a day on, else hours and minutes", async () => {
+test("the time to reset: days and hours from a day on, else hours and minutes", async () => {
   const { timeLeft } = await barModule();
   assert.deepEqual([timeLeft(59), timeLeft(3600 + 120), timeLeft(86399), timeLeft(86400), timeLeft(3 * 86400 + 4 * 3600 + 59)], ["0h 0m", "1h 2m", "23h 59m", "1d 0h", "3d 4h"]);
 });
