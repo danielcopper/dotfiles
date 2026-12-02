@@ -76,7 +76,6 @@ Configured in `settings.json`.
 | ----------------------- | ---------------- | --------------------------------------------------- |
 | `block_pr_merge.py`     | PreToolUse (Bash) | Denies the explicit forms of merging or completing a pull request — see [Merge hook](#merge-hook) |
 | `block_disk_wipe.py`    | PreToolUse (Bash) | Denies mkfs, wipefs, dd onto a device node and redirects onto a block device — the one destruction the auto-mode classifier does not name. Every other deletion (`rm`, `git reset --hard`, `checkout -- path`, `branch -D`, force push) is the classifier's call |
-| `session_worktree.py`   | PostToolUse (Bash) | Records the worktree a `mise run worktree-new` call in this session reported ready in `$XDG_RUNTIME_DIR/statusline-session-wt/<session_id>` (else under `~/.cache/claude/`; a private directory, refused when a symlink or owned by someone else), so `statusline.sh` shows that branch |
 | `memory_inject.py`      | PreToolUse (`*`) | On a session's first tool call, inject the repo's memory index (`~/Memory/<repo>/MEMORY.md`) and the headings of today's and yesterday's daily notes |
 | `remote_settings_watch.py` | SessionStart  | Show what changed in `~/.claude/remote-settings.json` since the last session start. Redacted: every value at or below a key that names a secret (token, auth, secret, password, key, header, credential), and every value holding a token-shaped string: a known token prefix (`sk-`, `gh?_`, `github_pat_`, `xox?-`, a JWT) or a run of 32 or more token characters that mixes letters and digits |
 | `block_ai_attribution.py` | PreToolUse (Bash) | Block commits, PR/issue/release text, `gh api` writes and `az repos pr` text carrying AI attribution markers |
@@ -180,7 +179,6 @@ Out of both layers' sight, and ruled out by `merge_policy` alone: a verb or endp
     ├── merge_corpus.py           # Merge guard's acceptance run over the transcripts (repo only, not stowed)
     ├── memory_inject.py          # Memory index and daily headings on the first tool call
     ├── post_tool_use.py          # Error TTS
-    ├── session_worktree.py       # Statusline: the worktree this session created
     ├── stop.py                   # Completion TTS
     ├── notification.py           # Input-needed TTS
     ├── subagent_stop.py          # Subagent TTS
