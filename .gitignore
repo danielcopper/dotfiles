@@ -13,6 +13,7 @@
 /herdr-app/.config/herdr-app/*
 !/herdr-app/.config/herdr-app/keys.json
 !/herdr-app/.config/herdr-app/settings.json
+!/herdr-app/.config/herdr-app/upstreams.json
 !/herdr-app/.config/herdr-app/mods/
 /herdr-app/.config/herdr-app/mods/*
 !/herdr-app/.config/herdr-app/mods/leader/
@@ -22,6 +23,7 @@
 !/herdr-app/.config/herdr-app/mods/claude-resume/
 !/herdr-app/.config/herdr-app/mods/side-bar/
 !/herdr-app/.config/herdr-app/mods/status-bar/
+!/herdr-app/.config/herdr-app/mods/upstream-watch/
 # herdr-app check writes its types into a mod's subfolders too.
 /herdr-app/.config/herdr-app/mods/**/gpui-kit.d.ts
 /herdr-app/.config/herdr-app/mods/*/jsconfig.json
@@ -34,3 +36,4 @@
 !/herdr-app/.config/herdr-app/layouts/
 /herdr-app/.config/herdr-app/layouts/*
 !/herdr-app/.config/herdr-app/layouts/personal.json
+!/herdr-app/.config/herdr-app/layouts/upstream/

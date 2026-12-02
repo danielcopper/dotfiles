@@ -235,25 +235,27 @@ herdr's with a row of buttons after the tabs, the board's among them, see
 below), `mods/side-bar/` (the sidebar's spaces with their tabs and panes
 and the agents list below them, a copy of herdr's spaces mod, see below),
 `mods/status-bar/` (the bar at the bottom, a copy of herdr's
-workspace-status mod with git, context and limits, see below) and
-`mods/claude-resume/` (v0.3.0 of
-[aolmosj/herdr-claude-resume](https://github.com/aolmosj/herdr-claude-resume),
-Apache-2.0, unchanged: after a reboot or core restart, herdr gives each
-terminal a bare shell, and this types `cd '<folder>' && claude --resume <id>`
-into each local terminal that lost a Claude session and sits idle at its
-shell; a Claude that never reports to herdr's Agents list gets a warning
-toast), the layout `layouts/personal.json` (herdr's `main`, cloned, plus
-empty blocks that keep focus-history and claude-resume running, the tab
+workspace-status mod with git, context and limits, see below),
+`mods/upstream-watch/` (it says when an original we copied changes, see
+below) and `mods/claude-resume/` (the release of
+[aolmosj/herdr-claude-resume](https://github.com/aolmosj/herdr-claude-resume)
+that `upstreams.json` names, Apache-2.0, unchanged: after a reboot or core
+restart, herdr gives each terminal a bare shell, and this types `cd
+'<folder>' && claude --resume <id>` into each local terminal that lost a
+Claude session and sits idle at its shell; a Claude that never reports to
+herdr's Agents list gets a warning toast), the layout
+`layouts/personal.json` (herdr's `main`, cloned, plus empty blocks that
+keep focus-history, claude-resume and upstream-watch running, the tab
 bar's block on `tab-bar` in place of herdr's `tabs`, one block on
 `side-bar` in place of herdr's `spaces` and `agents`, the `status` block on
 `status-bar` in place of herdr's `workspace-status`, and the work area as a
-stack of
-the shown tab and the board; its right panel has no maximum width)
+stack of the shown tab and the board; its right panel has no maximum width)
 and the themes: `themes/copper-light.json` and `themes/copper-dark.json`,
 which `settings.json` picks by the system's light or dark mode, plus
-`themes/catppuccin-mocha.json`. The copper pair is copied unchanged from the
-copper-design release `v0.4.0` (`ports/herdr/`); on a new release, copy both
-files from its tag and update the tag here.
+`themes/catppuccin-mocha.json`. The copper pair is copied unchanged from
+`ports/herdr/` of the copper-design release `upstreams.json` names;
+`themes/catppuccin-mocha.json` is written by hand from Catppuccin's Mocha
+palette and copies no file.
 Everything else in `~/.config/herdr-app` is herdr's own, except the board's
 mod and its settings (below) and the tab bar's, the side bar's and the
 status bar's settings (below). `stow-packages.sh`
@@ -795,6 +797,51 @@ by that run. Which files of the package git tracks is set in the root
   exists (`HERDR_LASSO_DIR`, by default `~/Repos/herdr-lasso`; a set one
   must exist), it compares that checkout's layer block's code too. It
   needs node.
+- **`upstreams.json` lists what the package took from elsewhere.** One
+  entry per original, with its `name`, `kind` and `source`; paths are
+  relative to `~/.config/herdr-app`. A `herdr-shipped` entry is a file
+  herdr ships (`source.path`, such as `mods/tabs/main.js`), with the `base`
+  kept of it (herdr's file as it was when copied) and the `files` made from
+  it; `compared_by` names the copy that compares itself with herdr's file
+  at its start (the tab bar, the side bar and the status bar, above). The
+  personal layout's base is `layouts/upstream/main.json`, herdr's
+  `layouts/main.json` as it was cloned. A `github-release` entry is files
+  taken unchanged from a GitHub release (`source.repo` and `source.tag`),
+  each in `files` with its `path` here, its path `from` in the repo and the
+  `sha256` of that file at the tag.
+- **upstream-watch says when an original changes.** At its start and
+  then once a day while the window is seen (every 15 min it looks whether
+  a day has passed since its last check), it asks `gh api
+  repos/<repo>/releases/latest` for each release's newest tag, under your
+  `gh` login, and compares herdr's file of each `herdr-shipped` entry
+  without `compared_by` with its base. A newer tag is one notice
+  (`claude-resume has <tag> (we have <tag>)`), herdr's file changed or
+  gone one warning, each once per version: the mod's localStorage keeps
+  what it said, and herdr's file is a new version whenever its text
+  changes. A base that is missing is said at every check. A `gh` that
+  cannot start, fails or answers no tag is one line on the console for the
+  whole check and shows nothing, as does a read that fails; an
+  `upstreams.json` it cannot use is a warning at every check, and nothing
+  is watched then.
+- **To take over an original's change,** from
+  `herdr-app/.config/herdr-app` in this repo: for a release, copy each of
+  its `files` from the new tag (`gh api -H 'Accept:
+  application/vnd.github.raw' 'repos/<repo>/contents/<from>?ref=<tag>' >
+  <path>`), set its `tag` and each file's `sha256` (`sha256sum <path>`) in
+  `upstreams.json` and run `mise run herdr-upstream-watch-test`. For
+  herdr's main layout, `diff layouts/upstream/main.json
+  ~/.config/herdr-app/layouts/main.json` shows herdr's change: make it in
+  `layouts/personal.json`, copy herdr's file over
+  `layouts/upstream/main.json`, set `cloned_from`'s version in
+  `personal.json` to herdr's and run the test. A mod's copy is ported as
+  the tab bar's (above). The notice is not shown again for that version.
+  `mise run herdr-upstream-watch-test` (without mise, `node --test
+  tests/herdr-app/upstream-watch.test.mjs` from the repo) tests that every
+  file `upstreams.json` names is in the package, that each release's file
+  has its `sha256`, that the layout's base is there and parses, that the
+  copies compare the files the list gives them, that this README states no
+  release's tag, the personal layout's block for upstream-watch, and the
+  mod's checks with a stand-in for `gh`. It needs node.
 - **herdr writes `layouts/personal.json` itself.** `layout.set` saves the
   whole tree, in herdr's key order, through the link into this repo, so such
   a change shows up in `git diff`; clicks (sizes, shown or hidden, the child a
@@ -1015,12 +1062,12 @@ Without mise, run `tests/memex-sync/scenarios.sh` and
 
 ## Tests
 
-Seven runners are described beside what they check: `mise run
+Eight runners are described beside what they check: `mise run
 memex-sync-test` under "memex sync", in its "Tests" part, and `mise run
 herdr-app-check`, `mise run herdr-tab-bar-test`, `mise run
 herdr-side-bar-test`, `mise run herdr-status-bar-test`, `mise run
-herdr-leader-test` and `mise run herdr-file-popup-test` under "herdr
-app".
+herdr-leader-test`, `mise run herdr-file-popup-test` and `mise run
+herdr-upstream-watch-test` under "herdr app".
 
 `mise run install-dotfiles-test` (without mise,
 `tests/install-dotfiles/memory-link.sh` and `shared-dirs.sh`) checks the

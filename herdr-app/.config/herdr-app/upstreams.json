@@ -1,0 +1,82 @@
+{
+  "upstreams": [
+    {
+      "name": "tabs mod",
+      "kind": "herdr-shipped",
+      "source": { "path": "mods/tabs/main.js" },
+      "base": "mods/tab-bar/upstream/main.js",
+      "files": ["mods/tab-bar/main.js"],
+      "compared_by": "tab-bar"
+    },
+    {
+      "name": "spaces mod",
+      "kind": "herdr-shipped",
+      "source": { "path": "mods/spaces/main.js" },
+      "base": "mods/side-bar/upstream/main.js",
+      "files": ["mods/side-bar/main.js"],
+      "compared_by": "side-bar"
+    },
+    {
+      "name": "agents mod",
+      "kind": "herdr-shipped",
+      "source": { "path": "mods/agents/main.js" },
+      "base": "mods/side-bar/upstream/agents.js",
+      "files": ["mods/side-bar/main.js"],
+      "compared_by": "side-bar"
+    },
+    {
+      "name": "workspace-status mod",
+      "kind": "herdr-shipped",
+      "source": { "path": "mods/workspace-status/main.js" },
+      "base": "mods/status-bar/upstream/main.js",
+      "files": ["mods/status-bar/main.js"],
+      "compared_by": "status-bar"
+    },
+    {
+      "name": "main layout",
+      "kind": "herdr-shipped",
+      "source": { "path": "layouts/main.json" },
+      "base": "layouts/upstream/main.json",
+      "files": ["layouts/personal.json"]
+    },
+    {
+      "name": "claude-resume",
+      "kind": "github-release",
+      "source": { "repo": "aolmosj/herdr-claude-resume", "tag": "v0.3.0" },
+      "files": [
+        {
+          "path": "mods/claude-resume/main.js",
+          "from": "mods/claude-resume/main.js",
+          "sha256": "0faf2c6047a8890d6d06f489539a79b7b499d553018cc338da026592dc030c56"
+        },
+        {
+          "path": "mods/claude-resume/mod.json",
+          "from": "mods/claude-resume/mod.json",
+          "sha256": "db350f9c573ab9deec57d83422319501c8aa12c63106137194befe063836da00"
+        },
+        {
+          "path": "mods/claude-resume/LICENSE",
+          "from": "LICENSE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        }
+      ]
+    },
+    {
+      "name": "copper-design",
+      "kind": "github-release",
+      "source": { "repo": "danielcopper/copper-design", "tag": "v0.4.0" },
+      "files": [
+        {
+          "path": "themes/copper-light.json",
+          "from": "ports/herdr/copper-light.json",
+          "sha256": "e4efdea54f38185ae39c76278750e2b35f650311727bd4887f67563c945e79bc"
+        },
+        {
+          "path": "themes/copper-dark.json",
+          "from": "ports/herdr/copper-dark.json",
+          "sha256": "817128e3a08ff092f2ae619831c6199f87d8d54b29bdd22aa04c9cc28d7bc07a"
+        }
+      ]
+    }
+  ]
+}

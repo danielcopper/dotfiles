@@ -195,6 +195,16 @@
           "size": {
             "px": 0
           }
+        },
+        {
+          "id": "upstream-watch",
+          "type": "block",
+          "content": {
+            "mod": "upstream-watch"
+          },
+          "size": {
+            "px": 0
+          }
         }
       ],
       "resizable": false
