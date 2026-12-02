@@ -103,20 +103,21 @@ const SCROLL_CALLS = ["overflow_scroll", "overflow_x_scroll", "overflow_y_scroll
 const LIST_KINDS = new Set(["list", "uniform_list", "v_virtual_list", "h_virtual_list"]);
 
 // herdr's AGENTS.md: a scroll area or lazy list without a definite height lays
-// out at 0 px. The root's parent is its block, which has one.
+// out at 0 px. The root's parent is its block, which has one. flex_1() grows
+// along its parent's main axis, so it is a height only in a column.
 export function unsizedScrolls(root) {
   const found = [];
-  const walk = (el, path, parentHas) => {
+  const walk = (el, path, parentHas, parentColumn) => {
     if (!el || typeof el !== "object") return;
     const w = el.with;
     const fixed = (p) => w[p] !== undefined && !String(w[p][0]).endsWith("%");
-    const grows = ["flex_1", "size_full", "h_full"].some((p) => w[p]) || ["h", "size"].some((p) => w[p] && String(w[p][0]).endsWith("%"));
+    const grows = ["size_full", "h_full"].some((p) => w[p]) || (parentColumn && Boolean(w.flex_1)) || ["h", "size"].some((p) => w[p] && String(w[p][0]).endsWith("%"));
     const has = fixed("h") || fixed("size") || (grows && parentHas);
     const here = [...path, w.id?.[0] ?? el.kind];
     if (!has && (LIST_KINDS.has(el.kind) || SCROLL_CALLS.some((p) => w[p]))) found.push(here.join(" > "));
-    for (const kid of el.kids) walk(kid, here, has);
+    for (const kid of el.kids) walk(kid, here, has, el.kind === "v_flex");
   };
-  walk(root, [], true);
+  walk(root, [], true, false);
   return found;
 }
 

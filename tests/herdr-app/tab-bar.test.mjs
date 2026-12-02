@@ -434,10 +434,14 @@ async function tabBar({ Tabs, tree = () => null, host = tabsHost() } = {}) {
   return { host, view, render: () => sized(view.render(cx)) };
 }
 
-test("UI: every tab bar the tests here draw passes the scroll height check (side-bar.test.mjs says what it reads); the tab strip passes it by its h_full() under the bar's size_full() and fails it without the bar's", async () => {
-  const bar = (await tabBar()).render();
-  delete bar.with.size_full;
-  assert.deepEqual(unsizedScrolls(bar), ["tab-bar > tab-scroll"]);
+test("UI: every tab bar the tests here draw passes the scroll height check (side-bar.test.mjs says what it reads); the tab strip passes it by its h_full() under the bar's size_full(), not by its flex_1() in the bar's row, and fails it without either", async () => {
+  const { render } = await tabBar();
+  const own = render();
+  delete byId(own, "tab-scroll").with.h_full;
+  assert.deepEqual(unsizedScrolls(own), ["tab-bar > tab-scroll"], "without its h_full()");
+  const bars = render();
+  delete bars.with.size_full;
+  assert.deepEqual(unsizedScrolls(bars), ["tab-bar > tab-scroll"], "without the bar's size_full()");
 });
 
 const drawn = (el) => (typeof el === "string" ? el : {
