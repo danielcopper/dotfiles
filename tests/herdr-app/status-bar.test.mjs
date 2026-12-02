@@ -1598,6 +1598,14 @@ test("supplier: a ready line counts at a line's start with an absolute path: a g
   }
 });
 
+test("supplier: a ready line's path counts up to 1024 characters and its branch up to 255, one more and the line counts not", () => {
+  const line = (path, branch) => `✓ worktree ready: ${path}  (branch ${branch}, base main)\n`;
+  const path = (n) => `/${"p".repeat(n - 1)}`;
+  assert.deepEqual(supplier.readyIn(line(path(1024), "b".repeat(255))), { path: path(1024), branch: "b".repeat(255) });
+  assert.equal(supplier.readyIn(line(path(1025), "b")), null, "path one longer");
+  assert.equal(supplier.readyIn(line("/w", "b".repeat(256))), null, "branch one longer");
+});
+
 test("supplier: 30,000 ready-line beginnings in a tool result are read in bounded time and give no worktree", () => {
   for (const unit of ["✓ worktree ready: /x ", "✓ worktree ready: /x  (branch "]) {
     const text = made("/ignored", "ignored", {}, unit.repeat(30000));
