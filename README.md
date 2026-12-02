@@ -644,11 +644,13 @@ by that run. Which files of the package git tracks is set in the root
   branch, which count as the worktree where that folder's git dir holds
   `commondir`. `grep` counts the compactions and finds the last line `mise
   run worktree-new` printed in a tool result of the session, a sub-agent's
-  in the same transcript too (`✓ worktree ready: <path> (branch <branch>,
-  base <base>)`); outside a linked worktree that branch is the worktree
-  while `test -d` finds its folder. The window's size is the one Claude
-  Code's model-config documents for the model (1M for Fable, Sonnet 5 and
-  later, Haiku 5.5 and Opus 4.7 and later, and a `[1m]` model; 200k for the
+  in the same transcript too (`✓ worktree ready: <path>  (branch <branch>,
+  base <base>)`, at the start of a line and with an absolute path: a `grep`
+  hit or a file read that quotes the line does not count); outside a linked
+  worktree, or where git cannot tell, that branch is the worktree while
+  `test -d` finds its folder. The window's size is the one Claude Code's
+  model-config documents for the model (1M for Fable, Sonnet 5 and later,
+  Haiku 5.5 and Opus 4.7 and later, and a `[1m]` model; 200k for the
   others), 200k where `CLAUDE_CODE_DISABLE_1M_CONTEXT=1` is in the process's
   environment, and a guessed 200k for a model it does not know. The
   transcript names no window: a context past 200k on a 200k window counts as
@@ -688,9 +690,10 @@ by that run. Which files of the package git tracks is set in the root
   compaction the bar's `grep` would miss. A `claude` that cannot start,
   times out (`--timeout`, 60 s) or exits other than 0 without a report is
   one `FAIL` line that says which: `could not start`, `timed out` or its
-  exit code. A tool result with `mise run worktree-new`'s ready line passes
-  where the bar reads it, fails where it does not, and is not seen without
-  one. A `find` for a moved transcript that exits other than 0 fails the
+  exit code. The last ready line of `mise run worktree-new` at the start of
+  a line in a tool result passes where the bar reads it, fails where it does
+  not, and is not seen without one (a quoted one, such as a `grep` hit, is
+  none). A `find` for a moved transcript that exits other than 0 fails the
   transcript, with its exit code and the first line it wrote. It exits 1
   when a field fails, 2 without a live session; `--no-usage` leaves the
   `claude` run out. It needs node.

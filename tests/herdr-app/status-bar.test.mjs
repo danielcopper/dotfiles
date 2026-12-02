@@ -1528,6 +1528,33 @@ test("supplier: the ready line the bar looks for is the one mise run worktree-ne
   assert.deepEqual(supplier.madeWorktree(made("/ignored", "ignored", {}, `${printed}\n`)), { path: "/r/.worktrees/feat/x y", branch: "feat/x" });
 });
 
+test("supplier: a ready line counts at a line's start with an absolute path: a grep -n hit or a Read quoting it after the real one, a relative one and one in an assistant's tool_result-shaped part leave the real one", () => {
+  const real = made("/home/u/dotfiles/.worktrees/fix/a", "fix/a");
+  const quoted = (q) => line({ type: "user", isSidechain: false, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_2", content: `${q}\n` }] } });
+  const echo = "echo \"✓ worktree ready: $wt  (branch ${type}/${slug}, base ${base})\"";
+  const check = "  check \"ready line\" grep -qF \"✓ worktree ready: /home/u/q  (branch feat/q, base main)\"";
+  for (const later of [
+    quoted(`mise/.config/mise/tasks/worktree-new:56:${echo}`),
+    quoted(`    56→${echo}`),
+    quoted(`tests/bash/worktree-new.sh:153:${check}`),
+    quoted(`   153→${check}`),
+    quoted("✓ worktree ready: .worktrees/feat/q  (branch feat/q, base main)"),
+    line({ type: "assistant", isSidechain: false, message: { content: [{ type: "tool_result", content: "✓ worktree ready: /home/u/q  (branch feat/q, base main)\n" }] } }),
+  ]) {
+    assert.deepEqual(supplier.madeWorktree(transcript([real, later])), { path: "/home/u/dotfiles/.worktrees/fix/a", branch: "fix/a" }, later);
+  }
+});
+
+test("supplier: 30,000 ready-line beginnings in a tool result are read in bounded time and give no worktree", () => {
+  for (const unit of ["✓ worktree ready: /x ", "✓ worktree ready: /x  (branch "]) {
+    const text = made("/ignored", "ignored", {}, unit.repeat(30000));
+    const start = performance.now();
+    assert.equal(supplier.madeWorktree(text), null, unit);
+    const took = performance.now() - start;
+    assert.ok(took < 150, `${unit}: ${took} ms`);
+  }
+});
+
 test("supplier: nothing is read or written while the window is not seen, for a terminal whose foreground is no Claude session, or under herdr-app check", async () => {
   const host = supplyHost();
   const { cx } = await statusBar({ host });

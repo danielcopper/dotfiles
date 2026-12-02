@@ -165,16 +165,22 @@ test("a find that fails while it looks for a moved transcript fails the transcri
   assert.deepEqual(lines.filter((l) => !l.startsWith("pass  ") && !l.startsWith("not seen  ")), ["FAIL  transcript: under projects/ (find failed with 1: find: '-x': Permission denied)"]);
 });
 
-test("mise run worktree-new's ready line in a tool result passes, one the bar cannot read fails, none is not seen", (t) => {
+test("mise run worktree-new's last ready line in a tool result passes, a grep -n hit or a Read quoting it after it counts not, a last one the bar cannot read fails, none or a quoted one alone is not seen", (t) => {
   const at = place(t);
-  const name = "worktree: the bar reads mise run worktree-new's ready line in a tool result";
-  const said = (content) => {
-    at.transcript([MADE(content), reply()]);
+  const name = "worktree: the bar reads mise run worktree-new's last ready line in a tool result";
+  const said = (...contents) => {
+    at.transcript([...contents.map(MADE), reply()]);
     return at.run("--no-usage").lines.find((l) => l.endsWith(name));
   };
-  assert.equal(said("✓ worktree ready: /w/.worktrees/feat/x  (branch feat/x, base main)\n"), `pass  ${name}`);
+  const real = "✓ worktree ready: /w/.worktrees/feat/x  (branch feat/x, base main)\n";
+  const grep = "mise/.config/mise/tasks/worktree-new:56:echo \"✓ worktree ready: $wt  (branch ${type}/${slug}, base ${base})\"\n";
+  const read = "    56→echo \"✓ worktree ready: $wt  (branch ${type}/${slug}, base ${base})\"\n";
+  assert.equal(said(real), `pass  ${name}`);
+  assert.equal(said(real, grep, read), `pass  ${name}`, "quoted after the real one");
   assert.equal(said("✓ worktree ready: /w/.worktrees/feat/x (branch feat/x)\n"), `FAIL  ${name}`);
+  assert.equal(said(real, "✓ worktree ready: /w/.worktrees/feat/y (branch feat/y)\n"), `FAIL  ${name}`, "the last one changed");
   assert.equal(said("done\n"), `not seen  ${name}`);
+  assert.equal(said(grep, read), `not seen  ${name}`, "quoted alone");
 });
 
 test("no live session: exit 2", (t) => {

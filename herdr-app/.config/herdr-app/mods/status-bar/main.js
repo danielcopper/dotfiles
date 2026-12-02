@@ -118,7 +118,8 @@ export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 export const COMPACTION = '"subtype":"compact_boundary"';
 // The line `mise run worktree-new` ends with: `✓ worktree ready: <path>  (branch <branch>, base <base>)`.
 export const READY = "✓ worktree ready: ";
-const READY_LINE = /✓ worktree ready: (.+?) {2}\(branch ([^,()]+), base /g;
+// Line start and absolute path skip a grep hit or a Read quoting the echo; the bounds stop backtracking on crafted output.
+const READY_LINE = /^✓ worktree ready: (\/[^\n]{0,1023}?) {2}\(branch ([^,()\n]{1,255}), base /gm;
 export const TOKENS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"];
 export const USAGE_ARGS = ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--setting-sources", "user", "--strict-mcp-config", "--settings", '{"disableAllHooks":true}'];
 export const USAGE_TIMEOUT = 60000;
@@ -197,18 +198,25 @@ export function compactionsIn(text) {
   return { count: found.length, trigger: typeof m.trigger === "string" ? m.trigger : null, pre: n(m.preTokens), post: n(m.postTokens) };
 }
 
-export function madeWorktree(text) {
-  let made = null;
+export function toolOutputs(text) {
+  const out = [];
   for (const r of text.split("\n").map(parsed)) {
     if (r?.type !== "user" || !Array.isArray(r.message?.content)) continue;
     for (const part of r.message.content) {
       if (part?.type !== "tool_result") continue;
-      const body = typeof part.content === "string" ? part.content : Array.isArray(part.content) ? part.content.map((c) => (typeof c?.text === "string" ? c.text : "")).join("\n") : "";
-      for (const m of body.matchAll(READY_LINE)) made = { path: m[1], branch: m[2] };
+      out.push(typeof part.content === "string" ? part.content : Array.isArray(part.content) ? part.content.map((c) => (typeof c?.text === "string" ? c.text : "")).join("\n") : "");
     }
   }
+  return out;
+}
+
+export function readyIn(output) {
+  let made = null;
+  for (const m of output.matchAll(READY_LINE)) made = { path: m[1], branch: m[2] };
   return made;
 }
+
+export const madeWorktree = (text) => toolOutputs(text).map(readyIn).filter(Boolean).at(-1) ?? null;
 
 export const KINDS = { session: ["5h", 5 * 3600], weekly_all: ["wk", 7 * 86400], weekly_scoped: ["wk", 7 * 86400] };
 
