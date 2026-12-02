@@ -691,7 +691,7 @@ function gitParts(view, t, branch, use) {
   if (g.behind) bits.push([`↓${g.behind}`, t.working]);
   const [on, cwd] = JSON.parse(view.gitKey);
   const snapshot = { ...g, folder: cwd.split("/").filter(Boolean).at(-1) ?? cwd, on, worktree };
-  return [cardZone(view, "git-zone", h_flex().id("git-zone").h_full().gap(16).items_center(), () => ({ props: { card: true, git: snapshot }, width: CARD.w, height: gitCardHeight(snapshot) }), "left")
+  return [cardZone(view, "git-zone", h_flex().h_full().gap(16).items_center(), () => ({ props: { card: true, git: snapshot }, width: CARD.w, height: gitCardHeight(snapshot) }), "left")
     .children(place)
     .when(bits.length > 0, (el) => el.child(monoText(h_flex().id("git").gap(6).items_center()).children(bits.map(([text, color]) => div().text_color(color).child(text)))))];
 }
@@ -722,7 +722,7 @@ function paneParts(view, t, use) {
   const ctx = use.context;
   return [
     div().w(1).h(14).flex_none().bg(t.border),
-    cardZone(view, "pane-usage", h_flex().id("pane-usage").h_full().gap(6).items_center(), usageCard(view, use.provider), "left")
+    cardZone(view, "pane-usage", h_flex().h_full().gap(6).items_center(), usageCard(view, use.provider), "left")
       .child(providerGlyph(t, use.provider, LOGO))
       .when(Boolean(use.model), (el) => el.child(div().text_color(t.foreground).child(use.model)))
       .when(Boolean(sizeText(ctx)), (el) => el.child(monoText(div().text_color(t.dim)).child(sizeText(ctx))))
@@ -799,11 +799,11 @@ function limitParts(view, t, use) {
   const limits = (shown?.limits ?? []).filter((lim) => !lim.scope).map((lim) => limitView(t, lim, now));
   const stale = shown?.limitsAt != null && now - shown.limitsAt > 2 * view.limitsEvery;
   return [
-    ...(limits.length ? [cardZone(view, "limits", h_flex().id("limits").flex_none().h_full().gap(12).items_center(), usageCard(view, view.provider), "right")
+    ...(limits.length ? [cardZone(view, "limits", h_flex().flex_none().h_full().gap(12).items_center(), usageCard(view, view.provider), "right")
       .child(providerGlyph(t, view.provider, LOGO))
       .children(limits)
       .when(stale, (el) => el.child(monoText(div().id("limits-age").text_color(t.dim)).tooltip("When the limits were read last").child(ago(now - shown.limitsAt))))] : []),
-    ...(others.length ? [cardZone(view, "providers-more", monoText(div().id("providers-more").flex_none().h(16).px(6).rounded(4).bg(t.raised).border(1)
+    ...(others.length ? [cardZone(view, "providers-more", monoText(div().flex_none().h(16).px(6).rounded(4).bg(t.raised).border(1)
       .border_color(heat ? t.blocked : t.border).text_color(heat ? t.blocked : t.muted).flex().items_center()), usageCard(view, others.sort((a, b) => providerOrder(a.key, b.key))[0].key), "right")
       .child(`+${others.length}`)] : []),
   ];
@@ -811,7 +811,7 @@ function limitParts(view, t, use) {
 
 // A card is a window, not a popup: it leaves the keyboard where it is.
 function cardZone(view, zone, el, spec, side) {
-  return el
+  return el.id(zone)
     .on_mouse_move((e) => {
       view.overZone = zone;
       view.cardAt = { bounds: e.bounds, side };
