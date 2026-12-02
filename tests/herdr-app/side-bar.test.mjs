@@ -1314,7 +1314,7 @@ const ringOf = (row) => {
 };
 const markIndex = (kids) => kids.findIndex((k) => typeof k !== "string" && k.with.w?.[0] === 14);
 
-test("UI: by default (c) a pane with usage labels shows its context as a 12 px ring before its mark, its arc in the colour of its level (under 50 done, under 80 working, else blocked) on a raised track, its folder kept; a worktree goes on a second line, → and its branch in 11 px mono set in a 16 px line, which holds the mono font's 1.3 em, and the row is 26 + 16 px", async () => {
+test("UI: by default (c) a pane with usage labels shows its context as a 12 px ring before its mark, its arc in the colour of its level (under 50 done, under 80 working, else blocked) on a raised track, its folder kept; a worktree goes on a second line, → and its branch in 10 px mono set in a line as high as the font's 1.3 em, right under the name's glyphs, and the row keeps the space above the name below the worktree", async () => {
   const { render } = await sideBar({ host: usageHost() });
   const bar = render();
   const p1 = byId(bar, "pane-p1"), p2 = byId(bar, "pane-p2"), p6 = byId(bar, "pane-p6");
@@ -1327,10 +1327,13 @@ test("UI: by default (c) a pane with usage labels shows its context as a 12 px r
   const at = markIndex(top.kids);
   assert.equal(ringOf(top.kids[at - 1]).length, 2, "the ring right before the mark");
   const second = p1.kids.at(-1).kids[1];
-  assert.deepEqual([p1.with.h, top.with.h, second.with.h, p1.with.items_start], [[42], [26], [16], []], "two lines, the first 26 px as a row is");
-  assert.deepEqual([texts(second), second.with.text_size, second.with.line_height], [["→ feature/side-bar"], [11], ["16px"]]);
-  // GeistMono, the owner's mono font: ascent 1005 and descent 295 in 1000 units per em.
-  assert.ok(11 * (1005 + 295) / 1000 <= 16, "the glyphs fit the line");
+  assert.deepEqual([top.with.h, p1.with.items_start], [[26], []], "the first line 26 px as a row is");
+  assert.deepEqual([texts(second), second.with.text_size, second.with.line_height], [["→ feature/side-bar"], [10], ["13px"]]);
+  // Geist and GeistMono, the name's and the owner's mono font: ascent 1005 and descent 295 in 1000 units per em.
+  const em = (px) => px * (1005 + 295) / 1000;
+  const nameGap = (26 - em(12.5)) / 2;
+  assert.deepEqual([second.with.h[0], 26 + second.with.mt[0]], [em(10), 26 - nameGap], "the worktree's glyphs fill its line, which starts where the name's end");
+  assert.equal(p1.with.h[0], 26 + second.with.mt[0] + second.with.h[0] + nameGap, "below the worktree the space above the name");
   assert.deepEqual([p2.with.h, texts(p2)[1], p6.with.h], [[26], "ansible", [26]], "no worktree: one line, the folder kept");
   assert.deepEqual([labelX(p1), labelX(p2), labelX(p6)], [39 + 13 + 22 + 9, 39 + 13 + 22 + 9, 35 + 22 + 9], "the labels stay put");
   assert.deepEqual(p1.kids.find((k) => typeof k !== "string" && k.with.w?.[0] === 22).with.mt, [3], "the logo centred on the first line");

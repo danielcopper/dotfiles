@@ -249,8 +249,10 @@ function treeLine(t, line) {
 export const CONTEXTS = ["a", "b", "c"];
 const CONTEXT = "c";
 const RING_STEP = 5;
-// GeistMono's ascent and descent span 1.3 em: 14.3 px at 11 px, set in a 16 px line.
-const WORKTREE_LINE = 16;
+// Geist's and GeistMono's ascent and descent span 1.3 em.
+const EM_BOX = 1.3;
+const NAME_GAP = (26 - 12.5 * EM_BOX) / 2;
+const WORKTREE_LINE = 10 * EM_BOX;
 
 function ring(t, percent, color) {
   const step = Math.min(100, Math.round(percent / RING_STEP) * RING_STEP);
@@ -289,7 +291,7 @@ function paneRow(view, t, w, p, { label, pad, line, at, use }) {
     .when(!tall, (el) => el.child(cell).children(top))
     .when(tall, (el) => el.child(cell.mt(3)).child(v_flex().flex_1().min_w(0)
       .child(h_flex().h(26).items_center().children(top))
-      .child(monoText(div().h(WORKTREE_LINE).line_height(`${WORKTREE_LINE}px`).truncate().text_color(t.dim)).child(`→ ${tree}`))))
+      .child(monoText(div().mt(-NAME_GAP).h(WORKTREE_LINE).truncate().text_color(t.dim)).text_size(10).line_height(`${WORKTREE_LINE}px`).child(`→ ${tree}`))))
     .when(Boolean(ctx) && style === "b", (el) => el.relative()
       .tooltip(`Context ${ctx.percent}%${ctx.tokens !== null && ctx.size !== null ? ` · ${tokenCount(ctx.tokens)}/${tokenCount(ctx.size)}` : ""}`)
       .child(div().absolute().left(pad + (line ? 13 : 0) + 22 + 9).right(28).bottom(2).h(2).rounded(1).bg(`${t.border}80`)
