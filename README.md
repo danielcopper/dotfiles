@@ -494,15 +494,16 @@ by that run. Which files of the package git tracks is set in the root
   cherry-pick, revert or bisect in blocked's colour, `±` in working's
   colour when files are staged, modified or untracked, `↑2` in done's
   colour for two commits ahead of its upstream and `↓3` in working's for
-  three behind; no sign is a dot the agents' could be taken for. The
-  pointer over them opens the git card above them, as the usage card opens
-  (a click pins it): the branch (or a detached HEAD), the merge, rebase,
-  cherry-pick, revert or bisect under way, the upstream with the commits
-  ahead and behind (or that there is none), and the staged, modified and
-  untracked files; each but the branch's name has a dim line saying what it
-  means. It asks `git` in the pane's folder, on the pane's machine, when the
-  focus moves to another folder and every 10 s, and nothing while the window
-  is not seen. Outside a repo it shows no git.
+  three behind; no sign is a dot the agents' could be taken for. The pointer
+  over the space's branch or these signs, anywhere in the bar's height,
+  opens the git card above them, in a repo without signs too, as the usage
+  card opens (a click pins it): the branch (or a detached HEAD), the merge,
+  rebase, cherry-pick, revert or bisect under way, the upstream with the
+  commits ahead and behind (or that there is none), and the staged, modified
+  and untracked files; each but the branch's name has a dim line saying what
+  it means. It asks `git` in the pane's folder, on the pane's machine, when
+  the focus moves to another folder and every 10 s, and nothing while the
+  window is not seen. Outside a repo it shows no git.
   Where `rev-parse` refuses the folder (as it does for a config git cannot
   read) or `git status` or `symbolic-ref` fails, it shows none either and
   says so once on the console for that folder; a failed `for-each-ref`
@@ -545,20 +546,21 @@ by that run. Which files of the package git tracks is set in the root
   Limits read longer ago than twice `limits_every` show their age after
   them, dim (`12 min ago`). `+N` follows when N other providers have
   usage labels, in blocked's colour when one of them is at 80 % or more.
-  The pointer over the context, the limits or `+N` opens a card right
-  above them, a window that leaves the keyboard where it is; leaving
-  closes it, unless a click there pinned it (a second click, or its `×`,
-  closes it). Its tabs name every provider with usage labels and its
+  The pointer over the context (logo to worktree) or the limits (logo to the
+  last time to reset), anywhere in the bar's height, or over `+N` opens a
+  card right above them, a window that leaves the keyboard where it is;
+  leaving closes it, unless a click there pinned it (a second click, or its
+  `×`, closes it). Its tabs name every provider with usage labels and its
   highest percent; the focused pane's provider's is open, from `+N` the
-  first other one's. Under them the provider's logo, name, account and
-  how long ago its limits were read, then each limit with a 150 px bar and
-  its pace tick, the percent and the time to its reset with the reset's
-  clock time (the card is as wide as these rows, its reset column sized for
-  the longest a week draws, `6d 23h · Wed 23:59`); under the 5-hour window
-  and the week a line with how far into the window it is, how many points
-  under or over the pace the use is, and the percent at the reset at this
-  pace; a dim line says what the tick is (`tick = how much of the window has
-  passed; a bar left of it is under pace`); then extra usage.
+  first other one's. Under them the provider's logo, name, account and how
+  long ago its limits were read, then each limit with a 150 px bar and its
+  pace tick, the percent and the time to its reset with the reset's clock
+  time (the card is as wide as these rows, its reset column sized for the
+  longest a week draws, `6d 23h · Wed 23:59`); under the 5-hour window and
+  the week a line with how far into the window it is, how many points under
+  or over the pace the use is, and the percent at the reset at this pace; a
+  dim line says what the tick is (`tick = how much of the window has passed;
+  a bar left of it is under pace`); then extra usage.
   Below, "This session" for the focused pane: model and window, the
   context with its tokens of the window, the compactions (how many, the
   last one's trigger and tokens before and after) and the worktree. No

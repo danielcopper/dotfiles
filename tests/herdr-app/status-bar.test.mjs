@@ -317,7 +317,8 @@ const STATUS_LINES = [
   ["+", "    this.usageNow = usageByTerminal();"],
   ["+", "    const use = this.usageNow.get(focused()?.terminal) ?? null;"],
   ["+", "    seeGit(this, cx);"],
-  ["+", "      .children(gitParts(this, t))"],
+  ["-", "      .when(Boolean(space?.branch), el => el.child(label(\"branch\", space.branch)))"],
+  ["+", "      .children(gitParts(this, t, space?.branch ? label(\"branch\", space.branch) : null))"],
   ["+", "      .children(paneParts(this, t, use))"],
   ["+", "      .children(limitParts(this, t, use))"],
 ];
@@ -421,8 +422,9 @@ test("UI: after herdr's branch the focused pane's git as one sign each: ± in wo
   assert.deepEqual(git.kids.map((k) => [texts(k)[0], k.with.text_color?.[0] ?? null]), [["±", "#working"], ["↑2", "#done"]]);
   assert.deepEqual([git.with.text_size, git.with.font_family, git.with.gap, git.with.tooltip], [[11], ["Mono"], [6], undefined]);
   assert.ok(!texts(git).some((x) => x.includes("●")), "no dot");
-  const at = bar.kids.indexOf(git);
-  assert.ok(texts(bar.kids[at - 1]).includes("main") && texts(bar.kids[at + 1]).some((x) => x.includes("agent")), "between the branch and the agents");
+  const zone = byId(bar, "git-zone");
+  assert.deepEqual([texts(zone.kids[0]), zone.kids[1]], [["main"], git], "after herdr's branch");
+  assert.ok(texts(bar.kids[bar.kids.indexOf(zone) + 1]).some((x) => x.includes("agent")), "before the agents");
   assert.deepEqual(host.execs.filter(([cmd]) => cmd !== "claude").map(([cmd, args]) => [cmd, ...args]), [
     ["git", ...HARDENED, ...FILTERS],
     ["env", "LC_ALL=C", "git", ...HARDENED, "rev-parse", "--absolute-git-dir"],
@@ -437,6 +439,26 @@ test("UI: after herdr's branch the focused pane's git as one sign each: ± in wo
   await render();
   assert.deepEqual(gitAsks(host).slice(3).map(([, args, opts]) => [args[0], opts]), [["config", { cwd: "/srv/homelab", on: "vps" }], ["rev-parse", { cwd: "/srv/homelab", on: "vps" }], ["status", { cwd: "/srv/homelab", on: "vps" }]]);
   assert.ok(host.reads.some(([path, on]) => path === "/home/u/dotfiles/.git/MERGE_HEAD" && on === null));
+});
+
+test("UI: a card's zone is as high as the bar: herdr's branch icon and name with the git signs, the context from logo to worktree, the limits from logo to the last time to reset; a clean repo's branch opens the git card too", async () => {
+  const { host, render } = await statusBar({ host: cardHost() });
+  await render();
+  const bar = await render();
+  const zone = byId(bar, "git-zone");
+  assert.deepEqual([zone.kids.length, zone.kids[0].kids[0].with.path, texts(zone.kids[0]), idOf(zone.kids[1])], [2, ["mods/workspace-chrome/branch.svg"], ["main"], "git"]);
+  for (const id of ["git-zone", "pane-usage", "limits"]) assert.deepEqual(byId(bar, id).with.h_full, [], `${id}: the bar's height`);
+  assert.deepEqual([texts(byId(bar, "pane-usage"))[0], texts(byId(bar, "pane-usage")).at(-1)], ["Opus 5.5", "→ feature/side-bar"], "the context's zone: logo to worktree");
+  assert.deepEqual(byId(bar, "pane-usage").kids[0].with.path, ["icons/claude.svg"]);
+  assert.deepEqual([byId(bar, "limits").kids[0].with.path, texts(byId(bar, "limits")).at(-1)], [["icons/claude.svg"], "4d 4h"], "the limits' zone: logo to the last time to reset");
+  const clean = fakeHost();
+  clean.git.status = { code: 0, stdout: "# branch.head main\n# branch.upstream o/main\n# branch.ab +0 -0\n", stderr: "" };
+  const even = await statusBar({ host: clean });
+  await even.render();
+  const quiet = byId(await even.render(), "git-zone");
+  assert.deepEqual([quiet.kids.length, texts(quiet)], [1, ["main"]], "no signs: herdr's branch alone");
+  hoverOver(quiet);
+  assert.deepEqual(clean.overlays.map((o) => Object.keys(o.props.git ?? {}).length > 0), [true], "its git card");
 });
 
 test("UI: git's state comes first in the blocked colour; no upstream and a detached HEAD have no sign; ± in working's colour for untracked files alone too; nothing in a folder that is no repo", async () => {
@@ -570,9 +592,9 @@ test("UI: ±? is dim and comes after the state, and the git card says why the co
       host.git.config = config;
       const { cx, render, mod } = await statusBar({ host });
       await render();
-      const git = byId(await render(), "git");
-      assert.deepEqual(git.kids.map((k) => [texts(k)[0], k.with.text_color[0]]), [["±?", "#dim"], ["↑1", "#done"], ["↓2", "#working"]]);
-      const card = await gitCardFrom(host, git, mod);
+      const bar = await render();
+      assert.deepEqual(byId(bar, "git").kids.map((k) => [texts(k)[0], k.with.text_color[0]]), [["±?", "#dim"], ["↑1", "#done"], ["↓2", "#working"]]);
+      const card = await gitCardFrom(host, bar, mod);
       assert.deepEqual([texts(byId(card, "card-git-changes")), texts(byId(card, "card-git-changes-note"))], [["changes", "not read"], [note]]);
       await withClock(NOW + 10, async () => {
         cx.timers.find((t) => t.ms === 10000).fn(cx);
@@ -583,10 +605,10 @@ test("UI: ±? is dim and comes after the state, and the git card says why the co
   }
 });
 
-// The git card the bar opens from its git part, drawn.
-async function gitCardFrom(host, git, mod) {
+// The git card the bar opens from its git zone, drawn.
+async function gitCardFrom(host, bar, mod) {
   host.closeOverlay ??= () => null;
-  hoverOver(git, { x: 300, y: 700, width: 60, height: 20 });
+  hoverOver(byId(bar, "git-zone"), { x: 300, y: 700, width: 60, height: 20 });
   const spec = host.overlays.at(-1);
   const cardHost = fakeHost();
   cardHost.propsValue = { ...spec.props, overlay: "o1" };
@@ -600,8 +622,8 @@ test("UI: the pointer over the git part opens the git card above it, left-aligne
   host.closed = [];
   host.closeOverlay = (id) => (host.closed.push(id), null);
   await render();
-  const git = byId(await render(), "git");
-  const card = await gitCardFrom(host, git, mod);
+  const bar = await render();
+  const card = await gitCardFrom(host, bar, mod);
   const spec = host.overlays.at(-1);
   const drawnH = 2 * card.with.py[0] + card.kids.reduce((a, k) => a + k.with.h[0], 0) + (card.kids.length - 1) * card.with.gap[0];
   assert.deepEqual([spec.mod, spec.kind, spec.width, spec.at], ["status-bar", "window", card.with.w[0], { x: 300, y: 700 - (drawnH + 6) }]);
@@ -611,7 +633,7 @@ test("UI: the pointer over the git part opens the git card above it, left-aligne
     ["upstream", "2 ahead, 0 behind"], ["↑ commits to push, ↓ commits to pull"],
     ["changes", "2 staged · 2 modified · 2 untracked"], ["±: something is staged, modified or untracked"],
   ]);
-  leave(git);
+  leave(byId(bar, "git-zone"));
   assert.deepEqual(host.closed, ["overlay-1"]);
 });
 
@@ -622,7 +644,7 @@ test("UI: the git card names a merge or rebase under way in blocked's colour, it
     Object.assign(host.files, files);
     const { render, mod } = await statusBar({ host });
     await render();
-    const card = await gitCardFrom(host, byId(await render(), "git"), mod);
+    const card = await gitCardFrom(host, await render(), mod);
     return Object.fromEntries(card.kids.slice(1).map((k) => [idOf(k), [texts(k), k.kids[1]?.with?.text_color?.[0] ?? null]]));
   };
   const merging = await shown({}, { "/home/u/dotfiles/.git/MERGE_HEAD": "abc\n" });

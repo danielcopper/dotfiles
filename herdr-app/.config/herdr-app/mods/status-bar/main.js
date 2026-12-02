@@ -648,20 +648,20 @@ const monoText = (el) => {
   return el.text_size(11).when(typeof mono === "string", (e) => e.font_family(mono));
 };
 
-function gitParts(view, t) {
+function gitParts(view, t, branch) {
   const g = view.gits.get(view.gitKey)?.info;
-  if (!g) return [];
+  if (!g) return branch ? [branch] : [];
   const bits = [];
   if (g.state) bits.push([g.state, t.blocked]);
   if (g.unread) bits.push(["±?", t.dim]);
   else if (g.staged || g.modified || g.untracked) bits.push(["±", t.working]);
   if (g.ahead) bits.push([`↑${g.ahead}`, t.done]);
   if (g.behind) bits.push([`↓${g.behind}`, t.working]);
-  if (!bits.length) return [];
   const [on, cwd] = JSON.parse(view.gitKey);
   const snapshot = { ...g, folder: cwd.split("/").filter(Boolean).at(-1) ?? cwd, on };
-  return [cardZone(view, monoText(h_flex().id("git").gap(6).items_center()), () => ({ props: { card: true, git: snapshot }, width: CARD.w, height: gitCardHeight(snapshot) }), "left")
-    .children(bits.map(([text, color]) => div().text_color(color).child(text)))];
+  return [cardZone(view, h_flex().id("git-zone").h_full().gap(16).items_center(), () => ({ props: { card: true, git: snapshot }, width: CARD.w, height: gitCardHeight(snapshot) }), "left")
+    .when(Boolean(branch), (el) => el.child(branch))
+    .when(bits.length > 0, (el) => el.child(monoText(h_flex().id("git").gap(6).items_center()).children(bits.map(([text, color]) => div().text_color(color).child(text)))))];
 }
 
 function providerGlyph(t, key, size) {
@@ -690,7 +690,7 @@ function paneParts(view, t, use) {
   const ctx = use.context;
   return [
     div().w(1).h(14).flex_none().bg(t.border),
-    cardZone(view, h_flex().id("pane-usage").gap(6).items_center(), usageCard(view, use.provider), "left")
+    cardZone(view, h_flex().id("pane-usage").h_full().gap(6).items_center(), usageCard(view, use.provider), "left")
       .child(providerGlyph(t, use.provider, LOGO))
       .when(Boolean(use.model), (el) => el.child(div().text_color(t.foreground).child(use.model)))
       .when(Boolean(sizeText(ctx)), (el) => el.child(monoText(div().text_color(t.dim)).child(sizeText(ctx))))
@@ -768,7 +768,7 @@ function limitParts(view, t, use) {
   const limits = (shown?.limits ?? []).filter((lim) => !lim.scope).map((lim) => limitView(t, lim, now));
   const stale = shown?.limitsAt != null && now - shown.limitsAt > 2 * view.limitsEvery;
   return [
-    ...(limits.length ? [cardZone(view, h_flex().id("limits").flex_none().gap(12).items_center(), usageCard(view, view.provider), "right")
+    ...(limits.length ? [cardZone(view, h_flex().id("limits").flex_none().h_full().gap(12).items_center(), usageCard(view, view.provider), "right")
       .child(providerGlyph(t, view.provider, LOGO))
       .children(limits)
       .when(stale, (el) => el.child(monoText(div().id("limits-age").text_color(t.dim)).tooltip("When the limits were read last").child(ago(now - shown.limitsAt))))] : []),
@@ -972,8 +972,7 @@ export default class WorkspaceStatus extends View {
     const label = (icon, text) => h_flex().gap(6).items_center().child(svg(`mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
     return h_flex().size_full().px(14).gap(16).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8).text_color(t.muted)
       .child(label(space?.machine ? "server" : "monitor", space?.machine ?? "This computer"))
-      .when(Boolean(space?.branch), el => el.child(label("branch", space.branch)))
-      .children(gitParts(this, t))
+      .children(gitParts(this, t, space?.branch ? label("branch", space.branch) : null))
       .child(h_flex().gap(6).items_center().child(div().size(6).rounded(3).bg(t.dim)).child(`${list.length} ${list.length === 1 ? "agent" : "agents"}`)
         .when(needs > 0, el => el.child(div().text_color(t.blocked).child(`· ${needs} ${needs === 1 ? "needs" : "need"} you`))))
       .children(paneParts(this, t, use))
