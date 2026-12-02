@@ -405,7 +405,10 @@ by that run. Which files of the package git tracks is set in the root
   and a chevron that folds and unfolds it. Unfolded, its tabs follow: a tab
   with one pane is one row, its program's icon and the tab's title; a tab
   with more is a row with its pane count and its panes beneath on tree
-  lines. A pane row names its folder only where it differs from the
+  lines, drawn over the rows' backgrounds. Tab and pane rows are 24 px
+  high, and an unfolded space's row keeps 2 px below its avatar, so there
+  are 4 px between any two logos down the tree, the space's avatar
+  included. A pane row names its folder only where it differs from the
   space's, and the focused pane's row is raised. A space starts unfolded,
   and from then on which space is shown never folds or unfolds it; its
   chevron or the button beside `+` does. The button folds every space
@@ -465,7 +468,7 @@ by that run. Which files of the package git tracks is set in the root
   side bar's setting `context`: `"c"` (the default) draws a 12 px ring
   before the row's mark, its arc 5 % steps (`mods/side-bar/rings/`) on a
   raised track, and puts the worktree on a second line right under the
-  name, `→` and its branch in 10 px mono, the row then 39 px high; `"a"`
+  name, `→` and its branch in 10 px mono, the row then 37 px high; `"a"`
   writes the percent before the mark and `"b"` draws a 2 px bar under the
   label and folder, as long as the context, its numbers in the row's
   tooltip; with both the worktree, `⑂` and its branch, takes the folder's

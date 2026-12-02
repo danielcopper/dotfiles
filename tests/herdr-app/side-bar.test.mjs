@@ -236,6 +236,8 @@ const SIDE_LINES = [
   ["+", "        exec(\"git\", [...READ, \"rev-list\", \"--left-right\", \"--count\", \"HEAD...@{upstream}\"], { cwd, on }),"],
   ["-", "    const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));"],
   ["+", "    const draw = (r) => (collapsed ? this.compact(r, t) : withTabs(this, r, t, this.row(r, t)));"],
+  ["-", "      .h(rowHeight({ tree }))"],
+  ["+", "      .h(rowHeight({ tree }) - openGap(this, w)).pt(openGap(this, w))"],
   ["-", "          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),"],
   ["+", "          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())"],
   ["+", "          .children(spaceExtras(this, w, t)),"],
@@ -597,7 +599,7 @@ test("a space's git that refuses its folder leaves the space to be asked again a
 // The rows under a space, by id; null while it is folded.
 const under = (bar, space) => {
   const box = byId(bar, `space-tree-${space}`);
-  return box ? box.kids.slice(1).map(idOf) : null;
+  return box ? box.kids.slice(1).map(idOf).filter((id) => id !== `tree-lines-${space}`) : null;
 };
 const extras = (bar, space) => {
   const row = byId(bar, `space-${space}`);
@@ -677,15 +679,46 @@ test("UI: a tab with one pane is one row, its icon and title; a tab with more is
   assert.deepEqual(texts(byId(bar, "tab-t1")).slice(0, 2), ["Fix alert routing", "2"]);
   assert.deepEqual(texts(byId(bar, "tab-t3")).slice(0, 1), ["nvim config"], "a named tab keeps its name");
   assert.deepEqual(texts(byId(bar, "pane-p3")).slice(0, 1), ["Neovim"], "an unnamed tab's number gives way to its program");
-  assert.equal(all(byId(bar, "pane-p3"), (e) => e.with.border_l).length, 0, "no tree line for a tab's only pane");
-  const lines = (id) => all(byId(bar, id), (e) => e.with.border_l).map((e) => Boolean(e.with.border_b));
-  assert.deepEqual([lines("pane-p1"), lines("pane-p2")], [[true], [true]]);
+  assert.deepEqual(byId(bar, "tree-lines-s1").kids.map((l) => [Boolean(l.with.border_l), Boolean(l.with.border_b)]), [[true, true], [true, true]], "two lines, p1's and p2's; none for a tab's only pane");
   assert.deepEqual([byId(bar, "pane-p1").with.pl[0], byId(bar, "pane-p3").with.pl[0]], [39, 35]);
   assert.deepEqual(byId(bar, "pane-p3").kids[0].kids[0].with.path, ["icons/nvim.svg"]);
   assert.deepEqual(byId(bar, "pane-p6").kids.find((k) => k.kids?.[0]?.kind === "image").kids[0].with.path, ["icons/claude.svg"], "a picture icon as image()");
   clickOf(byId(render(), "space-mode"))({}, cx);
   clickOf(byId(render(), "space-mode"))({}, cx);
   assert.deepEqual([under(render(), "s1"), under(render(), "s2")], [under(bar, "s1"), under(bar, "s2")], "folded and unfolded again: the same rows");
+});
+
+test("UI: an unfolded space's row keeps 2 px below its avatar and its tab and pane rows are 24 px: 4 px between the avatar and the first row's 20 px logo, as between any two rows' logos; a folded space's row and one without tabs keep herdr's 30 px", async () => {
+  const { render, cx } = await sideBar();
+  const bar = render();
+  const space = byId(bar, "space-s1");
+  const pt = space.with.pt?.[0] ?? 0;
+  const below = (space.with.h[0] - pt - 18) / 2;
+  assert.deepEqual([space.with.h[0], pt, below], [26, 4, 2]);
+  const rows = under(bar, "s1").map((id) => byId(bar, id).with.h[0]);
+  assert.deepEqual(rows, [24, 24, 24, 24]);
+  assert.deepEqual([below + (24 - 20) / 2, 24 - 20], [4, 4], "the space to its first row as row to row");
+  clickOf(byId(render(), "fold-s1"))({}, cx);
+  assert.deepEqual([byId(render(), "space-s1").with.h[0], byId(render(), "space-s1").with.pt[0]], [30, 0], "folded");
+  const later = fakeHost();
+  later.spaceList.push({ id: "s3", index: 3, name: "notes", named: false, folder: "/home/u/notes", machine: null, active: false, status: null, tabs: [] });
+  const none = byId((await sideBar({ host: later })).render(), "space-s3");
+  assert.deepEqual([none.with.h[0], none.with.pt[0]], [30, 0], "no tabs");
+});
+
+test("UI: an unfolded space draws its tree lines last, over every row's background: each at its pane row's padding, from 4 px above that row to the middle of its first line, past a row made taller by a worktree; the rows keep the lines' 13 px", async () => {
+  const bar = (await sideBar({ host: usageHost() })).render();
+  const box = byId(bar, "space-tree-s1");
+  const lines = box.kids.at(-1);
+  assert.deepEqual([idOf(lines), lines.with.absolute, lines.with.left, lines.with.top], ["tree-lines-s1", [], [0], [0]], "the last child, on top");
+  const p1 = byId(bar, "pane-p1");
+  const tall = p1.with.h[0];
+  assert.ok(tall > 24, "p1 has a worktree line");
+  assert.deepEqual(lines.kids.map((l) => [l.with.absolute, l.with.left[0], l.with.top[0], l.with.h[0], l.with.w[0]]), [
+    [[], 39, 26 + 24 - 4, 12 + 4, 9],
+    [[], 39, 26 + 24 + tall - 4, 12 + 4, 9],
+  ]);
+  assert.deepEqual(["pane-p1", "pane-p2"].map((id) => [all(byId(bar, id), (e) => e.with.border_l).length, byId(bar, id).kids[0].with.w[0], byId(bar, id).kids[0].with.mr[0]]), [[0, 9, 4], [0, 9, 4]]);
 });
 
 test("UI: a click on a pane row focuses that pane, on a tab row shows its space and tab", async () => {
@@ -744,7 +777,11 @@ const drawn = (el) => (typeof el === "string" ? el : {
 function asHerdrs(el) {
   if (typeof el === "string") return el;
   const id = idOf(el);
-  if (id?.startsWith("space-tree-")) return asHerdrs(el.kids[0]);
+  if (id?.startsWith("space-tree-")) {
+    const row = el.kids[0];
+    const gap = row.with.pt?.[0] ?? 0;
+    return asHerdrs({ ...row, calls: row.calls.filter((c) => c[0] !== "pt").map((c) => (c[0] === "h" ? ["h", c[1] + gap] : c)) });
+  }
   const kids = el.kids.filter((k) => {
     const kid = idOf(k);
     return !(kid?.startsWith("counts-") || kid?.startsWith("fold-") || kid === "space-mode" || (typeof k !== "string" && k.kind === "h_flex" && k.with.w?.[0] === 14) || (typeof k !== "string" && k.kind === "div" && k.calls.length === 1 && k.calls[0][0] === "flex_1" && el.kids.some((x) => idOf(x) === "space-mode")));
@@ -768,7 +805,7 @@ test("UI: in the narrow rail the spaces draw as herdr's spaces mod draws them, t
   assert.deepEqual(drawn(mine), drawn(theirs));
 });
 
-test("UI: wide, a space's row and the list draw as herdr's spaces mod draws them, but for the counts, badge, chevron, the tabs and panes, the mode button and the agents section below", async () => {
+test("UI: wide, a space's row and the list draw as herdr's spaces mod draws them, but for the counts, badge, chevron, an unfolded space's row's room below, the tabs and panes, the mode button and the agents section below", async () => {
   const [mine, theirs] = await bothDrawn(null);
   assert.deepEqual(drawn(asHerdrs(mine)), drawn(theirs));
   assert.notDeepEqual(drawn(mine), drawn(theirs));
@@ -1335,16 +1372,16 @@ test("UI: by default (c) a pane with usage labels shows its context as a 12 px r
   const at = markIndex(top.kids);
   assert.equal(ringOf(top.kids[at - 1]).length, 2, "the ring right before the mark");
   const second = p1.kids.at(-1).kids[1];
-  assert.deepEqual([top.with.h, p1.with.items_start], [[26], []], "the first line 26 px as a row is");
+  assert.deepEqual([top.with.h, p1.with.items_start], [[24], []], "the first line 24 px as a row is");
   assert.deepEqual([texts(second), second.with.text_size, second.with.line_height], [["→ feature/side-bar"], [10], ["13px"]]);
   // Geist and GeistMono, the name's and the owner's mono font: ascent 1005 and descent 295 in 1000 units per em.
   const em = (px) => px * (1005 + 295) / 1000;
-  const nameGap = (26 - em(12.5)) / 2;
-  assert.deepEqual([second.with.h[0], 26 + second.with.mt[0]], [em(10), 26 - nameGap], "the worktree's glyphs fill its line, which starts where the name's end");
-  assert.equal(p1.with.h[0], 26 + second.with.mt[0] + second.with.h[0] + nameGap, "below the worktree the space above the name");
-  assert.deepEqual([p2.with.h, texts(p2)[1], p6.with.h], [[26], "ansible", [26]], "no worktree: one line, the folder kept");
+  const nameGap = (24 - em(12.5)) / 2;
+  assert.deepEqual([second.with.h[0], 24 + second.with.mt[0]], [em(10), 24 - nameGap], "the worktree's glyphs fill its line, which starts where the name's end");
+  assert.equal(p1.with.h[0], 24 + second.with.mt[0] + second.with.h[0] + nameGap, "below the worktree the space above the name");
+  assert.deepEqual([p2.with.h, texts(p2)[1], p6.with.h], [[24], "ansible", [24]], "no worktree: one line, the folder kept");
   assert.deepEqual([labelX(p1), labelX(p2), labelX(p6)], [39 + 13 + 22 + 9, 39 + 13 + 22 + 9, 35 + 22 + 9], "the labels stay put");
-  assert.deepEqual(p1.kids.find((k) => typeof k !== "string" && k.with.w?.[0] === 22).with.mt, [3], "the logo centred on the first line");
+  assert.deepEqual(p1.kids.find((k) => typeof k !== "string" && k.with.w?.[0] === 22).with.mt, [2], "the logo centred on the first line");
   assert.equal(ringOf(byId(bar, "pane-p3")), undefined, "a pane without usage labels: no ring");
   const unusable = (await sideBar({ host: usageHost("d") })).render();
   assert.equal(ringOf(byId(unusable, "pane-p1")).length, 2, "a context it cannot use: c");
@@ -1369,7 +1406,7 @@ test("UI: with context a a pane with usage labels shows its percent before its m
   };
   assert.deepEqual([pct("pane-p1"), pct("pane-p2"), pct("pane-p6")], [["61%", "#working"], ["23%", "#done"], ["87%", "#blocked"]]);
   assert.deepEqual([texts(byId(bar, "pane-p1"))[1], texts(byId(bar, "pane-p2"))[1]], ["⑂ feature/side-bar", "ansible"]);
-  assert.deepEqual(["pane-p1", "pane-p6"].map((id) => byId(bar, id).with.h), [[26], [26]]);
+  assert.deepEqual(["pane-p1", "pane-p6"].map((id) => byId(bar, id).with.h), [[24], [24]]);
   assert.equal(all(bar, (e) => e.with.path?.[0]?.startsWith("mods/side-bar/rings/")).length, 0, "no ring");
 });
 

@@ -249,8 +249,16 @@ function relPlace(w, cwd, at) {
 
 const paneIcon = (t, p) => icon(p.program, LOGO, t.foreground) ?? svg("mods/workspace-chrome/square.svg").size(LOGO).flex_none().text_color(t.muted);
 
+// One height for tab and pane rows, and a space's row that far above its
+// first: 4 px between the logos of any two.
+const TREE_ROW = 24;
+const OPEN_GAP = 4;
+const LINE_UP = 4;
+
+export const openGap = (view, w) => (isOpen(view, w) && w.tabs.length > 0 ? OPEN_GAP : 0);
+
 function treeLine(t, line) {
-  return div().self_start().mt(-4).w(9).h(17).mr(4).flex_none().border_l(1.5).border_color(t.input)
+  return div().w(9).h(TREE_ROW / 2 + LINE_UP).border_l(1.5).border_color(t.input)
     .when(line === "└" || line === "├", (el) => el.border_b(1.5).rounded_bl(6));
 }
 
@@ -259,7 +267,7 @@ const CONTEXT = "c";
 const RING_STEP = 5;
 // Geist's and GeistMono's ascent and descent span 1.3 em.
 const EM_BOX = 1.3;
-const NAME_GAP = (26 - 12.5 * EM_BOX) / 2;
+const NAME_GAP = (TREE_ROW - 12.5 * EM_BOX) / 2;
 const WORKTREE_LINE = 10 * EM_BOX;
 
 function ring(t, percent, color) {
@@ -289,25 +297,26 @@ function paneRow(view, t, w, p, { label, pad, line, at, use }) {
     markCell(t, p.status).ml(6),
   ];
   const cell = programCell(view, p.terminal, p.program, p.status, t, paneIcon(t, p)).mr(9);
-  return h_flex().id(`pane-${p.pane}`).h(tall ? 26 + WORKTREE_LINE : 26).flex_none().pl(pad).pr(8).rounded(8).text_size(12.5)
+  const row = h_flex().id(`pane-${p.pane}`).h(tall ? TREE_ROW + WORKTREE_LINE : TREE_ROW).flex_none().pl(pad).pr(8).rounded(8).text_size(12.5)
     .when(!tall, (el) => el.items_center())
     .when(tall, (el) => el.items_start())
     .when(on, (el) => el.bg(t.raised))
     .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
     .on_click(() => run("pane.focus", { pane: p.pane }))
-    .when(Boolean(line), (el) => el.child(treeLine(t, line)))
+    .when(Boolean(line), (el) => el.child(div().w(9).mr(4).flex_none()))
     .when(!tall, (el) => el.child(cell).children(top))
-    .when(tall, (el) => el.child(cell.mt(3)).child(v_flex().flex_1().min_w(0)
-      .child(h_flex().h(26).items_center().children(top))
+    .when(tall, (el) => el.child(cell.mt((TREE_ROW - 20) / 2)).child(v_flex().flex_1().min_w(0)
+      .child(h_flex().h(TREE_ROW).items_center().children(top))
       .child(monoText(div().mt(-NAME_GAP).h(WORKTREE_LINE).truncate().text_color(t.dim)).text_size(10).line_height(`${WORKTREE_LINE}px`).child(`→ ${tree}`))))
     .when(Boolean(ctx) && style === "b", (el) => el.relative()
       .tooltip(`Context ${ctx.percent}%${ctx.tokens !== null && ctx.size !== null ? ` · ${tokenCount(ctx.tokens)}/${tokenCount(ctx.size)}` : ""}`)
       .child(div().absolute().left(pad + (line ? 13 : 0) + 22 + 9).right(28).bottom(2).h(2).rounded(1).bg(`${t.border}80`)
         .child(div().h(2).w(`${Math.min(100, ctx.percent)}%`).rounded(1).bg(color))));
+  return { el: row, h: tall ? TREE_ROW + WORKTREE_LINE : TREE_ROW, line, pad };
 }
 
 function tabHead(t, w, tab, label, n) {
-  return h_flex().id(`tab-${tab.id}`).h(26).flex_none().pl(35).pr(8).gap(6).rounded(8).items_center().text_size(12.5)
+  const row = h_flex().id(`tab-${tab.id}`).h(TREE_ROW).flex_none().pl(35).pr(8).gap(6).rounded(8).items_center().text_size(12.5)
     .hover((s) => s.bg(t.hover))
     .on_click(() => {
       run("space.select", { id: w.id });
@@ -317,6 +326,7 @@ function tabHead(t, w, tab, label, n) {
     .child(div().flex_1())
     .child(div().flex_none().text_size(11).text_color(t.dim).child(String(n)))
     .child(markCell(t, tab.status));
+  return { el: row, h: TREE_ROW, line: null };
 }
 
 function tabRows(view, w, t) {
@@ -335,10 +345,19 @@ function tabRows(view, w, t) {
 }
 
 // An unfolded space is one child of the list with its rows, so the list
-// scrolls to it as to a folded one.
+// scrolls to it as to a folded one. The tree lines come last, over every
+// row's background.
 function withTabs(view, r, t, row) {
   if (!isOpen(view, r.w)) return row;
-  return v_flex().id(`space-tree-${r.w.id}`).flex_none().child(row).children(tabRows(view, r.w, t));
+  const rows = tabRows(view, r.w, t);
+  let y = rowHeight(r) - openGap(view, r.w);
+  const lines = [];
+  for (const { h, line, pad } of rows) {
+    if (line) lines.push(treeLine(t, line).absolute().left(pad).top(y - LINE_UP));
+    y += h;
+  }
+  return v_flex().id(`space-tree-${r.w.id}`).relative().flex_none().child(row).children(rows.map((x) => x.el))
+    .when(lines.length > 0, (el) => el.child(div().id(`tree-lines-${r.w.id}`).absolute().left(0).top(0).children(lines)));
 }
 // ---- end tree ----
 
@@ -1420,7 +1439,7 @@ export default class Spaces extends View {
       .relative()
       .id(`space-${w.id}`)
       .px(8)
-      .h(rowHeight({ tree }))
+      .h(rowHeight({ tree }) - openGap(this, w)).pt(openGap(this, w))
       .flex_none()
       .justify_center()
       .rounded(8)
