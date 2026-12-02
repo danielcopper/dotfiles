@@ -376,12 +376,9 @@ function askLimits(view, cx) {
 // README, "herdr app", says what the bar adds to herdr's.
 
 const BAR_SETTINGS = "status-bar/settings.json";
-export const STYLES = ["bars", "chips", "text"];
-const STYLE = "chips";
 const GIT_EVERY = 10000;
-// Fits "5h 100% · 23h 59m": 17 cells of a 0.6 em mono font at 10.5 px, and 8 px each side.
-const CHIP_W = 124;
 const LOGO = 13;
+const MINI = 36;
 // `account`: the room the account gets.
 const POPUP = { padX: 12, padY: 8, row: 28, gap: 8, icon: 16, name: 84, account: 200 };
 const PROVIDERS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", openrouter: "OpenRouter" };
@@ -394,7 +391,6 @@ const providerOrder = (a, b) => {
 };
 
 function startBar(view, cx) {
-  view.style = STYLE;
   view.limitsEvery = LIMITS_EVERY;
   view.gitKey = null;
   view.gits = new Map();
@@ -410,7 +406,7 @@ function startBar(view, cx) {
   }
   compareWithHerdr(cx, "workspace-status/main.js", "status-bar/upstream/main.js");
   cx.spawn(async (cx) => {
-    ({ style: view.style, limitsEvery: view.limitsEvery } = await readBarSettings());
+    view.limitsEvery = await readBarSettings();
     cx.notify();
   });
   cx.timer.every(GIT_EVERY, (cx) => tick(view, cx));
@@ -446,9 +442,8 @@ export function parseBarSettings(text) {
     return { problem: `not valid JSON (${String(e?.message ?? e).split("\n")[0]})` };
   }
   if (!v || typeof v !== "object" || Array.isArray(v)) return { problem: "not a JSON object" };
-  const unknown = Object.keys(v).filter((k) => k !== "limits" && k !== "limits_every");
+  const unknown = Object.keys(v).filter((k) => k !== "limits_every");
   if (unknown.length) return { problem: `unknown key ${unknown.map((k) => `"${k}"`).join(", ")}` };
-  if (v.limits !== undefined && !STYLES.includes(v.limits)) return { problem: '"limits" is not "bars", "chips" or "text"' };
   if (v.limits_every !== undefined && !(Number.isInteger(v.limits_every) && v.limits_every >= LIMITS_LEAST)) return { problem: `"limits_every" is not a whole number of seconds, ${LIMITS_LEAST} or more` };
   return { value: v, problem: null };
 }
@@ -463,12 +458,12 @@ async function readBarSettings() {
   } catch (e) {
     read = { problem: `cannot be read (${String(e?.message ?? e).split("\n")[0]})` };
   }
-  if (!read.problem) return { style: read.value.limits ?? STYLE, limitsEvery: read.value.limits_every ?? LIMITS_EVERY };
+  if (!read.problem) return read.value.limits_every ?? LIMITS_EVERY;
   if (!barSaid) {
     barSaid = true;
-    notify({ title: "Status bar: settings unusable", body: `${path}: ${read.problem}. Until it is fixed and the status bar starts again, the limits show as ${STYLE} and are asked for every ${LIMITS_EVERY} s.`, level: "error" });
+    notify({ title: "Status bar: settings unusable", body: `${path}: ${read.problem}. Until it is fixed and the status bar starts again, Claude's limits are asked for every ${LIMITS_EVERY} s.`, level: "error" });
   }
-  return { style: STYLE, limitsEvery: LIMITS_EVERY };
+  return LIMITS_EVERY;
 }
 
 // Mod timers keep running while the window is not seen; then they ask nothing.
@@ -603,23 +598,24 @@ function providerGlyph(t, key, size) {
   return ICONS.has(key) ? svg(`icons/${key}.svg`).size(size).flex_none() : svg("mods/workspace-chrome/square.svg").size(size).flex_none().text_color(t.dim);
 }
 
-// As wide as its text, unlike a limit's chip: model names differ in length.
-function contextChip(t, ctx, text) {
-  return div().id("context").relative().flex_none().h(16).rounded(4).bg(t.raised).overflow_hidden()
-    .when(Boolean(ctx), (el) => el.child(div().absolute().left(0).top(0).h(16).w(`${Math.min(100, ctx.percent)}%`).bg(t[usageLevel(ctx.percent)]).opacity(0.55)))
-    .child(monoText(h_flex().h(16).px(8).items_center()).text_size(10.5).font_medium().text_color(t.foreground).child(text));
+function miniBar(t, percent, pace, w = MINI) {
+  return div().relative().flex_none().w(w).h(5).rounded(3).bg(t.raised)
+    .when(percent !== null, (el) => el.child(div().absolute().left(0).top(0).h(5).w(`${Math.min(100, percent)}%`).rounded(3).bg(t[usageLevel(percent)])))
+    .when(pace !== null, (el) => el.child(div().absolute().top(-2).h(9).w(1).left(Math.min(w - 1, Math.round((pace * w) / 100))).bg(t.foreground).opacity(0.75)));
 }
+
+const sizeText = (ctx) => (ctx?.size == null ? null : `${tokenCount(ctx.size)}${ctx.guessed ? "?" : ""}`);
 
 function paneParts(t, use) {
   if (!use) return [];
   const ctx = use.context;
-  const size = ctx && ctx.size !== null ? tokenCount(ctx.size) : null;
-  const text = [use.model, size].filter(Boolean).join(" · ") || (ctx ? `${ctx.percent}%` : "");
   return [
     div().w(1).h(14).flex_none().bg(t.border),
     h_flex().id("pane-usage").gap(6).items_center()
       .child(providerGlyph(t, use.provider, LOGO))
-      .when(Boolean(text), (el) => el.child(contextChip(t, ctx, text)))
+      .when(Boolean(use.model), (el) => el.child(div().text_color(t.foreground).child(use.model)))
+      .when(Boolean(sizeText(ctx)), (el) => el.child(monoText(div().text_color(t.dim)).child(sizeText(ctx))))
+      .when(Boolean(ctx), (el) => el.child(miniBar(t, ctx.percent, null)).child(monoText(div().text_color(t[usageLevel(ctx.percent)])).child(`${ctx.percent}%`)))
       .when(Boolean(use.worktree), (el) => el.child(monoText(div().text_color(t.dim)).child(`→ ${use.worktree}`))),
   ];
 }
@@ -630,13 +626,22 @@ function providersNow(usage) {
   for (const use of usage.values()) {
     const p = by.get(use.provider) ?? { key: use.provider, at: -1, limits: [] };
     if (use.at > p.at) p.at = use.at;
-    if (use.limits.length && (p.limitsAt === undefined || use.at > p.limitsAt)) {
+    if (use.limits.length && (p.limitsFrom === undefined || (use.limitsAt ?? use.at) > p.limitsFrom)) {
       p.limits = use.limits;
-      p.limitsAt = use.at;
+      p.limitsFrom = use.limitsAt ?? use.at;
+      p.limitsAt = use.limitsAt;
+      p.extra = use.extra;
     }
     by.set(use.provider, p);
   }
   return by;
+}
+
+export function ago(seconds) {
+  if (seconds < 60) return "just now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
+  return `${Math.floor(seconds / 86400)} d ago`;
 }
 
 export function timeLeft(seconds) {
@@ -652,28 +657,27 @@ function limitNow(lim, now) {
 
 const hot = (p, now) => p.limits.some((lim) => (limitNow(lim, now).percent ?? 0) >= 80);
 
-function limitView(t, style, raw, now) {
+function paceOf(lim, now) {
+  if (!lim.window || lim.resetsAt === null || lim.resetsAt <= now) return null;
+  return Math.max(0, Math.min(100, (100 * (lim.window - (lim.resetsAt - now))) / lim.window));
+}
+
+function limitView(t, raw, now) {
   const lim = limitNow(raw, now);
-  const value = lim.kind === "amount" ? lim.amount : lim.percent === null ? null : `${lim.percent}%`;
-  const color = lim.percent === null ? t.muted : t[usageLevel(lim.percent)];
-  const fill = (h) => div().absolute().left(0).top(0).h(h).w(`${Math.min(100, lim.percent)}%`).bg(color);
   const id = `limit-${lim.id}`;
-  if (style === "chips") {
-    return div().id(id).relative().flex_none().w(CHIP_W).h(16).rounded(4).bg(t.raised).overflow_hidden()
-      .when(lim.percent !== null, (el) => el.child(fill(16).opacity(0.55)))
-      .child(monoText(h_flex().absolute().left(0).top(0).w(CHIP_W).h(16).justify_center().items_center()).text_size(10.5).font_medium().text_color(t.foreground)
-        .child((lim.kind === "amount" ? [lim.name, lim.amount] : [value === null ? lim.name : `${lim.name} ${value}`, lim.left]).filter(Boolean).join(" · ")));
+  if (lim.kind === "amount") {
+    return h_flex().id(id).flex_none().gap(6).items_center().child(lim.name)
+      .when(Boolean(lim.amount), (el) => el.child(monoText(div().text_color(t.muted)).child(lim.amount)));
   }
   return h_flex().id(id).flex_none().gap(6).items_center()
     .child(lim.name)
-    .when(style === "bars" && lim.percent !== null, (el) => el.child(div().relative().flex_none().w(54).h(5).rounded(3).bg(t.raised).overflow_hidden().child(fill(5))))
-    .when(Boolean(value), (el) => el.child(monoText(div().text_color(color)).child(value)))
-    .when(Boolean(lim.left), (el) => el.child(div().text_color(t.dim).child(lim.left)));
+    .child(miniBar(t, lim.percent, paceOf(lim, now)))
+    .when(lim.percent !== null, (el) => el.child(monoText(div().text_color(t[usageLevel(lim.percent)])).child(`${lim.percent}%`)))
+    .when(Boolean(lim.left), (el) => el.child(monoText(div().text_color(t.dim)).child(lim.left)));
 }
 
-// A limit's width in the popup with the gap after it; bars and text as their
-// longest name and time need.
-const LIMIT_W = { chips: CHIP_W + POPUP.gap, bars: 190, text: 120 };
+// A limit's room in the popup with the gap after it.
+const LIMIT_W = 190;
 
 function limitParts(view, t, use) {
   const providers = providersNow(view.usageNow);
@@ -685,17 +689,19 @@ function limitParts(view, t, use) {
   const others = [...providers.values()].filter((p) => p.key !== view.provider);
   const heat = others.some((p) => hot(p, now));
   const rows = providers.size, most = Math.max(0, ...[...providers.values()].map((p) => p.limits.length));
-  const limits = (shown?.limits ?? []).map((lim) => limitView(t, view.style, lim, now));
+  const limits = (shown?.limits ?? []).filter((lim) => !lim.scope).map((lim) => limitView(t, lim, now));
+  const stale = shown?.limitsAt != null && now - shown.limitsAt > 2 * view.limitsEvery;
   return [
-    ...(limits.length ? [h_flex().id("limits").flex_none().gap(16).items_center()
-      .child(h_flex().gap(6).items_center().child(providerGlyph(t, view.provider, LOGO)).child(limits[0]))
-      .children(limits.slice(1))] : []),
+    ...(limits.length ? [h_flex().id("limits").flex_none().gap(12).items_center()
+      .child(providerGlyph(t, view.provider, LOGO))
+      .children(limits)
+      .when(stale, (el) => el.child(monoText(div().id("limits-age").text_color(t.dim)).tooltip("When the limits were read last").child(ago(now - shown.limitsAt))))] : []),
     ...(others.length ? [monoText(div().id("providers-more").flex_none().h(16).px(6).rounded(4).bg(t.raised).border(1)
       .border_color(heat ? t.blocked : t.border).text_color(heat ? t.blocked : t.muted).flex().items_center())
       .tooltip("Every provider's limits")
       .on_click(() => openOverlay({
-        mod: "status-bar", kind: "popup", props: { providers: true, style: view.style },
-        width: 2 * POPUP.padX + POPUP.icon + POPUP.gap + POPUP.name + POPUP.gap + most * LIMIT_W[view.style] + POPUP.account,
+        mod: "status-bar", kind: "popup", props: { providers: true },
+        width: 2 * POPUP.padX + POPUP.icon + POPUP.gap + POPUP.name + POPUP.gap + most * LIMIT_W + POPUP.account,
         height: 2 * POPUP.padY + rows * POPUP.row,
       }))
       .child(`+${others.length}`)] : []),
@@ -704,14 +710,13 @@ function limitParts(view, t, use) {
 
 function providersPopup(view, t) {
   const now = Math.floor(Date.now() / 1000);
-  const style = STYLES.includes(props()?.style) ? props().style : STYLE;
   const list = [...providersNow(usageByTerminal()).values()].sort((a, b) => providerOrder(a.key, b.key));
   return v_flex().px(POPUP.padX).py(POPUP.padY).bg(t.popover).text_size(11.8).text_color(t.muted)
     .children(list.map((p) => h_flex().id(`provider-${p.key}`).h(POPUP.row).gap(POPUP.gap).items_center()
       .child(ICONS.has(p.key) ? image(`icons/${p.key}.svg`).w(POPUP.icon).h(POPUP.icon).flex_none() : providerGlyph(t, p.key, POPUP.icon))
       .child(div().w(POPUP.name).flex_none().truncate().text_color(t.foreground).child(providerName(p.key)))
       .when(p.limits.length === 0, (el) => el.child(div().text_color(t.dim).child("no limits reported")))
-      .children(p.limits.map((lim) => limitView(t, style, lim, now)))
+      .children(p.limits.map((lim) => limitView(t, lim, now)))
       .when(Boolean(view.accounts[p.key]), (el) => el.child(div().min_w(0).truncate().text_color(t.dim).child(view.accounts[p.key])))));
 }
 // ---- end bar ----

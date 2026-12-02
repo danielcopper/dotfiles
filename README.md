@@ -522,18 +522,21 @@ by that run. Which files of the package git tracks is set in the root
   submodule's own config may name one too, so the status does not look at
   the files in a submodule (`--ignore-submodules=dirty`): one on another
   commit still counts as modified, one with changes of its own does not.
-  After the agents, where the
-  focused pane's terminal has usage labels: the provider's logo, the
-  context as a chip drawn like the limits', filled to its percent in the
-  colour of its level, with the model and the context window's size in
-  it (`Opus 5.5 · 1m`; the percent alone where neither is known), and
-  beside it `→` the worktree. On the right the limits of the focused
-  pane's provider after its logo, the same as the context's, from the
-  newest of its terminals that carries limits (they are the account's);
-  with a shell or nvim focused the provider shown last stays. Each limit
-  shows its name, its percent and the time to its reset, counted in the
-  bar from the reset time and drawn anew once a minute while the window
-  is seen; one whose reset time has passed shows `reset` and 0 %. `+N`
+  After the agents, where the focused pane's terminal has usage labels:
+  the provider's logo, the model, the context window's size (`1m`, with
+  `?` where it is a guess), a 36 px bar filled to the context's percent in
+  the colour of its level, the percent, and `→` the worktree. On the
+  right the limits of the focused pane's provider after its logo, the
+  same as the context's, from the terminal that read them last (they are
+  the account's); with a shell or nvim focused the provider shown last
+  stays. Each limit but one kept for a single model (those are in the
+  popup) shows its name, a 36 px bar filled to its percent with a tick
+  where the share of its window gone by is (the pace: a fill past the
+  tick runs ahead of it), its percent and the time to its reset, counted
+  in the bar from the reset time and drawn anew once a minute while the
+  window is seen; one whose reset time has passed shows `reset` and 0 %.
+  Limits read longer ago than twice `limits_every` show their age after
+  them, dim (`12 min ago`). `+N`
   follows when N other providers have usage labels, in blocked's colour
   when one of them is at 80 % or more; a click opens a popup with every
   provider, its logo, its limits and the account logged in. Claude's
@@ -556,15 +559,10 @@ by that run. Which files of the package git tracks is set in the root
   herdr's.
 - **The status bar's settings are this machine's alone.** They live in
   `~/.config/herdr-app/status-bar/settings.json`, outside the dotfiles, and
-  are edited by hand: `{ "limits": "bars" }` draws each limit as its name,
-  a 54 px bar, its percent and the time to reset; `"text"` leaves the bar
-  out; `"chips"`, the default, draws a 124 px chip filled to the percent
-  with the name, the percent and the time to reset in it (`7d 29% · 4d
-  13h`), wide enough for `5h 100% · 23h 59m` in a mono font.
-  `"limits_every": 300` asks for Claude's limits every 300 s, 60 or more;
-  180 without it. A missing file means chips and 180 s; a file the bar
-  cannot use (no JSON, an unknown key, another value) is named in one
-  notice a start and the defaults hold. The bar reads it at its start and
+  are edited by hand: `{ "limits_every": 300 }` asks for Claude's limits
+  every 300 s, 60 or more; 180 without it. A missing file means 180 s; a
+  file the bar cannot use (no JSON, an unknown key, another value) is
+  named in one notice a start and 180 s holds. The bar reads it at its start and
   never writes it. `mise run
   herdr-status-bar-test` (without mise, `node --test
   tests/herdr-app/status-bar.test.mjs` and `python3 -I

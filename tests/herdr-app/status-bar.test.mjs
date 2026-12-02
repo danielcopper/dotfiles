@@ -644,31 +644,36 @@ test("UI: a git answer that changes nothing renders nothing; one that changes wh
 
 // ---- The focused pane's usage ----
 
-test("UI: where the focused pane's terminal has usage labels, after the agents: a divider, its provider's logo, the context as a chip in the limits' style, filled to its percent in the colour of its level, with the model · its window's size in it, and → its worktree beside it", async () => {
+// A part of the bar: its texts, and its 36 px bar's fill (width, colour) and pace tick (left).
+const track = (el) => el.kids.find((k) => typeof k !== "string" && k.with.w?.[0] === 36 && k.with.h?.[0] === 5) ?? null;
+const barOf = (el) => {
+  const t = track(el);
+  const fill = t?.kids.find((k) => k.with.bg?.[0] !== "#foreground");
+  const tick = t?.kids.find((k) => k.with.bg?.[0] === "#foreground");
+  return [fill?.with.w[0] ?? null, fill?.with.bg[0] ?? null, tick?.with.left[0] ?? null];
+};
+const colourOf = (el, text) => el.kids.find((k) => typeof k !== "string" && texts(k)[0] === text)?.with.text_color[0] ?? null;
+
+test("UI: where the focused pane's terminal has usage labels, after the agents: a divider, its provider's logo, the model, the window's size, a 36 px bar filled to the context's percent in its level's colour, the percent and → its worktree", async () => {
   const { host, render } = await statusBar();
   const bar = await render();
   const pane = byId(bar, "pane-usage");
   const at = bar.kids.indexOf(pane);
   assert.deepEqual([bar.kids[at - 1].with.w, bar.kids[at - 1].with.h, bar.kids[at - 1].with.bg], [[1], [14], ["#border"]], "a divider before it");
   assert.ok(texts(bar.kids[at - 2]).some((x) => x.includes("agent")), "after the agents");
-  assert.deepEqual(pane.kids[0].with.path, ["icons/claude.svg"]);
-  const context = (el) => {
-    const box = byId(el, "context");
-    const fill = box.kids.find((k) => k.with.opacity);
-    const text = box.kids.at(-1);
-    return [texts(box)[0], fill?.with.w[0] ?? null, fill?.with.bg[0] ?? null, fill?.with.opacity[0] ?? null, box.with.h[0], box.with.rounded[0], box.with.bg[0], text.with.text_size.at(-1), text.with.font_family[0]];
-  };
-  assert.deepEqual(context(pane), ["Opus 5.5 · 200k", "61%", "#working", 0.55, 16, 4, "#raised", 10.5, "Mono"]);
-  assert.deepEqual(pane.kids.slice(1).map(idOf), ["context", null]);
-  assert.deepEqual([texts(pane.kids[2]), pane.kids[2].with.text_color[0]], [["→ feature/side-bar"], "#dim"], "the worktree beside the chip");
-  delete host.terminalList[0].labels["usage.context.tokens"];
+  assert.deepEqual([pane.kids[0].with.path, pane.kids[0].with.size], [["icons/claude.svg"], [13]]);
+  assert.deepEqual(texts(pane), ["Opus 5.5", "200k", "61%", "→ feature/side-bar"]);
+  assert.deepEqual(barOf(pane), ["61%", "#working", null], "no pace tick on the context");
+  assert.deepEqual([colourOf(pane, "Opus 5.5"), colourOf(pane, "200k"), colourOf(pane, "61%"), colourOf(pane, "→ feature/side-bar")], ["#foreground", "#dim", "#working", "#dim"]);
   host.terminalList[0].labels["usage.context.size"] = "1000000";
-  assert.deepEqual(context(await render()).slice(0, 2), ["Opus 5.5 · 1m", "61%"], "a 1m window, its tokens not known: the size all the same");
+  host.terminalList[0].labels["usage.context.guessed"] = "1";
+  assert.deepEqual(texts(byId(await render(), "pane-usage")).slice(0, 2), ["Opus 5.5", "1m?"], "a guessed size is marked");
   host.focusedValue = { ...host.focusedValue, terminal: "t2" };
-  assert.deepEqual(context(await render()).slice(0, 3), ["23%", "23%", "#done"], "no model, sizes or worktree: the percent in the chip; 23 % done");
-  assert.equal(byId(await render(), "pane-usage").kids.length, 2, "no worktree");
+  const second = byId(await render(), "pane-usage");
+  assert.deepEqual([texts(second), barOf(second).slice(0, 2)], [["23%"], ["23%", "#done"]], "no model, size or worktree: the bar and the percent");
   host.terminalList[1].labels = usage("s1", "claude", NOW - 600, { "usage.model": "Sonnet 5" });
-  assert.deepEqual(context(await render()).slice(0, 3), ["Sonnet 5", null, null], "a model without a context: no fill");
+  const third = byId(await render(), "pane-usage");
+  assert.deepEqual([texts(third), track(third)], [["Sonnet 5"], null], "a model without a context: no bar");
   host.focusedValue = { ...host.focusedValue, terminal: "t3" };
   const shell = await render();
   assert.equal(byId(shell, "pane-usage"), null, "a shell: no usage part");
@@ -678,25 +683,21 @@ test("UI: where the focused pane's terminal has usage labels, after the agents: 
 // ---- Limits ----
 
 const limitIds = (bar) => all(bar, (e) => idOf(e)?.startsWith("limit-")).map(idOf);
-const chip = (bar, id) => {
-  const el = byId(bar, id);
-  const fill = el.kids.find((k) => k.with.opacity);
-  return [texts(el)[0], fill?.with.w[0] ?? null, fill?.with.bg[0] ?? null, el.with.w[0], el.with.h[0]];
-};
+const limitOf = (bar, id) => [texts(byId(bar, id)), ...barOf(byId(bar, id))];
+const limitsLogo = (bar) => byId(bar, "limits")?.kids[0] ?? null;
 
-const limitsLogo = (bar) => byId(bar, "limits")?.kids[0].kids[0] ?? null;
-
-test("UI: on the right the limits of the focused pane's provider after its logo, the context's, as chips by default: name · time to reset, filled to the percent in the colour of its level, from the newest terminal of that provider that has limits", async () => {
+test("UI: on the right the focused pane's provider's logo, then each of its limits: name, a 36 px bar filled to the percent in its level's colour, the percent and the time to reset, from the newest terminal of that provider that has limits", async () => {
   const { render } = await statusBar();
   const bar = await render();
   assert.deepEqual(limitIds(bar), ["limit-five_hour", "limit-seven_day"]);
-  assert.deepEqual(chip(bar, "limit-five_hour"), ["5h 42% · 2h 10m", "42%", "#done", 124, 16]);
-  assert.deepEqual(chip(bar, "limit-seven_day"), ["7d 68% · 3d 4h", "68%", "#working", 124, 16]);
+  assert.deepEqual(limitOf(bar, "limit-five_hour"), [["5h", "42%", "2h 10m"], "42%", "#done", null]);
+  assert.deepEqual(limitOf(bar, "limit-seven_day"), [["7d", "68%", "3d 4h"], "68%", "#working", null]);
+  const five = byId(bar, "limit-five_hour");
+  assert.deepEqual([five.with.gap, colourOf(five, "42%"), colourOf(five, "2h 10m")], [[6], "#done", "#dim"]);
   const right = bar.kids.slice(bar.kids.findIndex((k) => typeof k !== "string" && k.calls.length === 1 && k.calls[0][0] === "flex_1"));
   assert.equal(idOf(right.at(-1)), "palette", "the hint stays last");
   const limits = right[1];
-  assert.deepEqual([idOf(limits), limits.with.gap, limits.kids[0].with.gap], ["limits", [16], [6]], "16 px between the limits as between the bar's parts, 6 px after the logo as after the context's");
-  assert.deepEqual([limits.kids[0].kids[1], ...limits.kids.slice(1)].map(idOf), ["limit-five_hour", "limit-seven_day"]);
+  assert.deepEqual([idOf(limits), limits.with.gap, limits.kids.map(idOf)], ["limits", [12], [null, "limit-five_hour", "limit-seven_day"]], "12 px between the logo and the limits");
   const context = byId(bar, "pane-usage").kids[0];
   assert.deepEqual([limitsLogo(bar).kind, limitsLogo(bar).with.path, limitsLogo(bar).with.size], [context.kind, ["icons/claude.svg"], context.with.size], "the logo the context has");
   const host = fakeHost();
@@ -705,47 +706,53 @@ test("UI: on the right the limits of the focused pane's provider after its logo,
   assert.equal(byId(await (await statusBar({ host })).render(), "limits"), null, "a provider without limits: no logo either");
 });
 
-test("UI: a chip holds its limit's name, percent and time to reset; a limit without a reset time shows name and percent; one whose percent cannot be read, name and time; the widest Claude chip fits at the mono font's 0.6 em", async () => {
+test("UI: a limit's bar has a pace tick where the share of its window gone by is; a limit kept for one model shows in the bar not at all", async () => {
+  const host = fakeHost();
+  Object.assign(host.terminalList[0].labels, {
+    "usage.limits": "session,weekly_all,weekly_fable",
+    "usage.limit.session.name": "5h", "usage.limit.session.percent": "12", "usage.limit.session.resets_at": String(NOW + 3 * 3600 + 50 * 60), "usage.limit.session.window": "18000",
+    "usage.limit.weekly_all.name": "wk", "usage.limit.weekly_all.percent": "31", "usage.limit.weekly_all.resets_at": String(NOW + 4 * 86400 + 4 * 3600), "usage.limit.weekly_all.window": "604800",
+    "usage.limit.weekly_fable.name": "wk Fable", "usage.limit.weekly_fable.percent": "0", "usage.limit.weekly_fable.window": "604800", "usage.limit.weekly_fable.scope": "Fable",
+  });
+  const bar = await (await statusBar({ host })).render();
+  assert.deepEqual(limitIds(bar), ["limit-session", "limit-weekly_all"]);
+  assert.deepEqual(limitOf(bar, "limit-session"), [["5h", "12%", "3h 50m"], "12%", "#done", 8], "1h 10m of 5h: 23 % of 36 px");
+  assert.deepEqual(limitOf(bar, "limit-weekly_all"), [["wk", "31%", "4d 4h"], "31%", "#done", 15], "2d 20h of 7d: 40.5 %");
+  const tick = track(byId(bar, "limit-session")).kids.at(-1);
+  assert.deepEqual([tick.with.w, tick.with.h, tick.with.top, tick.with.opacity], [[1], [9], [-2], [0.75]]);
+});
+
+test("UI: a limit without a reset time shows name and percent; one whose percent cannot be read, name, an empty bar and time", async () => {
   const shown = async (labels) => {
     const host = fakeHost();
     Object.assign(host.terminalList[0].labels, labels);
     for (const key of Object.keys(labels)) if (labels[key] === undefined) delete host.terminalList[0].labels[key];
-    return chip(await (await statusBar({ host })).render(), "limit-five_hour");
+    return limitOf(await (await statusBar({ host })).render(), "limit-five_hour");
   };
-  assert.deepEqual((await shown({}))[0], "5h 42% · 2h 10m");
-  assert.deepEqual((await shown({ "usage.limit.five_hour.percent": "0", "usage.limit.five_hour.resets_at": undefined })).slice(0, 2), ["5h 0%", "0%"]);
-  assert.deepEqual((await shown({ "usage.limit.five_hour.percent": "x" })).slice(0, 2), ["5h · 2h 10m", null]);
-  const widest = await shown({ "usage.limit.five_hour.percent": "100", "usage.limit.five_hour.resets_at": String(NOW + 23 * 3600 + 59 * 60 + 30) });
-  assert.equal(widest[0], "5h 100% · 23h 59m");
-  const bar = await (await statusBar()).render();
-  const text = byId(bar, "limit-five_hour").kids.at(-1);
-  assert.equal(text.with.text_size.at(-1), 10.5);
-  assert.ok(widest[0].length * 0.6 * 10.5 + 2 * 8 <= widest[3], `${widest[0]} in ${widest[3]} px`);
+  assert.deepEqual(await shown({ "usage.limit.five_hour.percent": "0", "usage.limit.five_hour.resets_at": undefined }), [["5h", "0%"], "0%", "#done", null]);
+  assert.deepEqual(await shown({ "usage.limit.five_hour.percent": "x" }), [["5h", "2h 10m"], null, null, null]);
 });
 
-test("UI: the limits come from the newest of the provider's terminals, wherever it is in the list", async () => {
+test("UI: the limits come from the newest of the provider's terminals, wherever it is in the list; the newest read when a terminal says when", async () => {
   const host = fakeHost();
   host.terminalList = [host.terminalList[1], host.terminalList[0], ...host.terminalList.slice(2)];
   const bar = await (await statusBar({ host })).render();
-  assert.deepEqual([chip(bar, "limit-five_hour").slice(0, 2), chip(bar, "limit-seven_day").slice(0, 2)], [["5h 42% · 2h 10m", "42%"], ["7d 68% · 3d 4h", "68%"]]);
+  assert.deepEqual([limitOf(bar, "limit-five_hour")[0], limitOf(bar, "limit-seven_day")[0]], [["5h", "42%", "2h 10m"], ["7d", "68%", "3d 4h"]]);
+  host.terminalList[0].labels["usage.limits.at"] = String(NOW - 30);
+  host.terminalList[1].labels["usage.limits.at"] = String(NOW - 90);
+  const read = await (await statusBar({ host })).render();
+  assert.deepEqual(limitOf(read, "limit-five_hour")[0], ["5h", "30%", "2h 10m"], "t2's limits are the newer read");
 });
 
-test("UI: a limit that is an amount shows the amount, no fill and no level: in a chip after its name, as text in the muted colour", async () => {
-  for (const style of ["chips", "text"]) {
-    const host = fakeHost();
-    host.terminalList.push({ address: "t9", program: prog("pi"), labels: usage("s1", "openrouter", NOW - 5, { "usage.limits": "credits", "usage.limit.credits.name": "credits", "usage.limit.credits.kind": "amount", "usage.limit.credits.amount": "$4.20 left" }) });
-    host.focusedValue = { ...host.focusedValue, terminal: "t9" };
-    if (style === "text") host.files[SETTINGS] = '{ "limits": "text" }';
-    const bar = await (await statusBar({ host })).render();
-    assert.deepEqual(limitIds(bar), ["limit-credits"], style);
-    assert.deepEqual(limitsLogo(bar).with.path, ["mods/workspace-chrome/square.svg"], "a provider without an icon: the square");
-    const el = byId(bar, "limit-credits");
-    if (style === "chips") assert.deepEqual(chip(bar, "limit-credits"), ["credits · $4.20 left", null, null, 124, 16]);
-    else {
-      assert.deepEqual(texts(el), ["credits", "$4.20 left"]);
-      assert.equal(el.kids.find((k) => texts(k)[0] === "$4.20 left").with.text_color[0], "#muted");
-    }
-  }
+test("UI: a limit that is an amount shows its name and the amount in the muted colour, no bar", async () => {
+  const host = fakeHost();
+  host.terminalList.push({ address: "t9", program: prog("pi"), labels: usage("s1", "openrouter", NOW - 5, { "usage.limits": "credits", "usage.limit.credits.name": "credits", "usage.limit.credits.kind": "amount", "usage.limit.credits.amount": "$4.20 left" }) });
+  host.focusedValue = { ...host.focusedValue, terminal: "t9" };
+  const bar = await (await statusBar({ host })).render();
+  assert.deepEqual(limitIds(bar), ["limit-credits"]);
+  assert.deepEqual(limitsLogo(bar).with.path, ["mods/workspace-chrome/square.svg"], "a provider without an icon: the square");
+  const el = byId(bar, "limit-credits");
+  assert.deepEqual([texts(el), track(el), colourOf(el, "$4.20 left")], [["credits", "$4.20 left"], null, "#muted"]);
 });
 
 test("UI: a limit whose reset time has passed shows as reset, empty; the time to reset counts down locally and the bar renders once a minute for it while seen", async () => {
@@ -753,7 +760,7 @@ test("UI: a limit whose reset time has passed shows as reset, empty; the time to
   host.terminalList[0].labels["usage.limit.five_hour.resets_at"] = String(NOW - 5);
   const { cx, render } = await statusBar({ host });
   const bar = await render();
-  assert.deepEqual(chip(bar, "limit-five_hour").slice(0, 3), ["5h 0% · reset", "0%", "#done"]);
+  assert.deepEqual(limitOf(bar, "limit-five_hour"), [["5h", "0%", "reset"], "0%", "#done", null]);
   const timer = cx.timers.find((t) => t.ms === 10000);
   const fire = async (at) => {
     const before = cx.notified;
@@ -769,37 +776,37 @@ test("UI: a limit whose reset time has passed shows as reset, empty; the time to
   assert.equal(await fire(NOW + 200), 0, "not seen");
 });
 
-test("UI: \"limits\" in status-bar/settings.json draws them as bars (name, a 54 px bar, percent, time) or text (name, percent, time); a file it cannot use is said once a start and chips hold; it is never written", async () => {
-  for (const [name, text, style, said] of [
-    ["missing", undefined, "chips", null],
-    ["bars", '{ "limits": "bars" }', "bars", null],
-    ["text", '{ "limits": "text" }', "text", null],
-    ["not JSON", "{ limits: 1 }", "chips", "not valid JSON"],
-    ["no object", '["bars"]', "chips", "not a JSON object"],
-    ["unknown key", '{ "limits": "bars", "size": 2 }', "chips", 'unknown key "size"'],
-    ["unknown style", '{ "limits": "rings" }', "chips", '"limits" is not "bars", "chips" or "text"'],
-    ["unreadable", new Error("read broke"), "chips", "cannot be read (read broke)"],
+test("UI: limits read longer ago than twice the time between two asks show their age after them, dim; fresher ones none", async () => {
+  for (const [age, every, want] of [[300, undefined, null], [361, undefined, "6 min ago"], [121, 60, "2 min ago"], [7300, undefined, "2 h ago"]]) {
+    const host = fakeHost();
+    host.terminalList[0].labels["usage.limits.at"] = String(NOW - age);
+    host.terminalList[1].labels["usage.limits.at"] = String(NOW - 9000);
+    if (every) host.files[SETTINGS] = JSON.stringify({ limits_every: every });
+    const bar = await (await statusBar({ host })).render();
+    const mark = byId(bar, "limits-age");
+    assert.deepEqual(mark && [texts(mark)[0], mark.with.text_color[0], byId(bar, "limits").kids.at(-1) === mark], want && [want, "#dim", true], `${age} s`);
+  }
+});
+
+test("UI: status-bar/settings.json knows limits_every alone; \"limits\", the drawing style it once had, is an unknown key, said once a start", async () => {
+  for (const [name, text, said] of [
+    ["missing", undefined, null],
+    ["not JSON", "{ limits: 1 }", "not valid JSON"],
+    ["no object", '["bars"]', "not a JSON object"],
+    ["the old style", '{ "limits": "bars" }', 'unknown key "limits"'],
+    ["unreadable", new Error("read broke"), "cannot be read (read broke)"],
   ]) {
     const host = fakeHost();
     if (text !== undefined) host.files[SETTINGS] = text;
     const { render } = await statusBar({ host });
     const bar = await render();
-    const five = byId(bar, "limit-five_hour");
-    assert.deepEqual(limitsLogo(bar).with.path, ["icons/claude.svg"], `${name}: the logo before the limits`);
-    if (style === "chips") assert.deepEqual(chip(bar, "limit-five_hour")[0], "5h 42% · 2h 10m", name);
-    else {
-      const track = five.kids.find((k) => typeof k !== "string" && k.with.w?.[0] === 54);
-      assert.deepEqual(texts(five), ["5h", "42%", "2h 10m"], name);
-      assert.equal(Boolean(track), style === "bars", `${name}: a bar only with bars`);
-      if (track) assert.deepEqual([track.with.h[0], track.kids[0].with.w[0], track.kids[0].with.bg[0]], [5, "42%", "#done"]);
-      assert.equal(five.kids.find((k) => texts(k)[0] === "42%").with.text_color[0], "#done");
-    }
+    assert.deepEqual(limitOf(bar, "limit-five_hour")[0], ["5h", "42%", "2h 10m"], name);
     const notes = host.notes.filter((n) => n.title === "Status bar: settings unusable");
     if (!said) assert.deepEqual(notes, [], name);
     else {
       assert.equal(notes.length, 1, name);
       assert.ok(notes[0].body.startsWith(`${SETTINGS}: ${said}`), notes[0].body);
-      assert.ok(notes[0].body.endsWith("the limits show as chips and are asked for every 180 s."), notes[0].body);
+      assert.ok(notes[0].body.endsWith("Claude's limits are asked for every 180 s."), notes[0].body);
     }
   }
   const { mod } = await statusBar({ host: Object.assign(fakeHost(), { files: { [SHIPPED]: UPSTREAM, [BASE]: UPSTREAM, [SETTINGS]: "[]" } }) });
@@ -812,20 +819,20 @@ test("UI: a shell or nvim focused keeps the provider shown last; with nothing sh
   const { host, render } = await statusBar();
   host.focusedValue = { space: "s2", tab: "tab2", pane: "p4", terminal: "vps/t4", cwd: "/srv" };
   assert.deepEqual(limitIds(await render()), ["limit-five_hour"], "Codex focused: its one limit");
-  assert.equal(chip(await render(), "limit-five_hour")[0], "5h 12% · 4h 2m");
+  assert.deepEqual(limitOf(await render(), "limit-five_hour")[0], ["5h", "12%", "4h 2m"]);
   assert.deepEqual(limitsLogo(await render()).with.path, ["icons/codex.svg"], "Codex's logo");
   host.focusedValue = { space: "s1", tab: "tab1", pane: "p3", terminal: "t3", cwd: "/home/u" };
-  assert.equal(chip(await render(), "limit-five_hour")[0], "5h 12% · 4h 2m", "a shell: still Codex");
+  assert.deepEqual(limitOf(await render(), "limit-five_hour")[0], ["5h", "12%", "4h 2m"], "a shell: still Codex");
   assert.deepEqual(limitsLogo(await render()).with.path, ["icons/codex.svg"], "and its logo");
   const fresh = fakeHost();
   fresh.focusedValue = { space: "s1", tab: "tab1", pane: "p3", terminal: "t3", cwd: "/home/u" };
   const first = await (await statusBar({ host: fresh })).render();
-  assert.deepEqual(chip(first, "limit-five_hour").slice(0, 2), ["5h 42% · 2h 10m", "42%"], "the newest: Claude, from t1");
+  assert.deepEqual(limitOf(first, "limit-five_hour")[0], ["5h", "42%", "2h 10m"], "the newest: Claude, from t1");
   const codexNewest = fakeHost();
   codexNewest.focusedValue = fresh.focusedValue;
   codexNewest.terminalList[3].labels["usage.at"] = String(NOW - 5);
   const codex = await (await statusBar({ host: codexNewest })).render();
-  assert.deepEqual([limitIds(codex), chip(codex, "limit-five_hour").slice(0, 2)], [["limit-five_hour"], ["5h 12% · 4h 2m", "12%"]], "the newest: Codex");
+  assert.deepEqual([limitIds(codex), limitOf(codex, "limit-five_hour")[0]], [["limit-five_hour"], ["5h", "12%", "4h 2m"]], "the newest: Codex");
 });
 
 // ---- Other providers ----
@@ -850,7 +857,7 @@ test("UI: a click on +N opens the status bar's popup, which lists every provider
   const { host, render, mod } = await statusBar();
   clickOf(byId(await render(), "providers-more"))({}, fakeCx());
   const spec = host.overlays.at(-1);
-  assert.deepEqual([spec.mod, spec.kind, spec.props], ["status-bar", "popup", { providers: true, style: "chips" }]);
+  assert.deepEqual([spec.mod, spec.kind, spec.props], ["status-bar", "popup", { providers: true }]);
   const popupHost = fakeHost();
   popupHost.propsValue = spec.props;
   const popup = await statusBar({ host: popupHost, mod });
@@ -859,9 +866,9 @@ test("UI: a click on +N opens the status bar's popup, which lists every provider
   const claude = byId(list, "provider-claude");
   assert.deepEqual(claude.kids[0].with.path, ["icons/claude.svg"]);
   assert.deepEqual([texts(claude.kids[1]), claude.kids[1].with.w], [["Claude"], [84]]);
-  assert.deepEqual(all(claude, (e) => idOf(e)?.startsWith("limit-")).map((e) => texts(e)[0]), ["5h 42% · 2h 10m", "7d 68% · 3d 4h"]);
+  assert.deepEqual(all(claude, (e) => idOf(e)?.startsWith("limit-")).map(texts), [["5h", "42%", "2h 10m"], ["7d", "68%", "3d 4h"]]);
   assert.equal(texts(claude.kids.at(-1))[0], "someone@example.com");
-  assert.deepEqual(texts(byId(list, "provider-antigravity")).slice(0, 2), ["Antigravity", "day 40% · 6h 40m"]);
+  assert.deepEqual(texts(byId(list, "provider-antigravity")), ["Antigravity", "day", "40%", "6h 40m"]);
   assert.deepEqual(popupHost.execs.map(([cmd, args]) => [cmd, ...args]), [["claude", "auth", "status"]], "asked when the popup opens, and no git");
   assert.equal(popupHost.notes.length, 0);
 });
@@ -875,8 +882,8 @@ test("UI: the popup is as wide as its rows draw: padding, logo, name, the most l
   const list = await (await statusBar({ host: popupHost, mod })).render();
   const row = byId(list, "provider-claude");
   const [logo, name] = row.kids;
-  const chipW = byId(row, "limit-five_hour").with.w[0], gap = row.with.gap[0];
-  assert.equal(spec.width, 2 * list.with.px[0] + logo.with.w[0] + gap + name.with.w[0] + gap + 2 * (chipW + gap) + 200);
+  const gap = row.with.gap[0];
+  assert.equal(spec.width, 2 * list.with.px[0] + logo.with.w[0] + gap + name.with.w[0] + gap + 2 * 190 + 200);
   assert.equal(spec.height, 2 * list.with.py[0] + list.kids.length * row.with.h[0]);
 });
 
@@ -975,14 +982,14 @@ test("UI: usage labels count only while the terminal's program is an agent: a sh
   const { render, mod } = await statusBar({ host });
   const bar = await render();
   assert.equal(byId(bar, "pane-usage"), null, "no usage for the focused shell");
-  assert.deepEqual(chip(bar, "limit-five_hour").slice(0, 2), ["5h 42% · 2h 10m", "42%"], "Claude's limits from t1, the newest agent");
+  assert.deepEqual(limitOf(bar, "limit-five_hour")[0], ["5h", "42%", "2h 10m"], "Claude's limits from t1, the newest agent");
   assert.deepEqual(texts(byId(bar, "providers-more")), ["+2"], "Codex and Antigravity, not OpenRouter");
   const popupHost = fakeHost();
   popupHost.terminalList = host.terminalList;
   popupHost.propsValue = { providers: true, style: "chips" };
   const list = await (await statusBar({ host: popupHost, mod })).render();
   assert.deepEqual(list.kids.map(idOf), ["provider-claude", "provider-codex", "provider-antigravity"]);
-  assert.deepEqual(all(byId(list, "provider-claude"), (e) => idOf(e)?.startsWith("limit-")).map((e) => texts(e)[0]), ["5h 42% · 2h 10m", "7d 68% · 3d 4h"]);
+  assert.deepEqual(all(byId(list, "provider-claude"), (e) => idOf(e)?.startsWith("limit-")).map(texts), [["5h", "42%", "2h 10m"], ["7d", "68%", "3d 4h"]]);
 });
 
 test("the time to reset: days and hours from a day on, else hours and minutes", async () => {
