@@ -23,8 +23,8 @@
 #   exits 1. When git's credential helper cannot reach the keyring (the
 #   Secret Service is gone for a minute or two while the desktop session logs
 #   out or starts), the run logs that and exits 0 too, until the first such
-#   run since the last sync that got through lies 10 minutes back; from then
-#   on the fetch counts as refused.
+#   run since the last sync that got through and the last boot lies 10
+#   minutes back; from then on the fetch counts as refused.
 # - Local commits are rebased onto origin/main in a worktree of their own
 #   outside the clone ($XDG_RUNTIME_DIR/memex-sync-rebase), and the clone is
 #   moved to the result with git reset --keep, which keeps what was written
@@ -86,7 +86,9 @@ conflict_marker=$state_dir/conflict
 refused_marker=$state_dir/push-refused
 commit_marker=$state_dir/commit-refused
 # Its modification time is that of the first run that found the keyring gone.
-keyring_marker=$state_dir/keyring-unavailable
+# The runtime directory does not survive a reboot.
+keyring_dir=${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/memex-sync}
+keyring_marker=${keyring_dir:-$state_dir}/keyring-unavailable
 lock=${XDG_RUNTIME_DIR:-/tmp}/memex-sync.lock
 net_timeout=30
 remind_after=$((24 * 60 * 60))
@@ -328,7 +330,7 @@ fi
 
 if [ "$fetched" = false ]; then
   if keyring_unavailable; then
-    mkdir -p "$state_dir"
+    mkdir -p "${keyring_marker%/*}"
     [ -e "$keyring_marker" ] || touch "$keyring_marker"
     if (($(date +%s) - $(stat -c %Y "$keyring_marker") < keyring_grace)); then
       log "keyring unavailable since $(date -r "$keyring_marker" '+%F %R'), $(commits_ahead) commits ahead ($fetch_error)"

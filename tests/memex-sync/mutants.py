@@ -300,8 +300,8 @@ MUTANTS = [
      "keyring_unavailable() {\n  grep", "keyring_unavailable() {\n  false && grep"),
     ("s67_keyring_unavailable_briefly", "the keyring case fails the run",
      'commits ahead ($fetch_error)"\n      exit 0', 'commits ahead ($fetch_error)"\n      exit 1'),
-    ("s67_keyring_unavailable_briefly", "no state directory for the start",
-     '    mkdir -p "$state_dir"\n    [ -e "$keyring_marker" ]', '    [ -e "$keyring_marker" ]'),
+    ("s67_keyring_unavailable_briefly", "no directory made for the start",
+     '    mkdir -p "${keyring_marker%/*}"\n    [ -e "$keyring_marker" ]', '    [ -e "$keyring_marker" ]'),
     ("s67_keyring_unavailable_briefly", "the start moved on every run",
      '    [ -e "$keyring_marker" ] || touch "$keyring_marker"\n', '    touch "$keyring_marker"\n'),
     ("s68_keyring_unavailable_ten_minutes", "a notification after 5 minutes",
@@ -314,6 +314,10 @@ MUTANTS = [
      'grep -q "lookup failed: " <<<"$fetch_error" &&\n    grep', "grep"),
     ("s71_fetch_wrong_token_keyring_down", "a failed lookup alone taken for the keyring",
      ' &&\n    grep -qE "could not read (Username|Password)" <<<"$fetch_error"\n', "\n"),
+    ("s72_keyring_start_gone_after_reboot", "the keyring start kept across a reboot",
+     "keyring_marker=${keyring_dir:-$state_dir}/", "keyring_marker=$state_dir/"),
+    ("s73_keyring_start_without_runtime_dir", "no state directory without a runtime directory",
+     "keyring_marker=${keyring_dir:-$state_dir}/", "keyring_marker=${keyring_dir}/"),
 ]
 
 # memex-watch: (scenario, what, old, new), applied to memex-watch.

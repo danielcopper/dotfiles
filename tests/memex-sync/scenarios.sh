@@ -35,7 +35,8 @@ CASES=(s1_no_changes s2_three_files s3_offline s4_origin_ahead s5_conflict s6_co
   s61_sync_after_reminder s62_reminder_without_since s63_reminder_send_fails s64_first_notification_send_fails
   s65_since_not_written s66_no_ntfy_files_counts_as_sent
   s67_keyring_unavailable_briefly s68_keyring_unavailable_ten_minutes s69_sync_clears_keyring_start
-  s70_fetch_no_token_in_keyring s71_fetch_wrong_token_keyring_down
+  s70_fetch_no_token_in_keyring s71_fetch_wrong_token_keyring_down s72_keyring_start_gone_after_reboot
+  s73_keyring_start_without_runtime_dir
   a1_scenarios_case_beside_file)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
@@ -1456,7 +1457,8 @@ EOF
 KEYRING_DOWN='** (process:1): CRITICAL **: 08:28:00.855: lookup failed: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable
 '
 with_keyring_down() { with_credential_helper "$KEYRING_DOWN"; }
-KEYRING_START=keyring-unavailable
+# The start of the keyring case, in the runtime directory the unit gets.
+keyring_start() { echo "$T/run/memex-sync/keyring-unavailable"; }
 
 # expect_keyring_quiet: a run exits 0, keeps its commit and sends nothing.
 expect_keyring_quiet() {
@@ -1479,12 +1481,12 @@ s67_keyring_unavailable_briefly() {
   with_ntfy_files
   with_keyring_down
   expect_keyring_quiet
-  check "start recorded" test -e "$T/state/memex-sync/$KEYRING_START"
-  touch -d '1 minute ago' "$T/state/memex-sync/$KEYRING_START"
+  check "start recorded" test -e "$(keyring_start)"
+  touch -d '1 minute ago' "$(keyring_start)"
   local started
-  started=$(mtime "$T/state/memex-sync/$KEYRING_START")
+  started=$(mtime "$(keyring_start)")
   expect_keyring_quiet
-  check "start unchanged" eq "$(mtime "$T/state/memex-sync/$KEYRING_START")" "$started"
+  check "start unchanged" eq "$(mtime "$(keyring_start)")" "$started"
 }
 
 # Still quiet 9 minutes after the first such run; from 10 minutes on the fetch
@@ -1493,9 +1495,9 @@ s68_keyring_unavailable_ten_minutes() {
   with_ntfy_files
   with_keyring_down
   expect_keyring_quiet
-  touch -d '9 minutes ago' "$T/state/memex-sync/$KEYRING_START"
+  touch -d '9 minutes ago' "$(keyring_start)"
   expect_keyring_quiet
-  touch -d '10 minutes ago' "$T/state/memex-sync/$KEYRING_START"
+  touch -d '10 minutes ago' "$(keyring_start)"
   run_sut
   check "exit 1 after 10 minutes (got $RC)" eq "$RC" 1
   check "refusal logged" grep -qE "^memex-sync: origin refused the fetch: .*lookup failed: " <<<"$OUT"
@@ -1513,13 +1515,13 @@ s69_sync_clears_keyring_start() {
   with_ntfy_files
   with_keyring_down
   expect_keyring_quiet
-  touch -d '11 minutes ago' "$T/state/memex-sync/$KEYRING_START"
+  touch -d '11 minutes ago' "$(keyring_start)"
   git -C "$T/memex" config --unset credential.helper
   git -C "$T/memex" remote set-url origin "$T/origin.git"
   run_sut
   check "exit 0 with a working origin (got $RC)" eq "$RC" 0
-  check "start gone" test ! -e "$T/state/memex-sync/$KEYRING_START"
-  check "state directory empty" eq "$(ls -A "$T/state/memex-sync")" ""
+  check "start gone" test ! -e "$(keyring_start)"
+  check "no state file left" eq "$(find "$T/state" "$T/run/memex-sync" -type f 2>/dev/null)" ""
   with_keyring_down
   expect_keyring_quiet
 }
@@ -1530,7 +1532,7 @@ s70_fetch_no_token_in_keyring() {
   with_ntfy_files
   with_credential_helper
   expect_fetch_refused "could not read Password"
-  check "no keyring start" test ! -e "$T/state/memex-sync/$KEYRING_START"
+  check "no keyring start" test ! -e "$(keyring_start)"
 }
 
 # The keyring is gone, but a second helper hands git a wrong token: origin
@@ -1546,6 +1548,33 @@ EOF
   chmod +x "$T/helper2"
   git -C "$T/memex" config --add credential.helper "$T/helper2"
   expect_fetch_refused "lookup failed: .*Authentication failed"
+}
+
+# The keyring went away while the session logged out before a shutdown, and
+# comes up late after the next boot: a fresh runtime directory starts the 10
+# minutes anew.
+s72_keyring_start_gone_after_reboot() {
+  with_ntfy_files
+  with_keyring_down
+  expect_keyring_quiet
+  find "$T" -name keyring-unavailable -exec touch -d '11 hours ago' {} +
+  rm -rf "$T/run"
+  mkdir "$T/run"
+  expect_keyring_quiet
+  check "start recorded anew" test -n "$(find "$(keyring_start)" -mmin -1 2>/dev/null)"
+}
+
+# Without XDG_RUNTIME_DIR the start goes to the state directory. The script's
+# lock falls back to /tmp then; a lock file this run creates there is removed.
+s73_keyring_start_without_runtime_dir() {
+  with_ntfy_files
+  with_keyring_down
+  local lock_existed=false
+  [ ! -e /tmp/memex-sync.lock ] || lock_existed=true
+  SUT_ENV=(XDG_RUNTIME_DIR=)
+  expect_keyring_quiet
+  [ "$lock_existed" = true ] || rm -f /tmp/memex-sync.lock
+  check "start in the state directory" test -e "$T/state/memex-sync/keyring-unavailable"
 }
 
 # expect_case_beside_file <case> [arg ...]: this suite, run again from a
