@@ -103,6 +103,7 @@ function digest(text) {
 // from it, `by` the mod in the log. Paths shown are relative to herdr's top
 // folder (mods/, layouts/), a base inside `ours` to `ours`. `say` gets each
 // notice with what it is about ("herdr" or "base") and that one's version.
+// It returns whether both files were read.
 async function compareWithHerdr({ by, name, shipped, base, ours, say = (notice) => notify(notice) }) {
   const top = `${shipped.split("/")[0]}/`;
   const shown = (path) => (path.startsWith(top) ? path.slice(top.length) : path);
@@ -122,6 +123,7 @@ async function compareWithHerdr({ by, name, shipped, base, ours, say = (notice) 
   if (typeof now === "string" && typeof kept === "string" && now !== kept) {
     say({ title: `herdr changed its ${name}`, body: `Port the change to the copy (${ours}): README, "herdr app".`, level: "warning" }, "herdr", digest(now));
   }
+  return typeof now === "string" && typeof kept === "string";
 }
 // ---- end compare ----
 

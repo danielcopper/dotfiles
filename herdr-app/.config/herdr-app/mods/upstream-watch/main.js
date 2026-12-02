@@ -29,6 +29,7 @@ function digest(text) {
 // from it, `by` the mod in the log. Paths shown are relative to herdr's top
 // folder (mods/, layouts/), a base inside `ours` to `ours`. `say` gets each
 // notice with what it is about ("herdr" or "base") and that one's version.
+// It returns whether both files were read.
 async function compareWithHerdr({ by, name, shipped, base, ours, say = (notice) => notify(notice) }) {
   const top = `${shipped.split("/")[0]}/`;
   const shown = (path) => (path.startsWith(top) ? path.slice(top.length) : path);
@@ -48,6 +49,7 @@ async function compareWithHerdr({ by, name, shipped, base, ours, say = (notice) 
   if (typeof now === "string" && typeof kept === "string" && now !== kept) {
     say({ title: `herdr changed its ${name}`, body: `Port the change to the copy (${ours}): README, "herdr app".`, level: "warning" }, "herdr", digest(now));
   }
+  return typeof now === "string" && typeof kept === "string";
 }
 // ---- end compare ----
 
@@ -56,13 +58,17 @@ const CHECK_EVERY = 24 * 60 * 60 * 1000;
 const TICK = 15 * 60 * 1000;
 const RETRY_AFTER = 60 * 60 * 1000;
 const FAILS_SAID = 3;
+// herdr's default, named here because LOST_AFTER counts from it.
+const GH_TIMEOUT = 30 * 1000;
+const LOST_AFTER = GH_TIMEOUT + 5 * 1000;
 const SAID = "said";
 const LAST = "last";
 const FAILING = "failing";
 const TAG = /^[\w.+-]+$/;
 
 // One check at a time: every window's copy shares the module and its localStorage.
-let running = false;
+// A check whose `at`, when it last asked gh, is LOST_AFTER old is taken for lost.
+let running = null;
 
 const firstLine = (e) => String(e?.message ?? e).trim().split("\n")[0];
 const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -84,6 +90,13 @@ function sayOnce(slot, version, notice) {
   said[slot] = version;
   save(SAID, said);
   notify(notice);
+}
+
+function forget(slot, version) {
+  const said = load(SAID, isMap, {});
+  if (said[slot] !== version) return;
+  delete said[slot];
+  save(SAID, said);
 }
 
 function failing() {
@@ -109,8 +122,9 @@ async function upstreams() {
 // An answer that asking again will not change.
 const lasting = (message) => Object.assign(new Error(message), { lasting: true });
 
-async function latestRelease(repo) {
-  const r = await exec("gh", ["api", `repos/${repo}/releases/latest`, "--jq", ".tag_name"], { cwd: home() });
+async function latestRelease(repo, lock) {
+  lock.at = Date.now();
+  const r = await exec("gh", ["api", `repos/${repo}/releases/latest`, "--jq", ".tag_name"], { cwd: home(), timeout: GH_TIMEOUT });
   if (r.code !== 0) {
     const stderr = String(r.stderr ?? "");
     const why = firstLine(stderr) || `gh exited ${r.code}`;
@@ -122,16 +136,18 @@ async function latestRelease(repo) {
   return tag;
 }
 
-async function compareRelease(entry, before, failures, failed) {
+async function compareRelease(entry, before, failures, failed, lock) {
   const { repo, tag } = entry.source;
   let latest;
   try {
-    latest = await latestRelease(repo);
+    latest = await latestRelease(repo, lock);
   } catch (e) {
     const why = firstLine(e);
     const failure = { count: (before?.count ?? 0) + 1, at: Date.now(), said: before?.said ?? null };
-    if ((e?.lasting || failure.count >= FAILS_SAID) && failure.said !== why) {
-      failure.said = why;
+    // Any other failure's text changes with the way the network fails.
+    const said = e?.lasting ? why : "unreachable";
+    if ((e?.lasting || failure.count >= FAILS_SAID) && failure.said !== said) {
+      failure.said = said;
       notify({ title: `Cannot ask GitHub for ${entry.name}'s latest release`, body: `${why}. Check gh and the entry in upstreams.json: README, "herdr app".`, level: "warning" });
     }
     failures[entry.name] = failure;
@@ -142,25 +158,33 @@ async function compareRelease(entry, before, failures, failed) {
 }
 
 // `only`: the names of the release entries to ask again, or null for all entries.
-async function watch(only) {
+async function watch(only, lock) {
   const { list, problem } = await upstreams();
   if (problem) {
     notify({ title: "Upstream watch: upstreams.json unusable", body: `${problem}. Nothing is watched until it is fixed: README, "herdr app".`, level: "warning" });
     save(FAILING, {});
-    save(LAST, Date.now());
-    return;
+  } else {
+    await watchList(list, only, lock);
   }
+  if (!only) save(LAST, Date.now());
+}
+
+async function watchList(list, only, lock) {
   const before = failing();
   const failures = only ? Object.fromEntries(Object.entries(before).filter(([name]) => !only.includes(name))) : {};
   const entries = only ? list.filter((e) => only.includes(e?.name) && e.kind === "github-release") : list;
   const failed = [];
   for (const entry of entries) {
     try {
-      if (entry.kind === "github-release") await compareRelease(entry, before[entry.name], failures, failed);
+      if (entry.kind === "github-release") await compareRelease(entry, before[entry.name], failures, failed, lock);
       else if (entry.kind !== "herdr-shipped") console.warn(`upstream-watch: cannot check ${JSON.stringify(entry.name)}: unknown kind ${JSON.stringify(entry.kind)}`);
       else if (!entry.compared_by) {
-        const say = (notice, about, version) => sayOnce(`${entry.name}/${about}`, version, notice);
-        await compareWithHerdr({ by: "upstream-watch", name: entry.name, shipped: entry.source.path, base: entry.base, ours: entry.files.join(", "), say });
+        const slot = (about) => `${entry.name}/${about}`;
+        const say = (notice, about, version) => sayOnce(slot(about), version, notice);
+        if (await compareWithHerdr({ by: "upstream-watch", name: entry.name, shipped: entry.source.path, base: entry.base, ours: entry.files.join(", "), say })) {
+          forget(slot("herdr"), "gone");
+          forget(slot("base"), "missing");
+        }
       }
     } catch (e) {
       console.warn(`upstream-watch: cannot check ${JSON.stringify(entry?.name ?? entry)}: ${firstLine(e)}`);
@@ -168,7 +192,6 @@ async function watch(only) {
   }
   if (failed.length) console.warn(`upstream-watch: cannot ask GitHub for the latest releases (${failed.join("; ")})`);
   save(FAILING, failures);
-  if (!Object.keys(failures).length) save(LAST, Date.now());
 }
 
 export default class UpstreamWatch extends View {
@@ -179,19 +202,19 @@ export default class UpstreamWatch extends View {
   }
 
   check(cx) {
-    if (running || !window()?.visible) return;
     const now = Date.now();
+    if ((running && now - running.at < LOST_AFTER) || !window()?.visible) return;
     const failures = failing();
-    const names = Object.keys(failures);
-    const due = names.filter((name) => now - failures[name].at >= RETRY_AFTER);
+    const due = Object.keys(failures).filter((name) => now - failures[name].at >= RETRY_AFTER);
     const last = load(LAST, Number.isFinite, null);
-    if (names.length ? !due.length : last !== null && now - last < CHECK_EVERY) return;
-    running = true;
+    const full = last === null || now - last >= CHECK_EVERY;
+    if (!full && !due.length) return;
+    const lock = (running = { at: now });
     cx.spawn(async () => {
       try {
-        await watch(names.length ? due : null);
+        await watch(full ? null : due, lock);
       } finally {
-        running = false;
+        if (running === lock) running = null;
       }
     });
   }

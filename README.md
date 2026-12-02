@@ -821,18 +821,22 @@ by that run. Which files of the package git tracks is set in the root
   their words. A newer tag is one notice (`claude-resume has <tag> (we have
   <tag>)`); herdr's file changed or gone and the base missing are warnings;
   each is said once per version: the localStorage keeps what it said, and
-  herdr's file is a new version whenever its text changes. A read that fails
-  is one line on the console. So is a `gh` that cannot start or fails, for
-  the whole check; a release asked in vain leaves the check undone: from an
-  hour later, the first tick that sees the window asks it again, alone, and
-  the day counts from the check in which every release answered. A failure
-  is also a warning, once per release and failure until it answers again: at
-  once where asking again will not help (`gh` not logged in, its exit code
-  4; HTTP 404, no such repo or no release; an answer that is no tag), else
-  at the third in a row. An entry of a kind it does not know is one line on
-  the console; an `upstreams.json` it cannot use (missing, no JSON, no or an
-  empty `upstreams` list) is a warning at every check, and nothing is
-  watched then.
+  herdr's file is a new version whenever its text changes. Once herdr's file
+  and the base are both there again, a later loss is said again. A read that
+  fails is one line on the console. So is a `gh` that cannot start or fails,
+  for the whole check; from an hour after a release was asked in vain, the
+  first tick that sees the window asks it again, alone, every hour until it
+  answers, and the next full check is still due a day after the last. A
+  failure is also a warning, until the release answers again: at once where
+  asking again will not help (`gh` not logged in, its exit code 4; HTTP 404,
+  no such repo or no release; an answer that is no tag), once per such
+  failure; else once at the third in a row, whatever each one's text. One
+  check runs at a time across the windows; `gh` gets herdr's 30 s timeout,
+  and a check whose last question to `gh` is 35 s old is taken for lost, so
+  the next copy to look checks. An entry of a kind it does not know is one
+  line on the console; an `upstreams.json` it cannot use (missing, no JSON,
+  no or an empty `upstreams` list) is a warning at every check, and nothing
+  is watched then.
 - **To take over an original's change,** from `herdr-app/.config/herdr-app`
   in this repo: for a release, copy each of its `files` from the new tag
   (`gh api -H 'Accept: application/vnd.github.raw'

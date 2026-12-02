@@ -127,7 +127,7 @@ const APP = "/fake-home";
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-const ASK = (repo) => ["gh", ["api", `repos/${repo}/releases/latest`, "--jq", ".tag_name"], { cwd: HOME }];
+const ASK = (repo) => ["gh", ["api", `repos/${repo}/releases/latest`, "--jq", ".tag_name"], { cwd: HOME, timeout: 30 * 1000 }];
 const ASKS = releases.map((u) => ASK(u.source.repo));
 
 let starts = 0;
@@ -138,7 +138,7 @@ async function settle() {
   for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
 }
 
-// `latest`: repo -> its latest tag, or an exec result, or an Error to reject with.
+// `latest`: repo -> its latest tag, or an exec result, or an Error to reject with, or a promise of one.
 function fakeHost({ latest = {}, files } = {}) {
   const base = layoutBase();
   const host = {
@@ -194,12 +194,12 @@ async function start(host, Watch, windows = 1) {
   };
   await run(() => views.forEach((view) => view.init({}, cx)));
   const tick = () => run(() => timers.forEach((t) => t.fn(cx)));
-  return { view: views[0], timers, lines, tick };
+  return { view: views[0], timers, lines, tick, run };
 }
 
 const fresh = () => memory.clear();
 
-test("UI: at start it asks gh in the home folder for each release's latest tag and says nothing while each is the pinned one and herdr's main layout its base", async () => {
+test("UI: at start it asks gh in the home folder, with herdr's 30 s timeout, for each release's latest tag and says nothing while each is the pinned one and herdr's main layout its base", async () => {
   fresh();
   const host = fakeHost();
   const { lines } = await start(host);
@@ -287,6 +287,30 @@ test("UI: herdr's main layout gone and its base gone are each said once, also bo
   }
 });
 
+test("UI: once herdr's main layout and its base are both there again, a later loss of either is said again; a read that fails is not there again", async () => {
+  for (const [what, path, said] of [
+    ["herdr's", "layouts/main.json", layoutGone],
+    ["the base", "layouts/upstream/main.json", noBase],
+  ]) {
+    fresh();
+    const host = fakeHost();
+    const file = host.files[`${APP}/${path}`];
+    const day = async (now) => {
+      if (now === undefined) delete host.files[`${APP}/${path}`];
+      else host.files[`${APP}/${path}`] = now;
+      host.now += DAY;
+      await start(host);
+    };
+    await day(undefined);
+    await day(new Error("read broke"));
+    await day(undefined);
+    assert.deepEqual(host.notes, [said], `${what}: a failed read in between`);
+    await day(file);
+    await day(undefined);
+    assert.deepEqual(host.notes, [said, said], `${what}: there again in between`);
+  }
+});
+
 test("UI: a read it cannot make, of herdr's main layout or of its base, is one line in herdr's log and no notice", async () => {
   for (const [path, line] of [
     ["layouts/main.json", "upstream-watch: cannot compare with herdr's main layout: main.json: read broke"],
@@ -343,33 +367,37 @@ test("UI: a failure that asking again will not change is said at once, once per 
   assert.deepEqual(host.notes.slice(2), [cannotAsk(first.name, "gh: Not Found (HTTP 404)")], "another failure");
 });
 
-test("UI: any other failure is said once at the third in a row, and again after an answer", async () => {
+test("UI: any other failure is said once at the third in a row, whatever each one's text, and again after an answer", async () => {
   fresh();
   const [first] = releases;
   const offline = { code: 1, stdout: "", stderr: "error connecting to api.github.com\n" };
+  const serverError = { code: 1, stdout: "", stderr: "gh: Server Error (HTTP 502)\n" };
   const host = fakeHost({ latest: { [first.source.repo]: offline } });
   const run = await start(host);
+  host.latest[first.source.repo] = serverError;
   host.now += HOUR;
   await run.tick();
   assert.deepEqual(host.notes, [], "two failures");
+  host.latest[first.source.repo] = new Error("No such file or directory (os error 2)");
   host.now += HOUR;
   await run.tick();
-  assert.deepEqual(host.notes, [cannotAsk(first.name, "error connecting to api.github.com")], "the third");
+  assert.deepEqual(host.notes, [cannotAsk(first.name, "No such file or directory (os error 2)")], "the third");
+  host.latest[first.source.repo] = offline;
   host.now += HOUR;
   await run.tick();
-  assert.deepEqual([host.notes.length, run.lines.length], [1, 4], "the fourth: one line, no notice");
+  assert.deepEqual([host.notes.length, run.lines.length], [1, 4], "the fourth, in other words: one line, no notice");
   host.latest[first.source.repo] = first.source.tag;
   host.now += HOUR;
   await run.tick();
-  host.latest[first.source.repo] = offline;
+  host.latest[first.source.repo] = serverError;
   for (let i = 0; i < 3; i++) {
     host.now += DAY;
     await run.tick();
   }
-  assert.deepEqual(host.notes, [cannotAsk(first.name, "error connecting to api.github.com"), cannotAsk(first.name, "error connecting to api.github.com")], "after an answer");
+  assert.deepEqual(host.notes.slice(1), [cannotAsk(first.name, "gh: Server Error (HTTP 502)")], "after an answer");
 });
 
-test("UI: while a release entry has failed the check is not done: a tick asks it alone an hour after it failed, a reload waits too, and the day starts when it answers", async () => {
+test("UI: a release entry that failed is asked again alone at the first tick an hour after, a tick or a reload within the hour waits, and the next check is due a day after the last", async () => {
   fresh();
   const [first] = releases;
   const host = fakeHost({ latest: { [first.source.repo]: new Error("No such file or directory (os error 2)") } });
@@ -387,15 +415,102 @@ test("UI: while a release entry has failed the check is not done: a tick asks it
   host.now = t0 + HOUR;
   await run.tick();
   assert.deepEqual(host.execs.slice(ASKS.length), [ASK(first.source.repo)], "the failed entry alone");
-  host.now = t0 + HOUR + DAY - 1;
+  host.now = t0 + DAY - 1;
   await run.tick();
-  assert.equal(host.execs.length, ASKS.length + 1, "a ms before a day after the answer");
-  host.now = t0 + HOUR + DAY;
+  assert.equal(host.execs.length, ASKS.length + 1, "a ms before a day after the last check");
+  host.now = t0 + DAY;
   await run.tick();
-  assert.deepEqual(host.execs.slice(ASKS.length + 1), ASKS, "a day after the answer");
+  assert.deepEqual(host.execs.slice(ASKS.length + 1), ASKS, "a day after the last check");
 });
 
-test("UI: an upstreams.json it cannot use is said in a notice at each check, and nothing is asked or compared", async () => {
+test("UI: a release entry that keeps failing does not hold off the daily check: it is asked alone every hour, and a day after the last check the other release and herdr's main layout are checked", async () => {
+  fresh();
+  const [first, second] = releases;
+  const host = fakeHost({ latest: { [first.source.repo]: { code: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" } } });
+  const run = await start(host);
+  const t0 = host.now;
+  for (let hour = 1; hour < 24; hour++) {
+    host.now = t0 + hour * HOUR;
+    await run.tick();
+  }
+  assert.deepEqual(host.execs.slice(ASKS.length), Array(23).fill(ASK(first.source.repo)), "every hour, it alone");
+  host.latest[second.source.repo] = "v9.0.0";
+  host.files[`${APP}/layouts/main.json`] = `${layoutBase()} `;
+  host.now = t0 + DAY;
+  await run.tick();
+  assert.deepEqual(host.execs.slice(ASKS.length + 23), ASKS, "a day after the last check");
+  assert.deepEqual(host.notes, [cannotAsk(first.name, "gh: Not Found (HTTP 404)"), layoutChanged, released(second.name, "v9.0.0", second.source.tag)]);
+});
+
+// An answer of gh's that comes when `answer` is called.
+function later() {
+  let answer;
+  const promise = new Promise((resolve) => (answer = resolve));
+  return { promise, answer };
+}
+
+const SECOND = 1000;
+const LOST = 35 * SECOND;
+const answered = (tag) => ({ code: 0, stdout: `${tag}\n`, stderr: "" });
+
+test("UI: a check whose gh does not answer holds every other copy off until 35 s after it asked, then the next copy to look checks", async () => {
+  fresh();
+  const [first] = releases;
+  const host = fakeHost({ latest: { [first.source.repo]: new Promise(() => {}) } });
+  const Watch = await watchModule();
+  await start(host, Watch);
+  const t0 = host.now;
+  host.now = t0 + LOST - 1;
+  await start(host, Watch);
+  assert.deepEqual(host.execs, [ASK(first.source.repo)], "35 s less a ms after it asked");
+  host.now = t0 + LOST;
+  await start(host, Watch);
+  assert.deepEqual(host.execs, [ASK(first.source.repo), ASK(first.source.repo)], "35 s after");
+});
+
+test("UI: the 35 s count from the check's latest question to gh", async () => {
+  fresh();
+  const [first, second] = releases;
+  const one = later();
+  const host = fakeHost({ latest: { [first.source.repo]: one.promise, [second.source.repo]: new Promise(() => {}) } });
+  const Watch = await watchModule();
+  const run = await start(host, Watch);
+  const asked = host.now + 30 * SECOND;
+  host.now = asked;
+  await run.run(() => one.answer(answered(first.source.tag)));
+  assert.deepEqual(host.execs, ASKS, "the second release asked 30 s in");
+  host.now = asked + LOST - 1;
+  await start(host, Watch);
+  assert.equal(host.execs.length, ASKS.length, "35 s less a ms after that");
+  host.now = asked + LOST;
+  await start(host, Watch);
+  assert.deepEqual(host.execs.slice(ASKS.length), ASKS, "35 s after that");
+});
+
+test("UI: a check taken for lost that ends after all leaves the next check's turn alone", async () => {
+  fresh();
+  const [first] = releases;
+  const host = fakeHost({ latest: { [first.source.repo]: new Error("No such file or directory (os error 2)") } });
+  const Watch = await watchModule();
+  const run = await start(host, Watch);
+  const t0 = host.now;
+  const lost = later();
+  host.latest[first.source.repo] = lost.promise;
+  host.now = t0 + DAY - LOST;
+  await run.tick();
+  assert.equal(host.execs.length, ASKS.length + 1, "the retry, lost");
+  host.latest[first.source.repo] = new Promise(() => {});
+  host.now = t0 + DAY;
+  await start(host, Watch);
+  assert.equal(host.execs.length, 2 * ASKS.length, "the next day's check, asking");
+  host.now += 1;
+  await run.run(() => lost.answer(answered(first.source.tag)));
+  host.now += 1;
+  await start(host, Watch);
+  assert.equal(host.execs.length, 2 * ASKS.length, "another copy while the next day's check asks");
+});
+
+test("UI: an upstreams.json it cannot use is said in a notice at each daily check, and nothing is asked or compared", async () => {
   for (const [what, text, problem] of [
     ["missing", undefined, `${APP}/upstreams.json is missing`],
     ["no JSON", "{", `${APP}/upstreams.json: `],
@@ -406,16 +521,38 @@ test("UI: an upstreams.json it cannot use is said in a notice at each check, and
     const host = fakeHost();
     if (text === undefined) delete host.files[`${APP}/upstreams.json`];
     else host.files[`${APP}/upstreams.json`] = text;
-    await start(host);
+    const run = await start(host);
     assert.deepEqual([host.execs, host.reads], [[], [`${APP}/upstreams.json`]], what);
     assert.equal(host.notes.length, 1, what);
     const [title, body, level] = host.notes[0];
     assert.deepEqual([title, level], ["Upstream watch: upstreams.json unusable", "warning"], what);
     assert.ok(body.startsWith(problem) && body.endsWith('. Nothing is watched until it is fixed: README, "herdr app".'), `${what}: ${body}`);
+    host.now += 15 * MINUTE;
+    await run.tick();
+    assert.deepEqual([host.notes.length, host.reads.length], [1, 1], `${what}: the next tick`);
     host.now += DAY;
     await start(host);
     assert.equal(host.notes.length, 2, `${what}: the next day's check`);
   }
+});
+
+test("UI: an upstreams.json that breaks while a release waits to be asked again is said once at the retry, and nothing is asked until the next day's check", async () => {
+  fresh();
+  const [first] = releases;
+  const host = fakeHost({ latest: { [first.source.repo]: new Error("No such file or directory (os error 2)") } });
+  const run = await start(host);
+  const t0 = host.now;
+  host.files[`${APP}/upstreams.json`] = "{";
+  host.now = t0 + HOUR;
+  await run.tick();
+  const unusable = () => host.notes.filter((n) => n[0] === "Upstream watch: upstreams.json unusable").length;
+  assert.deepEqual([host.execs.length, unusable()], [ASKS.length, 1], "the retry");
+  host.now = t0 + HOUR + 15 * MINUTE;
+  await run.tick();
+  assert.deepEqual([host.execs.length, unusable()], [ASKS.length, 1], "the next tick");
+  host.now = t0 + DAY;
+  await run.tick();
+  assert.deepEqual([host.execs.length, unusable()], [ASKS.length, 2], "the next day's check");
 });
 
 test("UI: an entry it cannot read or of a kind it does not know is one line in herdr's log, and the others are still checked", async () => {
