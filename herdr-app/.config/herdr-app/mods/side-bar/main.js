@@ -117,7 +117,7 @@ function compareWithHerdr(cx, shipped, copy) {
 const whole = (v) => (/^\d+$/.test(v ?? "") ? Number(v) : null);
 
 export function readUsage(labels) {
-  const at = (key) => labels?.[`usage.${key}`] || null;
+  const at = (...key) => labels?.[["usage", ...key].join(".")] || null;
   const context = (key) => whole(at(`context.${key}`));
   const provider = at("provider");
   if (!provider) return null;
@@ -133,12 +133,12 @@ export function readUsage(labels) {
   return {
     provider,
     model: at("model"),
-    context: percent === null ? null : { percent, tokens: context("tokens"), size: context("size"), guessed: at("context.guessed") === "1" },
-    compactions: compactions ? { count: compactions, trigger: at("compaction.trigger"), pre: whole(at("compaction.pre")), post: whole(at("compaction.post")) } : null,
+    context: percent === null ? null : { percent, tokens: context("tokens"), size: context("size"), guessed: at("context", "guessed") === "1" },
+    compactions: compactions ? { count: compactions, trigger: at("compaction", "trigger"), pre: whole(at("compaction", "pre")), post: whole(at("compaction", "post")) } : null,
     worktree: at("worktree"),
     at: whole(at("at")) ?? 0,
     limits,
-    limitsAt: whole(at("limits.at")),
+    limitsAt: whole(at("limits", "at")),
     extra: at("extra"),
   };
 }
