@@ -295,6 +295,25 @@ MUTANTS = [
      "    printf '%s' \"${4-}\" >\"$1\"\n    date '+%F %R' >\"$1.since\"\n"),
     ("s66_no_ntfy_files_counts_as_sent", "missing ntfy files count as a failed send",
      '[ -r "$config_dir/ntfy_token" ] || return 0\n', '[ -r "$config_dir/ntfy_token" ] || return 1\n'),
+    # git's credential helper cannot reach the keyring.
+    ("s67_keyring_unavailable_briefly", "the keyring case taken for a refusal",
+     "keyring_unavailable() {\n  grep", "keyring_unavailable() {\n  false && grep"),
+    ("s67_keyring_unavailable_briefly", "the keyring case fails the run",
+     'commits ahead ($fetch_error)"\n      exit 0', 'commits ahead ($fetch_error)"\n      exit 1'),
+    ("s67_keyring_unavailable_briefly", "no state directory for the start",
+     '    mkdir -p "$state_dir"\n    [ -e "$keyring_marker" ]', '    [ -e "$keyring_marker" ]'),
+    ("s67_keyring_unavailable_briefly", "the start moved on every run",
+     '    [ -e "$keyring_marker" ] || touch "$keyring_marker"\n', '    touch "$keyring_marker"\n'),
+    ("s68_keyring_unavailable_ten_minutes", "a notification after 5 minutes",
+     "keyring_grace=$((10 * 60))", "keyring_grace=$((5 * 60))"),
+    ("s68_keyring_unavailable_ten_minutes", "a notification only after 20 minutes",
+     "keyring_grace=$((10 * 60))", "keyring_grace=$((20 * 60))"),
+    ("s69_sync_clears_keyring_start", "keep the keyring start after a good sync",
+     ' "$keyring_marker" "$commit_marker"', ' "$commit_marker"'),
+    ("s70_fetch_no_token_in_keyring", "any missing credentials taken for the keyring",
+     'grep -q "lookup failed: " <<<"$fetch_error" &&\n    grep', "grep"),
+    ("s71_fetch_wrong_token_keyring_down", "a failed lookup alone taken for the keyring",
+     ' &&\n    grep -qE "could not read (Username|Password)" <<<"$fetch_error"\n', "\n"),
 ]
 
 # memex-watch: (scenario, what, old, new), applied to memex-watch.

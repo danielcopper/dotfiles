@@ -20,7 +20,11 @@
 #   ends the run with exit 1; the changes stay staged for the next run.
 # - Away from home the fetch fails: the run logs why, exits 0 and the commits
 #   wait. A fetch that origin refuses (authentication, repository not found)
-#   exits 1.
+#   exits 1. When git's credential helper cannot reach the keyring (the
+#   Secret Service is gone for a minute or two while the desktop session logs
+#   out or starts), the run logs that and exits 0 too, until the first such
+#   run since the last sync that got through lies 10 minutes back; from then
+#   on the fetch counts as refused.
 # - Local commits are rebased onto origin/main in a worktree of their own
 #   outside the clone ($XDG_RUNTIME_DIR/memex-sync-rebase), and the clone is
 #   moved to the result with git reset --keep, which keeps what was written
@@ -81,9 +85,12 @@ fetch_marker=$state_dir/fetch-refused
 conflict_marker=$state_dir/conflict
 refused_marker=$state_dir/push-refused
 commit_marker=$state_dir/commit-refused
+# Its modification time is that of the first run that found the keyring gone.
+keyring_marker=$state_dir/keyring-unavailable
 lock=${XDG_RUNTIME_DIR:-/tmp}/memex-sync.lock
 net_timeout=30
 remind_after=$((24 * 60 * 60))
+keyring_grace=$((10 * 60))
 
 export GIT_TERMINAL_PROMPT=0
 # An empty GIT_ASKPASS keeps git from falling back to SSH_ASKPASS, which the
@@ -208,6 +215,12 @@ fetch_refused() {
   grep -qiE "Authentication failed|could not read (Username|Password)|returned error: (401|403|404)|repository '.*' not found|Permission denied \(publickey" <<<"$fetch_error"
 }
 
+# The libsecret helper found no Secret Service, so git had no credentials.
+keyring_unavailable() {
+  grep -q "lookup failed: " <<<"$fetch_error" &&
+    grep -qE "could not read (Username|Password)" <<<"$fetch_error"
+}
+
 report_refused() { # report_refused <ref>
   log "push to $1 was refused" >&2
   notify_failure "$refused_marker" "memex-sync ($Machine): push refused" \
@@ -314,6 +327,14 @@ if [ "$staged" -gt 0 ]; then
 fi
 
 if [ "$fetched" = false ]; then
+  if keyring_unavailable; then
+    mkdir -p "$state_dir"
+    [ -e "$keyring_marker" ] || touch "$keyring_marker"
+    if (($(date +%s) - $(stat -c %Y "$keyring_marker") < keyring_grace)); then
+      log "keyring unavailable since $(date -r "$keyring_marker" '+%F %R'), $(commits_ahead) commits ahead ($fetch_error)"
+      exit 0
+    fi
+  fi
   if fetch_refused; then
     log "origin refused the fetch: $fetch_error" >&2
     notify_failure "$fetch_marker" "memex-sync ($Machine): fetch refused" \
@@ -367,4 +388,4 @@ if [ "$ahead" -gt 0 ]; then
   timeout "$net_timeout" git push --quiet origin HEAD:main || on_push_failure
   log "pushed $ahead commits"
 fi
-clear_failure "$busy_marker" "$fetch_marker" "$commit_marker" "$conflict_marker" "$refused_marker"
+clear_failure "$busy_marker" "$fetch_marker" "$keyring_marker" "$commit_marker" "$conflict_marker" "$refused_marker"

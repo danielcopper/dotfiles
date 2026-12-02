@@ -34,6 +34,8 @@ CASES=(s1_no_changes s2_three_files s3_offline s4_origin_ahead s5_conflict s6_co
   s58_reminder_not_yet_due s59_reminder_after_a_day s60_reminder_keeps_conflict_branch
   s61_sync_after_reminder s62_reminder_without_since s63_reminder_send_fails s64_first_notification_send_fails
   s65_since_not_written s66_no_ntfy_files_counts_as_sent
+  s67_keyring_unavailable_briefly s68_keyring_unavailable_ten_minutes s69_sync_clears_keyring_start
+  s70_fetch_no_token_in_keyring s71_fetch_wrong_token_keyring_down
   a1_scenarios_case_beside_file)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
@@ -1432,6 +1434,118 @@ s66_no_ntfy_files_counts_as_sent() {
   check "exit 1 with the ntfy files (got $RC)" eq "$RC" 1
   check "no ntfy request" eq "$(ntfy_count)" "$NTFY_BEFORE"
   check "marker fresh" test "$(($(date +%s) - $(mtime "$T/state/memex-sync/push-refused")))" -lt 60
+}
+
+# --- git's credential helper cannot reach the keyring for a while. ---
+
+# with_credential_helper [<stderr>]: the clone's only credential helper finds
+# nothing on a get and prints <stderr>. The origin answers 401 and names the
+# bot, so git asks the helper for its password.
+with_credential_helper() {
+  printf '%s' "${1-}" >"$T/helper.err"
+  cat >"$T/helper" <<EOF
+#!/bin/sh
+[ "\$1" = get ] && cat "$T/helper.err" >&2
+exit 0
+EOF
+  chmod +x "$T/helper"
+  git -C "$T/memex" config credential.helper "$T/helper"
+  git -C "$T/memex" remote set-url origin "$(http_origin 401 | sed 's|//|//memex-bot@|')"
+}
+# What git's libsecret helper prints while the Secret Service is gone.
+KEYRING_DOWN='** (process:1): CRITICAL **: 08:28:00.855: lookup failed: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable
+'
+with_keyring_down() { with_credential_helper "$KEYRING_DOWN"; }
+KEYRING_START=keyring-unavailable
+
+# expect_keyring_quiet: a run exits 0, keeps its commit and sends nothing.
+expect_keyring_quiet() {
+  local commits_before requests_before
+  requests_before=$(ntfy_count)
+  printf 'x\n' >>"$T/memex/during-keyring.md"
+  commits_before=$(count_commits)
+  run_sut
+  check "exit 0 (got $RC)" eq "$RC" 0
+  check "the change is committed" eq "$(count_commits)" "$((commits_before + 1))"
+  check "keyring line with the reason" grep -qE \
+    "^memex-sync: keyring unavailable since [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}, [0-9]+ commits ahead \(.*lookup failed: .*could not read Password.*\)$" <<<"$OUT"
+  check "no ntfy request" eq "$(ntfy_count)" "$requests_before"
+  check "no fetch marker" test ! -e "$T/state/memex-sync/fetch-refused"
+}
+
+# The keyring is gone for two runs: both stay quiet, and the second keeps the
+# time of the first.
+s67_keyring_unavailable_briefly() {
+  with_ntfy_files
+  with_keyring_down
+  expect_keyring_quiet
+  check "start recorded" test -e "$T/state/memex-sync/$KEYRING_START"
+  touch -d '1 minute ago' "$T/state/memex-sync/$KEYRING_START"
+  local started
+  started=$(mtime "$T/state/memex-sync/$KEYRING_START")
+  expect_keyring_quiet
+  check "start unchanged" eq "$(mtime "$T/state/memex-sync/$KEYRING_START")" "$started"
+}
+
+# Still quiet 9 minutes after the first such run; from 10 minutes on the fetch
+# counts as refused: one notification, then quiet until a day has passed.
+s68_keyring_unavailable_ten_minutes() {
+  with_ntfy_files
+  with_keyring_down
+  expect_keyring_quiet
+  touch -d '9 minutes ago' "$T/state/memex-sync/$KEYRING_START"
+  expect_keyring_quiet
+  touch -d '10 minutes ago' "$T/state/memex-sync/$KEYRING_START"
+  run_sut
+  check "exit 1 after 10 minutes (got $RC)" eq "$RC" 1
+  check "refusal logged" grep -qE "^memex-sync: origin refused the fetch: .*lookup failed: " <<<"$OUT"
+  check "one ntfy request" eq "$(($(ntfy_count) - NTFY_BEFORE))" 1
+  check "title" eq "$(last_ntfy title)" "memex-sync (Deck): fetch refused"
+  check "message carries the reason" grep -q "lookup failed: .*could not read Password" <(last_ntfy body)
+  run_sut
+  check "next run exit 1 (got $RC)" eq "$RC" 1
+  check "still one ntfy request" eq "$(($(ntfy_count) - NTFY_BEFORE))" 1
+}
+
+# A sync that gets through clears the start: the keyring gone again afterwards
+# counts from then.
+s69_sync_clears_keyring_start() {
+  with_ntfy_files
+  with_keyring_down
+  expect_keyring_quiet
+  touch -d '11 minutes ago' "$T/state/memex-sync/$KEYRING_START"
+  git -C "$T/memex" config --unset credential.helper
+  git -C "$T/memex" remote set-url origin "$T/origin.git"
+  run_sut
+  check "exit 0 with a working origin (got $RC)" eq "$RC" 0
+  check "start gone" test ! -e "$T/state/memex-sync/$KEYRING_START"
+  check "state directory empty" eq "$(ls -A "$T/state/memex-sync")" ""
+  with_keyring_down
+  expect_keyring_quiet
+}
+
+# The keyring answers but holds no token for the bot: git cannot read a
+# password either, and that is a refusal, notified at once.
+s70_fetch_no_token_in_keyring() {
+  with_ntfy_files
+  with_credential_helper
+  expect_fetch_refused "could not read Password"
+  check "no keyring start" test ! -e "$T/state/memex-sync/$KEYRING_START"
+}
+
+# The keyring is gone, but a second helper hands git a wrong token: origin
+# refuses it, notified at once.
+s71_fetch_wrong_token_keyring_down() {
+  with_ntfy_files
+  with_keyring_down
+  cat >"$T/helper2" <<EOF
+#!/bin/sh
+[ "\$1" = get ] && echo password=wrong
+exit 0
+EOF
+  chmod +x "$T/helper2"
+  git -C "$T/memex" config --add credential.helper "$T/helper2"
+  expect_fetch_refused "lookup failed: .*Authentication failed"
 }
 
 # expect_case_beside_file <case> [arg ...]: this suite, run again from a
