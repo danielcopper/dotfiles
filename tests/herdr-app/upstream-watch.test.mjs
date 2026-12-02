@@ -375,13 +375,14 @@ test("UI: while a release entry has failed the check is not done: a tick asks it
   const host = fakeHost({ latest: { [first.source.repo]: new Error("No such file or directory (os error 2)") } });
   const run = await start(host);
   const t0 = host.now;
+  const reads = host.reads.length;
   assert.equal(host.execs.length, ASKS.length, "at start");
   host.now = t0 + 15 * MINUTE;
   await run.tick();
   host.now = t0 + HOUR - 1;
   await run.tick();
   await start(host);
-  assert.equal(host.execs.length, ASKS.length, "within the hour, a tick or a reload");
+  assert.deepEqual([host.execs.length, host.reads.length], [ASKS.length, reads], "within the hour, a tick or a reload reads and asks nothing");
   host.latest[first.source.repo] = first.source.tag;
   host.now = t0 + HOUR;
   await run.tick();
