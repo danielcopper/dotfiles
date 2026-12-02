@@ -671,9 +671,11 @@ const monoText = (el) => {
   return el.text_size(11).when(typeof mono === "string", (e) => e.font_family(mono));
 };
 
-function gitParts(view, t, branch) {
+function gitParts(view, t, branch, use) {
+  const worktree = use?.worktree ?? null;
+  const place = worktree ? [h_flex().gap(6).items_center().when(Boolean(branch), (el) => el.child(branch)).child(div().text_color(t.dim).child("→")).child(div().id("worktree").child(worktree))] : branch ? [branch] : [];
   const g = view.gits.get(view.gitKey)?.info;
-  if (!g) return branch ? [branch] : [];
+  if (!g) return place;
   const bits = [];
   if (g.state) bits.push([g.state, t.blocked]);
   if (g.unread) bits.push(["±?", t.dim]);
@@ -681,9 +683,9 @@ function gitParts(view, t, branch) {
   if (g.ahead) bits.push([`↑${g.ahead}`, t.done]);
   if (g.behind) bits.push([`↓${g.behind}`, t.working]);
   const [on, cwd] = JSON.parse(view.gitKey);
-  const snapshot = { ...g, folder: cwd.split("/").filter(Boolean).at(-1) ?? cwd, on };
+  const snapshot = { ...g, folder: cwd.split("/").filter(Boolean).at(-1) ?? cwd, on, worktree };
   return [cardZone(view, "git-zone", h_flex().id("git-zone").h_full().gap(16).items_center(), () => ({ props: { card: true, git: snapshot }, width: CARD.w, height: gitCardHeight(snapshot) }), "left")
-    .when(Boolean(branch), (el) => el.child(branch))
+    .children(place)
     .when(bits.length > 0, (el) => el.child(monoText(h_flex().id("git").gap(6).items_center()).children(bits.map(([text, color]) => div().text_color(color).child(text)))))];
 }
 
@@ -717,8 +719,7 @@ function paneParts(view, t, use) {
       .child(providerGlyph(t, use.provider, LOGO))
       .when(Boolean(use.model), (el) => el.child(div().text_color(t.foreground).child(use.model)))
       .when(Boolean(sizeText(ctx)), (el) => el.child(monoText(div().text_color(t.dim)).child(sizeText(ctx))))
-      .when(Boolean(ctx), (el) => el.child(miniBar(t, ctx.percent, null)).child(monoText(div().text_color(t[usageLevel(ctx.percent)])).child(`${ctx.percent}%`)))
-      .when(Boolean(use.worktree), (el) => el.child(monoText(div().text_color(t.dim)).child(`→ ${use.worktree}`))),
+      .when(Boolean(ctx), (el) => el.child(miniBar(t, ctx.percent, null)).child(monoText(div().text_color(t[usageLevel(ctx.percent)])).child(`${ctx.percent}%`))),
   ];
 }
 
@@ -951,6 +952,7 @@ const STATE_NOTES = { MERGING: "a merge waits for its commit", REBASE: "a rebase
 export function gitRows(g) {
   return [
     { id: "branch", label: "branch", value: g.branch ? g.head : "detached HEAD", note: g.branch ? null : "HEAD is on a commit, not a branch" },
+    g.worktree ? { id: "worktree", label: "worktree", value: g.worktree, note: "where this session's agents work" } : null,
     g.state ? { id: "state", label: "in progress", value: g.state, level: "blocked", note: STATE_NOTES[g.state.split(" ")[0]] } : null,
     g.branch ? { id: "upstream", label: "upstream", value: g.upstream ? `${g.ahead} ahead, ${g.behind} behind` : "none", note: g.upstream ? "↑ commits to push, ↓ commits to pull" : "this branch tracks no remote branch" } : null,
     g.unread
@@ -1006,7 +1008,7 @@ export default class WorkspaceStatus extends View {
     const label = (icon, text) => h_flex().gap(6).items_center().child(svg(`mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
     return h_flex().size_full().px(14).gap(16).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8).text_color(t.muted)
       .child(label(space?.machine ? "server" : "monitor", space?.machine ?? "This computer"))
-      .children(gitParts(this, t, space?.branch ? label("branch", space.branch) : null))
+      .children(gitParts(this, t, space?.branch ? label("branch", space.branch) : null, use))
       .child(h_flex().gap(6).items_center().child(div().size(6).rounded(3).bg(t.dim)).child(`${list.length} ${list.length === 1 ? "agent" : "agents"}`)
         .when(needs > 0, el => el.child(div().text_color(t.blocked).child(`· ${needs} ${needs === 1 ? "needs" : "need"} you`))))
       .children(paneParts(this, t, use))

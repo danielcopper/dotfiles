@@ -486,83 +486,83 @@ by that run. Which files of the package git tracks is set in the root
   settings, the rings and its comparisons with herdr's mods, checks its
   figures with `side-bar-figures.py --check` and runs that script's tests
   (`tests/herdr-app/side-bar-figures-test.py`); it needs node and uv.
-- **The status bar (`mods/status-bar/`) is a copy of herdr's workspace-status
-  mod.** The personal layout shows it in the `status` block. It keeps what
-  herdr's shows (machine, the space's branch, the agents and who needs you,
-  the palette hint) and adds, after the branch, the focused pane's git
-  state, one sign each: the state of a merge, rebase (`REBASE 2/5`),
-  cherry-pick, revert or bisect in blocked's colour, `±` in working's
-  colour when files are staged, modified or untracked, `↑2` in done's
-  colour for two commits ahead of its upstream and `↓3` in working's for
-  three behind; no sign is a dot the agents' could be taken for. The pointer
-  over the space's branch or these signs, anywhere in the bar's height,
+- **The status bar (`mods/status-bar/`) is a copy of herdr's
+  workspace-status mod.** The personal layout shows it in the `status`
+  block. It keeps what herdr's shows (machine, the space's branch, the
+  agents and who needs you, the palette hint) and adds, after the branch, a
+  dim `→` and the worktree where the focused pane runs an agent with one
+  (`main → feat/x`, from `usage.worktree`, below), then the focused pane's
+  git state, one sign each: the state of a merge, rebase (`REBASE 2/5`),
+  cherry-pick, revert or bisect in blocked's colour, `±` in working's colour
+  when files are staged, modified or untracked, `↑2` in done's colour for
+  two commits ahead of its upstream and `↓3` in working's for three behind;
+  no sign is a dot the agents' could be taken for. The pointer over the
+  space's branch, the worktree or these signs, anywhere in the bar's height,
   opens the git card above them, in a repo without signs too, as the usage
-  card opens: the branch (or a detached HEAD), the merge, rebase,
-  cherry-pick, revert or bisect under way, the upstream with the commits
-  ahead and behind (or that there is none), and the staged, modified and
-  untracked files; each but the branch's name has a dim line saying what it
-  means. It asks `git` in the pane's folder, on the pane's machine, when the
-  focus moves to another folder and every 10 s, and nothing while the window
-  is not seen. Outside a repo it shows no git.
+  card opens: the branch (or a detached HEAD), the worktree, the merge,
+  rebase, cherry-pick, revert or bisect under way, the upstream with the
+  commits ahead and behind (or that there is none), and the staged, modified
+  and untracked files; each but the branch's name has a dim line saying what
+  it means (the worktree's: where this session's agents work). It asks `git`
+  in the pane's folder, on the pane's machine, when the focus moves to
+  another folder and every 10 s, and nothing while the window is not seen.
+  Outside a repo it shows no git.
   Where `rev-parse` refuses the folder (as it does for a config git cannot
   read) or `git status` or `symbolic-ref` fails, it shows none either and
-  says so once on the console for that folder; a failed `for-each-ref`
-  shows as no upstream and a failed `rev-list` as nothing ahead or behind,
-  and neither is said. That folder may be a repo you do
-  not trust. Every git call runs as `git --no-optional-locks
-  --no-lazy-fetch -c core.fsmonitor=false -c core.untrackedCache=false -c
+  says so once on the console for that folder; a failed `for-each-ref` shows
+  as no upstream and a failed `rev-list` as nothing ahead or behind, and
+  neither is said. That folder may be a repo you do not trust. Every git
+  call runs as `git --no-optional-locks --no-lazy-fetch -c
+  core.fsmonitor=false -c core.untrackedCache=false -c
   safe.bareRepository=explicit …`: it takes no optional lock, fetches no
   object a partial clone lacks (its promisor remote's config may name a
   command to run), writes no untracked cache, starts no fsmonitor command
   the repo's config names, and refuses a bare repo it was not pointed at,
   such as one planted in a folder of a checkout. A git older than 2.44 does
   not know `--no-lazy-fetch` and refuses every call; the bar then shows no
-  git. A filter's `clean`, `smudge` or `process` command runs on
-  `git status`; where the repo's own config (or a file it includes) names
-  one, the bar runs no status and shows a dim `±?` in place of `±`, the
-  card saying why, beside the git state and how far the branch is from
-  its upstream (`symbolic-ref`, `for-each-ref`, `rev-list`). Should
-  that check (`git config`) fail while `rev-parse` works, the repo counts
-  as one that names a filter, and the failure is said once on the
-  console. Filters in the system's config or yours, such as git-lfs,
-  count as yours. A
+  git. A filter's `clean`, `smudge` or `process` command runs on `git
+  status`; where the repo's own config (or a file it includes) names one,
+  the bar runs no status and shows a dim `±?` in place of `±`, the card
+  saying why, beside the git state and how far the branch is from its
+  upstream (`symbolic-ref`, `for-each-ref`, `rev-list`). Should that check
+  (`git config`) fail while `rev-parse` works, the repo counts as one that
+  names a filter, and the failure is said once on the console. Filters in
+  the system's config or yours, such as git-lfs, count as yours. A
   submodule's own config may name one too, so the status does not look at
   the files in a submodule (`--ignore-submodules=dirty`): one on another
   commit still counts as modified, one with changes of its own does not.
-  After the agents, where the focused pane's terminal has usage labels:
-  the provider's logo, the model, the context window's size (`1m`, with
-  `?` where it is a guess), a 36 px bar filled to the context's percent in
-  the colour of its level, the percent, and `→` the worktree. On the
-  right the limits of the focused pane's provider after its logo, the
-  same as the context's, from the terminal that read them last (they are
-  the account's); with a shell or nvim focused the provider shown last
-  stays. Each limit but one kept for a single model (those are in the
-  card) shows its name, a 36 px bar filled to its percent with a tick
-  where the share of its window gone by is (the pace: a fill past the
-  tick runs ahead of it; the tick's tooltip says how much of the window
-  has passed), its percent and the time to its reset, counted
-  in the bar from the reset time and drawn anew once a minute while the
-  window is seen; one whose reset time has passed shows `reset` and 0 %.
+  After the agents, where the focused pane's terminal has usage labels: the
+  provider's logo, the model, the context window's size (`1m`, with `?`
+  where it is a guess), a 36 px bar filled to the context's percent in the
+  colour of its level and the percent. On the right the limits of the
+  focused pane's provider after its logo, the same as the context's, from
+  the terminal that read them last (they are the account's); with a shell or
+  nvim focused the provider shown last stays. Each limit but one kept for a
+  single model (those are in the card) shows its name, a 36 px bar filled to
+  its percent with a tick where the share of its window gone by is (the
+  pace: a fill past the tick runs ahead of it; the tick's tooltip says how
+  much of the window has passed), its percent and the time to its reset,
+  counted in the bar from the reset time and drawn anew once a minute while
+  the window is seen; one whose reset time has passed shows `reset` and 0 %.
   Limits read longer ago than twice `limits_every` show their age after
-  them, dim (`12 min ago`). `+N` follows when N other providers have
-  usage labels, in blocked's colour when one of them is at 80 % or more.
-  The pointer over the context (logo to worktree) or the limits (logo to the
-  last time to reset), anywhere in the bar's height, or over `+N` opens a
-  card right above them, a window that leaves the keyboard where it is. A
-  card stays open while the pointer is over its zone or over the card, so
-  its tabs can be clicked, and closes 300 ms after the pointer left both; it
-  has no `×`, and a click on the zone does nothing. Its tabs name every
-  provider with usage labels and its highest percent; the focused pane's
-  provider's is open, from `+N` the first other one's. Under them the
-  provider's logo, name, account and how long ago its limits were read, then
-  each limit with a 150 px bar and its pace tick, the percent and the time
-  to its reset with the reset's clock time (the card is as wide as these
-  rows, its reset column sized for the longest a week draws, `6d 23h · Wed
-  23:59`); under the 5-hour window and the week a line with how far into the
-  window it is, how many points under or over the pace the use is, and the
-  percent at the reset at this pace; a dim line says what the tick is (`tick
-  = how much of the window has passed; a bar left of it is under pace`);
-  then extra usage.
+  them, dim (`12 min ago`). `+N` follows when N other providers have usage
+  labels, in blocked's colour when one of them is at 80 % or more. The
+  pointer over the context (logo to percent) or the limits (logo to the last
+  time to reset), anywhere in the bar's height, or over `+N` opens a card
+  right above them, a window that leaves the keyboard where it is. A card
+  stays open while the pointer is over its zone or over the card, so its
+  tabs can be clicked, and closes 300 ms after the pointer left both; it has
+  no `×`, and a click on the zone does nothing. Its tabs name every provider
+  with usage labels and its highest percent; the focused pane's provider's
+  is open, from `+N` the first other one's. Under them the provider's logo,
+  name, account and how long ago its limits were read, then each limit with
+  a 150 px bar and its pace tick, the percent and the time to its reset with
+  the reset's clock time (the card is as wide as these rows, its reset
+  column sized for the longest a week draws, `6d 23h · Wed 23:59`); under
+  the 5-hour window and the week a line with how far into the window it is,
+  how many points under or over the pace the use is, and the percent at the
+  reset at this pace; a dim line says what the tick is (`tick = how much of
+  the window has passed; a bar left of it is under pace`); then extra usage.
   Below, "This session" for the focused pane: model and window, the context
   with its tokens of the window, the compactions (how many, the last one's
   trigger and tokens before and after) and the worktree. No plan and no

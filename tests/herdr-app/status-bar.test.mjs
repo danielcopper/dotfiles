@@ -318,7 +318,7 @@ const STATUS_LINES = [
   ["+", "    const use = this.usageNow.get(focused()?.terminal) ?? null;"],
   ["+", "    seeGit(this, cx);"],
   ["-", "      .when(Boolean(space?.branch), el => el.child(label(\"branch\", space.branch)))"],
-  ["+", "      .children(gitParts(this, t, space?.branch ? label(\"branch\", space.branch) : null))"],
+  ["+", "      .children(gitParts(this, t, space?.branch ? label(\"branch\", space.branch) : null, use))"],
   ["+", "      .children(paneParts(this, t, use))"],
   ["+", "      .children(limitParts(this, t, use))"],
 ];
@@ -423,7 +423,7 @@ test("UI: after herdr's branch the focused pane's git as one sign each: ± in wo
   assert.deepEqual([git.with.text_size, git.with.font_family, git.with.gap, git.with.tooltip], [[11], ["Mono"], [6], undefined]);
   assert.ok(!texts(git).some((x) => x.includes("●")), "no dot");
   const zone = byId(bar, "git-zone");
-  assert.deepEqual([texts(zone.kids[0]), zone.kids[1]], [["main"], git], "after herdr's branch");
+  assert.deepEqual([texts(zone.kids[0]), zone.kids[1]], [["main", "→", "feature/side-bar"], git], "after herdr's branch and the worktree");
   assert.ok(texts(bar.kids[bar.kids.indexOf(zone) + 1]).some((x) => x.includes("agent")), "before the agents");
   assert.deepEqual(host.execs.filter(([cmd]) => cmd !== "claude").map(([cmd, args]) => [cmd, ...args]), [
     ["git", ...HARDENED, ...FILTERS],
@@ -441,14 +441,14 @@ test("UI: after herdr's branch the focused pane's git as one sign each: ± in wo
   assert.ok(host.reads.some(([path, on]) => path === "/home/u/dotfiles/.git/MERGE_HEAD" && on === null));
 });
 
-test("UI: a card's zone is as high as the bar: herdr's branch icon and name with the git signs, the context from logo to worktree, the limits from logo to the last time to reset; a clean repo's branch opens the git card too", async () => {
+test("UI: a card's zone is as high as the bar: herdr's branch icon and name with the worktree and the git signs, the context from logo to percent, the limits from logo to the last time to reset; a clean repo's branch opens the git card too", async () => {
   const { host, render } = await statusBar({ host: cardHost() });
   await render();
   const bar = await render();
   const zone = byId(bar, "git-zone");
-  assert.deepEqual([zone.kids.length, zone.kids[0].kids[0].with.path, texts(zone.kids[0]), idOf(zone.kids[1])], [2, ["mods/workspace-chrome/branch.svg"], ["main"], "git"]);
+  assert.deepEqual([zone.kids.length, zone.kids[0].kids[0].kids[0].with.path, texts(zone.kids[0]), idOf(zone.kids[1])], [2, ["mods/workspace-chrome/branch.svg"], ["main", "→", "feature/side-bar"], "git"]);
   for (const id of ["git-zone", "pane-usage", "limits"]) assert.deepEqual(byId(bar, id).with.h_full, [], `${id}: the bar's height`);
-  assert.deepEqual([texts(byId(bar, "pane-usage"))[0], texts(byId(bar, "pane-usage")).at(-1)], ["Opus 5.5", "→ feature/side-bar"], "the context's zone: logo to worktree");
+  assert.deepEqual([texts(byId(bar, "pane-usage"))[0], texts(byId(bar, "pane-usage")).at(-1)], ["Opus 5.5", "61%"], "the context's zone: logo to percent");
   assert.deepEqual(byId(bar, "pane-usage").kids[0].with.path, ["icons/claude.svg"]);
   assert.deepEqual([byId(bar, "limits").kids[0].with.path, texts(byId(bar, "limits")).at(-1)], [["icons/claude.svg"], "4d 4h"], "the limits' zone: logo to the last time to reset");
   const clean = fakeHost();
@@ -456,7 +456,7 @@ test("UI: a card's zone is as high as the bar: herdr's branch icon and name with
   const even = await statusBar({ host: clean });
   await even.render();
   const quiet = byId(await even.render(), "git-zone");
-  assert.deepEqual([quiet.kids.length, texts(quiet)], [1, ["main"]], "no signs: herdr's branch alone");
+  assert.deepEqual([quiet.kids.length, texts(quiet)], [1, ["main", "→", "feature/side-bar"]], "no signs: herdr's branch and the worktree alone");
   hoverOver(quiet);
   assert.deepEqual(clean.overlays.map((o) => Object.keys(o.props.git ?? {}).length > 0), [true], "its git card");
 });
@@ -617,7 +617,7 @@ async function gitCardFrom(host, bar, mod) {
   return card;
 }
 
-test("UI: the pointer over the git part opens the git card above it, left-aligned, as high as its rows draw: the branch, then the upstream with commits ahead and behind and the file counts, each of these two with a line saying what it means; leaving closes it", async () => {
+test("UI: the pointer over the git part opens the git card above it, left-aligned, as high as its rows draw: the branch, the worktree of the focused pane's agent, then the upstream with commits ahead and behind and the file counts, each of these three with a line saying what it means; leaving closes it", async () => {
   const { host, render, mod } = await statusBar();
   host.closed = [];
   host.closeOverlay = (id) => (host.closed.push(id), null);
@@ -630,6 +630,7 @@ test("UI: the pointer over the git part opens the git card above it, left-aligne
   assert.deepEqual(texts(byId(card, "card-head")), ["Git", "dotfiles"]);
   assert.deepEqual(card.kids.slice(1).map((k) => texts(k)), [
     ["branch", "main"],
+    ["worktree", "feature/side-bar"], ["where this session's agents work"],
     ["upstream", "2 ahead, 0 behind"], ["↑ commits to push, ↓ commits to pull"],
     ["changes", "2 staged · 2 modified · 2 untracked"], ["±: something is staged, modified or untracked"],
   ]);
@@ -753,7 +754,26 @@ const barOf = (el) => {
 };
 const colourOf = (el, text) => el.kids.find((k) => typeof k !== "string" && texts(k)[0] === text)?.with.text_color[0] ?? null;
 
-test("UI: where the focused pane's terminal has usage labels, after the agents: a divider, its provider's logo, the model, the window's size, a 36 px bar filled to the context's percent in its level's colour, the percent and → its worktree", async () => {
+test("UI: the worktree of the focused pane's agent follows herdr's branch, a dim → and its branch, in the git zone; none for an agent without one or a shell; it is there where the focused folder is no repo too", async () => {
+  const { host, render } = await statusBar();
+  await render();
+  const place = byId(await render(), "git-zone").kids[0];
+  assert.deepEqual(place.kids.map((k) => [texts(k), k.with?.text_color?.[0] ?? null]), [[["main"], null], [["→"], "#dim"], [["feature/side-bar"], null]]);
+  assert.equal(idOf(place.kids[2]), "worktree");
+  for (const terminal of ["t2", "t3"]) {
+    host.focusedValue = { ...host.focusedValue, terminal };
+    await render();
+    assert.deepEqual([byId(await render(), "worktree"), texts(byId(await render(), "git-zone").kids[0])], [null, ["main"]], terminal);
+  }
+  const bare = fakeHost();
+  bare.git["rev-parse"] = { code: 128, stdout: "", stderr: "fatal: not a git repository" };
+  const none = await statusBar({ host: bare });
+  await none.render();
+  const bar = await none.render();
+  assert.deepEqual([byId(bar, "git-zone"), texts(bar.kids[1])], [null, ["main", "→", "feature/side-bar"]], "no git, no card: herdr's branch and the worktree");
+});
+
+test("UI: where the focused pane's terminal has usage labels, after the agents: a divider, its provider's logo, the model, the window's size, a 36 px bar filled to the context's percent in its level's colour, and the percent", async () => {
   const { host, render } = await statusBar();
   const bar = await render();
   const pane = byId(bar, "pane-usage");
@@ -761,9 +781,9 @@ test("UI: where the focused pane's terminal has usage labels, after the agents: 
   assert.deepEqual([bar.kids[at - 1].with.w, bar.kids[at - 1].with.h, bar.kids[at - 1].with.bg], [[1], [14], ["#border"]], "a divider before it");
   assert.ok(texts(bar.kids[at - 2]).some((x) => x.includes("agent")), "after the agents");
   assert.deepEqual([pane.kids[0].with.path, pane.kids[0].with.size], [["icons/claude.svg"], [13]]);
-  assert.deepEqual(texts(pane), ["Opus 5.5", "200k", "61%", "→ feature/side-bar"]);
+  assert.deepEqual(texts(pane), ["Opus 5.5", "200k", "61%"], "no worktree: it is beside the branch");
   assert.deepEqual(barOf(pane), ["61%", "#working", null], "no pace tick on the context");
-  assert.deepEqual([colourOf(pane, "Opus 5.5"), colourOf(pane, "200k"), colourOf(pane, "61%"), colourOf(pane, "→ feature/side-bar")], ["#foreground", "#dim", "#working", "#dim"]);
+  assert.deepEqual([colourOf(pane, "Opus 5.5"), colourOf(pane, "200k"), colourOf(pane, "61%")], ["#foreground", "#dim", "#working"]);
   host.terminalList[0].labels["usage.context.size"] = "1000000";
   host.terminalList[0].labels["usage.context.guessed"] = "1";
   assert.deepEqual(texts(byId(await render(), "pane-usage")).slice(0, 2), ["Opus 5.5", "1m?"], "a guessed size is marked");
