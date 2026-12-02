@@ -1017,6 +1017,16 @@ test("UI: a card's zone is as high as the bar: herdr's branch icon and name with
   assert.deepEqual(clean.overlays.map((o) => Object.keys(o.props.git ?? {}).length > 0), [true], "its git card");
 });
 
+test("UI: a repo with no branch from herdr, no worktree and no sign has no git zone", async () => {
+  const host = fakeHost();
+  host.spaceList[0].branch = null;
+  host.focusedValue = { ...host.focusedValue, terminal: "t3" };
+  host.git.status = { code: 0, stdout: "# branch.head main\n# branch.upstream o/main\n# branch.ab +0 -0\n", stderr: "" };
+  const { render } = await statusBar({ host });
+  await render();
+  assert.equal(byId(await render(), "git-zone"), null);
+});
+
 test("UI: the card is as wide as a limit row draws: label, bar, percent and a reset column that holds the longest time to a week's reset with its weekday and clock time, in GeistMono's 0.6 em glyphs, with the gaps and padding", async () => {
   const card = await (await openedCard()).render();
   for (const id of ["session", "weekly_all", "weekly_fable"]) {

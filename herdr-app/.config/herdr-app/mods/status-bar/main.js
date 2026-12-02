@@ -689,6 +689,7 @@ function gitParts(view, t, branch, use) {
   else if (g.staged || g.modified || g.untracked) bits.push(["±", t.working]);
   if (g.ahead) bits.push([`↑${g.ahead}`, t.done]);
   if (g.behind) bits.push([`↓${g.behind}`, t.working]);
+  if (!place.length && !bits.length) return [];
   const [on, cwd] = JSON.parse(view.gitKey);
   const snapshot = { ...g, folder: cwd.split("/").filter(Boolean).at(-1) ?? cwd, on, worktree };
   return [cardZone(view, "git-zone", h_flex().h_full().gap(16).items_center(), () => ({ props: { card: true, git: snapshot }, width: CARD.w, height: gitCardHeight(snapshot) }), "left")
