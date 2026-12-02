@@ -117,29 +117,28 @@ function compareWithHerdr(cx, shipped, copy) {
 const whole = (v) => (/^\d+$/.test(v ?? "") ? Number(v) : null);
 
 export function readUsage(labels) {
-  const at = (...key) => labels?.[["usage", ...key].join(".")] || null;
-  const context = (key) => whole(at(`context.${key}`));
-  const provider = at("provider");
+  const at = (key) => labels?.[key] || null;
+  const provider = at("usage.provider");
   if (!provider) return null;
-  const percent = context("percent");
-  const limits = (at("limits") ?? "").split(",").filter(Boolean).map((id) => {
-    const of = (key) => at(`limit.${id}.${key}`);
+  const percent = whole(at("usage.context.percent"));
+  const limits = (at("usage.limits") ?? "").split(",").filter(Boolean).map((id) => {
+    const of = (key) => at(`usage.limit.${id}.${key}`);
     return {
       id, name: of("name") ?? id, kind: of("kind") === "amount" ? "amount" : "percent", percent: whole(of("percent")), resetsAt: whole(of("resets_at")),
       window: whole(of("window")), scope: of("scope"), severity: of("severity"), amount: of("amount"),
     };
   });
-  const compactions = whole(at("compactions"));
+  const compactions = whole(at("usage.compactions"));
   return {
     provider,
-    model: at("model"),
-    context: percent === null ? null : { percent, tokens: context("tokens"), size: context("size"), guessed: at("context", "guessed") === "1" },
-    compactions: compactions ? { count: compactions, trigger: at("compaction", "trigger"), pre: whole(at("compaction", "pre")), post: whole(at("compaction", "post")) } : null,
-    worktree: at("worktree"),
-    at: whole(at("at")) ?? 0,
+    model: at("usage.model"),
+    context: percent === null ? null : { percent, tokens: whole(at("usage.context.tokens")), size: whole(at("usage.context.size")), guessed: at("usage.context.guessed") === "1" },
+    compactions: compactions ? { count: compactions, trigger: at("usage.compaction.trigger"), pre: whole(at("usage.compaction.pre")), post: whole(at("usage.compaction.post")) } : null,
+    worktree: at("usage.worktree"),
+    at: whole(at("usage.at")) ?? 0,
     limits,
-    limitsAt: whole(at("limits", "at")),
-    extra: at("extra"),
+    limitsAt: whole(at("usage.limits.at")),
+    extra: at("usage.extra"),
   };
 }
 

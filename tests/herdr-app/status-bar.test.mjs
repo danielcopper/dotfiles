@@ -943,7 +943,7 @@ test("UI: a click pins the card, so leaving keeps it; a second click closes it; 
   click(limits());
   leave(limits());
   assert.deepEqual([host.overlays.length, host.closed.length], [2, 1], "a click with none: one pinned");
-  host.sharedValues["status-bar-card"] = "overlay-2";
+  host.sharedValues["status-bar.card"] = "overlay-2";
   bar = await render();
   hoverOver(limits());
   assert.equal(host.overlays.length, 3, "closed by its × or a layout switch: the pointer opens a new one");
@@ -1028,7 +1028,7 @@ test("UI: the account: claude auth status once when the card opens, never from t
   await opened.render();
   assert.deepEqual([opened.host.execs.map(([cmd, args]) => [cmd, ...args]), opened.host.reads, opened.host.sharedValues], [[["claude", "auth", "status"]], [], {}], "the card: once, no file read, nothing shared");
   await opened.view.close();
-  assert.deepEqual(opened.host.sharedValues, { "status-bar-card": "o1" }, "its closing, not the account");
+  assert.deepEqual(opened.host.sharedValues, { "status-bar.card": "o1" }, "its closing, not the account");
   for (const [code, stdout, stderr, want, said] of [
     [1, '{"loggedIn":false,"authMethod":"none"}', "", "none", null],
     [0, '{"loggedIn":true,"authMethod":"api_key"}', "", "api_key", null],

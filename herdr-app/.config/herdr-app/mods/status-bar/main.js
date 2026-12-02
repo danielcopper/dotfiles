@@ -42,29 +42,28 @@ function compareWithHerdr(cx, shipped, copy) {
 const whole = (v) => (/^\d+$/.test(v ?? "") ? Number(v) : null);
 
 export function readUsage(labels) {
-  const at = (...key) => labels?.[["usage", ...key].join(".")] || null;
-  const context = (key) => whole(at(`context.${key}`));
-  const provider = at("provider");
+  const at = (key) => labels?.[key] || null;
+  const provider = at("usage.provider");
   if (!provider) return null;
-  const percent = context("percent");
-  const limits = (at("limits") ?? "").split(",").filter(Boolean).map((id) => {
-    const of = (key) => at(`limit.${id}.${key}`);
+  const percent = whole(at("usage.context.percent"));
+  const limits = (at("usage.limits") ?? "").split(",").filter(Boolean).map((id) => {
+    const of = (key) => at(`usage.limit.${id}.${key}`);
     return {
       id, name: of("name") ?? id, kind: of("kind") === "amount" ? "amount" : "percent", percent: whole(of("percent")), resetsAt: whole(of("resets_at")),
       window: whole(of("window")), scope: of("scope"), severity: of("severity"), amount: of("amount"),
     };
   });
-  const compactions = whole(at("compactions"));
+  const compactions = whole(at("usage.compactions"));
   return {
     provider,
-    model: at("model"),
-    context: percent === null ? null : { percent, tokens: context("tokens"), size: context("size"), guessed: at("context", "guessed") === "1" },
-    compactions: compactions ? { count: compactions, trigger: at("compaction", "trigger"), pre: whole(at("compaction", "pre")), post: whole(at("compaction", "post")) } : null,
-    worktree: at("worktree"),
-    at: whole(at("at")) ?? 0,
+    model: at("usage.model"),
+    context: percent === null ? null : { percent, tokens: whole(at("usage.context.tokens")), size: whole(at("usage.context.size")), guessed: at("usage.context.guessed") === "1" },
+    compactions: compactions ? { count: compactions, trigger: at("usage.compaction.trigger"), pre: whole(at("usage.compaction.pre")), post: whole(at("usage.compaction.post")) } : null,
+    worktree: at("usage.worktree"),
+    at: whole(at("usage.at")) ?? 0,
     limits,
-    limitsAt: whole(at("limits", "at")),
-    extra: at("extra"),
+    limitsAt: whole(at("usage.limits.at")),
+    extra: at("usage.extra"),
   };
 }
 
@@ -116,9 +115,8 @@ const LIMITS_EVERY = 180, LIMITS_LEAST = 60;
 const TAILS = [256 * 1024, 512 * 1024, 1024 * 1024, 2 * 1024 * 1024];
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MILLION = 1000000, WINDOW = 200000;
-const label = (...key) => ["usage", ...key].join(".");
-const CONTEXT_KEYS = [["model"], ["context", "percent"], ["context", "tokens"], ["context", "size"], ["context", "guessed"], ["worktree"], ["compactions"], ["compaction", "trigger"], ["compaction", "pre"], ["compaction", "post"]].map((k) => label(...k));
-const isLimitKey = (key) => [label("limits"), label("limits", "at"), label("extra")].includes(key) || key.startsWith(label("limit", ""));
+const CONTEXT_KEYS = ["usage.model", "usage.context.percent", "usage.context.tokens", "usage.context.size", "usage.context.guessed", "usage.worktree", "usage.compactions", "usage.compaction.trigger", "usage.compaction.pre", "usage.compaction.post"];
+const isLimitKey = (key) => ["usage.limits", "usage.limits.at", "usage.extra"].includes(key) || key.startsWith("usage.limit.");
 
 export const suppliedBy = (t) => Boolean(t.program?.agent) && t.program.key === "claude" && !String(t.address).includes("/");
 
@@ -206,9 +204,9 @@ export function limitsIn(stdout) {
 }
 
 function limitLabels(read, at) {
-  const out = { [label("limits")]: read.limits.map((l) => l.id).join(","), [label("limits", "at")]: String(at), [label("extra")]: read.extra ?? "" };
+  const out = { "usage.limits": read.limits.map((l) => l.id).join(","), "usage.limits.at": String(at), "usage.extra": read.extra ?? "" };
   for (const l of read.limits) {
-    const key = (k) => label("limit", l.id, k);
+    const key = (k) => `usage.limit.${l.id}.${k}`;
     Object.assign(out, {
       [key("name")]: l.name, [key("kind")]: "percent", [key("percent")]: l.percent === null ? "" : String(l.percent),
       [key("resets_at")]: l.resetsAt === null ? "" : String(l.resetsAt), [key("window")]: String(l.window), [key("scope")]: l.scope ?? "", [key("severity")]: l.severity ?? "",
@@ -219,17 +217,17 @@ function limitLabels(read, at) {
 
 function sessionLabels(s) {
   const out = Object.fromEntries(CONTEXT_KEYS.map((k) => [k, ""]));
-  out[label("provider")] = "claude";
+  out["usage.provider"] = "claude";
   if (!s) return out;
   const c = s.compactions;
   return Object.assign(out, {
-    [label("model")]: modelName(s.model),
-    [label("context", "percent")]: String(Math.round((100 * s.tokens) / s.size)),
-    [label("context", "tokens")]: String(s.tokens),
-    [label("context", "size")]: String(s.size),
-    [label("context", "guessed")]: s.guessed ? "1" : "",
-    [label("worktree")]: s.worktree ?? "",
-    ...(c ? { [label("compactions")]: String(c.count), [label("compaction", "trigger")]: c.trigger ?? "", [label("compaction", "pre")]: c.pre === null ? "" : String(c.pre), [label("compaction", "post")]: c.post === null ? "" : String(c.post) } : {}),
+    "usage.model": modelName(s.model),
+    "usage.context.percent": String(Math.round((100 * s.tokens) / s.size)),
+    "usage.context.tokens": String(s.tokens),
+    "usage.context.size": String(s.size),
+    "usage.context.guessed": s.guessed ? "1" : "",
+    "usage.worktree": s.worktree ?? "",
+    ...(c ? { "usage.compactions": String(c.count), "usage.compaction.trigger": c.trigger ?? "", "usage.compaction.pre": c.pre === null ? "" : String(c.pre), "usage.compaction.post": c.post === null ? "" : String(c.post) } : {}),
   });
 }
 
@@ -270,7 +268,7 @@ function supply(view, cx) {
 
 function newestLimits(address) {
   const all = terminals().filter(suppliedBy);
-  const readAt = (t) => whole(t?.labels?.[label("limits", "at")]);
+  const readAt = (t) => whole(t?.labels?.["usage.limits.at"]);
   const newest = all.reduce((a, t) => ((readAt(t) ?? -1) > (readAt(a) ?? -1) ? t : a), null);
   const own = all.find((t) => t.address === address);
   if (!newest || newest === own || readAt(newest) === null) return {};
@@ -378,7 +376,7 @@ const LOGO = 13;
 const MINI = 36;
 // The card's parts at a fixed height each, so the bar knows how high it is before it opens.
 const CARD = { w: 360, padX: 14, padY: 12, gap: 8, tabs: 22, head: 18, row: 16, note: 14, rule: 1, label: 78, kv: 110, bar: 150, percent: 34, reset: 92, above: 6 };
-const CARD_KEY = "status-bar-card";
+const CARD_KEY = "status-bar.card";
 const PROVIDERS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", openrouter: "OpenRouter" };
 const ICONS = new Set(["claude", "codex", "antigravity"]);
 const providerName = (key) => PROVIDERS[key] ?? key;
