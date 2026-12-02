@@ -1563,10 +1563,11 @@ test("supplier: a read that fails after one that worked is said again", async ()
   assert.deepEqual(warned, Array(2).fill("status-bar: cannot read Claude Code's session in t1: no ~/.claude/sessions/4242.json"));
 });
 
-test("supplier: a git that cannot tell whether the session's folder is a linked worktree leaves the worktree out, said once on the console, and is asked again on the next tick; a definite answer is kept", async () => {
+test("supplier: a git that cannot tell whether the session's folder is a linked worktree leaves the worktree out, said once on the console, and is asked again on the next tick, the transcript not read again; a definite answer is kept", async () => {
   const host = supplyHost();
   host.git["rev-parse"] = { code: 128, stdout: "", stderr: "fatal: detected dubious ownership in repository\nmore" };
   const { cx } = await statusBar({ host });
+  const transcriptReads = () => host.execs.filter(([cmd]) => cmd === "tail" || cmd === "grep").length;
   const warned = await consoleWarnings(async () => {
     await supplyTick(cx);
     await supplyTick(cx, NOW + 5);
@@ -1574,9 +1575,10 @@ test("supplier: a git that cannot tell whether the session's folder is a linked 
   assert.deepEqual(warned, ["status-bar: cannot tell whether Claude Code's session in t1 works in a linked worktree: fatal: detected dubious ownership in repository"]);
   const { "usage.worktree": _tree, ...noTree } = SESSION_LABELS;
   assert.deepEqual(contextOf(host, "t1"), { ...noTree, "usage.at": String(NOW) });
-  assert.equal(gitAsks(host).length, 2, "not kept: asked again");
+  assert.deepEqual([gitAsks(host).length, transcriptReads()], [2, 3], "not kept: git asked again; the tail and the two greps once");
   host.git["rev-parse"] = { code: 0, stdout: `${TREE_DIR}\n`, stderr: "" };
   await supplyTick(cx, NOW + 10);
+  assert.deepEqual([contextOf(host, "t1")["usage.worktree"], transcriptReads()], ["feat/x", 3], "the answer comes without a read of the transcript");
   host.disk[TRANSCRIPT] += `${reply("m5", "claude-opus-5-5", [1000, 3000, 596000])}\n`;
   await supplyTick(cx, NOW + 15);
   assert.deepEqual([contextOf(host, "t1")["usage.worktree"], gitAsks(host).length], ["feat/x", 3], "a definite answer is kept");
