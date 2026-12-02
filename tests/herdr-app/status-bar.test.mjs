@@ -659,11 +659,14 @@ test("UI: a git answer that changes nothing renders nothing; one that changes wh
 
 // A part of the bar: its texts, and its 36 px bar's fill (width, colour) and pace tick (left).
 const track = (el) => el.kids.find((k) => typeof k !== "string" && k.with.w?.[0] === 36 && k.with.h?.[0] === 5) ?? null;
+// A pace tick: a box around a 1 px line; where the line is.
+const tickOf = (bar) => bar?.kids.find((k) => k.kids.some((l) => typeof l !== "string" && l.with.bg?.[0] === "#foreground")) ?? null;
+const tickAt = (tick) => tick.with.left[0] + tick.kids[0].with.ml[0];
 const barOf = (el) => {
   const t = track(el);
-  const fill = t?.kids.find((k) => k.with.bg?.[0] !== "#foreground");
-  const tick = t?.kids.find((k) => k.with.bg?.[0] === "#foreground");
-  return [fill?.with.w[0] ?? null, fill?.with.bg[0] ?? null, tick?.with.left[0] ?? null];
+  const fill = t?.kids.find((k) => k.with.bg !== undefined);
+  const tick = tickOf(t);
+  return [fill?.with.w[0] ?? null, fill?.with.bg[0] ?? null, tick ? tickAt(tick) : null];
 };
 const colourOf = (el, text) => el.kids.find((k) => typeof k !== "string" && texts(k)[0] === text)?.with.text_color[0] ?? null;
 
@@ -719,7 +722,7 @@ test("UI: on the right the focused pane's provider's logo, then each of its limi
   assert.equal(byId(await (await statusBar({ host })).render(), "limits"), null, "a provider without limits: no logo either");
 });
 
-test("UI: a limit's bar has a pace tick where the share of its window gone by is; a limit kept for one model shows in the bar not at all", async () => {
+test("UI: a limit's bar has a pace tick where the share of its window gone by is, its tooltip saying so; a limit kept for one model shows in the bar not at all", async () => {
   const host = fakeHost();
   Object.assign(host.terminalList[0].labels, claudeLimits([
     { kind: "session", percent: 12, resets_at: iso(NOW + 3 * 3600 + 50 * 60) },
@@ -730,8 +733,10 @@ test("UI: a limit's bar has a pace tick where the share of its window gone by is
   assert.deepEqual(limitIds(bar), ["limit-session", "limit-weekly_all"]);
   assert.deepEqual(limitOf(bar, "limit-session"), [["5h", "12%", "3h 50m"], "12%", "#done", 8], "1h 10m of 5h: 23 % of 36 px");
   assert.deepEqual(limitOf(bar, "limit-weekly_all"), [["wk", "31%", "4d 4h"], "31%", "#done", 15], "2d 20h of 7d: 40.5 %");
-  const tick = track(byId(bar, "limit-session")).kids.at(-1);
-  assert.deepEqual([tick.with.w, tick.with.h, tick.with.top, tick.with.opacity], [[1], [9], [-2], [0.75]]);
+  const tick = tickOf(track(byId(bar, "limit-session")));
+  assert.deepEqual([tick.kids[0].with.w, tick.kids[0].with.h, tick.with.top, tick.kids[0].with.opacity, tick.with.w], [[1], [9], [-2], [0.75], [7]], "a 1 px line in a 7 px box");
+  assert.deepEqual([idOf(tick), tick.with.tooltip], ["tick-session", ["23% of the 5h window has passed; a fill short of this tick is under pace"]]);
+  assert.deepEqual(tickOf(track(byId(bar, "limit-weekly_all"))).with.tooltip, ["40% of the 7d window has passed; a fill short of this tick is under pace"]);
 });
 
 test("UI: a limit without a reset time shows name and percent; one whose percent cannot be read, name, an empty bar and time", async () => {
@@ -1003,16 +1008,21 @@ test("UI: the card: tabs for every provider with usage labels, each with its hig
   const codex = await render();
   assert.deepEqual([texts(byId(codex, "card-head")), byId(codex, "card-tab-codex").with.bg], [["Codex", "×"], ["#raised"]], "Codex's tab: no account, no age");
   assert.deepEqual(all(codex, (e) => idOf(e)?.startsWith("card-limit-")).map((e) => texts(e)), [["5h", "12%", `4h 2m · ${hm(NOW + 4 * 3600 + 120)}`]]);
+  assert.equal(byId(codex, "card-pace-legend"), null, "no limit with a tick: no legend");
 });
 
-test("UI: the card's limits: name, a 150 px bar with its pace tick, percent and time to reset with the reset's clock time (its weekday from a day on); under 5h and the week how far into the window, against the pace, and the percent at reset at this pace; extra usage", async () => {
+test("UI: the card's limits: name, a 150 px bar with its pace tick, percent and time to reset with the reset's clock time (its weekday from a day on); under 5h and the week how far into the window, against the pace, and the percent at reset at this pace; a dim line saying what the tick is; extra usage", async () => {
   const card = await (await openedCard()).render();
   const row = (id) => byId(card, `card-limit-${id}`);
   assert.deepEqual(texts(row("session")), ["5h", "12%", `3h 50m · ${hm(FIVE_RESET)}`]);
   assert.deepEqual(texts(row("weekly_all")), ["wk", "31%", `4d 4h · ${weekday(WEEK_RESET)} ${hm(WEEK_RESET)}`]);
   assert.deepEqual(texts(row("weekly_fable")), ["wk Fable", "0%", `4d 4h · ${weekday(WEEK_RESET)} ${hm(WEEK_RESET)}`]);
   const big = (el) => el.kids.find((k) => typeof k !== "string" && k.with.w?.[0] === 150);
-  assert.deepEqual([big(row("session")).kids.at(-1).with.left[0], big(row("weekly_all")).kids.at(-1).with.left[0]], [35, 61], "23.3 % and 40.5 % of 150 px");
+  assert.deepEqual([tickAt(tickOf(big(row("session")))), tickAt(tickOf(big(row("weekly_all"))))], [35, 61], "23.3 % and 40.5 % of 150 px");
+  assert.equal(tickOf(big(row("session"))).with.tooltip, undefined, "the card has its legend instead");
+  assert.deepEqual(texts(byId(card, "card-pace-legend")), ["tick = how much of the window has passed; a bar left of it is under pace"]);
+  const legendAt = card.kids.indexOf(byId(card, "card-pace-legend"));
+  assert.deepEqual([idOf(card.kids[legendAt - 1]), idOf(card.kids[legendAt + 1])], ["card-limit-weekly_fable", "card-extra"], "after the limits, before extra usage");
   assert.deepEqual(texts(byId(card, "card-pace-session")), ["1h 10m of 5h · 11 under pace · 51% at reset"]);
   assert.deepEqual(texts(byId(card, "card-pace-weekly_all")), ["2d 20h of 7d · 9 under pace · 77% at reset"]);
   assert.equal(byId(card, "card-pace-weekly_fable"), null, "no pace line for a model's week");

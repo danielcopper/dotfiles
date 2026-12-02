@@ -536,7 +536,8 @@ by that run. Which files of the package git tracks is set in the root
   stays. Each limit but one kept for a single model (those are in the
   card) shows its name, a 36 px bar filled to its percent with a tick
   where the share of its window gone by is (the pace: a fill past the
-  tick runs ahead of it), its percent and the time to its reset, counted
+  tick runs ahead of it; the tick's tooltip says how much of the window
+  has passed), its percent and the time to its reset, counted
   in the bar from the reset time and drawn anew once a minute while the
   window is seen; one whose reset time has passed shows `reset` and 0 %.
   Limits read longer ago than twice `limits_every` show their age after
@@ -553,7 +554,9 @@ by that run. Which files of the package git tracks is set in the root
   reset's clock time (the card is as wide as these rows, its reset column
   sized for the longest a week draws, `6d 23h · Wed 23:59`); under the 5-hour window and the week a line with
   how far into the window it is, how many points under or over the pace
-  the use is, and the percent at the reset at this pace; then extra usage.
+  the use is, and the percent at the reset at this pace; a dim line says
+  what the tick is (`tick = how much of the window has passed; a bar left
+  of it is under pace`); then extra usage.
   Below, "This session" for the focused pane: model and window, the
   context with its tokens of the window, the compactions (how many, the
   last one's trigger and tokens before and after) and the worktree. No

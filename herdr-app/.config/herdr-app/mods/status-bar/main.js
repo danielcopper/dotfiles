@@ -661,11 +661,20 @@ function providerGlyph(t, key, size) {
   return ICONS.has(key) ? svg(`icons/${key}.svg`).size(size).flex_none() : svg("mods/workspace-chrome/square.svg").size(size).flex_none().text_color(t.dim);
 }
 
-function miniBar(t, percent, pace, w = MINI) {
+// The pace tick is 1 px; the box around it gives the pointer room to find its tooltip.
+const TICK_BOX = 7;
+
+function miniBar(t, percent, pace, w = MINI, tip = null) {
+  const x = pace === null ? 0 : Math.min(w - 1, Math.round((pace * w) / 100));
+  const half = (TICK_BOX - 1) / 2;
   return div().relative().flex_none().w(w).h(5).rounded(3).bg(t.raised)
     .when(percent !== null, (el) => el.child(div().absolute().left(0).top(0).h(5).w(`${Math.min(100, percent)}%`).rounded(3).bg(t[usageLevel(percent)])))
-    .when(pace !== null, (el) => el.child(div().absolute().top(-2).h(9).w(1).left(Math.min(w - 1, Math.round((pace * w) / 100))).bg(t.foreground).opacity(0.75)));
+    .when(pace !== null, (el) => el.child(div().absolute().top(-2).h(9).w(TICK_BOX).left(x - half)
+      .when(Boolean(tip), (box) => box.id(tip?.id).tooltip(tip?.text))
+      .child(div().ml(half).w(1).h(9).bg(t.foreground).opacity(0.75))));
 }
+
+const spanOf = (lim) => (lim.window % 86400 === 0 ? `${lim.window / 86400}d` : `${Math.round(lim.window / 3600)}h`);
 
 const sizeText = (ctx) => (ctx?.size == null ? null : `${tokenCount(ctx.size)}${ctx.guessed ? "?" : ""}`);
 
@@ -734,7 +743,7 @@ function limitView(t, raw, now) {
   }
   return h_flex().id(id).flex_none().gap(6).items_center()
     .child(lim.name)
-    .child(miniBar(t, lim.percent, paceOf(lim, now)))
+    .child(miniBar(t, lim.percent, paceOf(lim, now), MINI, paceOf(lim, now) === null ? null : { id: `tick-${lim.id}`, text: `${Math.round(paceOf(lim, now))}% of the ${spanOf(lim)} window has passed; a fill short of this tick is under pace` }))
     .when(lim.percent !== null, (el) => el.child(monoText(div().text_color(t[usageLevel(lim.percent)])).child(`${lim.percent}%`)))
     .when(Boolean(lim.left), (el) => el.child(monoText(div().text_color(t.dim)).child(lim.left)));
 }
@@ -791,11 +800,12 @@ function closeCard(view) {
   view.card = null;
 }
 
+const PACE_LEGEND = "tick = how much of the window has passed; a bar left of it is under pace";
 const hasPace = (lim) => lim.kind === "percent" && !lim.scope && Boolean(lim.window);
 
 export function cardHeight(p, use) {
   const limits = p?.limits ?? [];
-  const parts = [CARD.tabs, CARD.head, ...(limits.length ? limits.flatMap((lim) => [CARD.row, ...(hasPace(lim) ? [CARD.note] : [])]) : [CARD.row]), ...(p?.extra ? [CARD.row] : [])];
+  const parts = [CARD.tabs, CARD.head, ...(limits.length ? limits.flatMap((lim) => [CARD.row, ...(hasPace(lim) ? [CARD.note] : [])]) : [CARD.row]), ...(limits.some(hasPace) ? [CARD.note] : []), ...(p?.extra ? [CARD.row] : [])];
   if (use) parts.push(CARD.rule, CARD.head, ...sessionRows(use).map(() => CARD.row));
   return 2 * CARD.padY + parts.reduce((a, b) => a + b, 0) + (parts.length - 1) * CARD.gap;
 }
@@ -811,7 +821,7 @@ export function paceLine(lim, now) {
   if (pace === null || lim.percent === null) return null;
   const gone = lim.window - (lim.resetsAt - now);
   const off = Math.round(lim.percent - pace);
-  const span = lim.window % 86400 === 0 ? `${lim.window / 86400}d` : `${Math.round(lim.window / 3600)}h`;
+  const span = spanOf(lim);
   const at = pace > 0 ? ` · ${Math.round((lim.percent * 100) / pace)}% at reset` : "";
   return `${timeLeft(gone)} of ${span} · ${off === 0 ? "on pace" : `${Math.abs(off)} ${off < 0 ? "under" : "over"} pace`}${at}`;
 }
@@ -876,6 +886,7 @@ function card(view, t) {
           .on_click(() => closeOverlay(props().overlay)).child("×")))
       .children(p.limits.flatMap((lim) => cardLimit(t, lim, now)))
       .when(p.limits.length === 0, (el) => el.child(div().id("card-no-limits").h(CARD.row).text_color(t.dim).child("no limits reported")))
+      .when(p.limits.some(hasPace), (el) => el.child(div().id("card-pace-legend").h(CARD.note).truncate().text_size(11).text_color(t.dim).child(PACE_LEGEND)))
       .when(Boolean(p.extra), (el) => el.child(kv(t, "card-extra", "extra usage", p.extra))))
     .when(Boolean(use), (el) => el
       .child(div().h(CARD.rule).bg(t.border))
