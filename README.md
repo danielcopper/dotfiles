@@ -674,14 +674,14 @@ by that run. Which files of the package git tracks is set in the root
   no `sessions/<pid>.json` or one without a session id and folder, a `find`
   for a moved transcript that exits other than 0) gets the provider alone.
   That, a failed `hc label` and a git that cannot tell whether the folder is
-  a linked worktree (the worktree is then left out and asked again) are each
-  said once on the console, and again when they fail after a time that
-  worked. It writes only the labels whose value changed, with `usage.at`,
-  and reads nothing else: no credential file, no `~/.claude.json`; nothing
-  of a transcript leaves the bar but numbers, the model and the branch. The
-  transcript's format is Claude Code's own and may change with any release:
-  `mise run herdr-usage-check` (below) says whether the fields still are
-  where the bar looks.
+  a linked worktree (the worktree is then the one the session made, if any,
+  and git is asked again) are each said once on the console, and again when
+  they fail after a time that worked. It writes only the labels whose value
+  changed, with `usage.at`, and reads nothing else: no credential file, no
+  `~/.claude.json`; nothing of a transcript leaves the bar but numbers, the
+  model and the branch. The transcript's format is Claude Code's own and may
+  change with any release: `mise run herdr-usage-check` (below) says whether
+  the fields still are where the bar looks.
 - **`mise run herdr-usage-check` is for your machine, after a Claude Code
   update.** With a Claude Code session open it takes the newest session
   whose process still runs, its transcript and a run of `claude -p
