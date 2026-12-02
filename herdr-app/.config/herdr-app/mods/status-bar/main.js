@@ -448,6 +448,9 @@ const GLYPH = 0.65 * 11;
 const CARD = { padX: 14, padY: 12, gap: 8, tabs: 22, head: 18, row: 16, note: 14, rule: 1, label: 78, kv: 110, bar: 150, percent: 34, reset: Math.ceil("6d 23h · Wed 23:59".length * GLYPH), above: 6 };
 CARD.w = 2 * CARD.padX + CARD.label + CARD.bar + CARD.percent + CARD.reset + 3 * CARD.gap;
 const CARD_KEY = "status-bar.card";
+const CARD_OVER = "status-bar.card-over";
+// The time to move the pointer from a zone to its card.
+const CARD_GRACE = 300;
 const PROVIDERS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", openrouter: "OpenRouter" };
 const ICONS = new Set(["claude", "codex", "antigravity"]);
 const providerName = (key) => PROVIDERS[key] ?? key;
@@ -659,7 +662,7 @@ function gitParts(view, t, branch) {
   if (g.behind) bits.push([`↓${g.behind}`, t.working]);
   const [on, cwd] = JSON.parse(view.gitKey);
   const snapshot = { ...g, folder: cwd.split("/").filter(Boolean).at(-1) ?? cwd, on };
-  return [cardZone(view, h_flex().id("git-zone").h_full().gap(16).items_center(), () => ({ props: { card: true, git: snapshot }, width: CARD.w, height: gitCardHeight(snapshot) }), "left")
+  return [cardZone(view, "git-zone", h_flex().id("git-zone").h_full().gap(16).items_center(), () => ({ props: { card: true, git: snapshot }, width: CARD.w, height: gitCardHeight(snapshot) }), "left")
     .when(Boolean(branch), (el) => el.child(branch))
     .when(bits.length > 0, (el) => el.child(monoText(h_flex().id("git").gap(6).items_center()).children(bits.map(([text, color]) => div().text_color(color).child(text)))))];
 }
@@ -690,7 +693,7 @@ function paneParts(view, t, use) {
   const ctx = use.context;
   return [
     div().w(1).h(14).flex_none().bg(t.border),
-    cardZone(view, h_flex().id("pane-usage").h_full().gap(6).items_center(), usageCard(view, use.provider), "left")
+    cardZone(view, "pane-usage", h_flex().id("pane-usage").h_full().gap(6).items_center(), usageCard(view, use.provider), "left")
       .child(providerGlyph(t, use.provider, LOGO))
       .when(Boolean(use.model), (el) => el.child(div().text_color(t.foreground).child(use.model)))
       .when(Boolean(sizeText(ctx)), (el) => el.child(monoText(div().text_color(t.dim)).child(sizeText(ctx))))
@@ -768,31 +771,44 @@ function limitParts(view, t, use) {
   const limits = (shown?.limits ?? []).filter((lim) => !lim.scope).map((lim) => limitView(t, lim, now));
   const stale = shown?.limitsAt != null && now - shown.limitsAt > 2 * view.limitsEvery;
   return [
-    ...(limits.length ? [cardZone(view, h_flex().id("limits").flex_none().h_full().gap(12).items_center(), usageCard(view, view.provider), "right")
+    ...(limits.length ? [cardZone(view, "limits", h_flex().id("limits").flex_none().h_full().gap(12).items_center(), usageCard(view, view.provider), "right")
       .child(providerGlyph(t, view.provider, LOGO))
       .children(limits)
       .when(stale, (el) => el.child(monoText(div().id("limits-age").text_color(t.dim)).tooltip("When the limits were read last").child(ago(now - shown.limitsAt))))] : []),
-    ...(others.length ? [cardZone(view, monoText(div().id("providers-more").flex_none().h(16).px(6).rounded(4).bg(t.raised).border(1)
+    ...(others.length ? [cardZone(view, "providers-more", monoText(div().id("providers-more").flex_none().h(16).px(6).rounded(4).bg(t.raised).border(1)
       .border_color(heat ? t.blocked : t.border).text_color(heat ? t.blocked : t.muted).flex().items_center()), usageCard(view, others.sort((a, b) => providerOrder(a.key, b.key))[0].key), "right")
       .child(`+${others.length}`)] : []),
   ];
 }
 
 // A card is a window, not a popup: it leaves the keyboard where it is.
-function cardZone(view, el, spec, side) {
+function cardZone(view, zone, el, spec, side) {
   return el
     .on_mouse_move((e) => {
+      view.overZone = zone;
       view.cardAt = { bounds: e.bounds, side };
-      if (!view.card) openCard(view, spec, false);
+      if (view.card && view.card.zone !== zone) closeCard(view);
+      if (!view.card) openCard(view, spec, zone);
     })
-    .on_hover((on) => {
-      if (!on && view.card && !view.card.pinned) closeCard(view);
-    })
-    .on_click(() => {
-      if (view.card?.pinned) closeCard(view);
-      else if (view.card) view.card.pinned = true;
-      else openCard(view, spec, true);
+    .on_hover((on, cx) => {
+      if (on) view.overZone = zone;
+      else if (view.overZone === zone) {
+        view.overZone = null;
+        closeLater(view, cx);
+      }
     });
+}
+
+// The card says through CARD_OVER whether the pointer is over it.
+function closeLater(view, cx) {
+  if (view.closing) return;
+  view.closing = true;
+  cx.timer.after(CARD_GRACE, (cx) => {
+    view.closing = false;
+    if (!view.card || view.overZone === view.card.zone) return;
+    if (shared(CARD_OVER) === view.card.id) closeLater(view, cx);
+    else closeCard(view);
+  });
 }
 
 const usageCard = (view, provider) => () => ({
@@ -800,12 +816,12 @@ const usageCard = (view, provider) => () => ({
   height: cardHeight(providersNow(view.usageNow ?? usageByTerminal()).get(provider), view.usageNow?.get(focused()?.terminal) ?? null),
 });
 
-function openCard(view, spec, pinned) {
+function openCard(view, spec, zone) {
   const zoom = Number(settings()?.zoom) || 1;
   const b = view.cardAt?.bounds;
   const { props: shown, width, height } = spec();
   const at = b ? { x: Math.max(0, view.cardAt.side === "right" ? b.x + b.width - width * zoom : b.x), y: Math.max(0, b.y - (height + CARD.above) * zoom) } : "pointer";
-  view.card = { id: openOverlay({ mod: "status-bar", kind: "window", props: shown, width, at }), pinned };
+  view.card = { id: openOverlay({ mod: "status-bar", kind: "window", props: shown, width, at }), zone };
 }
 
 function closeCard(view) {
@@ -852,14 +868,12 @@ function sessionRows(use) {
 }
 
 const logo = (t, key, size) => (ICONS.has(key) ? image(`icons/${key}.svg`).w(size).h(size).flex_none() : providerGlyph(t, key, size));
-const cardFrame = (t) => v_flex().id("card").w(CARD.w).px(CARD.padX).py(CARD.padY).gap(CARD.gap).bg(t.popover).text_size(11.8).text_color(t.muted);
+const cardFrame = (t) => v_flex().id("card").w(CARD.w).px(CARD.padX).py(CARD.padY).gap(CARD.gap).bg(t.popover).text_size(11.8).text_color(t.muted)
+  .on_hover((on) => setShared(CARD_OVER, on ? props().overlay : null));
 const cardHead = (t, id, icon, title, meta) => h_flex().id(id).h(CARD.head).gap(8).items_center()
   .child(icon)
   .child(div().text_size(12.5).font_semibold().text_color(t.foreground).child(title))
   .child(div().flex_1().min_w(0).truncate().text_right().text_color(t.dim).when(Boolean(meta), (el) => el.child(meta)));
-const closeButton = (t) => div().id("card-close").px(4).rounded(4).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
-  .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-  .on_click(() => closeOverlay(props().overlay)).child("×");
 const noteLine = (t, id, text) => div().id(id).h(CARD.note).truncate().text_size(11).text_color(t.dim).child(text);
 const headline = (p, now) => Math.max(...p.limits.map((lim) => limitNow(lim, now).percent ?? 0));
 const kv = (t, id, label, value, color) => h_flex().id(id).h(CARD.row).items_center()
@@ -902,7 +916,7 @@ function card(view, t) {
         .child(logo(t, q.key, LOGO)).child(providerName(q.key))
         .when(q.limits.length > 0, (el) => el.child(monoText(div().text_color(t[usageLevel(headline(q, now))])).child(`${headline(q, now)}%`))))))
     .when(Boolean(p), (el) => el
-      .child(cardHead(t, "card-head", logo(t, p.key, 16), providerName(p.key), meta).child(closeButton(t)))
+      .child(cardHead(t, "card-head", logo(t, p.key, 16), providerName(p.key), meta))
       .children(p.limits.flatMap((lim) => cardLimit(t, lim, now)))
       .when(p.limits.length === 0, (el) => el.child(div().id("card-no-limits").h(CARD.row).text_color(t.dim).child("no limits reported")))
       .when(p.limits.some(hasPace), (el) => el.child(noteLine(t, "card-pace-legend", PACE_LEGEND)))
@@ -931,7 +945,7 @@ export function gitCardHeight(g) {
 
 function gitCard(t, g) {
   return cardFrame(t)
-    .child(cardHead(t, "card-head", svg("mods/workspace-chrome/branch.svg").size(16).flex_none(), "Git", [g.folder, g.on].filter(Boolean).join(" on ")).child(closeButton(t)))
+    .child(cardHead(t, "card-head", svg("mods/workspace-chrome/branch.svg").size(16).flex_none(), "Git", [g.folder, g.on].filter(Boolean).join(" on ")))
     .children(gitRows(g).flatMap((row) => [
       kv(t, `card-git-${row.id}`, row.label, row.value, row.level && t[row.level]),
       ...(row.note ? [noteLine(t, `card-git-${row.id}-note`, row.note)] : []),

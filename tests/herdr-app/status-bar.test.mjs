@@ -627,7 +627,7 @@ test("UI: the pointer over the git part opens the git card above it, left-aligne
   const spec = host.overlays.at(-1);
   const drawnH = 2 * card.with.py[0] + card.kids.reduce((a, k) => a + k.with.h[0], 0) + (card.kids.length - 1) * card.with.gap[0];
   assert.deepEqual([spec.mod, spec.kind, spec.width, spec.at], ["status-bar", "window", card.with.w[0], { x: 300, y: 700 - (drawnH + 6) }]);
-  assert.deepEqual(texts(byId(card, "card-head")), ["Git", "dotfiles", "×"]);
+  assert.deepEqual(texts(byId(card, "card-head")), ["Git", "dotfiles"]);
   assert.deepEqual(card.kids.slice(1).map((k) => texts(k)), [
     ["branch", "main"],
     ["upstream", "2 ahead, 0 behind"], ["↑ commits to push, ↓ commits to pull"],
@@ -940,8 +940,12 @@ test("UI: a shell or nvim focused keeps the provider shown last; with nothing sh
 const on = (el, name) => el.calls.find((c) => c[0] === name)?.[1];
 const BOUNDS = { x: 900, y: 700, width: 220, height: 20 };
 const hoverOver = (el, bounds = BOUNDS) => on(el, "on_mouse_move")({ position: { x: bounds.x + 4, y: bounds.y + 4 }, local_position: { x: 4, y: 4 }, bounds }, fakeCx());
-const leave = (el) => on(el, "on_hover")(false, fakeCx());
-const click = (el) => on(el, "on_click")({}, fakeCx());
+// The pointer leaves a zone and the grace for reaching the card passes.
+const leave = (el) => {
+  const cx = fakeCx();
+  on(el, "on_hover")(false, cx);
+  for (const t of [...cx.timers]) t.fn(cx);
+};
 const hm = (seconds) => {
   const d = new Date(seconds * 1000);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -1036,25 +1040,40 @@ test("UI: the card is as high as its rows draw: the bar opens it right above its
   }
 });
 
-test("UI: a click pins the card, so leaving keeps it; a second click closes it; a click with no card opens one pinned; the bar forgets a card closed elsewhere", async () => {
+test("UI: a card stays open while the pointer is over its zone or over the card, and closes 300 ms after it left both; a click does nothing; another zone closes it and opens its own; the bar forgets a card closed elsewhere", async () => {
   const { host, render } = await statusBar({ host: cardHost() });
   let bar = await render();
   const limits = () => byId(bar, "limits");
+  assert.equal(on(limits(), "on_click"), undefined, "no click");
   hoverOver(limits());
-  click(limits());
-  leave(limits());
-  assert.deepEqual([host.overlays.length, host.closed], [1, []], "pinned: leaving keeps it");
+  const cx = fakeCx();
+  on(limits(), "on_hover")(false, cx);
+  assert.deepEqual([cx.timers.map((t) => [t.ms, Boolean(t.once)]), host.closed], [[[300, true]], []], "left: open until the grace has passed");
+  const cardSide = Object.assign(cardHost(), { sharedValues: host.sharedValues });
+  const card = await (await openedCard({ card: true, provider: "claude", overlay: "overlay-1" }, cardSide)).render();
+  // The card is a copy of the mod of its own, with its own props; both see what is shared.
+  const overCard = (over) => {
+    globalThis.__barHost = cardSide;
+    on(card, "on_hover")(over, fakeCx());
+    globalThis.__barHost = host;
+  };
+  overCard(true);
+  cx.timers.shift().fn(cx);
+  assert.deepEqual([host.closed, cx.timers.map((t) => t.ms)], [[], [300]], "over the card: kept, and looked at again");
+  overCard(false);
+  cx.timers.shift().fn(cx);
+  assert.deepEqual([host.closed, cx.timers], [["overlay-1"], []], "left both: closed");
   hoverOver(limits());
-  assert.equal(host.overlays.length, 1, "no second card");
-  click(limits());
-  assert.deepEqual(host.closed, ["overlay-1"], "the second click closes it");
-  click(limits());
-  leave(limits());
-  assert.deepEqual([host.overlays.length, host.closed.length], [2, 1], "a click with none: one pinned");
-  host.sharedValues["status-bar.card"] = "overlay-2";
+  on(limits(), "on_hover")(false, cx);
+  on(limits(), "on_hover")(true, cx);
+  cx.timers.shift().fn(cx);
+  assert.deepEqual(host.closed, ["overlay-1"], "back over the zone in time: kept");
+  hoverOver(byId(bar, "pane-usage"));
+  assert.deepEqual([host.closed, host.overlays.length, host.overlays[2].at.x], [["overlay-1", "overlay-2"], 3, BOUNDS.x], "another zone: its own card");
+  host.sharedValues["status-bar.card"] = "overlay-3";
   bar = await render();
   hoverOver(limits());
-  assert.equal(host.overlays.length, 3, "closed by its × or a layout switch: the pointer opens a new one");
+  assert.deepEqual([host.closed.length, host.overlays.length], [2, 4], "closed by a layout switch: the pointer opens a new one");
 });
 
 test("UI: +N after the limits counts the other providers with usage labels and opens the card on the first one's tab; it turns blocked, text and border, when one of them is at 80 % or more, not for the shown provider's own; with no other provider there is none", async () => {
@@ -1076,7 +1095,7 @@ test("UI: +N after the limits counts the other providers with usage labels and o
   assert.equal(byId(await render(), "providers-more"), null);
 });
 
-test("UI: the card: tabs for every provider with usage labels, each with its highest percent, the asked one open; under it the provider's logo, name, account and the limits' age, a × that closes the card", async () => {
+test("UI: the card: tabs for every provider with usage labels, each with its highest percent, the asked one open; under it the provider's logo, name, account and the limits' age, no ×", async () => {
   const { host, render, cx } = await openedCard();
   const card = await render();
   assert.equal(idOf(card), "card");
@@ -1084,12 +1103,11 @@ test("UI: the card: tabs for every provider with usage labels, each with its hig
   assert.deepEqual(tabs.kids.map((k) => [idOf(k), texts(k)]), [["card-tab-claude", ["Claude", "31%"]], ["card-tab-codex", ["Codex", "12%"]], ["card-tab-antigravity", ["Antigravity", "40%"]]]);
   assert.deepEqual([tabs.kids[0].with.bg, tabs.kids[1].with.bg, tabs.kids[0].kids[0].kind, tabs.kids[0].kids[0].with.path], [["#raised"], undefined, "image", ["icons/claude.svg"]]);
   const head = byId(card, "card-head");
-  assert.deepEqual([head.kids[0].with.path, texts(head)], [["icons/claude.svg"], ["Claude", "someone@example.com · 2 min ago", "×"]]);
-  on(byId(card, "card-close"), "on_click")({}, cx);
-  assert.deepEqual(host.closed, ["overlay-1"]);
+  assert.deepEqual([head.kids[0].with.path, texts(head)], [["icons/claude.svg"], ["Claude", "someone@example.com · 2 min ago"]]);
+  assert.equal(byId(card, "card-close"), null);
   on(tabs.kids[1], "on_click")({}, cx);
   const codex = await render();
-  assert.deepEqual([texts(byId(codex, "card-head")), byId(codex, "card-tab-codex").with.bg], [["Codex", "×"], ["#raised"]], "Codex's tab: no account, no age");
+  assert.deepEqual([texts(byId(codex, "card-head")), byId(codex, "card-tab-codex").with.bg], [["Codex"], ["#raised"]], "Codex's tab: no account, no age");
   assert.deepEqual(all(codex, (e) => idOf(e)?.startsWith("card-limit-")).map((e) => texts(e)), [["5h", "12%", `4h 2m · ${hm(NOW + 4 * 3600 + 120)}`]]);
   assert.equal(byId(codex, "card-pace-legend"), null, "no limit with a tick: no legend");
 });
@@ -1171,7 +1189,7 @@ test("UI: the account: claude auth status once when the card opens, never from t
       assert.equal(warned.length, 1, `${stdout}: ${warned}`);
       assert.ok(said.startsWith("exit") ? warned[0] === `status-bar: claude auth status failed: ${said}` : warned[0].includes(said), warned[0]);
     }
-    assert.deepEqual(texts(head).slice(1, -1), [want === null ? "1 min ago" : `${want} · 1 min ago`], `${code} ${stdout}`);
+    assert.deepEqual(texts(head).slice(1), [want === null ? "1 min ago" : `${want} · 1 min ago`], `${code} ${stdout}`);
   }
 });
 
@@ -1183,7 +1201,7 @@ test("UI: a card draws without the account while claude auth status runs, once w
   host.auth = new Promise((resolve) => (answer = resolve));
   const { cx, render } = await statusBar({ host, mod });
   const before = cx.notified;
-  assert.deepEqual(texts(byId(await render(), "card-head")), ["Claude", "1 min ago", "×"], "no account yet");
+  assert.deepEqual(texts(byId(await render(), "card-head")), ["Claude", "1 min ago"], "no account yet");
   answer({ code: 0, stdout: '{"loggedIn":true,"authMethod":"claude.ai","email":"someone@example.com"}', stderr: "" });
   await settle();
   assert.equal(cx.notified, before + 1);
