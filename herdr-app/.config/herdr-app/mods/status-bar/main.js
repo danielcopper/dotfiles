@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { spaces, agents, theme, run, window, keys, focused, terminals, exec, hc, home, readTextFile, appHome, checking, notify, openOverlay, props, settings } from "herdr";
+import { spaces, agents, theme, run, window, keys, focused, terminals, exec, hc, home, readTextFile, appHome, checking, notify, openOverlay, closeOverlay, props, settings, shared, setShared } from "herdr";
 
 // ---- compare: the same in tab-bar/main.js, side-bar/main.js and status-bar/main.js ----
 // A copy of a herdr mod: herdr's file as it was (under upstream/) plus the
@@ -379,8 +379,9 @@ const BAR_SETTINGS = "status-bar/settings.json";
 const GIT_EVERY = 10000;
 const LOGO = 13;
 const MINI = 36;
-// `account`: the room the account gets.
-const POPUP = { padX: 12, padY: 8, row: 28, gap: 8, icon: 16, name: 84, account: 200 };
+// The card's parts at a fixed height each, so the bar knows how high it is before it opens.
+const CARD = { w: 360, padX: 14, padY: 12, gap: 8, tabs: 22, head: 18, row: 16, note: 14, rule: 1, label: 78, kv: 110, bar: 150, percent: 34, reset: 92, above: 6 };
+const CARD_KEY = "status-bar-card";
 const PROVIDERS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", openrouter: "OpenRouter" };
 const ICONS = new Set(["claude", "codex", "antigravity"]);
 const providerName = (key) => PROVIDERS[key] ?? key;
@@ -400,8 +401,12 @@ function startBar(view, cx) {
   view.minute = Math.floor(Date.now() / 60000);
   view.accounts = {};
   if (checking()) return;
-  if (props()?.providers) {
+  if (props()?.card) {
+    view.tab = props().provider ?? null;
     askAccounts(view, cx);
+    cx.timer.every(30000, (cx) => {
+      if (window()?.visible) cx.notify();
+    });
     return;
   }
   compareWithHerdr(cx, "workspace-status/main.js", "status-bar/upstream/main.js");
@@ -606,12 +611,12 @@ function miniBar(t, percent, pace, w = MINI) {
 
 const sizeText = (ctx) => (ctx?.size == null ? null : `${tokenCount(ctx.size)}${ctx.guessed ? "?" : ""}`);
 
-function paneParts(t, use) {
+function paneParts(view, t, use) {
   if (!use) return [];
   const ctx = use.context;
   return [
     div().w(1).h(14).flex_none().bg(t.border),
-    h_flex().id("pane-usage").gap(6).items_center()
+    cardZone(view, h_flex().id("pane-usage").gap(6).items_center(), use.provider, "left")
       .child(providerGlyph(t, use.provider, LOGO))
       .when(Boolean(use.model), (el) => el.child(div().text_color(t.foreground).child(use.model)))
       .when(Boolean(sizeText(ctx)), (el) => el.child(monoText(div().text_color(t.dim)).child(sizeText(ctx))))
@@ -676,9 +681,6 @@ function limitView(t, raw, now) {
     .when(Boolean(lim.left), (el) => el.child(monoText(div().text_color(t.dim)).child(lim.left)));
 }
 
-// A limit's room in the popup with the gap after it.
-const LIMIT_W = 190;
-
 function limitParts(view, t, use) {
   const providers = providersNow(view.usageNow);
   if (use) view.provider = use.provider;
@@ -688,42 +690,152 @@ function limitParts(view, t, use) {
   view.limitsShown = Boolean(shown?.limits.length);
   const others = [...providers.values()].filter((p) => p.key !== view.provider);
   const heat = others.some((p) => hot(p, now));
-  const rows = providers.size, most = Math.max(0, ...[...providers.values()].map((p) => p.limits.length));
   const limits = (shown?.limits ?? []).filter((lim) => !lim.scope).map((lim) => limitView(t, lim, now));
   const stale = shown?.limitsAt != null && now - shown.limitsAt > 2 * view.limitsEvery;
   return [
-    ...(limits.length ? [h_flex().id("limits").flex_none().gap(12).items_center()
+    ...(limits.length ? [cardZone(view, h_flex().id("limits").flex_none().gap(12).items_center(), view.provider, "right")
       .child(providerGlyph(t, view.provider, LOGO))
       .children(limits)
       .when(stale, (el) => el.child(monoText(div().id("limits-age").text_color(t.dim)).tooltip("When the limits were read last").child(ago(now - shown.limitsAt))))] : []),
-    ...(others.length ? [monoText(div().id("providers-more").flex_none().h(16).px(6).rounded(4).bg(t.raised).border(1)
-      .border_color(heat ? t.blocked : t.border).text_color(heat ? t.blocked : t.muted).flex().items_center())
-      .tooltip("Every provider's limits")
-      .on_click(() => openOverlay({
-        mod: "status-bar", kind: "popup", props: { providers: true },
-        width: 2 * POPUP.padX + POPUP.icon + POPUP.gap + POPUP.name + POPUP.gap + most * LIMIT_W + POPUP.account,
-        height: 2 * POPUP.padY + rows * POPUP.row,
-      }))
+    ...(others.length ? [cardZone(view, monoText(div().id("providers-more").flex_none().h(16).px(6).rounded(4).bg(t.raised).border(1)
+      .border_color(heat ? t.blocked : t.border).text_color(heat ? t.blocked : t.muted).flex().items_center()), others.sort((a, b) => providerOrder(a.key, b.key))[0].key, "right")
       .child(`+${others.length}`)] : []),
   ];
 }
 
-function providersPopup(view, t) {
+// The card is a window, not a popup: it leaves the keyboard where it is.
+function cardZone(view, el, provider, side) {
+  return el
+    .on_mouse_move((e) => {
+      view.cardAt = { bounds: e.bounds, side };
+      if (!view.card) openCard(view, provider, false);
+    })
+    .on_hover((on) => {
+      if (!on && view.card && !view.card.pinned) closeCard(view);
+    })
+    .on_click(() => {
+      if (view.card?.pinned) closeCard(view);
+      else if (view.card) view.card.pinned = true;
+      else openCard(view, provider, true);
+    });
+}
+
+function openCard(view, provider, pinned) {
+  const zoom = Number(settings()?.zoom) || 1;
+  const b = view.cardAt?.bounds;
+  const height = cardHeight(providersNow(view.usageNow ?? usageByTerminal()).get(provider), view.usageNow?.get(focused()?.terminal) ?? null);
+  const at = b ? { x: Math.max(0, view.cardAt.side === "right" ? b.x + b.width - CARD.w * zoom : b.x), y: Math.max(0, b.y - (height + CARD.above) * zoom) } : "pointer";
+  view.card = { id: openOverlay({ mod: "status-bar", kind: "window", props: { card: true, provider }, width: CARD.w, at }), pinned };
+}
+
+function closeCard(view) {
+  closeOverlay(view.card.id);
+  view.card = null;
+}
+
+const hasPace = (lim) => lim.kind === "percent" && !lim.scope && Boolean(lim.window);
+
+export function cardHeight(p, use) {
+  const limits = p?.limits ?? [];
+  const parts = [CARD.tabs, CARD.head, ...(limits.length ? limits.flatMap((lim) => [CARD.row, ...(hasPace(lim) ? [CARD.note] : [])]) : [CARD.row]), ...(p?.extra ? [CARD.row] : [])];
+  if (use) parts.push(CARD.rule, CARD.head, ...sessionRows(use).map(() => CARD.row));
+  return 2 * CARD.padY + parts.reduce((a, b) => a + b, 0) + (parts.length - 1) * CARD.gap;
+}
+
+const clock = (seconds, now) => {
+  const d = new Date(seconds * 1000);
+  const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return seconds - now < 86400 ? hm : `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]} ${hm}`;
+};
+
+export function paceLine(lim, now) {
+  const pace = paceOf(lim, now);
+  if (pace === null || lim.percent === null) return null;
+  const gone = lim.window - (lim.resetsAt - now);
+  const off = Math.round(lim.percent - pace);
+  const span = lim.window % 86400 === 0 ? `${lim.window / 86400}d` : `${Math.round(lim.window / 3600)}h`;
+  const at = pace > 0 ? ` · ${Math.round((lim.percent * 100) / pace)}% at reset` : "";
+  return `${timeLeft(gone)} of ${span} · ${off === 0 ? "on pace" : `${Math.abs(off)} ${off < 0 ? "under" : "over"} pace`}${at}`;
+}
+
+function sessionRows(use) {
+  const ctx = use.context, size = sizeText(ctx), c = use.compactions;
+  return [
+    use.model || size ? ["model", [use.model, size && `${size} window`].filter(Boolean).join(" · ")] : null,
+    ctx ? ["context", `${ctx.percent}%${ctx.tokens !== null && ctx.size !== null ? ` · ${tokenCount(ctx.tokens)} of ${tokenCount(ctx.size)}` : ""}`, usageLevel(ctx.percent)] : null,
+    c ? ["compacted", `${c.count}×${c.trigger ? ` · last ${c.trigger}${c.pre !== null ? `, ${tokenCount(c.pre)} → ${c.post !== null ? tokenCount(c.post) : "?"}` : ""}` : ""}`] : null,
+    use.worktree ? ["worktree", use.worktree] : null,
+  ].filter(Boolean);
+}
+
+const logo = (t, key, size) => (ICONS.has(key) ? image(`icons/${key}.svg`).w(size).h(size).flex_none() : providerGlyph(t, key, size));
+const headline = (p, now) => Math.max(...p.limits.map((lim) => limitNow(lim, now).percent ?? 0));
+const kv = (t, id, label, value, color) => h_flex().id(id).h(CARD.row).items_center()
+  .child(div().w(CARD.kv).flex_none().text_color(t.dim).child(label))
+  .child(div().min_w(0).truncate().text_color(color ?? t.foreground).child(value));
+
+function cardLimit(t, raw, now) {
+  const lim = limitNow(raw, now);
+  const row = h_flex().id(`card-limit-${lim.id}`).h(CARD.row).gap(CARD.gap).items_center().child(div().w(CARD.label).flex_none().truncate().child(lim.name));
+  if (lim.kind === "amount") return [row.child(monoText(div().text_color(t.muted)).child(lim.amount ?? ""))];
+  const reset = lim.resetsAt === null ? "" : lim.left === "reset" ? "reset" : `${lim.left} · ${clock(lim.resetsAt, now)}`;
+  const note = hasPace(lim) ? paceLine(lim, now) : null;
+  return [
+    row.child(miniBar(t, lim.percent, paceOf(lim, now), CARD.bar))
+      .child(monoText(div().w(CARD.percent).flex_none().text_right().text_color(lim.percent === null ? t.muted : t[usageLevel(lim.percent)])).child(lim.percent === null ? "" : `${lim.percent}%`))
+      .child(monoText(div().w(CARD.reset).flex_none().text_right().text_color(t.dim)).child(reset)),
+    ...(hasPace(lim) ? [div().id(`card-pace-${lim.id}`).h(CARD.note).pl(CARD.label + CARD.gap).truncate().text_size(11).text_color(t.dim).child(note ?? "")] : []),
+  ];
+}
+
+function card(view, t) {
   const now = Math.floor(Date.now() / 1000);
-  const list = [...providersNow(usageByTerminal()).values()].sort((a, b) => providerOrder(a.key, b.key));
-  return v_flex().px(POPUP.padX).py(POPUP.padY).bg(t.popover).text_size(11.8).text_color(t.muted)
-    .children(list.map((p) => h_flex().id(`provider-${p.key}`).h(POPUP.row).gap(POPUP.gap).items_center()
-      .child(ICONS.has(p.key) ? image(`icons/${p.key}.svg`).w(POPUP.icon).h(POPUP.icon).flex_none() : providerGlyph(t, p.key, POPUP.icon))
-      .child(div().w(POPUP.name).flex_none().truncate().text_color(t.foreground).child(providerName(p.key)))
-      .when(p.limits.length === 0, (el) => el.child(div().text_color(t.dim).child("no limits reported")))
-      .children(p.limits.map((lim) => limitView(t, lim, now)))
-      .when(Boolean(view.accounts[p.key]), (el) => el.child(div().min_w(0).truncate().text_color(t.dim).child(view.accounts[p.key])))));
+  const usage = usageByTerminal();
+  const providers = providersNow(usage);
+  const list = [...providers.values()].sort((a, b) => providerOrder(a.key, b.key));
+  const p = providers.get(view.tab) ?? list[0] ?? null;
+  const use = usage.get(focused()?.terminal) ?? null;
+  const space = spaces().find((s) => s.id === focused()?.space);
+  const meta = p && [view.accounts[p.key], p.limitsAt != null ? ago(now - p.limitsAt) : null].filter(Boolean).join(" · ");
+  return v_flex().id("card").w(CARD.w).px(CARD.padX).py(CARD.padY).gap(CARD.gap).bg(t.popover).text_size(11.8).text_color(t.muted)
+    .child(h_flex().id("card-tabs").h(CARD.tabs).gap(4).items_center()
+      .children(list.map((q) => h_flex().id(`card-tab-${q.key}`).h(CARD.tabs).px(8).gap(6).rounded(5).items_center()
+        .when(q === p, (el) => el.bg(t.raised).text_color(t.foreground))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => {
+          view.tab = q.key;
+          cx.notify();
+        })
+        .child(logo(t, q.key, LOGO)).child(providerName(q.key))
+        .when(q.limits.length > 0, (el) => el.child(monoText(div().text_color(t[usageLevel(headline(q, now))])).child(`${headline(q, now)}%`))))))
+    .when(Boolean(p), (el) => el
+      .child(h_flex().id("card-head").h(CARD.head).gap(8).items_center()
+        .child(logo(t, p.key, 16))
+        .child(div().text_size(12.5).font_semibold().text_color(t.foreground).child(providerName(p.key)))
+        .child(div().flex_1().min_w(0).truncate().text_right().text_color(t.dim).when(Boolean(meta), (el) => el.child(meta)))
+        .child(div().id("card-close").px(4).rounded(4).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click(() => closeOverlay(props().overlay)).child("×")))
+      .children(p.limits.flatMap((lim) => cardLimit(t, lim, now)))
+      .when(p.limits.length === 0, (el) => el.child(div().id("card-no-limits").h(CARD.row).text_color(t.dim).child("no limits reported")))
+      .when(Boolean(p.extra), (el) => el.child(kv(t, "card-extra", "extra usage", p.extra))))
+    .when(Boolean(use), (el) => el
+      .child(div().h(CARD.rule).bg(t.border))
+      .child(h_flex().id("card-session").h(CARD.head).gap(8).items_center()
+        .child(logo(t, use.provider, 16))
+        .child(div().text_size(12.5).font_semibold().text_color(t.foreground).child("This session"))
+        .child(div().flex_1().min_w(0).truncate().text_right().text_color(t.dim).child(space?.name ?? "")))
+      .children(sessionRows(use).map(([label, value, level]) => kv(t, `card-${label}`, label, value, level && t[level]))));
 }
 // ---- end bar ----
 
 export default class WorkspaceStatus extends View {
   init(_props, cx) {
     startBar(this, cx);
+  }
+
+  async close() {
+    if (props()?.card) setShared(CARD_KEY, props().overlay);
   }
 
   // The palette key as actually bound, not a hardcoded one; without a
@@ -739,7 +851,8 @@ export default class WorkspaceStatus extends View {
 
   render(cx) {
     const t = theme();
-    if (props()?.providers) return providersPopup(this, t);
+    if (props()?.card) return card(this, t);
+    if (this.card && shared(CARD_KEY) === this.card.id) this.card = null;
     this.usageNow = usageByTerminal();
     const use = this.usageNow.get(focused()?.terminal) ?? null;
     seeGit(this, cx);
@@ -753,7 +866,7 @@ export default class WorkspaceStatus extends View {
       .children(gitParts(this, t))
       .child(h_flex().gap(6).items_center().child(div().size(6).rounded(3).bg(t.dim)).child(`${list.length} ${list.length === 1 ? "agent" : "agents"}`)
         .when(needs > 0, el => el.child(div().text_color(t.blocked).child(`· ${needs} ${needs === 1 ? "needs" : "need"} you`))))
-      .children(paneParts(t, use))
+      .children(paneParts(this, t, use))
       .child(div().flex_1())
       .children(limitParts(this, t, use))
       .child(div().id("palette").text_color(t.dim).on_click(() => run("app.palette")).child(this.hint(t)));

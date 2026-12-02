@@ -12,7 +12,7 @@ cd ~/dotfiles
 
 Where `<class>` is one of `arch`, `debian`, `steamdeck`, `wsl-arch`. A `debian` host clones over HTTPS and has steps of its own ("Debian server" below).
 
-The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-side-bar-test`, `herdr-status-bar-test`, `herdr-leader-test`, `herdr-file-popup-test`, `memex-sync-test`, `install-dotfiles-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
+The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-side-bar-test`, `herdr-status-bar-test`, `herdr-usage-check`, `herdr-leader-test`, `herdr-file-popup-test`, `memex-sync-test`, `install-dotfiles-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
 
 `bootstrap.sh` is the only command needed — same call on a fresh machine and after pulling changes. The whole pipeline is idempotent: pacman runs with `--needed`, apt leaves installed packages alone unless a newer version is available, brew skips already-installed packages and `upgrade`s new versions, flatpak's `--noninteractive` is a no-op on installed apps, and stow re-links while moving what is in the way of a package file into a timestamped backup under `~/.dotfiles-pre-stow.<ts>/`, as below.
 
@@ -530,19 +530,32 @@ by that run. Which files of the package git tracks is set in the root
   same as the context's, from the terminal that read them last (they are
   the account's); with a shell or nvim focused the provider shown last
   stays. Each limit but one kept for a single model (those are in the
-  popup) shows its name, a 36 px bar filled to its percent with a tick
+  card) shows its name, a 36 px bar filled to its percent with a tick
   where the share of its window gone by is (the pace: a fill past the
   tick runs ahead of it), its percent and the time to its reset, counted
   in the bar from the reset time and drawn anew once a minute while the
   window is seen; one whose reset time has passed shows `reset` and 0 %.
   Limits read longer ago than twice `limits_every` show their age after
-  them, dim (`12 min ago`). `+N`
-  follows when N other providers have usage labels, in blocked's colour
-  when one of them is at 80 % or more; a click opens a popup with every
-  provider, its logo, its limits and the account logged in. Claude's
+  them, dim (`12 min ago`). `+N` follows when N other providers have
+  usage labels, in blocked's colour when one of them is at 80 % or more.
+  The pointer over the context, the limits or `+N` opens a card right
+  above them, a window that leaves the keyboard where it is; leaving
+  closes it, unless a click there pinned it (a second click, or its `×`,
+  closes it). Its tabs name every provider with usage labels and its
+  highest percent; the focused pane's provider's is open, from `+N` the
+  first other one's. Under them the provider's logo, name, account and
+  how long ago its limits were read, then each limit with a 150 px bar
+  and its pace tick, the percent and the time to its reset with the
+  reset's clock time; under the 5-hour window and the week a line with
+  how far into the window it is, how many points under or over the pace
+  the use is, and the percent at the reset at this pace; then extra usage.
+  Below, "This session" for the focused pane: model and window, the
+  context with its tokens of the window, the compactions (how many, the
+  last one's trigger and tokens before and after) and the worktree. No
+  plan and no cost: no source the bar reads gives them reliably. Claude's
   account is the `email` of `claude auth status`, else its `authMethod`;
-  the popup asks once when it opens, the bar never, and neither reads a
-  credential file. The popup keeps the answer in its own memory and saves
+  the card asks once when it opens, the bar never, and neither reads a
+  credential file. The card keeps the answer in its own memory and saves
   it nowhere; where the ask fails (an exit without output, no JSON) it
   shows no account and says why once on the console, with the exit code
   and the first line claude printed.
@@ -567,7 +580,7 @@ by that run. Which files of the package git tracks is set in the root
   herdr-status-bar-test` (without mise, `node --test
   tests/herdr-app/status-bar.test.mjs` and `python3 -I
   tests/herdr-app/usage-check-test.py` from the repo) tests the status bar,
-  its settings, its git, its popup, its supply of the usage labels from
+  its settings, its git, its card, its supply of the usage labels from
   fixture transcripts and its comparison with herdr's mod, and
   herdr-usage-check's script. It needs node and python3.
 - **Usage labels are the contract between the agents and the bars.** A

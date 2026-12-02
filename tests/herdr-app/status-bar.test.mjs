@@ -293,19 +293,24 @@ const STATUS_LINES = [
   ["-", "import { spaces, agents, theme, run, window, keys } from \"herdr\";"],
   ["+", "import { View, div, svg, image } from \"gpui-kit\";"],
   ["+", "import { h_flex, v_flex } from \"gpui-base\";"],
-  ["+", "import { spaces, agents, theme, run, window, keys, focused, terminals, exec, hc, home, readTextFile, appHome, checking, notify, openOverlay, props, settings } from \"herdr\";"],
+  ["+", "import { spaces, agents, theme, run, window, keys, focused, terminals, exec, hc, home, readTextFile, appHome, checking, notify, openOverlay, closeOverlay, props, settings, shared, setShared } from \"herdr\";"],
   ["+", "  init(_props, cx) {"],
   ["+", "    startBar(this, cx);"],
   ["+", "  }"],
   ["+", ""],
+  ["+", "  async close() {"],
+  ["+", "    if (props()?.card) setShared(CARD_KEY, props().overlay);"],
+  ["+", "  }"],
+  ["+", ""],
   ["-", "  render() {"],
   ["+", "  render(cx) {"],
-  ["+", "    if (props()?.providers) return providersPopup(this, t);"],
+  ["+", "    if (props()?.card) return card(this, t);"],
+  ["+", "    if (this.card && shared(CARD_KEY) === this.card.id) this.card = null;"],
   ["+", "    this.usageNow = usageByTerminal();"],
   ["+", "    const use = this.usageNow.get(focused()?.terminal) ?? null;"],
   ["+", "    seeGit(this, cx);"],
   ["+", "      .children(gitParts(this, t))"],
-  ["+", "      .children(paneParts(t, use))"],
+  ["+", "      .children(paneParts(this, t, use))"],
   ["+", "      .children(limitParts(this, t, use))"],
 ];
 
@@ -835,94 +840,180 @@ test("UI: a shell or nvim focused keeps the provider shown last; with nothing sh
   assert.deepEqual([limitIds(codex), limitOf(codex, "limit-five_hour")[0]], [["limit-five_hour"], ["5h", "12%", "4h 2m"]], "the newest: Codex");
 });
 
-// ---- Other providers ----
+// ---- The card ----
 
-test("UI: +N after the limits counts the other providers with usage labels; it turns blocked when one of them is at 80 % or more; with no other none", async () => {
-  const { host, render } = await statusBar();
-  let more = byId(await render(), "providers-more");
-  assert.deepEqual([texts(more), more.with.text_color[0], more.with.border_color[0]], [["+2"], "#muted", "#border"]);
-  host.terminalList[4].labels["usage.limit.day.percent"] = "79";
-  assert.equal(byId(await render(), "providers-more").with.text_color[0], "#muted", "79 %");
-  host.terminalList[4].labels["usage.limit.day.percent"] = "80";
-  more = byId(await render(), "providers-more");
-  assert.deepEqual([more.with.text_color[0], more.with.border_color[0]], ["#blocked", "#blocked"], "80 %");
-  host.terminalList[0].labels["usage.limit.five_hour.percent"] = "95";
-  host.terminalList[4].labels["usage.limit.day.percent"] = "40";
-  assert.equal(byId(await render(), "providers-more").with.text_color[0], "#muted", "the shown one's own 95 % does not count");
-  host.terminalList = host.terminalList.slice(0, 3);
-  assert.equal(byId(await render(), "providers-more"), null);
-});
+const on = (el, name) => el.calls.find((c) => c[0] === name)?.[1];
+const BOUNDS = { x: 900, y: 700, width: 220, height: 20 };
+const hoverOver = (el, bounds = BOUNDS) => on(el, "on_mouse_move")({ position: { x: bounds.x + 4, y: bounds.y + 4 }, local_position: { x: 4, y: 4 }, bounds }, fakeCx());
+const leave = (el) => on(el, "on_hover")(false, fakeCx());
+const click = (el) => on(el, "on_click")({}, fakeCx());
+const hm = (seconds) => {
+  const d = new Date(seconds * 1000);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+const weekday = (seconds) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(seconds * 1000).getDay()];
 
-test("UI: a click on +N opens the status bar's popup, which lists every provider with usage labels, its logo, name, limits as the bar draws them and the account logged in, Claude's from claude auth status", async () => {
-  const { host, render, mod } = await statusBar();
-  clickOf(byId(await render(), "providers-more"))({}, fakeCx());
-  const spec = host.overlays.at(-1);
-  assert.deepEqual([spec.mod, spec.kind, spec.props], ["status-bar", "popup", { providers: true }]);
-  const popupHost = fakeHost();
-  popupHost.propsValue = spec.props;
-  const popup = await statusBar({ host: popupHost, mod });
-  const list = await popup.render();
-  assert.deepEqual(list.kids.map(idOf), ["provider-claude", "provider-codex", "provider-antigravity"]);
-  const claude = byId(list, "provider-claude");
-  assert.deepEqual(claude.kids[0].with.path, ["icons/claude.svg"]);
-  assert.deepEqual([texts(claude.kids[1]), claude.kids[1].with.w], [["Claude"], [84]]);
-  assert.deepEqual(all(claude, (e) => idOf(e)?.startsWith("limit-")).map(texts), [["5h", "42%", "2h 10m"], ["7d", "68%", "3d 4h"]]);
-  assert.equal(texts(claude.kids.at(-1))[0], "someone@example.com");
-  assert.deepEqual(texts(byId(list, "provider-antigravity")), ["Antigravity", "day", "40%", "6h 40m"]);
-  assert.deepEqual(popupHost.execs.map(([cmd, args]) => [cmd, ...args]), [["claude", "auth", "status"]], "asked when the popup opens, and no git");
-  assert.equal(popupHost.notes.length, 0);
-});
-
-test("UI: the popup is as wide as its rows draw: padding, logo, name, the most limits a provider has, each with its gap, and room for the account; as high as its rows", async () => {
-  const { host, render, mod } = await statusBar();
-  clickOf(byId(await render(), "providers-more"))({}, fakeCx());
-  const spec = host.overlays.at(-1);
-  const popupHost = fakeHost();
-  popupHost.propsValue = spec.props;
-  const list = await (await statusBar({ host: popupHost, mod })).render();
-  const row = byId(list, "provider-claude");
-  const [logo, name] = row.kids;
-  const gap = row.with.gap[0];
-  assert.equal(spec.width, 2 * list.with.px[0] + logo.with.w[0] + gap + name.with.w[0] + gap + 2 * 190 + 200);
-  assert.equal(spec.height, 2 * list.with.py[0] + list.kids.length * row.with.h[0]);
-});
-
-test("UI: the account stays in the copy of the status bar that asked for it and reaches no shared value; a popup whose ask fails shows none, said on the console once while the mod's code is loaded", async () => {
-  const warned = await consoleWarnings(async () => {
-    const { host, mod } = await statusBar();
-    const popup = async (auth) => {
-      const popupHost = fakeHost();
-      popupHost.auth = auth;
-      popupHost.propsValue = { providers: true, style: "chips" };
-      const list = await (await statusBar({ host: popupHost, mod })).render();
-      assert.deepEqual(popupHost.sharedValues, {}, "the popup shares nothing");
-      return [byId(list, "provider-claude").kids.at(-1)];
-    };
-    assert.deepEqual(host.sharedValues, {}, "the bar shares nothing");
-    assert.equal(texts((await popup(host.auth))[0])[0], "someone@example.com");
-    const failed = { code: 1, stdout: "", stderr: "claude: not logged in" };
-    assert.equal(idOf((await popup(failed))[0]), "limit-seven_day", "a failed ask after one that worked: no account");
-    assert.equal(idOf((await popup(failed))[0]), "limit-seven_day", "and again");
+// t1's limits as the supplier writes them: 5h at 12 % 1h 10m into its
+// window, the week at 31 % 2d 20h into it, Fable's week, extra usage off,
+// read 150 s ago; and two compactions.
+const FIVE_RESET = NOW + 3 * 3600 + 50 * 60, WEEK_RESET = NOW + 4 * 86400 + 4 * 3600;
+function cardHost() {
+  const host = fakeHost();
+  host.closed = [];
+  host.closeOverlay = (id) => (host.closed.push(id), null);
+  for (const k of Object.keys(host.terminalList[0].labels)) if (k.startsWith("usage.limit")) delete host.terminalList[0].labels[k];
+  Object.assign(host.terminalList[0].labels, {
+    "usage.limits": "session,weekly_all,weekly_fable", "usage.limits.at": String(NOW - 150), "usage.extra": "off",
+    "usage.limit.session.name": "5h", "usage.limit.session.percent": "12", "usage.limit.session.resets_at": String(FIVE_RESET), "usage.limit.session.window": "18000",
+    "usage.limit.weekly_all.name": "wk", "usage.limit.weekly_all.percent": "31", "usage.limit.weekly_all.resets_at": String(WEEK_RESET), "usage.limit.weekly_all.window": "604800",
+    "usage.limit.weekly_fable.name": "wk Fable", "usage.limit.weekly_fable.percent": "0", "usage.limit.weekly_fable.resets_at": String(WEEK_RESET), "usage.limit.weekly_fable.window": "604800", "usage.limit.weekly_fable.scope": "Fable",
+    "usage.compactions": "2", "usage.compaction.trigger": "auto", "usage.compaction.pre": "390000", "usage.compaction.post": "18000",
   });
-  assert.deepEqual(warned, ["status-bar: claude auth status failed: exit 1: claude: not logged in"]);
+  delete host.terminalList[1].labels["usage.limits"];
+  return host;
+}
+async function openedCard(props = { card: true, provider: "claude", overlay: "overlay-1" }, host = cardHost()) {
+  host.propsValue = props;
+  return statusBar({ host });
+}
+
+test("UI: the pointer over the limits opens the card above them, right-aligned, as a window that leaves the keyboard alone; over the context above it, left-aligned; leaving closes it", async () => {
+  const cardH = await cardTreeHeight();
+  const { host, render } = await statusBar({ host: cardHost() });
+  const bar = await render();
+  hoverOver(byId(bar, "limits"));
+  hoverOver(byId(bar, "limits"));
+  assert.equal(host.overlays.length, 1, "one card, however the pointer moves");
+  const spec = host.overlays[0];
+  assert.deepEqual([spec.mod, spec.kind, spec.props, spec.width, spec.height], ["status-bar", "window", { card: true, provider: "claude" }, 360, undefined]);
+  assert.deepEqual(spec.at, { x: 900 + 220 - 360, y: 700 - (cardH + 6) });
+  leave(byId(bar, "limits"));
+  assert.deepEqual(host.closed, ["overlay-1"]);
+  hoverOver(byId(bar, "pane-usage"), { x: 400, y: 700, width: 180, height: 20 });
+  assert.deepEqual([host.overlays[1].at, host.overlays[1].props], [{ x: 400, y: 700 - (cardH + 6) }, { card: true, provider: "claude" }]);
+  host.settingsValue = { font_family: "Mono", zoom: 1.5 };
+  leave(byId(bar, "pane-usage"));
+  hoverOver(byId(bar, "limits"));
+  assert.deepEqual(host.overlays[2].at, { x: 900 + 220 - 360 * 1.5, y: 700 - (cardH + 6) * 1.5 }, "zoomed: the card's size in window pixels");
 });
 
-test("UI: a popup draws without the account while claude auth status runs, and once with it when the answer comes", async () => {
-  const { mod } = await statusBar();
-  const popupHost = fakeHost();
-  popupHost.propsValue = { providers: true, style: "chips" };
-  let answer;
-  popupHost.auth = new Promise((resolve) => (answer = resolve));
-  const { cx, render } = await statusBar({ host: popupHost, mod });
-  const before = cx.notified;
-  assert.equal(idOf(byId(await render(), "provider-claude").kids.at(-1)), "limit-seven_day", "no account yet");
-  answer({ code: 0, stdout: '{"loggedIn":true,"authMethod":"claude.ai","email":"someone@example.com"}', stderr: "" });
-  await settle();
-  assert.equal(cx.notified, before + 1);
-  assert.equal(texts(byId(await render(), "provider-claude").kids.at(-1))[0], "someone@example.com");
+// The card's height as its rows draw it, for t1 focused.
+async function cardTreeHeight() {
+  const card = await (await openedCard()).render();
+  const kids = card.kids;
+  return 2 * card.with.py[0] + kids.reduce((a, k) => a + k.with.h[0], 0) + (kids.length - 1) * card.with.gap[0];
+}
+
+test("UI: the card is as high as its rows draw: the bar opens it right above itself, also with no session in the focused pane and for a provider without limits", async () => {
+  const mod = await barModule();
+  for (const [name, change] of [
+    ["claude with its session", () => {}],
+    ["no session focused", (host) => (host.focusedValue = { ...host.focusedValue, terminal: "t3" })],
+    ["a provider without limits", (host) => {
+      host.terminalList.push({ address: "t9", program: prog("pi"), labels: usage("s1", "openrouter", NOW - 5) });
+      host.focusedValue = { ...host.focusedValue, terminal: "t9" };
+    }],
+  ]) {
+    const host = cardHost();
+    change(host);
+    const provider = name === "a provider without limits" ? "openrouter" : "claude";
+    host.propsValue = { card: true, provider, overlay: "overlay-1" };
+    const card = await (await statusBar({ host, mod })).render();
+    const drawn = 2 * card.with.py[0] + card.kids.reduce((a, k) => a + k.with.h[0], 0) + (card.kids.length - 1) * card.with.gap[0];
+    const bar = fakeHost();
+    Object.assign(bar, { terminalList: host.terminalList, focusedValue: host.focusedValue });
+    const drawnBar = await (await statusBar({ host: bar, mod })).render();
+    hoverOver(byId(drawnBar, provider === "claude" ? "limits" : "pane-usage"));
+    assert.deepEqual([bar.overlays.at(-1).props.provider, bar.overlays.at(-1).at.y], [provider, BOUNDS.y - (drawn + 6)], name);
+  }
 });
 
-test("UI: the account: claude auth status once when the popup opens, never from the bar, on a render or a timer; authMethod where the JSON names no account; nothing where it gives no JSON or exits without output; no credential file read", async () => {
+test("UI: a click pins the card, so leaving keeps it; a second click closes it; a click with no card opens one pinned; the bar forgets a card closed elsewhere", async () => {
+  const { host, render } = await statusBar({ host: cardHost() });
+  let bar = await render();
+  const limits = () => byId(bar, "limits");
+  hoverOver(limits());
+  click(limits());
+  leave(limits());
+  assert.deepEqual([host.overlays.length, host.closed], [1, []], "pinned: leaving keeps it");
+  hoverOver(limits());
+  assert.equal(host.overlays.length, 1, "no second card");
+  click(limits());
+  assert.deepEqual(host.closed, ["overlay-1"], "the second click closes it");
+  click(limits());
+  leave(limits());
+  assert.deepEqual([host.overlays.length, host.closed.length], [2, 1], "a click with none: one pinned");
+  host.sharedValues["status-bar-card"] = "overlay-2";
+  bar = await render();
+  hoverOver(limits());
+  assert.equal(host.overlays.length, 3, "closed by its × or a layout switch: the pointer opens a new one");
+});
+
+test("UI: +N opens the card on the first other provider's tab, by the pointer or a click; it turns blocked when one of them is at 80 % or more", async () => {
+  const { host, render } = await statusBar({ host: cardHost() });
+  const more = byId(await render(), "providers-more");
+  assert.deepEqual([texts(more), more.with.text_color[0]], [["+2"], "#muted"]);
+  hoverOver(more);
+  assert.deepEqual(host.overlays[0].props, { card: true, provider: "codex" });
+  host.terminalList[4].labels["usage.limit.day.percent"] = "80";
+  assert.equal(byId(await render(), "providers-more").with.text_color[0], "#blocked");
+});
+
+test("UI: the card: tabs for every provider with usage labels, each with its highest percent, the asked one open; under it the provider's logo, name, account and the limits' age, a × that closes the card", async () => {
+  const { host, render, cx } = await openedCard();
+  const card = await render();
+  assert.equal(idOf(card), "card");
+  const tabs = byId(card, "card-tabs");
+  assert.deepEqual(tabs.kids.map((k) => [idOf(k), texts(k)]), [["card-tab-claude", ["Claude", "31%"]], ["card-tab-codex", ["Codex", "12%"]], ["card-tab-antigravity", ["Antigravity", "40%"]]]);
+  assert.deepEqual([tabs.kids[0].with.bg, tabs.kids[1].with.bg, tabs.kids[0].kids[0].kind, tabs.kids[0].kids[0].with.path], [["#raised"], undefined, "image", ["icons/claude.svg"]]);
+  const head = byId(card, "card-head");
+  assert.deepEqual([head.kids[0].with.path, texts(head)], [["icons/claude.svg"], ["Claude", "someone@example.com · 2 min ago", "×"]]);
+  on(byId(card, "card-close"), "on_click")({}, cx);
+  assert.deepEqual(host.closed, ["overlay-1"]);
+  on(tabs.kids[1], "on_click")({}, cx);
+  const codex = await render();
+  assert.deepEqual([texts(byId(codex, "card-head")), byId(codex, "card-tab-codex").with.bg], [["Codex", "×"], ["#raised"]], "Codex's tab: no account, no age");
+  assert.deepEqual(all(codex, (e) => idOf(e)?.startsWith("card-limit-")).map((e) => texts(e)), [["5h", "12%", `4h 2m · ${hm(NOW + 4 * 3600 + 120)}`]]);
+});
+
+test("UI: the card's limits: name, a 150 px bar with its pace tick, percent and time to reset with the reset's clock time (its weekday from a day on); under 5h and the week how far into the window, against the pace, and the percent at reset at this pace; extra usage", async () => {
+  const card = await (await openedCard()).render();
+  const row = (id) => byId(card, `card-limit-${id}`);
+  assert.deepEqual(texts(row("session")), ["5h", "12%", `3h 50m · ${hm(FIVE_RESET)}`]);
+  assert.deepEqual(texts(row("weekly_all")), ["wk", "31%", `4d 4h · ${weekday(WEEK_RESET)} ${hm(WEEK_RESET)}`]);
+  assert.deepEqual(texts(row("weekly_fable")), ["wk Fable", "0%", `4d 4h · ${weekday(WEEK_RESET)} ${hm(WEEK_RESET)}`]);
+  const big = (el) => el.kids.find((k) => typeof k !== "string" && k.with.w?.[0] === 150);
+  assert.deepEqual([big(row("session")).kids.at(-1).with.left[0], big(row("weekly_all")).kids.at(-1).with.left[0]], [35, 61], "23.3 % and 40.5 % of 150 px");
+  assert.deepEqual(texts(byId(card, "card-pace-session")), ["1h 10m of 5h · 11 under pace · 51% at reset"]);
+  assert.deepEqual(texts(byId(card, "card-pace-weekly_all")), ["2d 20h of 7d · 9 under pace · 77% at reset"]);
+  assert.equal(byId(card, "card-pace-weekly_fable"), null, "no pace line for a model's week");
+  assert.deepEqual(texts(byId(card, "card-extra")), ["extra usage", "off"]);
+  assert.equal(texts(card).some((x) => /\$|plan|Max|cost/i.test(x)), false, "no plan, no cost");
+});
+
+test("the pace line: on pace, over pace, and no percent at reset at the window's start", async () => {
+  const { paceLine } = await barModule();
+  const lim = (percent, left) => ({ kind: "percent", percent, window: 18000, resetsAt: NOW + left, scope: null });
+  assert.equal(paceLine(lim(50, 9000), NOW), "2h 30m of 5h · on pace · 100% at reset");
+  assert.equal(paceLine(lim(80, 9000), NOW), "2h 30m of 5h · 30 over pace · 160% at reset");
+  assert.equal(paceLine(lim(0, 18000), NOW), "0h 0m of 5h · on pace");
+  assert.equal(paceLine({ ...lim(5, 100), resetsAt: null }, NOW), null);
+});
+
+test("UI: the card's session part: the focused pane's model and window, context in its level's colour with tokens of the size, compactions with the last one's trigger and tokens, worktree; none for a pane without usage", async () => {
+  const { host, render } = await openedCard();
+  const card = await render();
+  assert.deepEqual(texts(byId(card, "card-session")), ["This session", "dotfiles"]);
+  assert.deepEqual(["card-model", "card-context", "card-compacted", "card-worktree"].map((id) => texts(byId(card, id))), [
+    ["model", "Opus 5.5 · 200k window"], ["context", "61% · 122k of 200k"], ["compacted", "2× · last auto, 390k → 18k"], ["worktree", "feature/side-bar"],
+  ]);
+  assert.equal(byId(card, "card-context").kids[1].with.text_color[0], "#working");
+  host.focusedValue = { ...host.focusedValue, terminal: "t3" };
+  const shell = await render();
+  assert.deepEqual([byId(shell, "card-session"), shell.kids.some((k) => k.with.h?.[0] === 1)], [null, false], "a shell: no session part, no rule");
+});
+
+test("UI: the account: claude auth status once when the card opens, never from the bar, on a render or a timer; kept in the card alone and shared nowhere; authMethod where the JSON names no account; nothing where it gives no JSON or exits without output, said once while the mod's code is loaded; no credential file read", async () => {
   const { host, cx, render, mod } = await statusBar();
   await render();
   await withClock(NOW + 10, async () => {
@@ -931,11 +1022,13 @@ test("UI: the account: claude auth status once when the popup opens, never from 
   });
   await render();
   assert.equal(host.execs.filter(([cmd]) => cmd === "claude").length, 0, "the bar never asks");
-  assert.deepEqual(host.reads.map(([path]) => path).filter((p) => !p.startsWith("/home/u/dotfiles/.git/")).sort(), [BASE, SHIPPED, SETTINGS].sort(), "the compare, its settings and git's state alone");
-  const opened = await statusBar({ host: Object.assign(fakeHost(), { propsValue: { providers: true } }), mod });
-  assert.equal(texts(byId(await opened.render(), "provider-claude").kids.at(-1))[0], "someone@example.com");
+  assert.deepEqual(host.sharedValues, {}, "the bar shares nothing");
+  const opened = await statusBar({ host: Object.assign(fakeHost(), { propsValue: { card: true, provider: "claude", overlay: "o1" } }), mod });
+  assert.equal(texts(byId(await opened.render(), "card-head"))[1], "someone@example.com");
   await opened.render();
-  assert.deepEqual([opened.host.execs.map(([cmd, args]) => [cmd, ...args]), opened.host.reads, opened.cx.timers], [[["claude", "auth", "status"]], [], []], "the popup: once, no file read, no timer");
+  assert.deepEqual([opened.host.execs.map(([cmd, args]) => [cmd, ...args]), opened.host.reads, opened.host.sharedValues], [[["claude", "auth", "status"]], [], {}], "the card: once, no file read, nothing shared");
+  await opened.view.close();
+  assert.deepEqual(opened.host.sharedValues, { "status-bar-card": "o1" }, "its closing, not the account");
   for (const [code, stdout, stderr, want, said] of [
     [1, '{"loggedIn":false,"authMethod":"none"}', "", "none", null],
     [0, '{"loggedIn":true,"authMethod":"api_key"}', "", "api_key", null],
@@ -943,36 +1036,54 @@ test("UI: the account: claude auth status once when the popup opens, never from 
     [127, "", "sh: claude: not found\nmore", null, "exit 127: sh: claude: not found"],
     [2, "", "", null, "exit 2"],
   ]) {
-    const popupHost = fakeHost();
-    popupHost.auth = { code, stdout, stderr };
-    popupHost.propsValue = { providers: true, style: "text" };
-    let last;
+    const cardHostNow = fakeHost();
+    cardHostNow.auth = { code, stdout, stderr };
+    cardHostNow.propsValue = { card: true, provider: "claude", overlay: "o1" };
+    let head;
     const fresh = await barModule();
     const warned = await consoleWarnings(async () => {
-      const popup = await statusBar({ host: popupHost, mod: fresh });
-      last = byId(await popup.render(), "provider-claude").kids.at(-1);
+      head = byId(await (await statusBar({ host: cardHostNow, mod: fresh })).render(), "card-head");
     });
     if (said === null) assert.deepEqual(warned, [], stdout);
     else {
       assert.equal(warned.length, 1, `${stdout}: ${warned}`);
       assert.ok(said.startsWith("exit") ? warned[0] === `status-bar: claude auth status failed: ${said}` : warned[0].includes(said), warned[0]);
     }
-    if (want === null) assert.equal(idOf(last), "limit-seven_day", `${code} ${stdout}: no account`);
-    else assert.deepEqual(texts(last), [want], stdout);
+    assert.deepEqual(texts(head).slice(1, -1), want === null ? [] : [want], `${code} ${stdout}`);
   }
 });
 
-test("UI: the popup draws a provider without limits as such", async () => {
+test("UI: a card draws without the account while claude auth status runs, once with it when the answer comes, and again every 30 s while the window is seen for the age", async () => {
+  const { mod } = await statusBar();
   const host = fakeHost();
-  host.terminalList.push({ address: "t9", program: prog("pi"), labels: usage("s1", "openrouter", NOW - 5) });
-  host.propsValue = { providers: true, style: "text" };
-  const list = await (await statusBar({ host })).render();
-  const row = byId(list, "provider-openrouter");
-  assert.deepEqual(texts(row).slice(0, 2), ["OpenRouter", "no limits reported"]);
-  assert.deepEqual(row.kids[0].with.path, ["mods/workspace-chrome/square.svg"]);
+  host.propsValue = { card: true, provider: "claude", overlay: "o1" };
+  let answer;
+  host.auth = new Promise((resolve) => (answer = resolve));
+  const { cx, render } = await statusBar({ host, mod });
+  const before = cx.notified;
+  assert.deepEqual(texts(byId(await render(), "card-head")), ["Claude", "×"], "no account yet");
+  answer({ code: 0, stdout: '{"loggedIn":true,"authMethod":"claude.ai","email":"someone@example.com"}', stderr: "" });
+  await settle();
+  assert.equal(cx.notified, before + 1);
+  assert.equal(texts(byId(await render(), "card-head"))[1], "someone@example.com");
+  const timer = cx.timers.find((t) => t.ms === 30000);
+  timer.fn(cx);
+  assert.equal(cx.notified, before + 2);
+  host.windowValue = { platform: "linux", visible: false };
+  timer.fn(cx);
+  assert.equal(cx.notified, before + 2, "not seen");
+  assert.deepEqual(cx.timers.map((t) => t.ms), [30000], "no git, no supply in a card");
 });
 
-test("UI: usage labels count only while the terminal's program is an agent: a shell that a Claude or an OpenRouter agent left them in shows no usage, gives no limits, adds no +N and has no row in the popup", async () => {
+test("UI: the card shows a provider without limits as such, without the square for a logo it has none of", async () => {
+  const host = cardHost();
+  host.terminalList.push({ address: "t9", program: prog("pi"), labels: usage("s1", "openrouter", NOW - 5) });
+  const card = await (await openedCard({ card: true, provider: "openrouter", overlay: "o1" }, host)).render();
+  assert.deepEqual(texts(byId(card, "card-no-limits")), ["no limits reported"]);
+  assert.deepEqual([byId(card, "card-head").kids[0].with.path, texts(byId(card, "card-tab-openrouter"))], [["mods/workspace-chrome/square.svg"], ["OpenRouter"]]);
+});
+
+test("UI: usage labels count only while the terminal's program is an agent: a shell that a Claude or an OpenRouter agent left them in shows no usage, gives no limits, adds no +N and has no tab in the card", async () => {
   const host = fakeHost();
   host.terminalList.push(
     { address: "t6", program: SHELL, labels: usage("s1", "claude", NOW - 1, { "usage.context.percent": "99", ...limits(97, 98) }) },
@@ -984,12 +1095,12 @@ test("UI: usage labels count only while the terminal's program is an agent: a sh
   assert.equal(byId(bar, "pane-usage"), null, "no usage for the focused shell");
   assert.deepEqual(limitOf(bar, "limit-five_hour")[0], ["5h", "42%", "2h 10m"], "Claude's limits from t1, the newest agent");
   assert.deepEqual(texts(byId(bar, "providers-more")), ["+2"], "Codex and Antigravity, not OpenRouter");
-  const popupHost = fakeHost();
-  popupHost.terminalList = host.terminalList;
-  popupHost.propsValue = { providers: true, style: "chips" };
-  const list = await (await statusBar({ host: popupHost, mod })).render();
-  assert.deepEqual(list.kids.map(idOf), ["provider-claude", "provider-codex", "provider-antigravity"]);
-  assert.deepEqual(all(byId(list, "provider-claude"), (e) => idOf(e)?.startsWith("limit-")).map(texts), [["5h", "42%", "2h 10m"], ["7d", "68%", "3d 4h"]]);
+  const cardHostNow = fakeHost();
+  cardHostNow.terminalList = host.terminalList;
+  cardHostNow.propsValue = { card: true, provider: "claude", overlay: "o1" };
+  const card = await (await statusBar({ host: cardHostNow, mod })).render();
+  assert.deepEqual(byId(card, "card-tabs").kids.map(idOf), ["card-tab-claude", "card-tab-codex", "card-tab-antigravity"]);
+  assert.deepEqual(all(card, (e) => idOf(e)?.startsWith("card-limit-")).map((e) => texts(e)[1]), ["42%", "68%"]);
 });
 
 test("the time to reset: days and hours from a day on, else hours and minutes", async () => {
