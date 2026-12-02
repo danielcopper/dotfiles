@@ -20,11 +20,12 @@
 #   ends the run with exit 1; the changes stay staged for the next run.
 # - Away from home the fetch fails: the run logs why, exits 0 and the commits
 #   wait. A fetch that origin refuses (authentication, repository not found)
-#   exits 1. When git's credential helper cannot reach the keyring (the
-#   Secret Service is gone for a minute or two while the desktop session logs
-#   out or starts), the run logs that and exits 0 too, until the first such
-#   run since the last sync that got through and the last boot lies 10
-#   minutes back; from then on the fetch counts as refused.
+#   exits 1. When git is left without credentials because its libsecret
+#   helper's lookup in, or connection to, the Secret Service failed (the
+#   service is gone for a minute or two while the desktop session logs out or
+#   starts, say), the run logs that and exits 0 too, until the first such run
+#   since the last fetch that got through and the last boot lies 10 minutes
+#   back; from then on the fetch counts as refused.
 # - Local commits are rebased onto origin/main in a worktree of their own
 #   outside the clone ($XDG_RUNTIME_DIR/memex-sync-rebase), and the clone is
 #   moved to the result with git reset --keep, which keeps what was written
@@ -85,7 +86,7 @@ fetch_marker=$state_dir/fetch-refused
 conflict_marker=$state_dir/conflict
 refused_marker=$state_dir/push-refused
 commit_marker=$state_dir/commit-refused
-# Its modification time is that of the first run that found the keyring gone.
+# Its modification time is that of the first run in the keyring case.
 # The runtime directory does not survive a reboot.
 keyring_dir=${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/memex-sync}
 keyring_marker=${keyring_dir:-$state_dir}/keyring-unavailable
@@ -214,13 +215,15 @@ fetch_origin() {
 # Origin answered, but refused us: wrong credentials, no access, no such
 # repository. Waiting does not fix that, unlike a network that is not there.
 fetch_refused() {
-  grep -qiE "Authentication failed|could not read (Username|Password)|returned error: (401|403|404)|repository '.*' not found|Permission denied \(publickey" <<<"$fetch_error"
+  no_credentials ||
+    grep -qiE "Authentication failed|returned error: (401|403|404)|repository '.*' not found|Permission denied \(publickey" <<<"$fetch_error"
 }
 
-# The libsecret helper found no Secret Service, so git had no credentials.
+no_credentials() { grep -qiE "could not read (Username|Password)" <<<"$fetch_error"; }
+
+# The libsecret helper's lookup or connection failed; git had no credentials.
 keyring_unavailable() {
-  grep -q "lookup failed: " <<<"$fetch_error" &&
-    grep -qE "could not read (Username|Password)" <<<"$fetch_error"
+  grep -qE "lookup failed: |could not connect to Secret Service: " <<<"$fetch_error" && no_credentials
 }
 
 report_refused() { # report_refused <ref>
@@ -296,6 +299,7 @@ commit_message() {
 # after the commit, so local commits pile up whether origin answers or not.
 fetched=true
 fetch_origin || fetched=false
+[ "$fetched" = false ] || rm -f "$keyring_marker"
 
 # Checked after the fetch, right before the commit: an operation started
 # while the fetch waited on the network is caught too.
@@ -390,4 +394,4 @@ if [ "$ahead" -gt 0 ]; then
   timeout "$net_timeout" git push --quiet origin HEAD:main || on_push_failure
   log "pushed $ahead commits"
 fi
-clear_failure "$busy_marker" "$fetch_marker" "$keyring_marker" "$commit_marker" "$conflict_marker" "$refused_marker"
+clear_failure "$busy_marker" "$fetch_marker" "$commit_marker" "$conflict_marker" "$refused_marker"

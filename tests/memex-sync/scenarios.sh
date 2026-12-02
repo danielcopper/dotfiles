@@ -36,7 +36,7 @@ CASES=(s1_no_changes s2_three_files s3_offline s4_origin_ahead s5_conflict s6_co
   s65_since_not_written s66_no_ntfy_files_counts_as_sent
   s67_keyring_unavailable_briefly s68_keyring_unavailable_ten_minutes s69_sync_clears_keyring_start
   s70_fetch_no_token_in_keyring s71_fetch_wrong_token_keyring_down s72_keyring_start_gone_after_reboot
-  s73_keyring_start_without_runtime_dir
+  s73_keyring_start_without_runtime_dir s74_fetch_clears_keyring_start s75_keyring_no_connection
   a1_scenarios_case_beside_file)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
@@ -62,6 +62,7 @@ cleanup() {
   # A memex-watch still running leads its own process group.
   for pid in "${WATCH_PIDS[@]}"; do kill -- "-$pid" 2>/dev/null; done
   rm -rf "$ROOT"
+  [ -z "${REMOVE_TMP_LOCK:-}" ] || rm -f /tmp/memex-sync.lock
 }
 trap cleanup EXIT
 # The script runs with the PATH its unit sets.
@@ -1437,7 +1438,7 @@ s66_no_ntfy_files_counts_as_sent() {
   check "marker fresh" test "$(($(date +%s) - $(mtime "$T/state/memex-sync/push-refused")))" -lt 60
 }
 
-# --- git's credential helper cannot reach the keyring for a while. ---
+# --- git's libsecret helper cannot query the Secret Service for a while. ---
 
 # with_credential_helper [<stderr>]: the clone's only credential helper finds
 # nothing on a get and prints <stderr>. The origin answers 401 and names the
@@ -1453,16 +1454,18 @@ EOF
   git -C "$T/memex" config credential.helper "$T/helper"
   git -C "$T/memex" remote set-url origin "$(http_origin 401 | sed 's|//|//memex-bot@|')"
 }
-# What git's libsecret helper prints while the Secret Service is gone.
+# What git's libsecret helper prints when its lookup fails, here because the
+# Secret Service is gone.
 KEYRING_DOWN='** (process:1): CRITICAL **: 08:28:00.855: lookup failed: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable
 '
 with_keyring_down() { with_credential_helper "$KEYRING_DOWN"; }
 # The start of the keyring case, in the runtime directory the unit gets.
 keyring_start() { echo "$T/run/memex-sync/keyring-unavailable"; }
 
-# expect_keyring_quiet: a run exits 0, keeps its commit and sends nothing.
+# expect_keyring_quiet [<reason>]: a run exits 0, keeps its commit, logs the
+# keyring line with <reason> (default "lookup failed: ") and sends nothing.
 expect_keyring_quiet() {
-  local commits_before requests_before
+  local commits_before requests_before reason=${1:-"lookup failed: "}
   requests_before=$(ntfy_count)
   printf 'x\n' >>"$T/memex/during-keyring.md"
   commits_before=$(count_commits)
@@ -1470,7 +1473,7 @@ expect_keyring_quiet() {
   check "exit 0 (got $RC)" eq "$RC" 0
   check "the change is committed" eq "$(count_commits)" "$((commits_before + 1))"
   check "keyring line with the reason" grep -qE \
-    "^memex-sync: keyring unavailable since [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}, [0-9]+ commits ahead \(.*lookup failed: .*could not read Password.*\)$" <<<"$OUT"
+    "^memex-sync: keyring unavailable since [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}, [0-9]+ commits ahead \(.*$reason.*could not read Password.*\)$" <<<"$OUT"
   check "no ntfy request" eq "$(ntfy_count)" "$requests_before"
   check "no fetch marker" test ! -e "$T/state/memex-sync/fetch-refused"
 }
@@ -1487,10 +1490,11 @@ s67_keyring_unavailable_briefly() {
   started=$(mtime "$(keyring_start)")
   expect_keyring_quiet
   check "start unchanged" eq "$(mtime "$(keyring_start)")" "$started"
+  check "since is the first run's time" grep -qF "keyring unavailable since $(date -d @"$started" '+%F %R')," <<<"$OUT"
 }
 
 # Still quiet 9 minutes after the first such run; from 10 minutes on the fetch
-# counts as refused: one notification, then quiet until a day has passed.
+# counts as refused: one notification, and none on the next run.
 s68_keyring_unavailable_ten_minutes() {
   with_ntfy_files
   with_keyring_down
@@ -1498,19 +1502,11 @@ s68_keyring_unavailable_ten_minutes() {
   touch -d '9 minutes ago' "$(keyring_start)"
   expect_keyring_quiet
   touch -d '10 minutes ago' "$(keyring_start)"
-  run_sut
-  check "exit 1 after 10 minutes (got $RC)" eq "$RC" 1
-  check "refusal logged" grep -qE "^memex-sync: origin refused the fetch: .*lookup failed: " <<<"$OUT"
-  check "one ntfy request" eq "$(($(ntfy_count) - NTFY_BEFORE))" 1
-  check "title" eq "$(last_ntfy title)" "memex-sync (Deck): fetch refused"
-  check "message carries the reason" grep -q "lookup failed: .*could not read Password" <(last_ntfy body)
-  run_sut
-  check "next run exit 1 (got $RC)" eq "$RC" 1
-  check "still one ntfy request" eq "$(($(ntfy_count) - NTFY_BEFORE))" 1
+  expect_fetch_refused "lookup failed: .*could not read Password"
 }
 
-# A sync that gets through clears the start: the keyring gone again afterwards
-# counts from then.
+# A sync that gets through clears the start: the Secret Service gone again
+# afterwards counts from then.
 s69_sync_clears_keyring_start() {
   with_ntfy_files
   with_keyring_down
@@ -1565,16 +1561,43 @@ s72_keyring_start_gone_after_reboot() {
 }
 
 # Without XDG_RUNTIME_DIR the start goes to the state directory. The script's
-# lock falls back to /tmp then; a lock file this run creates there is removed.
+# lock falls back to /tmp then; cleanup removes a lock file this suite made.
 s73_keyring_start_without_runtime_dir() {
   with_ntfy_files
   with_keyring_down
-  local lock_existed=false
-  [ ! -e /tmp/memex-sync.lock ] || lock_existed=true
+  [ -e /tmp/memex-sync.lock ] || REMOVE_TMP_LOCK=1
   SUT_ENV=(XDG_RUNTIME_DIR=)
   expect_keyring_quiet
-  [ "$lock_existed" = true ] || rm -f /tmp/memex-sync.lock
   check "start in the state directory" test -e "$T/state/memex-sync/keyring-unavailable"
+}
+
+# A run whose fetch gets through clears the start, even when it fails later,
+# here on a push that the pre-push hook refuses: the Secret Service gone again
+# afterwards counts from then.
+s74_fetch_clears_keyring_start() {
+  with_ntfy_files
+  with_keyring_down
+  expect_keyring_quiet
+  touch -d '11 minutes ago' "$(keyring_start)"
+  git -C "$T/memex" config --unset credential.helper
+  git -C "$T/memex" remote set-url origin "$T/origin.git"
+  refuse_pushes
+  printf 'x\n' >"$T/memex/secret.md"
+  run_sut
+  check "exit 1 on the refused push (got $RC)" eq "$RC" 1
+  check "start gone" test ! -e "$(keyring_start)"
+  with_keyring_down
+  expect_keyring_quiet
+}
+
+# The libsecret helper cannot connect to the Secret Service at all, here
+# because the session bus is gone: the keyring case too.
+s75_keyring_no_connection() {
+  with_ntfy_files
+  with_credential_helper '** (process:1): CRITICAL **: 08:28:00.855: could not connect to Secret Service: Could not connect: No such file or directory
+'
+  expect_keyring_quiet "could not connect to Secret Service: "
+  check "start recorded" test -e "$(keyring_start)"
 }
 
 # expect_case_beside_file <case> [arg ...]: this suite, run again from a

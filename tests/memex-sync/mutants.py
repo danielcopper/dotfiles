@@ -53,7 +53,7 @@ for harness_line in HARNESS_LINES:
         print(f'{runner} no longer prints "{harness_line}" as a whole message; update HARNESS_LINES in mutants.py')
         sys.exit(1)
 
-FETCH = "fetched=true\nfetch_origin || fetched=false\n"
+FETCH = 'fetched=true\nfetch_origin || fetched=false\n[ "$fetched" = false ] || rm -f "$keyring_marker"\n'
 GUARD_COMMENT = ("# Checked after the fetch, right before the commit: an operation started\n"
                  "# while the fetch waited on the network is caught too.\n")
 GUARD = ('if unfinished=$(unfinished_work); then\n'
@@ -142,9 +142,9 @@ MUTANTS = [
     ("s22_askpass_never_called", "no empty GIT_ASKPASS",
      "export GIT_ASKPASS=\n", ""),
     ("s23_fetch_401", "no fetch is ever refused",
-     "fetch_refused() {\n  grep", "fetch_refused() {\n  false && grep"),
+     "fetch_refused() {\n", "fetch_refused() {\n  return 1\n"),
     ("s23_fetch_401", "'could not read Username' not a refusal",
-     "could not read (Username|Password)|", ""),
+     "  no_credentials ||\n    grep -qiE", "  grep -qiE"),
     ("s23_fetch_401", "a reminder on every run",
      REMIND_GUARD, ""),
     ("s23_fetch_401", "keep the fetch marker after a good sync",
@@ -158,7 +158,7 @@ MUTANTS = [
     ("s27_fetch_ssh_denied", "ssh 'Permission denied' not a refusal",
      "|Permission denied \\(publickey", ""),
     ("s28_fetch_no_connection", "every failed fetch is a refusal",
-     "fetch_refused() {\n  grep", "fetch_refused() {\n  true || grep"),
+     "fetch_refused() {\n", "fetch_refused() {\n  return 0\n"),
     ("s28_fetch_no_connection", "git's stderr not captured",
      "git fetch --quiet origin 2>&1 >/dev/null)", "git fetch --quiet origin 2>/dev/null)"),
     ("s29_fetch_ssh_unresolved", "only the last line of git's stderr",
@@ -295,7 +295,7 @@ MUTANTS = [
      "    printf '%s' \"${4-}\" >\"$1\"\n    date '+%F %R' >\"$1.since\"\n"),
     ("s66_no_ntfy_files_counts_as_sent", "missing ntfy files count as a failed send",
      '[ -r "$config_dir/ntfy_token" ] || return 0\n', '[ -r "$config_dir/ntfy_token" ] || return 1\n'),
-    # git's credential helper cannot reach the keyring.
+    # git's libsecret helper cannot query the Secret Service.
     ("s67_keyring_unavailable_briefly", "the keyring case taken for a refusal",
      "keyring_unavailable() {\n  grep", "keyring_unavailable() {\n  false && grep"),
     ("s67_keyring_unavailable_briefly", "the keyring case fails the run",
@@ -304,20 +304,27 @@ MUTANTS = [
      '    mkdir -p "${keyring_marker%/*}"\n    [ -e "$keyring_marker" ]', '    [ -e "$keyring_marker" ]'),
     ("s67_keyring_unavailable_briefly", "the start moved on every run",
      '    [ -e "$keyring_marker" ] || touch "$keyring_marker"\n', '    touch "$keyring_marker"\n'),
+    ("s67_keyring_unavailable_briefly", "the keyring line names the run's own time",
+     """$(date -r "$keyring_marker" '+%F %R')""", """$(date '+%F %R')"""),
     ("s68_keyring_unavailable_ten_minutes", "a notification after 5 minutes",
      "keyring_grace=$((10 * 60))", "keyring_grace=$((5 * 60))"),
     ("s68_keyring_unavailable_ten_minutes", "a notification only after 20 minutes",
      "keyring_grace=$((10 * 60))", "keyring_grace=$((20 * 60))"),
     ("s69_sync_clears_keyring_start", "keep the keyring start after a good sync",
-     ' "$keyring_marker" "$commit_marker"', ' "$commit_marker"'),
+     '[ "$fetched" = false ] || rm -f "$keyring_marker"\n', ""),
     ("s70_fetch_no_token_in_keyring", "any missing credentials taken for the keyring",
-     'grep -q "lookup failed: " <<<"$fetch_error" &&\n    grep', "grep"),
+     'grep -qE "lookup failed: |could not connect to Secret Service: " <<<"$fetch_error" && no_credentials',
+     "no_credentials"),
     ("s71_fetch_wrong_token_keyring_down", "a failed lookup alone taken for the keyring",
-     ' &&\n    grep -qE "could not read (Username|Password)" <<<"$fetch_error"\n', "\n"),
+     '" <<<"$fetch_error" && no_credentials\n', '" <<<"$fetch_error"\n'),
     ("s72_keyring_start_gone_after_reboot", "the keyring start kept across a reboot",
      "keyring_marker=${keyring_dir:-$state_dir}/", "keyring_marker=$state_dir/"),
     ("s73_keyring_start_without_runtime_dir", "no state directory without a runtime directory",
      "keyring_marker=${keyring_dir:-$state_dir}/", "keyring_marker=${keyring_dir}/"),
+    ("s74_fetch_clears_keyring_start", "keep the keyring start after a fetch that got through",
+     '[ "$fetched" = false ] || rm -f "$keyring_marker"\n', ""),
+    ("s75_keyring_no_connection", "a failed connection not the keyring case",
+     "|could not connect to Secret Service: ", ""),
 ]
 
 # memex-watch: (scenario, what, old, new), applied to memex-watch.
