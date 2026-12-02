@@ -152,10 +152,8 @@ export function contextWindow(id, noMillion) {
   return { size: million && !noMillion ? MILLION : WINDOW, guessed: !known && !/\[1m\]$/.test(String(id)) };
 }
 
-// `cut`: the text starts inside a line.
-export function lastTurn(text, cut) {
+export function lastTurn(text) {
   const lines = text.split("\n");
-  if (cut) lines.shift();
   let turn = null, place = null;
   for (let i = lines.length - 1; i >= 0 && !(turn && place); i--) {
     const r = lines[i] ? parsed(lines[i]) : null;
@@ -307,7 +305,7 @@ async function readSession(view, address) {
   for (const bytes of TAILS) {
     const r = await exec("tail", ["-c", String(bytes), "--", file]);
     if (r.code !== 0) throw new Error(`tail failed with ${r.code}`);
-    turn = lastTurn(r.stdout, size > bytes);
+    turn = lastTurn(r.stdout);
     if (turn || size <= bytes) break;
   }
   let read = null;
@@ -586,7 +584,7 @@ function gitParts(view, t) {
   if (g.ahead) bits.push(["↑", t.done]);
   if (g.behind) bits.push(["↓", t.working]);
   if (g.unread) bits.push(["●?", t.dim, `counts not read: ${g.unread.why === "filter" ? "this repo's git config names a filter command" : "git's filter check failed"}`]);
-  else if (g.staged || g.modified || g.untracked) bits.push(["●", g.staged || g.modified ? t.working : t.dim]);
+  if (g.staged || g.modified || g.untracked) bits.push(["●", g.staged || g.modified ? t.working : t.dim]);
   if (!bits.length) return [];
   const counts = [
     g.unread ? null : `${g.staged} staged, ${g.modified} modified, ${g.untracked} untracked`,

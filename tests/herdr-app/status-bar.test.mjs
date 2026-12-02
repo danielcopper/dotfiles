@@ -1184,14 +1184,14 @@ test("supplier: the model's name for people from its id, its context window as m
   assert.deepEqual(size("claude-mystery-9"), [200000, true]);
 });
 
-test("supplier: a transcript's tail gives the newest main-chain reply's model and context (input, cache creation and cache read), skipping a sub-agent's, a synthetic one and an API error, the newest record's folder and branch, and a line cut at the start is left out", async () => {
+test("supplier: a transcript's tail gives the newest main-chain reply's model and context (input, cache creation and cache read), skipping a sub-agent's, a synthetic one and an API error, the newest record's folder and branch; a line cut at the start does not parse and counts as none", async () => {
   const { lastTurn, compactionsIn } = await barModule();
   const want = { model: "claude-opus-5-5", tokens: 489000, cwd: "/home/u/dotfiles/.worktrees/feat", branch: "feat/x" };
-  assert.deepEqual(lastTurn(transcript(TURNS), false), want);
-  assert.deepEqual(lastTurn(transcript([reply("m0", "claude-opus-5-5", [9, 9, 9]), ...TURNS.slice(3)]).slice(40), true), want, "cut inside the first line");
-  assert.equal(lastTurn(transcript([reply("m0", "claude-opus-5-5", [9, 9, 9])]).slice(5), true), null, "only a cut line");
-  assert.equal(lastTurn(transcript(TURNS.slice(4)), false), null, "nothing that counts");
-  assert.deepEqual(lastTurn(transcript([...TURNS, line({ type: "user", cwd: "/home/u/other", gitBranch: "", isSidechain: false })]), false), { ...want, cwd: "/home/u/other", branch: null }, "the newest record's folder");
+  assert.deepEqual(lastTurn(transcript(TURNS)), want);
+  assert.deepEqual(lastTurn(transcript([reply("m0", "claude-opus-5-5", [9, 9, 9]), ...TURNS.slice(3)]).slice(40)), want, "cut inside the first line");
+  for (const at of [5, 40, 120, 200]) assert.equal(lastTurn(transcript([reply("m0", "claude-opus-5-5", [9, 9, 9])]).slice(at)), null, `only a line cut at ${at}`);
+  assert.equal(lastTurn(transcript(TURNS.slice(4))), null, "nothing that counts");
+  assert.deepEqual(lastTurn(transcript([...TURNS, line({ type: "user", cwd: "/home/u/other", gitBranch: "", isSidechain: false })])), { ...want, cwd: "/home/u/other", branch: null }, "the newest record's folder");
   assert.deepEqual(compactionsIn(transcript(TURNS)), { count: 2, trigger: "auto", pre: 390000, post: 18000 });
   assert.deepEqual(compactionsIn(transcript([compact("manual", 300000)])), { count: 1, trigger: "manual", pre: 300000, post: null }, "no post tokens");
   assert.equal(compactionsIn(""), null);
