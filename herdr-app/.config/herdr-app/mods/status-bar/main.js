@@ -343,19 +343,18 @@ async function readSession(view, address) {
   const size = Number(stat.stdout.trim());
   let known = view.sessions.get(address);
   if (!known || known.file !== file || known.size !== size) {
-    known = { file, size, read: await readTranscript(view, pid, file, size), sure: false };
+    known = { file, size, read: await readTranscript(view, pid, file, size) };
     view.sessions.set(address, known);
   }
-  if (known.read && !known.sure) {
-    try {
-      known.read = { ...known.read, worktree: (await linkedWorktree(view, known.read.cwd)) ? known.read.branch : null };
-      known.sure = true;
-      view.supplySaid.delete(`worktree ${address}`);
-    } catch (e) {
-      sayOnce(view, `worktree ${address}`, `cannot tell whether Claude Code's session in ${address} works in a linked worktree: ${firstLine(e)}`);
-    }
+  if (!known.read) return null;
+  let worktree = null;
+  try {
+    worktree = (await linkedWorktree(view, known.read.cwd)) ? known.read.branch : null;
+    view.supplySaid.delete(`worktree ${address}`);
+  } catch (e) {
+    sayOnce(view, `worktree ${address}`, `cannot tell whether Claude Code's session in ${address} works in a linked worktree: ${firstLine(e)}`);
   }
-  return known.read;
+  return { ...known.read, worktree };
 }
 
 async function readTranscript(view, pid, file, size) {
@@ -369,7 +368,7 @@ async function readTranscript(view, pid, file, size) {
   if (!turn) return null;
   const marks = await exec("grep", ["-F", "--", COMPACTION, file]);
   if (!view.noMillion.has(pid)) view.noMillion.set(pid, (await exec("grep", ["-qzx", "CLAUDE_CODE_DISABLE_1M_CONTEXT=1", `/proc/${pid}/environ`])).code === 0);
-  return { ...turn, ...contextWindow(turn.model, view.noMillion.get(pid), turn.tokens), compactions: marks.code === 0 ? compactionsIn(marks.stdout) : null, worktree: null };
+  return { ...turn, ...contextWindow(turn.model, view.noMillion.get(pid), turn.tokens), compactions: marks.code === 0 ? compactionsIn(marks.stdout) : null };
 }
 
 async function sessionOf(pid) {
