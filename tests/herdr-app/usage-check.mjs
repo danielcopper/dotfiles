@@ -122,7 +122,7 @@ function checkUsage(home, timeout, say) {
   const extra = report.rate_limits.extra_usage;
   say("/usage: extra_usage.is_enabled", typeof extra?.is_enabled === "boolean");
   const on = extra?.is_enabled === true;
-  const field = (key, ok) => say(`/usage: extra_usage.${key}`, on ? key in extra && (extra[key] === null || ok(extra[key])) : null);
+  const field = (key, ok) => say(`/usage: extra_usage.${key}`, on ? extra[key] === null || ok(extra[key]) : null);
   field("monthly_limit", Number.isFinite);
   field("used_credits", Number.isFinite);
   field("currency", (v) => typeof v === "string");

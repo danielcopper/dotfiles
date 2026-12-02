@@ -108,9 +108,12 @@ test("a new limit kind, a model's week without its name, no report fail; extra u
   let lines = at.run().lines;
   assert.ok(lines.includes("FAIL  /usage: every limit's kind is one the bar knows"), lines.join("\n"));
   assert.ok(lines.includes("FAIL  /usage: weekly_scoped scope.model.display_name"));
-  at.claude(JSON.stringify(report(WEEKLY, { is_enabled: true, monthly_limit: 50, used_credits: 4.2 })) + "\n");
+  at.claude(JSON.stringify(report(WEEKLY, { is_enabled: true, monthly_limit: 50, used_credits: 4.2, currency: 7 })) + "\n");
   lines = at.run().lines;
   assert.deepEqual(lines.filter((l) => l.includes("extra_usage")), ["pass  /usage: extra_usage.is_enabled", "pass  /usage: extra_usage.monthly_limit", "pass  /usage: extra_usage.used_credits", "FAIL  /usage: extra_usage.currency"]);
+  at.claude(JSON.stringify(report(WEEKLY, { is_enabled: true, currency: "USD" })) + "\n");
+  lines = at.run().lines;
+  assert.deepEqual(lines.filter((l) => l.includes("extra_usage")), ["pass  /usage: extra_usage.is_enabled", "FAIL  /usage: extra_usage.monthly_limit", "FAIL  /usage: extra_usage.used_credits", "pass  /usage: extra_usage.currency"], "fields gone");
   at.claude(JSON.stringify({ type: "assistant" }) + "\n");
   const none = at.run();
   assert.equal(none.code, 1);
