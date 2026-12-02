@@ -2,35 +2,51 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { appHome, checking, closeOverlay, exec, focused, notify, props, readTextFile, setShared, writeTextFile, spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
 
-// ---- compare: the same in tab-bar/main.js, side-bar/main.js and status-bar/main.js ----
-// A copy of a herdr mod: herdr's file as it was (under upstream/) plus the
-// copy's marked blocks and the lines its test lists. At start it says when
-// herdr's file is no longer that base; README, "herdr app", says how to port.
+// ---- compare: the same in tab-bar/main.js, side-bar/main.js, status-bar/main.js and upstream-watch/main.js ----
+// herdr's file as it was when copied (its base) beside what was made from
+// it: says when herdr's file is no longer that base; README, "herdr app",
+// says how to port.
 
 // Module code runs once per source version, shared by every copy.
 const compared = new Set();
 
-// `shipped`: herdr's file, `copy`: the copy's base of it, both under mods/.
-function compareWithHerdr(cx, shipped, copy) {
-  if (compared.has(copy) || checking()) return;
-  compared.add(copy);
-  const mod = shipped.split("/")[0], folder = copy.split("/")[0], base = copy.slice(folder.length + 1);
+function compareAtStart(cx, what) {
+  if (compared.has(what.base) || checking()) return;
+  compared.add(what.base);
+  cx.spawn(() => compareWithHerdr(what));
+}
+
+// FNV-1a: herdr's file has no version of its own, so its text stands for one.
+function digest(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, "0");
+}
+
+// `shipped`: herdr's file, `base`: the base kept of it, both relative to
+// appHome(); `name` calls herdr's file in the notices, `ours` what was made
+// from it, `by` the mod in the log. Paths shown are relative to herdr's top
+// folder (mods/, layouts/), a base inside `ours` to `ours`. `say` gets each
+// notice with what it is about ("herdr" or "base") and that one's version.
+async function compareWithHerdr({ by, name, shipped, base, ours, say = (notice) => notify(notice) }) {
+  const top = `${shipped.split("/")[0]}/`;
+  const shown = (path) => (path.startsWith(top) ? path.slice(top.length) : path);
   const read = async (path) => {
     try {
-      return await readTextFile(`${appHome()}/mods/${path}`);
+      return await readTextFile(`${appHome()}/${path}`);
     } catch (e) {
-      console.warn(`${folder}: cannot compare with herdr's ${mod} mod: ${path}: ${e?.message ?? e}`);
+      console.warn(`${by}: cannot compare with herdr's ${name}: ${shown(path)}: ${e?.message ?? e}`);
       return undefined;
     }
   };
-  cx.spawn(async () => {
-    const [now, kept] = await Promise.all([read(shipped), read(copy)]);
-    if (now === null) notify({ title: `herdr has no ${mod} mod at mods/${mod} any more`, body: `Check the copy (mods/${folder}): README, "herdr app".`, level: "warning" });
-    if (kept === null) notify({ title: `The copy of herdr's ${mod} mod (mods/${folder}) has lost its base`, body: `Without ${base} it cannot compare itself with herdr's ${mod} mod: README, "herdr app".`, level: "warning" });
-    if (typeof now === "string" && typeof kept === "string" && now !== kept) {
-      notify({ title: `herdr changed its ${mod} mod`, body: `Port the change to the copy (mods/${folder}): README, "herdr app".`, level: "warning" });
-    }
-  });
+  const [now, kept] = await Promise.all([read(shipped), read(base)]);
+  const where = `${top}${shown(shipped).split("/")[0]}`;
+  const without = base.startsWith(`${ours}/`) ? base.slice(ours.length + 1) : shown(base);
+  if (now === null) say({ title: `herdr has no ${name} at ${where} any more`, body: `Check the copy (${ours}): README, "herdr app".`, level: "warning" }, "herdr", "gone");
+  if (kept === null) say({ title: `The copy of herdr's ${name} (${ours}) has lost its base`, body: `Without ${without} it cannot compare itself with herdr's ${name}: README, "herdr app".`, level: "warning" }, "base", "missing");
+  if (typeof now === "string" && typeof kept === "string" && now !== kept) {
+    say({ title: `herdr changed its ${name}`, body: `Port the change to the copy (${ours}): README, "herdr app".`, level: "warning" }, "herdr", digest(now));
+  }
 }
 // ---- end compare ----
 
@@ -650,7 +666,7 @@ function label(tab, lead) {
 
 export default class Tabs extends View {
   init(_props, cx) {
-    compareWithHerdr(cx, "tabs/main.js", "tab-bar/upstream/main.js");
+    compareAtStart(cx, { by: "tab-bar", name: "tabs mod", shipped: "mods/tabs/main.js", base: "mods/tab-bar/upstream/main.js", ours: "mods/tab-bar" });
     startButtons(this, cx);
     this.pressed = null;
     this.scroll = ScrollHandle.new();

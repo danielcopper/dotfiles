@@ -182,11 +182,11 @@ test("herdr-lasso's src/ui/layer.js holds the code of the tab bar's layer block 
   }
 });
 
-test("the tab bar, the side bar and the status bar hold the same compare block", () => {
+test("the tab bar, the side bar, the status bar and upstream-watch hold the same compare block", () => {
   const compare = markedCopy(join(tabsDir, "main.js"), "compare");
-  assert.ok(compare?.includes("function compareWithHerdr(cx, shipped, copy) {"), "the tab bar has the compare block");
-  assert.ok(compare.startsWith("// ---- compare: the same in tab-bar/main.js, side-bar/main.js and status-bar/main.js ----\n"), "its head names the three");
-  for (const mod of ["side-bar", "status-bar"]) assert.equal(markedCopy(join(modsDir, `${mod}/main.js`), "compare"), compare, mod);
+  assert.ok(compare?.includes("async function compareWithHerdr({ by, name, shipped, base, ours, say = (notice) => notify(notice) }) {"), "the tab bar has the compare block");
+  assert.ok(compare.startsWith("// ---- compare: the same in tab-bar/main.js, side-bar/main.js, status-bar/main.js and upstream-watch/main.js ----\n"), "its head names the four");
+  for (const mod of ["side-bar", "status-bar", "upstream-watch"]) assert.equal(markedCopy(join(modsDir, `${mod}/main.js`), "compare"), compare, mod);
 });
 
 // ---- The board button (mods/tab-bar/) ----
@@ -517,7 +517,7 @@ const BAR_LINES = [
   ["+", "import { appHome, checking, closeOverlay, exec, focused, notify, props, readTextFile, setShared, writeTextFile, spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from \"herdr\";"],
   ["-", "  init() {"],
   ["+", "  init(_props, cx) {"],
-  ["+", "    compareWithHerdr(cx, \"tabs/main.js\", \"tab-bar/upstream/main.js\");"],
+  ["+", "    compareAtStart(cx, { by: \"tab-bar\", name: \"tabs mod\", shipped: \"mods/tabs/main.js\", base: \"mods/tab-bar/upstream/main.js\", ours: \"mods/tab-bar\" });"],
   ["+", "    startButtons(this, cx);"],
   ["+", "    if (this.menu) return renderMenu(this);"],
   ["+", "    const boardShown = Boolean(boardLayer(layout())?.shown);"],

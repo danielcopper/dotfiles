@@ -250,6 +250,8 @@ bar's block on `tab-bar` in place of herdr's `tabs`, one block on
 `side-bar` in place of herdr's `spaces` and `agents`, the `status` block on
 `status-bar` in place of herdr's `workspace-status`, and the work area as a
 stack of the shown tab and the board; its right panel has no maximum width)
+with its base `layouts/upstream/main.json` (herdr's `main` as it was
+cloned), `upstreams.json` (what the package took from elsewhere, below)
 and the themes: `themes/copper-light.json` and `themes/copper-dark.json`,
 which `settings.json` picks by the system's light or dark mode, plus
 `themes/catppuccin-mocha.json`. The copper pair is copied unchanged from
@@ -333,8 +335,8 @@ by that run. Which files of the package git tracks is set in the root
   shows, let a tab move only after the drag threshold (below), draw the
   line where a dragged tab would land, ignore a button's release over a tab
   and end a press wherever it is released, plus its marked blocks:
-  `compare` (the comparison with herdr's file, the same in the side bar and
-  the status bar),
+  `compare` (the comparison with herdr's file, the same in the side bar,
+  the status bar and upstream-watch),
   `layer` and `board` (the board layer's) and `buttons`. Its tabs draw as
   herdr's while the board does not show and no tab is dragged, in a layout
   without a board layer too. The tabs' icons are herdr's own files in herdr's mod folders; the buttons'
@@ -793,55 +795,62 @@ by that run. Which files of the package git tracks is set in the root
   tab bar with its buttons, settings and drags, the scroll height of every
   tab bar it draws, its place in the personal layout, and that the mods'
   copies of the layer's blocks and the tab
-  bar's, side bar's and status bar's compare blocks match; where a herdr-lasso checkout
-  exists (`HERDR_LASSO_DIR`, by default `~/Repos/herdr-lasso`; a set one
-  must exist), it compares that checkout's layer block's code too. It
-  needs node.
-- **`upstreams.json` lists what the package took from elsewhere.** One
-  entry per original, with its `name`, `kind` and `source`; paths are
-  relative to `~/.config/herdr-app`. A `herdr-shipped` entry is a file
-  herdr ships (`source.path`, such as `mods/tabs/main.js`), with the `base`
-  kept of it (herdr's file as it was when copied) and the `files` made from
-  it; `compared_by` names the copy that compares itself with herdr's file
-  at its start (the tab bar, the side bar and the status bar, above). The
-  personal layout's base is `layouts/upstream/main.json`, herdr's
-  `layouts/main.json` as it was cloned. A `github-release` entry is files
-  taken unchanged from a GitHub release (`source.repo` and `source.tag`),
-  each in `files` with its `path` here, its path `from` in the repo and the
-  `sha256` of that file at the tag.
-- **upstream-watch says when an original changes.** At its start and
-  then once a day while the window is seen (every 15 min it looks whether
-  a day has passed since its last check), it asks `gh api
+  bar's, side bar's, status bar's and upstream-watch's compare blocks match;
+  where a herdr-lasso checkout exists (`HERDR_LASSO_DIR`, by default
+  `~/Repos/herdr-lasso`; a set one must exist), it compares that
+  checkout's layer block's code too. It needs node.
+- **`upstreams.json` lists what the package took from elsewhere.** One entry
+  per original, with its `name`, `kind` and `source`; paths other than
+  `from` are relative to `~/.config/herdr-app`. A `herdr-shipped` entry is a
+  file herdr ships (`source.path`, such as `mods/tabs/main.js`), with the
+  `base` kept of it (herdr's file as it was when copied) and the `files`
+  made from it; `compared_by` names the copy that compares itself with
+  herdr's file at its start (the tab bar, the side bar and the status bar,
+  above). The personal layout's base is `layouts/upstream/main.json`,
+  herdr's `layouts/main.json` as it was cloned. A `github-release` entry is
+  files taken unchanged from a GitHub release (`source.repo` and
+  `source.tag`), each in `files` with its `path` here, its path `from` in
+  the repo and the `sha256` of that file at the tag.
+- **upstream-watch says when an original changes.** At its start and then
+  once a day while the window is seen (every 15 min it looks whether a day
+  has passed since its last check; the mod's localStorage keeps that time,
+  so a reload after a save is no new check), it asks `gh api
   repos/<repo>/releases/latest` for each release's newest tag, under your
   `gh` login, and compares herdr's file of each `herdr-shipped` entry
-  without `compared_by` with its base. A newer tag is one notice
-  (`claude-resume has <tag> (we have <tag>)`), herdr's file changed or
-  gone one warning, each once per version: the mod's localStorage keeps
-  what it said, and herdr's file is a new version whenever its text
-  changes. A base that is missing is said at every check. A `gh` that
-  cannot start, fails or answers no tag is one line on the console for the
-  whole check and shows nothing, as does a read that fails; an
-  `upstreams.json` it cannot use is a warning at every check, and nothing
-  is watched then.
-- **To take over an original's change,** from
-  `herdr-app/.config/herdr-app` in this repo: for a release, copy each of
-  its `files` from the new tag (`gh api -H 'Accept:
-  application/vnd.github.raw' 'repos/<repo>/contents/<from>?ref=<tag>' >
-  <path>`), set its `tag` and each file's `sha256` (`sha256sum <path>`) in
-  `upstreams.json` and run `mise run herdr-upstream-watch-test`. For
-  herdr's main layout, `diff layouts/upstream/main.json
-  ~/.config/herdr-app/layouts/main.json` shows herdr's change: make it in
-  `layouts/personal.json`, copy herdr's file over
+  without `compared_by` with its base, with the copies' compare block and in
+  their words. A newer tag is one notice (`claude-resume has <tag> (we have
+  <tag>)`); herdr's file changed or gone and the base missing are warnings;
+  each is said once per version: the localStorage keeps what it said, and
+  herdr's file is a new version whenever its text changes. A read that fails
+  is one line on the console. So is a `gh` that cannot start or fails, for
+  the whole check; a release asked in vain leaves the check undone: from an
+  hour later, the first tick that sees the window asks it again, alone, and
+  the day counts from the check in which every release answered. A failure
+  is also a warning, once per release and failure until it answers again: at
+  once where asking again will not help (`gh` not logged in, its exit code
+  4; HTTP 404, no such repo or no release; an answer that is no tag), else
+  at the third in a row. An entry of a kind it does not know is one line on
+  the console; an `upstreams.json` it cannot use (missing, no JSON, no or an
+  empty `upstreams` list) is a warning at every check, and nothing is
+  watched then.
+- **To take over an original's change,** from `herdr-app/.config/herdr-app`
+  in this repo: for a release, copy each of its `files` from the new tag
+  (`gh api -H 'Accept: application/vnd.github.raw'
+  'repos/<repo>/contents/<from>?ref=<tag>' > <path>`), set its `tag` and
+  each file's `sha256` (`sha256sum <path>`) in `upstreams.json` and run
+  `mise run herdr-upstream-watch-test`. For herdr's main layout, `diff
+  layouts/upstream/main.json ~/.config/herdr-app/layouts/main.json` shows
+  herdr's change: make it in `layouts/personal.json`, copy herdr's file over
   `layouts/upstream/main.json`, set `cloned_from`'s version in
-  `personal.json` to herdr's and run the test. A mod's copy is ported as
-  the tab bar's (above). The notice is not shown again for that version.
-  `mise run herdr-upstream-watch-test` (without mise, `node --test
-  tests/herdr-app/upstream-watch.test.mjs` from the repo) tests that every
-  file `upstreams.json` names is in the package, that each release's file
-  has its `sha256`, that the layout's base is there and parses, that the
-  copies compare the files the list gives them, that this README states no
-  release's tag, the personal layout's block for upstream-watch, and the
-  mod's checks with a stand-in for `gh`. It needs node.
+  `personal.json` to herdr's and run the test. A mod's copy is ported as the
+  tab bar's (above). `mise run herdr-upstream-watch-test` (without mise,
+  `node --test tests/herdr-app/upstream-watch.test.mjs` from the repo) tests
+  that every file of ours `upstreams.json` names (each `base` and `files`
+  entry) is in the package, that each release's file has its `sha256`, that
+  the layout's base is there and parses, that the copies compare the files
+  the list gives them, that this README states no release's tag, the
+  personal layout's block for upstream-watch, and the mod's checks with a
+  stand-in for `gh`. It needs node.
 - **herdr writes `layouts/personal.json` itself.** `layout.set` saves the
   whole tree, in herdr's key order, through the link into this repo, so such
   a change shows up in `git diff`; clicks (sizes, shown or hidden, the child a

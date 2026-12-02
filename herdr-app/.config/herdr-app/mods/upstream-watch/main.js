@@ -1,17 +1,21 @@
-// Says when an original listed in upstreams.json changes; README, "herdr
-// app". A copy runs only where something shows it, so the personal layout
-// carries an empty block that keeps it running.
+// README, "herdr app".
 
 import { View, div } from "gpui-kit";
 import { appHome, checking, exec, home, notify, readTextFile, window } from "herdr";
 
-const CHECK_EVERY = 24 * 60 * 60 * 1000;
-// Timers keep running while the window is not seen: a check due then waits for the next tick it is seen.
-const TICK = 15 * 60 * 1000;
-const SAID = "said";
-const TAG = /^[\w.+-]+$/;
+// ---- compare: the same in tab-bar/main.js, side-bar/main.js, status-bar/main.js and upstream-watch/main.js ----
+// herdr's file as it was when copied (its base) beside what was made from
+// it: says when herdr's file is no longer that base; README, "herdr app",
+// says how to port.
 
-const firstLine = (e) => String(e?.message ?? e).trim().split("\n")[0];
+// Module code runs once per source version, shared by every copy.
+const compared = new Set();
+
+function compareAtStart(cx, what) {
+  if (compared.has(what.base) || checking()) return;
+  compared.add(what.base);
+  cx.spawn(() => compareWithHerdr(what));
+}
 
 // FNV-1a: herdr's file has no version of its own, so its text stands for one.
 function digest(text) {
@@ -20,14 +24,71 @@ function digest(text) {
   return h.toString(16).padStart(8, "0");
 }
 
-function sayOnce(name, version, notice) {
-  let said;
-  try { said = JSON.parse(localStorage.getItem(SAID) ?? "{}"); } catch { said = {}; }
-  if (!said || typeof said !== "object" || Array.isArray(said)) said = {};
-  if (said[name] === version) return;
-  said[name] = version;
-  localStorage.setItem(SAID, JSON.stringify(said));
+// `shipped`: herdr's file, `base`: the base kept of it, both relative to
+// appHome(); `name` calls herdr's file in the notices, `ours` what was made
+// from it, `by` the mod in the log. Paths shown are relative to herdr's top
+// folder (mods/, layouts/), a base inside `ours` to `ours`. `say` gets each
+// notice with what it is about ("herdr" or "base") and that one's version.
+async function compareWithHerdr({ by, name, shipped, base, ours, say = (notice) => notify(notice) }) {
+  const top = `${shipped.split("/")[0]}/`;
+  const shown = (path) => (path.startsWith(top) ? path.slice(top.length) : path);
+  const read = async (path) => {
+    try {
+      return await readTextFile(`${appHome()}/${path}`);
+    } catch (e) {
+      console.warn(`${by}: cannot compare with herdr's ${name}: ${shown(path)}: ${e?.message ?? e}`);
+      return undefined;
+    }
+  };
+  const [now, kept] = await Promise.all([read(shipped), read(base)]);
+  const where = `${top}${shown(shipped).split("/")[0]}`;
+  const without = base.startsWith(`${ours}/`) ? base.slice(ours.length + 1) : shown(base);
+  if (now === null) say({ title: `herdr has no ${name} at ${where} any more`, body: `Check the copy (${ours}): README, "herdr app".`, level: "warning" }, "herdr", "gone");
+  if (kept === null) say({ title: `The copy of herdr's ${name} (${ours}) has lost its base`, body: `Without ${without} it cannot compare itself with herdr's ${name}: README, "herdr app".`, level: "warning" }, "base", "missing");
+  if (typeof now === "string" && typeof kept === "string" && now !== kept) {
+    say({ title: `herdr changed its ${name}`, body: `Port the change to the copy (${ours}): README, "herdr app".`, level: "warning" }, "herdr", digest(now));
+  }
+}
+// ---- end compare ----
+
+const CHECK_EVERY = 24 * 60 * 60 * 1000;
+// Timers keep running while the window is not seen: a check due then waits for the next tick it is seen.
+const TICK = 15 * 60 * 1000;
+const RETRY_AFTER = 60 * 60 * 1000;
+const FAILS_SAID = 3;
+const SAID = "said";
+const LAST = "last";
+const FAILING = "failing";
+const TAG = /^[\w.+-]+$/;
+
+// One check at a time: every window's copy shares the module and its localStorage.
+let running = false;
+
+const firstLine = (e) => String(e?.message ?? e).trim().split("\n")[0];
+const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+function load(key, valid, fallback) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key));
+    return valid(value) ? value : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+const save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+
+function sayOnce(slot, version, notice) {
+  const said = load(SAID, isMap, {});
+  if (said[slot] === version) return;
+  said[slot] = version;
+  save(SAID, said);
   notify(notice);
+}
+
+function failing() {
+  const all = load(FAILING, isMap, {});
+  return Object.fromEntries(Object.entries(all).filter(([, f]) => Number.isFinite(f?.count) && Number.isFinite(f?.at)));
 }
 
 async function upstreams() {
@@ -41,77 +102,98 @@ async function upstreams() {
   }
   if (text === null) return { problem: `${path} is missing` };
   if (!Array.isArray(list)) return { problem: `${path} has no "upstreams" list` };
+  if (!list.length) return { problem: `${path} has an empty "upstreams" list` };
   return { list };
 }
 
+// An answer that asking again will not change.
+const lasting = (message) => Object.assign(new Error(message), { lasting: true });
+
 async function latestRelease(repo) {
   const r = await exec("gh", ["api", `repos/${repo}/releases/latest`, "--jq", ".tag_name"], { cwd: home() });
-  if (r.code !== 0) throw new Error(firstLine(r.stderr) || `gh exited ${r.code}`);
-  const tag = r.stdout.trim();
-  if (!TAG.test(tag)) throw new Error(`gh's answer is no tag: ${firstLine(tag)}`);
+  if (r.code !== 0) {
+    const stderr = String(r.stderr ?? "");
+    const why = firstLine(stderr) || `gh exited ${r.code}`;
+    // gh's exit code 4: not logged in.
+    throw r.code === 4 || stderr.includes("(HTTP 404)") ? lasting(why) : new Error(why);
+  }
+  const tag = String(r.stdout ?? "").trim();
+  if (!TAG.test(tag)) throw lasting(`gh's answer is no tag: ${firstLine(tag)}`);
   return tag;
 }
 
-async function compareRelease(entry, failed) {
+async function compareRelease(entry, before, failures, failed) {
   const { repo, tag } = entry.source;
   let latest;
   try {
     latest = await latestRelease(repo);
   } catch (e) {
-    failed.push(`${entry.name}: ${firstLine(e)}`);
+    const why = firstLine(e);
+    const failure = { count: (before?.count ?? 0) + 1, at: Date.now(), said: before?.said ?? null };
+    if ((e?.lasting || failure.count >= FAILS_SAID) && failure.said !== why) {
+      failure.said = why;
+      notify({ title: `Cannot ask GitHub for ${entry.name}'s latest release`, body: `${why}. Check gh and the entry in upstreams.json: README, "herdr app".`, level: "warning" });
+    }
+    failures[entry.name] = failure;
+    failed.push(`${entry.name}: ${why}`);
     return;
   }
   if (latest !== tag) sayOnce(entry.name, latest, { title: `${entry.name} has ${latest} (we have ${tag})`, body: 'README, "herdr app", says how to take it over.', level: "info" });
 }
 
-async function compareShipped(entry) {
-  const read = async (path) => {
-    try {
-      return await readTextFile(`${appHome()}/${path}`);
-    } catch (e) {
-      console.warn(`upstream-watch: cannot compare with herdr's ${entry.name}: ${path}: ${firstLine(e)}`);
-      return undefined;
-    }
-  };
-  const [now, base] = await Promise.all([read(entry.source.path), read(entry.base)]);
-  const ours = entry.files.join(", ");
-  if (base === null) notify({ title: `The base of ${ours} is missing`, body: `Without ${entry.base} it cannot be compared with herdr's ${entry.name}: README, "herdr app".`, level: "warning" });
-  if (now === null) sayOnce(entry.name, "missing", { title: `herdr has no ${entry.name} at ${entry.source.path} any more`, body: `Check ${ours}: README, "herdr app".`, level: "warning" });
-  else if (typeof now === "string" && typeof base === "string" && now !== base) {
-    sayOnce(entry.name, digest(now), { title: `herdr changed its ${entry.name}`, body: `Port the change to ${ours}: README, "herdr app".`, level: "warning" });
-  }
-}
-
-async function watch() {
+// `only`: the names of the release entries to ask again, or null for all entries.
+async function watch(only) {
   const { list, problem } = await upstreams();
   if (problem) {
     notify({ title: "Upstream watch: upstreams.json unusable", body: `${problem}. Nothing is watched until it is fixed: README, "herdr app".`, level: "warning" });
+    save(FAILING, {});
+    save(LAST, Date.now());
     return;
   }
+  const before = failing();
+  const failures = only ? Object.fromEntries(Object.entries(before).filter(([name]) => !only.includes(name))) : {};
+  const entries = only ? list.filter((e) => only.includes(e?.name) && e.kind === "github-release") : list;
   const failed = [];
-  for (const entry of list) {
+  for (const entry of entries) {
     try {
-      if (entry.kind === "github-release") await compareRelease(entry, failed);
-      else if (entry.kind === "herdr-shipped" && !entry.compared_by) await compareShipped(entry);
+      if (entry.kind === "github-release") await compareRelease(entry, before[entry.name], failures, failed);
+      else if (entry.kind !== "herdr-shipped") console.warn(`upstream-watch: cannot check ${JSON.stringify(entry.name)}: unknown kind ${JSON.stringify(entry.kind)}`);
+      else if (!entry.compared_by) {
+        const say = (notice, about, version) => sayOnce(`${entry.name}/${about}`, version, notice);
+        await compareWithHerdr({ by: "upstream-watch", name: entry.name, shipped: entry.source.path, base: entry.base, ours: entry.files.join(", "), say });
+      }
     } catch (e) {
       console.warn(`upstream-watch: cannot check ${JSON.stringify(entry?.name ?? entry)}: ${firstLine(e)}`);
     }
   }
   if (failed.length) console.warn(`upstream-watch: cannot ask GitHub for the latest releases (${failed.join("; ")})`);
+  save(FAILING, failures);
+  if (!Object.keys(failures).length) save(LAST, Date.now());
 }
 
 export default class UpstreamWatch extends View {
   init(_props, cx) {
     if (checking()) return;
-    this.last = null;
     this.check(cx);
     cx.timer.every(TICK, (cx) => this.check(cx));
   }
 
   check(cx) {
-    if (!window()?.visible || (this.last !== null && Date.now() - this.last < CHECK_EVERY)) return;
-    this.last = Date.now();
-    cx.spawn(() => watch());
+    if (running || !window()?.visible) return;
+    const now = Date.now();
+    const failures = failing();
+    const names = Object.keys(failures);
+    const due = names.filter((name) => now - failures[name].at >= RETRY_AFTER);
+    const last = load(LAST, Number.isFinite, null);
+    if (names.length ? !due.length : last !== null && now - last < CHECK_EVERY) return;
+    running = true;
+    cx.spawn(async () => {
+      try {
+        await watch(names.length ? due : null);
+      } finally {
+        running = false;
+      }
+    });
   }
 
   render() {

@@ -84,12 +84,17 @@ test("the personal layout's base, herdr's main layout as cloned, is in the packa
   assert.equal(JSON.parse(readFileSync(join(appDir, "layouts/personal.json"), "utf8")).cloned_from?.name, "main");
 });
 
-test("the copies that compare themselves with herdr's mods compare exactly the files upstreams.json lists for them", () => {
-  const calls = (mod) => [...readFileSync(join(modsDir, mod, "main.js"), "utf8").matchAll(/compareWithHerdr\(cx, "([^"]+)", "([^"]+)"\)/g)].map((m) => [m[1], m[2]]);
+test("the copies that compare themselves with herdr's mods compare exactly the files upstreams.json lists for them, under its names", () => {
+  const KEYS = ["by", "name", "shipped", "base", "ours"];
+  const calls = (mod) => [...readFileSync(join(modsDir, mod, "main.js"), "utf8").matchAll(/compareAtStart\(cx, \{([^}]*)\}\);/g)].map((m) => {
+    const fields = [...m[1].matchAll(/(\w+): "([^"]*)"/g)];
+    assert.deepEqual(fields.map((f) => f[1]), KEYS, `${mod}: ${m[0]}`);
+    return fields.map((f) => f[2]);
+  });
   const copies = [...new Set(shipped.map((u) => u.compared_by).filter(Boolean))].sort();
   assert.deepEqual(copies, ["side-bar", "status-bar", "tab-bar"]);
   for (const mod of copies) {
-    const listed = shipped.filter((u) => u.compared_by === mod).map((u) => [u.source.path, u.base].map((p) => p.replace(/^mods\//, "")));
+    const listed = shipped.filter((u) => u.compared_by === mod).map((u) => [mod, u.name, u.source.path, u.base, dirname(u.files[0])]);
     assert.deepEqual(calls(mod).sort(), listed.sort(), mod);
   }
   assert.ok(markedCopy(join(modsDir, "tab-bar/main.js"), "compare"), "the compare block these calls use");
@@ -119,7 +124,9 @@ test("the personal layout keeps upstream-watch running in an empty block, as it 
 
 const HOME = "/home/u";
 const APP = "/fake-home";
-const DAY = 24 * 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 const ASK = (repo) => ["gh", ["api", `repos/${repo}/releases/latest`, "--jq", ".tag_name"], { cwd: HOME }];
 const ASKS = releases.map((u) => ASK(u.source.repo));
 
@@ -165,37 +172,29 @@ function fakeHost({ latest = {}, files } = {}) {
   return host;
 }
 
-// One start of the mod: its view's init, the timer it starts and the warnings it writes.
-async function start(host, Watch) {
+async function start(host, Watch, windows = 1) {
   Watch ??= await watchModule();
   globalThis.__watchHost = host;
   const timers = [];
   const lines = [];
   const cx = { spawn: (fn) => Promise.resolve().then(() => fn(cx)), timer: { every: (ms, fn) => timers.push({ ms, fn }) } };
-  const warn = console.warn;
-  const now = Date.now;
-  console.warn = (...args) => lines.push(args.join(" "));
-  Date.now = () => host.now;
-  const view = new Watch();
-  try {
-    view.init({}, cx);
-    await settle();
-  } finally {
-    console.warn = warn;
-    Date.now = now;
-  }
-  const tick = async () => {
+  const views = Array.from({ length: windows }, () => new Watch());
+  const run = async (fn) => {
+    const warn = console.warn;
+    const now = Date.now;
     console.warn = (...args) => lines.push(args.join(" "));
     Date.now = () => host.now;
     try {
-      for (const t of timers) t.fn(cx);
+      fn();
       await settle();
     } finally {
       console.warn = warn;
       Date.now = now;
     }
   };
-  return { view, timers, lines, tick };
+  await run(() => views.forEach((view) => view.init({}, cx)));
+  const tick = () => run(() => timers.forEach((t) => t.fn(cx)));
+  return { view: views[0], timers, lines, tick };
 }
 
 const fresh = () => memory.clear();
@@ -209,23 +208,45 @@ test("UI: at start it asks gh in the home folder for each release's latest tag a
 
 const released = (name, latest, pinned) => [`${name} has ${latest} (we have ${pinned})`, 'README, "herdr app", says how to take it over.', "info"];
 
-test("UI: a newer release is said in one notice per entry and version, not again at the next start, and again for the next version", async () => {
+test("UI: a newer release is said in one notice per entry and version, not again at the next day's check, and again for the next version", async () => {
   fresh();
   const [first, second] = releases;
   const host = fakeHost({ latest: { [first.source.repo]: "v9.0.0", [second.source.repo]: "v8.0.0" } });
   await start(host);
   assert.deepEqual(host.notes, [released(first.name, "v9.0.0", first.source.tag), released(second.name, "v8.0.0", second.source.tag)]);
   host.notes = [];
+  host.now += DAY;
   await start(host);
-  assert.deepEqual(host.notes, [], "the next start");
+  assert.deepEqual([host.execs.length, host.notes], [2 * ASKS.length, []], "the next day");
   host.latest[first.source.repo] = "v9.1.0";
+  host.now += DAY;
   await start(host);
   assert.deepEqual(host.notes, [released(first.name, "v9.1.0", first.source.tag)], "the next version");
 });
 
-const layoutChanged = ["herdr changed its main layout", 'Port the change to layouts/personal.json: README, "herdr app".', "warning"];
+test("UI: the same new tag on two entries is said for each", async () => {
+  fresh();
+  const [first, second] = releases;
+  const host = fakeHost({ latest: { [first.source.repo]: "v9.0.0", [second.source.repo]: "v9.0.0" } });
+  await start(host);
+  assert.deepEqual(host.notes, [released(first.name, "v9.0.0", first.source.tag), released(second.name, "v9.0.0", second.source.tag)]);
+});
 
-test("UI: herdr's main layout other than its base is said once per text of herdr's, across starts; the files the copies compare themselves are not read", async () => {
+test("UI: a start within a day of the last check, as after a reload, checks nothing; one a day after it checks", async () => {
+  fresh();
+  const host = fakeHost();
+  await start(host);
+  host.now += DAY - 1;
+  await start(host);
+  assert.deepEqual(host.execs, ASKS, "a ms before a day");
+  host.now += 1;
+  await start(host);
+  assert.deepEqual(host.execs, [...ASKS, ...ASKS], "a day after");
+});
+
+const layoutChanged = ["herdr changed its main layout", 'Port the change to the copy (layouts/personal.json): README, "herdr app".', "warning"];
+
+test("UI: herdr's main layout other than its base is said once per text of herdr's, across checks; the files the copies compare themselves are not read", async () => {
   fresh();
   const host = fakeHost();
   host.files[`${APP}/layouts/main.json`] = `${layoutBase()} `;
@@ -233,50 +254,62 @@ test("UI: herdr's main layout other than its base is said once per text of herdr
   assert.deepEqual(host.notes, [layoutChanged]);
   assert.deepEqual(host.reads.filter((p) => p.includes("/mods/")), [], "no mod file read");
   host.notes = [];
+  host.now += DAY;
   await start(host);
-  assert.deepEqual(host.notes, [], "the same text at the next start");
+  assert.deepEqual(host.notes, [], "the same text at the next check");
   host.files[`${APP}/layouts/main.json`] = `${layoutBase()}  `;
+  host.now += DAY;
   await start(host);
   assert.deepEqual(host.notes, [layoutChanged], "herdr's next text");
   host.notes = [];
   host.files[`${APP}/layouts/main.json`] = layoutBase();
+  host.now += DAY;
   await start(host);
   assert.deepEqual(host.notes, [], "ported");
 });
 
-test("UI: herdr's main layout gone is said once; its base gone is said at every check; neither writes to the log", async () => {
-  fresh();
-  const host = fakeHost();
-  delete host.files[`${APP}/layouts/main.json`];
-  const gone = ["herdr has no main layout at layouts/main.json any more", 'Check layouts/personal.json: README, "herdr app".', "warning"];
-  let run = await start(host);
-  await start(host);
-  assert.deepEqual([host.notes, run.lines], [[gone], []]);
-  host.notes = [];
-  host.files[`${APP}/layouts/main.json`] = layoutBase();
-  delete host.files[`${APP}/layouts/upstream/main.json`];
-  const noBase = ["The base of layouts/personal.json is missing", 'Without layouts/upstream/main.json it cannot be compared with herdr\'s main layout: README, "herdr app".', "warning"];
-  run = await start(host);
-  await start(host);
-  assert.deepEqual([host.notes, run.lines], [[noBase, noBase], []]);
+const layoutGone = ["herdr has no main layout at layouts/main.json any more", 'Check the copy (layouts/personal.json): README, "herdr app".', "warning"];
+const noBase = ["The copy of herdr's main layout (layouts/personal.json) has lost its base", 'Without upstream/main.json it cannot compare itself with herdr\'s main layout: README, "herdr app".', "warning"];
+
+test("UI: herdr's main layout gone and its base gone are each said once, also both at once, in the copies' words, and neither writes to the log", async () => {
+  for (const [what, gone, said] of [
+    ["herdr's gone", ["layouts/main.json"], [layoutGone]],
+    ["the base gone", ["layouts/upstream/main.json"], [noBase]],
+    ["both gone", ["layouts/main.json", "layouts/upstream/main.json"], [layoutGone, noBase]],
+  ]) {
+    fresh();
+    const host = fakeHost();
+    for (const path of gone) delete host.files[`${APP}/${path}`];
+    const run = await start(host);
+    host.now += DAY;
+    const next = await start(host);
+    assert.deepEqual([host.notes, run.lines, next.lines], [said, [], []], what);
+  }
 });
 
-test("UI: a read it cannot make is one line in herdr's log and no notice", async () => {
-  fresh();
-  const host = fakeHost();
-  host.files[`${APP}/layouts/main.json`] = new Error("read broke");
-  const { lines } = await start(host);
-  assert.deepEqual([lines, host.notes], [["upstream-watch: cannot compare with herdr's main layout: layouts/main.json: read broke"], []]);
+test("UI: a read it cannot make, of herdr's main layout or of its base, is one line in herdr's log and no notice", async () => {
+  for (const [path, line] of [
+    ["layouts/main.json", "upstream-watch: cannot compare with herdr's main layout: main.json: read broke"],
+    ["layouts/upstream/main.json", "upstream-watch: cannot compare with herdr's main layout: upstream/main.json: read broke"],
+  ]) {
+    fresh();
+    const host = fakeHost();
+    host.files[`${APP}/${path}`] = new Error("read broke");
+    const { lines } = await start(host);
+    assert.deepEqual([lines, host.notes], [[line], []], path);
+  }
 });
 
-test("UI: a gh that cannot start, fails or answers no tag is one line in herdr's log for the whole check and no notice", async () => {
+const cannotAsk = (name, why) => [`Cannot ask GitHub for ${name}'s latest release`, `${why}. Check gh and the entry in upstreams.json: README, "herdr app".`, "warning"];
+
+test("UI: a gh that cannot start or fails on its way is one line in herdr's log for the whole check and no notice", async () => {
   const [first, second] = releases;
   const names = `${first.name}: %s; ${second.name}: %s`;
   for (const [what, answer, why] of [
     ["not installed", new Error("No such file or directory (os error 2)\nmore"), "No such file or directory (os error 2)"],
     ["offline", { code: 1, stdout: "", stderr: "error connecting to api.github.com\ncheck your internet connection\n" }, "error connecting to api.github.com"],
-    ["a silent failure", { code: 4, stdout: "", stderr: "" }, "gh exited 4"],
-    ["no tag", { code: 0, stdout: "<html>\n", stderr: "" }, "gh's answer is no tag: <html>"],
+    ["a silent failure", { code: 1, stdout: "", stderr: "" }, "gh exited 1"],
+    ["GitHub's failure", { code: 1, stdout: "", stderr: "gh: Server Error (HTTP 502)\n" }, "gh: Server Error (HTTP 502)"],
   ]) {
     fresh();
     const host = fakeHost({ latest: { [first.source.repo]: answer, [second.source.repo]: answer } });
@@ -285,11 +318,88 @@ test("UI: a gh that cannot start, fails or answers no tag is one line in herdr's
   }
 });
 
+test("UI: a failure that asking again will not change is said at once, once per entry and failure: gh not logged in, no such repo or release, an answer that is no tag", async () => {
+  const [first, second] = releases;
+  for (const [what, answer, why] of [
+    ["not logged in", { code: 4, stdout: "", stderr: "To get started with GitHub CLI, please run:  gh auth login\n" }, "To get started with GitHub CLI, please run:  gh auth login"],
+    ["no such repo or release", { code: 1, stdout: '{"message":"Not Found"}', stderr: "gh: Not Found (HTTP 404)\n" }, "gh: Not Found (HTTP 404)"],
+    ["no tag", { code: 0, stdout: "<html>\n", stderr: "" }, "gh's answer is no tag: <html>"],
+  ]) {
+    fresh();
+    const host = fakeHost({ latest: { [first.source.repo]: answer } });
+    const run = await start(host);
+    assert.deepEqual([host.notes, run.lines], [[cannotAsk(first.name, why)], [`upstream-watch: cannot ask GitHub for the latest releases (${first.name}: ${why})`]], what);
+    host.now += HOUR;
+    await run.tick();
+    assert.deepEqual([host.execs.slice(ASKS.length), host.notes.length], [[ASK(first.source.repo)], 1], `${what}: asked again, not said again`);
+  }
+  fresh();
+  const host = fakeHost({ latest: { [first.source.repo]: { code: 4, stdout: "", stderr: "" }, [second.source.repo]: { code: 4, stdout: "", stderr: "" } } });
+  const run = await start(host);
+  assert.deepEqual(host.notes, [cannotAsk(first.name, "gh exited 4"), cannotAsk(second.name, "gh exited 4")], "one per entry");
+  host.latest[first.source.repo] = { code: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" };
+  host.now += HOUR;
+  await run.tick();
+  assert.deepEqual(host.notes.slice(2), [cannotAsk(first.name, "gh: Not Found (HTTP 404)")], "another failure");
+});
+
+test("UI: any other failure is said once at the third in a row, and again after an answer", async () => {
+  fresh();
+  const [first] = releases;
+  const offline = { code: 1, stdout: "", stderr: "error connecting to api.github.com\n" };
+  const host = fakeHost({ latest: { [first.source.repo]: offline } });
+  const run = await start(host);
+  host.now += HOUR;
+  await run.tick();
+  assert.deepEqual(host.notes, [], "two failures");
+  host.now += HOUR;
+  await run.tick();
+  assert.deepEqual(host.notes, [cannotAsk(first.name, "error connecting to api.github.com")], "the third");
+  host.now += HOUR;
+  await run.tick();
+  assert.deepEqual([host.notes.length, run.lines.length], [1, 4], "the fourth: one line, no notice");
+  host.latest[first.source.repo] = first.source.tag;
+  host.now += HOUR;
+  await run.tick();
+  host.latest[first.source.repo] = offline;
+  for (let i = 0; i < 3; i++) {
+    host.now += DAY;
+    await run.tick();
+  }
+  assert.deepEqual(host.notes, [cannotAsk(first.name, "error connecting to api.github.com"), cannotAsk(first.name, "error connecting to api.github.com")], "after an answer");
+});
+
+test("UI: while a release entry has failed the check is not done: a tick asks it alone an hour after it failed, a reload waits too, and the day starts when it answers", async () => {
+  fresh();
+  const [first] = releases;
+  const host = fakeHost({ latest: { [first.source.repo]: new Error("No such file or directory (os error 2)") } });
+  const run = await start(host);
+  const t0 = host.now;
+  assert.equal(host.execs.length, ASKS.length, "at start");
+  host.now = t0 + 15 * MINUTE;
+  await run.tick();
+  host.now = t0 + HOUR - 1;
+  await run.tick();
+  await start(host);
+  assert.equal(host.execs.length, ASKS.length, "within the hour, a tick or a reload");
+  host.latest[first.source.repo] = first.source.tag;
+  host.now = t0 + HOUR;
+  await run.tick();
+  assert.deepEqual(host.execs.slice(ASKS.length), [ASK(first.source.repo)], "the failed entry alone");
+  host.now = t0 + HOUR + DAY - 1;
+  await run.tick();
+  assert.equal(host.execs.length, ASKS.length + 1, "a ms before a day after the answer");
+  host.now = t0 + HOUR + DAY;
+  await run.tick();
+  assert.deepEqual(host.execs.slice(ASKS.length + 1), ASKS, "a day after the answer");
+});
+
 test("UI: an upstreams.json it cannot use is said in a notice at each check, and nothing is asked or compared", async () => {
   for (const [what, text, problem] of [
     ["missing", undefined, `${APP}/upstreams.json is missing`],
     ["no JSON", "{", `${APP}/upstreams.json: `],
     ["no list", '{"upstreams": {}}', `${APP}/upstreams.json has no "upstreams" list`],
+    ["an empty list", '{"upstreams": []}', `${APP}/upstreams.json has an empty "upstreams" list`],
   ]) {
     fresh();
     const host = fakeHost();
@@ -301,17 +411,21 @@ test("UI: an upstreams.json it cannot use is said in a notice at each check, and
     const [title, body, level] = host.notes[0];
     assert.deepEqual([title, level], ["Upstream watch: upstreams.json unusable", "warning"], what);
     assert.ok(body.startsWith(problem) && body.endsWith('. Nothing is watched until it is fixed: README, "herdr app".'), `${what}: ${body}`);
+    host.now += DAY;
+    await start(host);
+    assert.equal(host.notes.length, 2, `${what}: the next day's check`);
   }
 });
 
-test("UI: an entry it cannot read is one line in herdr's log, and the others are still checked", async () => {
+test("UI: an entry it cannot read or of a kind it does not know is one line in herdr's log, and the others are still checked", async () => {
   fresh();
   const host = fakeHost({ latest: { [releases[0].source.repo]: "v9.0.0" } });
-  host.files[`${APP}/upstreams.json`] = JSON.stringify({ upstreams: [null, { name: "odd", kind: "github-release" }, releases[0]] });
+  host.files[`${APP}/upstreams.json`] = JSON.stringify({ upstreams: [null, { name: "odd", kind: "github-release" }, { name: "lab", kind: "gitlab-release" }, releases[0]] });
   const { lines } = await start(host);
-  assert.equal(lines.length, 2);
+  assert.equal(lines.length, 3);
   assert.match(lines[0], /^upstream-watch: cannot check null: \S/);
   assert.match(lines[1], /^upstream-watch: cannot check "odd": \S/);
+  assert.equal(lines[2], 'upstream-watch: cannot check "lab": unknown kind "gitlab-release"');
   assert.deepEqual(host.notes, [released(releases[0].name, "v9.0.0", releases[0].source.tag)]);
 });
 
@@ -320,7 +434,7 @@ test("UI: it checks again at the first tick 24 h after the last check while the 
   const host = fakeHost();
   const run = await start(host);
   assert.equal(host.execs.length, ASKS.length, "at start");
-  assert.deepEqual(run.timers.map((t) => t.ms), [15 * 60 * 1000], "one timer, every 15 min");
+  assert.deepEqual(run.timers.map((t) => t.ms), [15 * MINUTE], "one timer, every 15 min");
   host.now += DAY - 1;
   await run.tick();
   assert.equal(host.execs.length, ASKS.length, "a ms before 24 h");
@@ -343,6 +457,13 @@ test("UI: a start while the window is not seen checks at the first tick it is", 
   assert.deepEqual([host.execs, host.reads], [[], []]);
   host.visible = true;
   await run.tick();
+  assert.deepEqual(host.execs, ASKS);
+});
+
+test("UI: the copies in two windows started together check once", async () => {
+  fresh();
+  const host = fakeHost();
+  await start(host, undefined, 2);
   assert.deepEqual(host.execs, ASKS);
 });
 
