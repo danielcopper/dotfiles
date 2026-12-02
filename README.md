@@ -560,9 +560,10 @@ by that run. Which files of the package git tracks is set in the root
   account is the `email` of `claude auth status`, else its `authMethod`;
   the card asks once when it opens, the bar never, and neither reads a
   credential file. The card keeps the answer in its own memory and saves
-  it nowhere; where the ask fails (an exit without output, no JSON) it
-  shows no account and says why once on the console, with the exit code
-  and the first line claude printed.
+  it nowhere; where the ask fails it shows no account and says why once
+  on the console: for an exit other than 0 without output its exit code
+  and the first line claude wrote to stderr, for output that is no JSON
+  the JSON parser's message.
   Like the side bar, the copy compares herdr's
   `~/.config/herdr-app/mods/workspace-status/main.js` with its
   `upstream/main.js` at every start; to port, do as for the tab bar, with
@@ -582,11 +583,11 @@ by that run. Which files of the package git tracks is set in the root
   named in one notice a start and 180 s holds. The bar reads it at its start and
   never writes it. `mise run
   herdr-status-bar-test` (without mise, `node --test
-  tests/herdr-app/status-bar.test.mjs` and `python3 -I
-  tests/herdr-app/usage-check-test.py` from the repo) tests the status bar,
-  its settings, its git, its card, its supply of the usage labels from
-  fixture transcripts and its comparison with herdr's mod, and
-  herdr-usage-check's script. It needs node and python3.
+  tests/herdr-app/status-bar.test.mjs tests/herdr-app/usage-check.test.mjs`
+  from the repo) tests the status bar, its settings, its git, its card,
+  its supply of the usage labels from fixture transcripts and its
+  comparison with herdr's mod, and herdr-usage-check's script. It needs
+  node.
 - **Usage labels are the contract between the agents and the bars.** A
   supplier writes them on its agent's terminal (`hc label <terminal>
   k=v`), the side bar and the status bar read them from `terminals()`; no
@@ -616,15 +617,17 @@ by that run. Which files of the package git tracks is set in the root
     for an amount, `.amount` (text to show, such as `$4.20 left`).
   - `usage.limits.at`: when the limits were read; `usage.extra`: extra
     usage beyond the limits, as text (`off`, `4.2 of 50 USD`).
-  - `usage.at`: when the supplier last wrote them; the newest terminal of
-    a provider that carries limits gives that provider's limits.
+  - `usage.at`: when the supplier last wrote them. A provider's limits
+    come from its terminal with the newest `usage.limits.at`, else the
+    newest `usage.at`.
 
   Nothing secret goes into a label: no token, key, session id or account.
   Claude Code's supplier is the status bar: every 5 s while the window is
   seen, for each terminal on this computer whose program is Claude Code,
-  it asks `hc get` for the terminal's foreground process, reads that
-  process's `~/.claude/sessions/<pid>.json` for the session and its
-  folder, and from the session's transcript under `~/.claude/projects/`
+  it asks `hc get` for the terminal's foreground process and takes the
+  session and its folder from the `claude-resume` label
+  `mods/claude-resume` keeps for the terminal's shell, else from that
+  process's `~/.claude/sessions/<pid>.json`; from the session's transcript under `~/.claude/projects/`
   (its folder's name, else the one file of that session there) the end
   with `tail`, from 256 KiB up to 2 MiB until a reply is in it: the newest
   reply of the session itself (not a sub-agent's, a synthetic one or an
@@ -636,16 +639,27 @@ by that run. Which files of the package git tracks is set in the root
   later, Haiku 5.5 and Opus 4.7 and later, and a `[1m]` model; 200k for
   the others), 200k where `CLAUDE_CODE_DISABLE_1M_CONTEXT=1` is in the
   process's environment, and a guessed 200k for a model it does not know.
+  The transcript names no window: a context past 200k on a 200k window
+  counts as a guessed 1M.
   A transcript whose size has not changed is not read again. The limits
   come from `claude -p /usage --output-format stream-json --verbose
-  --no-session-persistence` with hooks off, a built-in command that runs
-  no model turn: at the start and then every 180 s (`limits_every`,
-  below) while the window is seen and a Claude terminal is there, never
-  two at once; every Claude terminal gets them, a new one from the newest.
+  --no-session-persistence --setting-sources user --strict-mcp-config`
+  in the home folder with hooks off (your user settings alone, no MCP
+  server), a built-in command that runs no model turn: at the start and
+  then every 180 s (`limits_every`, below) while the window is seen and a
+  Claude terminal is there, never two at once (one still out 5 s after
+  its 60 s timeout counts as gone, its late answer dropped); every Claude
+  terminal gets them, a new one from the newest.
   Claude's limits are the 5-hour window (`5h`, 0 % where the report leaves
   it out), the week (`wk`) and a model's week (`wk Fable`). A run that
   fails keeps the limits the terminals have, with the time they were
-  read, and is said once on the console. It writes only the labels whose
+  read, and is said once on the console. A Claude terminal whose session
+  cannot be read (`hc get` fails, no `sessions/<pid>.json` or one without
+  a session id and folder) gets the provider alone. That, a failed `hc
+  label` and a git that cannot tell whether the folder is a linked
+  worktree (the worktree is then left out and asked again) are each said
+  once on the console, and again when they fail after a time that
+  worked. It writes only the labels whose
   value changed, with `usage.at`, and reads nothing else: no credential
   file, no `~/.claude.json`; nothing of a transcript leaves the bar but
   numbers, the model and the branch. The transcript's format is Claude
@@ -655,12 +669,17 @@ by that run. Which files of the package git tracks is set in the root
 - **`mise run herdr-usage-check` is for your machine, after a Claude Code
   update.** With a Claude Code session open it takes the newest session
   whose process still runs, its transcript and a run of `claude -p
-  /usage`, and prints `pass`, `FAIL` or `not seen` (a field only some
-  sessions have, such as a compaction's) for each field the status bar
-  reads, and no value: no text, model, folder or number. It exits 1 when a
-  field fails, 2 without a live session; `--no-usage` leaves the `claude`
-  run out. It needs python3. Its own tests run with `mise run
-  herdr-status-bar-test`, in a throwaway home with a stand-in claude.
+  /usage` as the bar runs it, reads them with the status bar's own
+  parsers (it imports `mods/status-bar/main.js`), and prints `pass`,
+  `FAIL` or `not seen` (a field only some sessions have, such as a
+  compaction's, or extra usage's amounts while it is off) for each field
+  the status bar reads, and no value: no text, model, folder or number. A
+  model the bar's window table does not know fails, and so does a
+  compaction the bar's `grep` would miss. A `claude` that cannot start,
+  times out (`--timeout`, 60 s) or exits other than 0 without a report is
+  one `FAIL` line with its exit code. It exits 1 when a field fails, 2
+  without a live session; `--no-usage` leaves the `claude` run out. It
+  needs node.
 - **herdr's `run` answers ok for a command it does not know,** so a mod
   that runs a misspelt one fails without a word. `mise run herdr-app-check`
   checks the commands this package's mods and `keys.json` use against the
