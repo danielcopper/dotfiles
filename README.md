@@ -409,7 +409,9 @@ by that run. Which files of the package git tracks is set in the root
   high, and an unfolded space's row keeps 2 px below its avatar, so there
   are 4 px between any two logos down the tree, the space's avatar
   included. A pane row names its folder only where it differs from the
-  space's, and the focused pane's row is raised. A space starts unfolded,
+  space's: below it relative, else under the home folder with `~` (the
+  home folder itself as `~`), and on another machine in full. The focused
+  pane's row is raised. A space starts unfolded,
   and from then on which space is shown never folds or unfolds it; its
   chevron or the button beside `+` does. The button folds every space
   when all are unfolded, else unfolds every one, and is lit while all

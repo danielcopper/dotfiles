@@ -728,7 +728,7 @@ test("UI: a click on a pane row focuses that pane, on a tab row shows its space 
   assert.deepEqual(host.runs, [["pane.focus", { pane: "p3" }], ["space.select", { id: "s1" }], ["tab.select", { id: "t1" }]]);
 });
 
-test("UI: a pane row names its folder only where it differs from the space's, below it relative, under home with ~", async () => {
+test("UI: a pane row names its folder only where it differs from the space's, below it relative, under home with ~, home itself as ~, on another machine in full", async () => {
   const { render } = await sideBar();
   const bar = render();
   const folder = (id) => texts(byId(bar, id))[1] ?? null;
@@ -736,6 +736,15 @@ test("UI: a pane row names its folder only where it differs from the space's, be
   const { host, render: again } = await sideBar();
   host.paneList[1].cwd = "/home/u/elsewhere";
   assert.equal(texts(byId(again(), "pane-p2"))[1], "~/elsewhere");
+  host.paneList[1].cwd = "/home/u";
+  assert.equal(texts(byId(again(), "pane-p2"))[1], "~");
+  host.paneList[1].cwd = "/home/user";
+  assert.equal(texts(byId(again(), "pane-p2"))[1], "/home/user", "a folder whose name only starts like home's");
+  host.spaceList[0].machine = "vps";
+  for (const cwd of ["/home/u", "/home/u/elsewhere"]) {
+    host.paneList[1].cwd = cwd;
+    assert.equal(texts(byId(again(), "pane-p2"))[1], cwd, "on another machine, whose home this one does not know");
+  }
 });
 
 test("UI: the focused pane's row is marked raised, the others are not", async () => {

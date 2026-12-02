@@ -243,6 +243,7 @@ function relPlace(w, cwd, at) {
   if (!cwd || cwd === at) return "";
   if (at && cwd.startsWith(`${at}/`)) return cwd.slice(at.length + 1);
   const h = w.machine ? null : home();
+  if (h && cwd === h) return "~";
   return h && cwd.startsWith(`${h}/`) ? `~/${cwd.slice(h.length + 1)}` : cwd;
 }
 
