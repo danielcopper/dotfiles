@@ -586,15 +586,17 @@ function gitParts(view, t) {
   if (!g) return [];
   const bits = [];
   if (g.state) bits.push([g.state, t.blocked]);
-  if (g.branch && !g.upstream) bits.push(["↑- ↓-", t.dim]);
-  else if (g.branch && (g.ahead || g.behind)) bits.push([`↑${g.ahead}`, g.ahead ? t.done : null], [`↓${g.behind}`, g.behind ? t.working : null]);
+  if (g.ahead) bits.push(["↑", t.done]);
+  if (g.behind) bits.push(["↓", t.working]);
   if (g.unread) bits.push(["●?", t.dim, `counts not read: ${g.unread.why === "filter" ? "this repo's git config names a filter command" : "git's filter check failed"}`]);
-  if (g.staged) bits.push([`●${g.staged}`, t.done]);
-  if (g.modified) bits.push([`▲${g.modified}`, t.working]);
-  if (g.untracked) bits.push([`?${g.untracked}`, t.dim]);
+  else if (g.staged || g.modified || g.untracked) bits.push(["●", g.staged || g.modified ? t.working : t.dim]);
   if (!bits.length) return [];
-  return [monoText(h_flex().id("git").gap(6).items_center())
-    .children(bits.map(([text, color, tip]) => div().when(Boolean(tip), (el) => el.id("git-unread").tooltip(tip)).when(Boolean(color), (el) => el.text_color(color)).child(text)))];
+  const counts = [
+    g.unread ? null : `${g.staged} staged, ${g.modified} modified, ${g.untracked} untracked`,
+    !g.branch ? null : g.upstream ? `${g.ahead} ahead, ${g.behind} behind` : "no upstream",
+  ].filter(Boolean).join(" · ");
+  return [monoText(h_flex().id("git").gap(6).items_center()).when(Boolean(counts), (el) => el.tooltip(counts))
+    .children(bits.map(([text, color, tip]) => div().when(Boolean(tip), (el) => el.id("git-unread").tooltip(tip)).text_color(color).child(text)))];
 }
 
 function providerGlyph(t, key, size) {
