@@ -1160,13 +1160,14 @@ test("the pace line: on pace, over pace, and no percent at reset at the window's
   assert.equal(paceLine({ ...lim(5, 100), resetsAt: null }, NOW), null);
 });
 
-test("UI: the card's session part: the focused pane's model and window, context in its level's colour with tokens of the size, compactions with the last one's trigger and tokens, worktree; none for a pane without usage", async () => {
+test("UI: the card's session part: the focused pane's model and window, context in its level's colour with tokens of the size, compactions with the last one's trigger and tokens, and not the worktree, which the git card names; none for a pane without usage", async () => {
   const { host, render } = await openedCard();
   const card = await render();
   assert.deepEqual(texts(byId(card, "card-session")), ["This session", "dotfiles"]);
-  assert.deepEqual(["card-model", "card-context", "card-compacted", "card-worktree"].map((id) => texts(byId(card, id))), [
-    ["model", "Opus 5.5 · 200k window"], ["context", "61% · 122k of 200k"], ["compacted", "2× · last auto, 390k → 18k"], ["worktree", "feature/side-bar"],
+  assert.deepEqual(["card-model", "card-context", "card-compacted"].map((id) => texts(byId(card, id))), [
+    ["model", "Opus 5.5 · 200k window"], ["context", "61% · 122k of 200k"], ["compacted", "2× · last auto, 390k → 18k"],
   ]);
+  assert.equal(byId(card, "card-worktree"), null);
   assert.equal(byId(card, "card-context").kids[1].with.text_color[0], "#working");
   host.focusedValue = { ...host.focusedValue, terminal: "t3" };
   const shell = await render();

@@ -891,7 +891,6 @@ function sessionRows(use) {
     use.model || size ? ["model", [use.model, size && `${size} window`].filter(Boolean).join(" · ")] : null,
     ctx ? ["context", `${ctx.percent}%${ctx.tokens !== null && ctx.size !== null ? ` · ${tokenCount(ctx.tokens)} of ${tokenCount(ctx.size)}` : ""}`, usageLevel(ctx.percent)] : null,
     c ? ["compacted", `${c.count}×${c.trigger ? ` · last ${c.trigger}${c.pre !== null ? `, ${tokenCount(c.pre)} → ${c.post !== null ? tokenCount(c.post) : "?"}` : ""}` : ""}`] : null,
-    use.worktree ? ["worktree", use.worktree] : null,
   ].filter(Boolean);
 }
 

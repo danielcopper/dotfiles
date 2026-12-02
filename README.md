@@ -564,17 +564,17 @@ by that run. Which files of the package git tracks is set in the root
   reset at this pace; a dim line says what the tick is (`tick = how much of
   the window has passed; a bar left of it is under pace`); then extra usage.
   Below, "This session" for the focused pane: model and window, the context
-  with its tokens of the window, the compactions (how many, the last one's
-  trigger and tokens before and after) and the worktree. No plan and no
-  cost: no source the bar reads gives them reliably. Claude's account is the
-  `email` of `claude auth status`, else its `authMethod`; the card asks once
-  when it opens, the bar never, and neither reads a credential file. The
-  card keeps the answer in its own memory and saves it nowhere; where the
-  ask fails it shows no account and says why once on the console: for an
-  exit other than 0 without output its exit code and the first line claude
-  wrote to stderr, for output that is no JSON the JSON parser's message.
-  Like the side bar, the copy compares herdr's
-  `~/.config/herdr-app/mods/workspace-status/main.js` with its
+  with its tokens of the window and the compactions (how many, the last
+  one's trigger and tokens before and after); the git card names the
+  worktree. No plan and no cost: no source the bar reads gives them
+  reliably. Claude's account is the `email` of `claude auth status`, else
+  its `authMethod`; the card asks once when it opens, the bar never, and
+  neither reads a credential file. The card keeps the answer in its own
+  memory and saves it nowhere; where the ask fails it shows no account and
+  says why once on the console: for an exit other than 0 without output its
+  exit code and the first line claude wrote to stderr, for output that is no
+  JSON the JSON parser's message. Like the side bar, the copy compares
+  herdr's `~/.config/herdr-app/mods/workspace-status/main.js` with its
   `upstream/main.js` at every start; to port, do as for the tab bar, with
   `mise run herdr-status-bar-test`, whose test lists the lines in which
   `main.js` differs from `upstream/main.js` beside its marked blocks
