@@ -382,13 +382,19 @@ async function sessionOf(pid) {
 
 export const transcriptPath = (projects, session) => `${projects}/${session.cwd.replace(/[^A-Za-z0-9]/g, "-")}/${session.sessionId}.jsonl`;
 
+export const transcriptSearch = (projects, session) => [projects, "-mindepth", "2", "-maxdepth", "2", "-type", "f", "-name", `${session.sessionId}.jsonl`];
+
+export function transcriptFound(code, stdout) {
+  const found = code === 0 ? stdout.split("\n").filter(Boolean) : [];
+  return found.length === 1 ? found[0] : null;
+}
+
 async function transcriptOf(session) {
   const projects = `${home()}/.claude/projects`;
   const file = transcriptPath(projects, session);
   if ((await exec("test", ["-f", file])).code === 0) return file;
-  const r = await exec("find", [projects, "-mindepth", "2", "-maxdepth", "2", "-type", "f", "-name", `${session.sessionId}.jsonl`]);
-  const found = r.code === 0 ? r.stdout.split("\n").filter(Boolean) : [];
-  return found.length === 1 ? found[0] : null;
+  const r = await exec("find", transcriptSearch(projects, session));
+  return transcriptFound(r.code, r.stdout);
 }
 
 async function linkedWorktree(view, cwd) {

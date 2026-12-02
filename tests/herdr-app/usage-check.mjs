@@ -50,8 +50,8 @@ function transcriptOf(home, session) {
   const projects = join(home, ".claude", "projects");
   const named = bar.transcriptPath(projects, session);
   if (existsSync(named)) return named;
-  const found = existsSync(projects) ? readdirSync(projects).map((d) => join(projects, d, `${session.sessionId}.jsonl`)).filter((f) => existsSync(f)) : [];
-  return found.length === 1 ? found[0] : null;
+  const r = spawnSync("find", bar.transcriptSearch(projects, session), { encoding: "utf8" });
+  return bar.transcriptFound(r.status, r.stdout ?? "");
 }
 
 function tail(path, bytes) {
