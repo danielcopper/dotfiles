@@ -1071,7 +1071,7 @@ test("UI: a card stays open while the pointer is over its zone or over the card,
   assert.deepEqual([cx.timers.map((t) => [t.ms, Boolean(t.once)]), host.closed], [[[300, true]], []], "left: open until the grace has passed");
   const cardSide = Object.assign(cardHost(), { sharedValues: host.sharedValues });
   const card = await (await openedCard({ card: true, provider: "claude", overlay: "overlay-1" }, cardSide)).render();
-  // The card is a copy of the mod of its own, with its own props; both see what is shared.
+  // The card runs as a copy of the mod with props of its own; shared values are common to both.
   const overCard = (over) => {
     globalThis.__barHost = cardSide;
     on(card, "on_hover")(over, fakeCx());

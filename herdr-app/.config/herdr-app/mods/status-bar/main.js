@@ -197,7 +197,6 @@ export function compactionsIn(text) {
   return { count: found.length, trigger: typeof m.trigger === "string" ? m.trigger : null, pre: n(m.preTokens), post: n(m.postTokens) };
 }
 
-// The worktree the session's tool results said `mise run worktree-new` made last.
 export function madeWorktree(text) {
   let made = null;
   for (const r of text.split("\n").map(parsed)) {
