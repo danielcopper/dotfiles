@@ -107,6 +107,7 @@ const STYLE = "chips";
 const GIT_EVERY = 10000;
 // Fits "5h 100% · 23h 59m": 17 cells of a 0.6 em mono font at 10.5 px, and 8 px each side.
 const CHIP_W = 124;
+const LOGO = 13;
 // `account`: the room the account gets.
 const POPUP = { padX: 12, padY: 8, row: 28, gap: 8, icon: 16, name: 84, account: 200 };
 const PROVIDERS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", openrouter: "OpenRouter" };
@@ -339,7 +340,7 @@ function paneParts(t, use) {
   return [
     div().w(1).h(14).flex_none().bg(t.border),
     h_flex().id("pane-usage").gap(6).items_center()
-      .child(providerGlyph(t, use.provider, 13))
+      .child(providerGlyph(t, use.provider, LOGO))
       .when(Boolean(text), (el) => el.child(contextChip(t, ctx, text)))
       .when(Boolean(use.worktree), (el) => el.child(monoText(div().text_color(t.dim)).child(`→ ${use.worktree}`))),
   ];
@@ -406,8 +407,11 @@ function limitParts(view, t, use) {
   const others = [...providers.values()].filter((p) => p.key !== view.provider);
   const heat = others.some((p) => hot(p, now));
   const rows = providers.size, most = Math.max(0, ...[...providers.values()].map((p) => p.limits.length));
+  const limits = (shown?.limits ?? []).map((lim) => limitView(t, view.style, lim, now));
   return [
-    ...(shown?.limits ?? []).map((lim) => limitView(t, view.style, lim, now)),
+    ...(limits.length ? [h_flex().id("limits").flex_none().gap(16).items_center()
+      .child(h_flex().gap(6).items_center().child(providerGlyph(t, view.provider, LOGO)).child(limits[0]))
+      .children(limits.slice(1))] : []),
     ...(others.length ? [monoText(div().id("providers-more").flex_none().h(16).px(6).rounded(4).bg(t.raised).border(1)
       .border_color(heat ? t.blocked : t.border).text_color(heat ? t.blocked : t.muted).flex().items_center())
       .tooltip("Every provider's limits")

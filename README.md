@@ -524,22 +524,22 @@ by that run. Which files of the package git tracks is set in the root
   context as a chip drawn like the limits', filled to its percent in the
   colour of its level, with the model and the context window's size in
   it (`Opus 5.5 · 1m`; the percent alone where neither is known), and
-  beside it `→` the worktree. On the right the limits of the focused pane's provider, from
-  the newest of its terminals that carries limits (they are the account's);
+  beside it `→` the worktree. On the right the limits of the focused
+  pane's provider after its logo, the same as the context's, from the
+  newest of its terminals that carries limits (they are the account's);
   with a shell or nvim focused the provider shown last stays. Each limit
   shows its name, its percent and the time to its reset, counted in the
   bar from the reset time and drawn anew once a minute while the window
-  is seen; one
-  whose reset time has passed shows `reset` and 0 %. `+N` follows when N
-  other providers have usage labels, in blocked's colour when one of them
-  is at 80 % or more; a click opens a popup with every provider, its
-  limits and the account logged in. Claude's account is the `email` of
-  `claude auth status`, else its `authMethod`; the popup asks once when
-  it opens, the bar never, and neither reads a credential file. The popup
-  keeps the answer in its own memory and saves it nowhere; where the ask
-  fails (an exit without output, no JSON) it shows no account and says
-  why once on the console, with the exit code and the first line claude
-  printed.
+  is seen; one whose reset time has passed shows `reset` and 0 %. `+N`
+  follows when N other providers have usage labels, in blocked's colour
+  when one of them is at 80 % or more; a click opens a popup with every
+  provider, its logo, its limits and the account logged in. Claude's
+  account is the `email` of `claude auth status`, else its `authMethod`;
+  the popup asks once when it opens, the bar never, and neither reads a
+  credential file. The popup keeps the answer in its own memory and saves
+  it nowhere; where the ask fails (an exit without output, no JSON) it
+  shows no account and says why once on the console, with the exit code
+  and the first line claude printed.
   Like the side bar, the copy compares herdr's
   `~/.config/herdr-app/mods/workspace-status/main.js` with its
   `upstream/main.js` at every start; to port, do as for the tab bar, with

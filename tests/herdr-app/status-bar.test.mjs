@@ -622,7 +622,9 @@ const chip = (bar, id) => {
   return [texts(el)[0], fill?.with.w[0] ?? null, fill?.with.bg[0] ?? null, el.with.w[0], el.with.h[0]];
 };
 
-test("UI: on the right the limits of the focused pane's provider, as chips by default: name · time to reset, filled to the percent in the colour of its level, from the newest terminal of that provider that has limits", async () => {
+const limitsLogo = (bar) => byId(bar, "limits")?.kids[0].kids[0] ?? null;
+
+test("UI: on the right the limits of the focused pane's provider after its logo, the context's, as chips by default: name · time to reset, filled to the percent in the colour of its level, from the newest terminal of that provider that has limits", async () => {
   const { render } = await statusBar();
   const bar = await render();
   assert.deepEqual(limitIds(bar), ["limit-five_hour", "limit-seven_day"]);
@@ -630,7 +632,15 @@ test("UI: on the right the limits of the focused pane's provider, as chips by de
   assert.deepEqual(chip(bar, "limit-seven_day"), ["7d 68% · 3d 4h", "68%", "#working", 124, 16]);
   const right = bar.kids.slice(bar.kids.findIndex((k) => typeof k !== "string" && k.calls.length === 1 && k.calls[0][0] === "flex_1"));
   assert.equal(idOf(right.at(-1)), "palette", "the hint stays last");
-  assert.deepEqual(right.slice(1, 3).map(idOf), ["limit-five_hour", "limit-seven_day"]);
+  const limits = right[1];
+  assert.deepEqual([idOf(limits), limits.with.gap, limits.kids[0].with.gap], ["limits", [16], [6]], "16 px between the limits as between the bar's parts, 6 px after the logo as after the context's");
+  assert.deepEqual([limits.kids[0].kids[1], ...limits.kids.slice(1)].map(idOf), ["limit-five_hour", "limit-seven_day"]);
+  const context = byId(bar, "pane-usage").kids[0];
+  assert.deepEqual([limitsLogo(bar).kind, limitsLogo(bar).with.path, limitsLogo(bar).with.size], [context.kind, ["icons/claude.svg"], context.with.size], "the logo the context has");
+  const host = fakeHost();
+  host.terminalList.push({ address: "t9", program: prog("pi"), labels: usage("s1", "openrouter", NOW - 5) });
+  host.focusedValue = { ...host.focusedValue, terminal: "t9" };
+  assert.equal(byId(await (await statusBar({ host })).render(), "limits"), null, "a provider without limits: no logo either");
 });
 
 test("UI: a chip holds its limit's name, percent and time to reset; a limit without a reset time, as the status line writes a window Claude Code left out, shows name and percent; one whose percent cannot be read, name and time; the widest Claude chip fits at the mono font's 0.6 em", async () => {
@@ -666,6 +676,7 @@ test("UI: a limit that is an amount shows the amount, no fill and no level: in a
     if (style === "text") host.files[SETTINGS] = '{ "limits": "text" }';
     const bar = await (await statusBar({ host })).render();
     assert.deepEqual(limitIds(bar), ["limit-credits"], style);
+    assert.deepEqual(limitsLogo(bar).with.path, ["mods/workspace-chrome/square.svg"], "a provider without an icon: the square");
     const el = byId(bar, "limit-credits");
     if (style === "chips") assert.deepEqual(chip(bar, "limit-credits"), ["credits · $4.20 left", null, null, 124, 16]);
     else {
@@ -712,6 +723,7 @@ test("UI: \"limits\" in status-bar/settings.json draws them as bars (name, a 54 
     const { render } = await statusBar({ host });
     const bar = await render();
     const five = byId(bar, "limit-five_hour");
+    assert.deepEqual(limitsLogo(bar).with.path, ["icons/claude.svg"], `${name}: the logo before the limits`);
     if (style === "chips") assert.deepEqual(chip(bar, "limit-five_hour")[0], "5h 42% · 2h 10m", name);
     else {
       const track = five.kids.find((k) => typeof k !== "string" && k.with.w?.[0] === 54);
@@ -739,8 +751,10 @@ test("UI: a shell or nvim focused keeps the provider shown last; with nothing sh
   host.focusedValue = { space: "s2", tab: "tab2", pane: "p4", terminal: "vps/t4", cwd: "/srv" };
   assert.deepEqual(limitIds(await render()), ["limit-five_hour"], "Codex focused: its one limit");
   assert.equal(chip(await render(), "limit-five_hour")[0], "5h 12% · 4h 2m");
+  assert.deepEqual(limitsLogo(await render()).with.path, ["icons/codex.svg"], "Codex's logo");
   host.focusedValue = { space: "s1", tab: "tab1", pane: "p3", terminal: "t3", cwd: "/home/u" };
   assert.equal(chip(await render(), "limit-five_hour")[0], "5h 12% · 4h 2m", "a shell: still Codex");
+  assert.deepEqual(limitsLogo(await render()).with.path, ["icons/codex.svg"], "and its logo");
   const fresh = fakeHost();
   fresh.focusedValue = { space: "s1", tab: "tab1", pane: "p3", terminal: "t3", cwd: "/home/u" };
   const first = await (await statusBar({ host: fresh })).render();
