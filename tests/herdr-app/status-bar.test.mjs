@@ -441,26 +441,6 @@ test("UI: after herdr's branch the focused pane's git as one sign each: ± in wo
   assert.ok(host.reads.some(([path, on]) => path === "/home/u/dotfiles/.git/MERGE_HEAD" && on === null));
 });
 
-test("UI: a card's zone is as high as the bar: herdr's branch icon and name with the worktree and the git signs, the context from logo to percent, the limits from logo to the last time to reset; a clean repo's branch opens the git card too", async () => {
-  const { host, render } = await statusBar({ host: cardHost() });
-  await render();
-  const bar = await render();
-  const zone = byId(bar, "git-zone");
-  assert.deepEqual([zone.kids.length, zone.kids[0].kids[0].kids[0].with.path, texts(zone.kids[0]), idOf(zone.kids[1])], [2, ["mods/workspace-chrome/branch.svg"], ["main", "→", "feature/side-bar"], "git"]);
-  for (const id of ["git-zone", "pane-usage", "limits"]) assert.deepEqual(byId(bar, id).with.h_full, [], `${id}: the bar's height`);
-  assert.deepEqual([texts(byId(bar, "pane-usage"))[0], texts(byId(bar, "pane-usage")).at(-1)], ["Opus 5.5", "61%"], "the context's zone: logo to percent");
-  assert.deepEqual(byId(bar, "pane-usage").kids[0].with.path, ["icons/claude.svg"]);
-  assert.deepEqual([byId(bar, "limits").kids[0].with.path, texts(byId(bar, "limits")).at(-1)], [["icons/claude.svg"], "4d 4h"], "the limits' zone: logo to the last time to reset");
-  const clean = fakeHost();
-  clean.git.status = { code: 0, stdout: "# branch.head main\n# branch.upstream o/main\n# branch.ab +0 -0\n", stderr: "" };
-  const even = await statusBar({ host: clean });
-  await even.render();
-  const quiet = byId(await even.render(), "git-zone");
-  assert.deepEqual([quiet.kids.length, texts(quiet)], [1, ["main", "→", "feature/side-bar"]], "no signs: herdr's branch and the worktree alone");
-  hoverOver(quiet);
-  assert.deepEqual(clean.overlays.map((o) => Object.keys(o.props.git ?? {}).length > 0), [true], "its git card");
-});
-
 test("UI: git's state comes first in the blocked colour; no upstream and a detached HEAD have no sign; ± in working's colour for untracked files alone too; nothing in a folder that is no repo", async () => {
   const cases = [
     [{ "/g/MERGE_HEAD": "abc\n" }, STATUS_OK, ["MERGING", "±", "↑2"]],
@@ -1015,6 +995,26 @@ test("UI: the pointer over the limits opens the card above them, right-aligned, 
   leave(byId(bar, "pane-usage"));
   hoverOver(byId(bar, "limits"));
   assert.deepEqual(host.overlays[2].at, { x: 900 + 220 - cardW * 1.5, y: 700 - (cardH + 6) * 1.5 }, "zoomed: the card's size in window pixels");
+});
+
+test("UI: a card's zone is as high as the bar: herdr's branch icon and name with the worktree and the git signs, the context from logo to percent, the limits from logo to the last time to reset; a clean repo's branch opens the git card too", async () => {
+  const { host, render } = await statusBar({ host: cardHost() });
+  await render();
+  const bar = await render();
+  const zone = byId(bar, "git-zone");
+  assert.deepEqual([zone.kids.length, zone.kids[0].kids[0].kids[0].with.path, texts(zone.kids[0]), idOf(zone.kids[1])], [2, ["mods/workspace-chrome/branch.svg"], ["main", "→", "feature/side-bar"], "git"]);
+  for (const id of ["git-zone", "pane-usage", "limits"]) assert.deepEqual(byId(bar, id).with.h_full, [], `${id}: the bar's height`);
+  assert.deepEqual([texts(byId(bar, "pane-usage"))[0], texts(byId(bar, "pane-usage")).at(-1)], ["Opus 5.5", "61%"], "the context's zone: logo to percent");
+  assert.deepEqual(byId(bar, "pane-usage").kids[0].with.path, ["icons/claude.svg"]);
+  assert.deepEqual([byId(bar, "limits").kids[0].with.path, texts(byId(bar, "limits")).at(-1)], [["icons/claude.svg"], "4d 4h"], "the limits' zone: logo to the last time to reset");
+  const clean = fakeHost();
+  clean.git.status = { code: 0, stdout: "# branch.head main\n# branch.upstream o/main\n# branch.ab +0 -0\n", stderr: "" };
+  const even = await statusBar({ host: clean });
+  await even.render();
+  const quiet = byId(await even.render(), "git-zone");
+  assert.deepEqual([quiet.kids.length, texts(quiet)], [1, ["main", "→", "feature/side-bar"]], "no signs: herdr's branch and the worktree alone");
+  hoverOver(quiet);
+  assert.deepEqual(clean.overlays.map((o) => Object.keys(o.props.git ?? {}).length > 0), [true], "its git card");
 });
 
 test("UI: the card is as wide as a limit row draws: label, bar, percent and a reset column that holds the longest time to a week's reset with its weekday and clock time, in GeistMono's 0.6 em glyphs, with the gaps and padding", async () => {
