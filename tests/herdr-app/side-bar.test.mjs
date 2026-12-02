@@ -237,7 +237,7 @@ const SIDE_LINES = [
   ["-", "    const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));"],
   ["+", "    const draw = (r) => (collapsed ? this.compact(r, t) : withTabs(this, r, t, this.row(r, t)));"],
   ["-", "      .h(rowHeight({ tree }))"],
-  ["+", "      .h(rowHeight({ tree }) - openGap(this, w)).pt(openGap(this, w))"],
+  ["+", "      .h(spaceRowH(this, w, tree)).pt(openGap(this, w))"],
   ["-", "          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),"],
   ["+", "          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())"],
   ["+", "          .children(spaceExtras(this, w, t)),"],

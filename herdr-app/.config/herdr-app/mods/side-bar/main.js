@@ -255,6 +255,7 @@ const OPEN_GAP = 4;
 const LINE_UP = 4;
 
 export const openGap = (view, w) => (isOpen(view, w) && w.tabs.length > 0 ? OPEN_GAP : 0);
+const spaceRowH = (view, w, tree) => rowHeight({ tree }) - openGap(view, w);
 
 function treeLine(t, line) {
   return div().w(9).h(TREE_ROW / 2 + LINE_UP).border_l(1.5).border_color(t.input)
@@ -349,7 +350,7 @@ function tabRows(view, w, t) {
 function withTabs(view, r, t, row) {
   if (!isOpen(view, r.w)) return row;
   const rows = tabRows(view, r.w, t);
-  let y = rowHeight(r) - openGap(view, r.w);
+  let y = spaceRowH(view, r.w, r.tree);
   const lines = [];
   for (const { h, line, pad } of rows) {
     if (line) lines.push(treeLine(t, line).absolute().left(pad).top(y - LINE_UP));
@@ -1438,7 +1439,7 @@ export default class Spaces extends View {
       .relative()
       .id(`space-${w.id}`)
       .px(8)
-      .h(rowHeight({ tree }) - openGap(this, w)).pt(openGap(this, w))
+      .h(spaceRowH(this, w, tree)).pt(openGap(this, w))
       .flex_none()
       .justify_center()
       .rounded(8)
