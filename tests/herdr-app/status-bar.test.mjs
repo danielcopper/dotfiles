@@ -886,14 +886,15 @@ async function openedCard(props = { card: true, provider: "claude", overlay: "ov
 
 test("UI: the pointer over the limits opens the card above them, right-aligned, as a window that leaves the keyboard alone; over the context above it, left-aligned; leaving closes it", async () => {
   const cardH = await cardTreeHeight();
+  const cardW = (await (await openedCard()).render()).with.w[0];
   const { host, render } = await statusBar({ host: cardHost() });
   const bar = await render();
   hoverOver(byId(bar, "limits"));
   hoverOver(byId(bar, "limits"));
   assert.equal(host.overlays.length, 1, "one card, however the pointer moves");
   const spec = host.overlays[0];
-  assert.deepEqual([spec.mod, spec.kind, spec.props, spec.width, spec.height], ["status-bar", "window", { card: true, provider: "claude" }, 360, undefined]);
-  assert.deepEqual(spec.at, { x: 900 + 220 - 360, y: 700 - (cardH + 6) });
+  assert.deepEqual([spec.mod, spec.kind, spec.props, spec.width, spec.height], ["status-bar", "window", { card: true, provider: "claude" }, cardW, undefined]);
+  assert.deepEqual(spec.at, { x: 900 + 220 - cardW, y: 700 - (cardH + 6) });
   leave(byId(bar, "limits"));
   assert.deepEqual(host.closed, ["overlay-1"]);
   hoverOver(byId(bar, "pane-usage"), { x: 400, y: 700, width: 180, height: 20 });
@@ -901,7 +902,19 @@ test("UI: the pointer over the limits opens the card above them, right-aligned, 
   host.settingsValue = { font_family: "Mono", zoom: 1.5 };
   leave(byId(bar, "pane-usage"));
   hoverOver(byId(bar, "limits"));
-  assert.deepEqual(host.overlays[2].at, { x: 900 + 220 - 360 * 1.5, y: 700 - (cardH + 6) * 1.5 }, "zoomed: the card's size in window pixels");
+  assert.deepEqual(host.overlays[2].at, { x: 900 + 220 - cardW * 1.5, y: 700 - (cardH + 6) * 1.5 }, "zoomed: the card's size in window pixels");
+});
+
+test("UI: the card is as wide as a limit row draws: label, bar, percent and a reset column that holds the longest time to a week's reset with its weekday and clock time, in GeistMono's 0.6 em glyphs, with the gaps and padding", async () => {
+  const card = await (await openedCard()).render();
+  for (const id of ["session", "weekly_all", "weekly_fable"]) {
+    const row = byId(card, `card-limit-${id}`);
+    const widths = row.kids.map((k) => k.with.w[0]);
+    assert.equal(2 * card.with.px[0] + widths.reduce((a, b) => a + b) + (widths.length - 1) * row.with.gap[0], card.with.w[0], id);
+  }
+  const reset = byId(card, "card-limit-weekly_all").kids.at(-1);
+  assert.ok(reset.with.w[0] >= "6d 23h · Wed 23:59".length * 0.6 * 11, `${reset.with.w[0]} px`);
+  assert.ok(reset.with.w[0] >= texts(reset)[0].length * 0.6 * 11);
 });
 
 // The card's height as its rows draw it, for t1 focused.

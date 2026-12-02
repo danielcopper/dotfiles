@@ -550,7 +550,8 @@ by that run. Which files of the package git tracks is set in the root
   first other one's. Under them the provider's logo, name, account and
   how long ago its limits were read, then each limit with a 150 px bar
   and its pace tick, the percent and the time to its reset with the
-  reset's clock time; under the 5-hour window and the week a line with
+  reset's clock time (the card is as wide as these rows, its reset column
+  sized for the longest a week draws, `6d 23h · Wed 23:59`); under the 5-hour window and the week a line with
   how far into the window it is, how many points under or over the pace
   the use is, and the percent at the reset at this pace; then extra usage.
   Below, "This session" for the focused pane: model and window, the
