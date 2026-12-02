@@ -334,8 +334,8 @@ function contextChip(t, ctx, text) {
 function paneParts(t, use) {
   if (!use) return [];
   const ctx = use.context;
-  const sizes = ctx && ctx.tokens !== null && ctx.size !== null ? `${tokenCount(ctx.tokens)}/${tokenCount(ctx.size)}` : null;
-  const text = [use.model, sizes].filter(Boolean).join(" · ") || (ctx ? `${ctx.percent}%` : "");
+  const size = ctx && ctx.size !== null ? tokenCount(ctx.size) : null;
+  const text = [use.model, size].filter(Boolean).join(" · ") || (ctx ? `${ctx.percent}%` : "");
   return [
     div().w(1).h(14).flex_none().bg(t.border),
     h_flex().id("pane-usage").gap(6).items_center()

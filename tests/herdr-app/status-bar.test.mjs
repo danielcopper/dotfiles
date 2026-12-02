@@ -582,7 +582,7 @@ test("UI: a git answer that changes nothing renders nothing; one that changes wh
 
 // ---- The focused pane's usage ----
 
-test("UI: where the focused pane's terminal has usage labels, after the agents: a divider, its provider's logo, the context as a chip in the limits' style, filled to its percent in the colour of its level, with the model · tokens/size in it, and → its worktree beside it", async () => {
+test("UI: where the focused pane's terminal has usage labels, after the agents: a divider, its provider's logo, the context as a chip in the limits' style, filled to its percent in the colour of its level, with the model · its window's size in it, and → its worktree beside it", async () => {
   const { host, render } = await statusBar();
   const bar = await render();
   const pane = byId(bar, "pane-usage");
@@ -596,9 +596,12 @@ test("UI: where the focused pane's terminal has usage labels, after the agents: 
     const text = box.kids.at(-1);
     return [texts(box)[0], fill?.with.w[0] ?? null, fill?.with.bg[0] ?? null, fill?.with.opacity[0] ?? null, box.with.h[0], box.with.rounded[0], box.with.bg[0], text.with.text_size.at(-1), text.with.font_family[0]];
   };
-  assert.deepEqual(context(pane), ["Opus 5.5 · 122k/200k", "61%", "#working", 0.55, 16, 4, "#raised", 10.5, "Mono"]);
+  assert.deepEqual(context(pane), ["Opus 5.5 · 200k", "61%", "#working", 0.55, 16, 4, "#raised", 10.5, "Mono"]);
   assert.deepEqual(pane.kids.slice(1).map(idOf), ["context", null]);
   assert.deepEqual([texts(pane.kids[2]), pane.kids[2].with.text_color[0]], [["→ feature/side-bar"], "#dim"], "the worktree beside the chip");
+  delete host.terminalList[0].labels["usage.context.tokens"];
+  host.terminalList[0].labels["usage.context.size"] = "1000000";
+  assert.deepEqual(context(await render()).slice(0, 2), ["Opus 5.5 · 1m", "61%"], "a 1m window, its tokens not known: the size all the same");
   host.focusedValue = { ...host.focusedValue, terminal: "t2" };
   assert.deepEqual(context(await render()).slice(0, 3), ["23%", "23%", "#done"], "no model, sizes or worktree: the percent in the chip; 23 % done");
   assert.equal(byId(await render(), "pane-usage").kids.length, 2, "no worktree");
