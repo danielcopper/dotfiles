@@ -222,10 +222,14 @@ opens a second level for files: `f f` and `f g`, the keys of nvim's
 right panel on Files or Changes; `Z` switches that panel between its normal
 width and about two thirds of the space beside the sidebar; `H`, `J`, `K`
 and `L` move the focused pane's border, repeating like `h`, `j`, `k` and
-`l`, and do nothing while the board shows; `ctrl-space ctrl-space <key>`
-is for a tmux in the focused terminal, see below),
+`l`, and do nothing while the board shows; `o` and `i` go back and
+forward through the tabs visited and `w` opens the recent spaces popup, see
+below; `ctrl-space ctrl-space <key>` is for a tmux in the focused terminal,
+see below),
 `mods/focus-history/` (it remembers the previous pane for the leader's
-`Tab`, never the board),
+`Tab` and the tabs visited for its `o` and `i` and the mouse's back and
+forward buttons, never the board),
+`mods/recent-spaces/` (the popup of the spaces visited last, below),
 `mods/file-popup/` (a popup with the files of the focused pane's repo or
 folder, or with the repo's changed files, that opens the picked one in nvim
 in a new pane on the right; its git runs with the status bar's overrides,
@@ -323,10 +327,12 @@ by that run. Which files of the package git tracks is set in the root
   `h_full()` or, in a column, `flex_1()` under a parent that has a
   definite height. The check reads the drawn tree, not a layout: it sees
   only what the tests draw and looks at heights alone, so a live look
-  stays the proof. The leader, focus-history and the file popup ask for
-  no scroll area. Their tests draw no tree the check could read, so they
-  look for the scroll calls and lazy lists by name in the source
-  (`scrollCallsIn`, same file) and see only one written out by its name.
+  stays the proof. The recent-spaces popup's list is one, and its tests
+  check every popup they draw. The leader, focus-history and the file
+  popup ask for no scroll area. Their tests draw no tree the check could
+  read, so they look for the scroll calls and lazy lists by name in the
+  source (`scrollCallsIn`, same file) and see only one written out by its
+  name.
 - **The tab bar (`mods/tab-bar/`) is a copy of herdr's tabs mod.**
   herdr's marks the shown tab as shown also while the board layer shows the
   board in its place, and no setting changes that; its shipped mods are
@@ -762,11 +768,48 @@ by that run. Which files of the package git tracks is set in the root
   (without mise, `node --test tests/herdr-app/leader.test.mjs` from the
   repo) tests what the leader binds and what Tab, shift-Tab and Esc then
   do, in the leader and on their way to tmux, what focus-history
-  records for Tab, and that neither names a scroll area. It needs node.
+  records for Tab, its jumplist with the leader's `o`, `i` and `w` and
+  the mouse's buttons (below), and that neither names a scroll area. It
+  needs node.
   `mise run herdr-file-popup-test` (without mise, `node --test
   tests/herdr-app/file-popup.test.mjs` from the repo) tests the git the
   leader's file popup runs and that the popup names no scroll area. It
   needs node.
+- **The leader's `o` and `i` walk a jumplist of tabs.** focus-history
+  keeps the tabs the focus was in, the last 50, each with the pane last
+  focused in it, in shared `focus.jumps`. `o` goes back one tab and `i`
+  forward, onto that pane, or onto the pane the tab shows when that pane is
+  gone; they repeat like `h` and mix in one repeat. Going to a tab by any
+  other way after going back drops the tabs ahead. A closed tab is skipped
+  and dropped. focus-history goes there itself, space, tab and pane in
+  that order, and neither a jump of its own nor the tabs a jump passes on
+  its way (the target space's shown tab, for 1.5 s) count as visits, for
+  the leader's `Tab` neither. Like `Tab`, the jumplist records neither the
+  board nor a focused layout terminal block; a jump from the board shows
+  the tab's content first. With no tab back or ahead a notice says so;
+  in a layout without a focus-history block `o`, `i` and `w` say that it
+  is not recording there. In the personal layout the mouse's back and
+  forward buttons do what `o` and `i` do, wherever they are released in
+  the window (focus-history watches for them; `keys.json` binds no mouse
+  button). A start of focus-history clears the shared `focus.current` and
+  `focus.previous` older builds left.
+- **The leader's `w` opens the recent spaces popup (`mods/recent-spaces/`).**
+  It lists the open spaces, the one visited last first and those never
+  visited after them in the side bar's order, with the shown space last,
+  dimmed and marked `current`. Each row has its digit (1–9, none on the
+  shown space), the space's avatar and agent mark as the side bar draws
+  them, its name, its folder (under the home folder with `~`, on another
+  machine in full) and the tab a pick lands on: the one visited last
+  there, its name (an unnamed tab by its pane's program) and number, or
+  the tab the space shows when that one is closed. It opens with the
+  space visited last selected, so `Enter` goes back there; `↑`/`↓` or
+  `k`/`j` move, a digit picks its row, `Esc` closes. A pick goes through
+  focus-history (shared `focus.go`, then `focus-history.go`), lands on the
+  pane last focused on that tab and counts as a visit. More than 12 rows
+  scroll. `mise run herdr-recent-spaces-test` (without mise, `node --test
+  tests/herdr-app/recent-spaces.test.mjs` from the repo) tests the popup,
+  that it draws each space's avatar and mark as the side bar does, and its
+  scroll height. It needs node.
 - **The board is the lasso mod, from its own repo.** lasso lives in
   [herdr-lasso](https://github.com/danielcopper/herdr-lasso), whose README
   says what it shows and how it works. It is installed from a checkout by a
@@ -1077,12 +1120,13 @@ Without mise, run `tests/memex-sync/scenarios.sh` and
 
 ## Tests
 
-Eight runners are described beside what they check: `mise run
+Nine runners are described beside what they check: `mise run
 memex-sync-test` under "memex sync", in its "Tests" part, and `mise run
 herdr-app-check`, `mise run herdr-tab-bar-test`, `mise run
 herdr-side-bar-test`, `mise run herdr-status-bar-test`, `mise run
-herdr-leader-test`, `mise run herdr-file-popup-test` and `mise run
-herdr-upstream-watch-test` under "herdr app".
+herdr-leader-test`, `mise run herdr-file-popup-test`, `mise run
+herdr-recent-spaces-test` and `mise run herdr-upstream-watch-test` under
+"herdr app".
 
 `mise run install-dotfiles-test` (without mise,
 `tests/install-dotfiles/memory-link.sh` and `shared-dirs.sh`) checks the

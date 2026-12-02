@@ -24,6 +24,7 @@
 !/herdr-app/.config/herdr-app/mods/side-bar/
 !/herdr-app/.config/herdr-app/mods/status-bar/
 !/herdr-app/.config/herdr-app/mods/upstream-watch/
+!/herdr-app/.config/herdr-app/mods/recent-spaces/
 # herdr-app check writes its types into a mod's subfolders too.
 /herdr-app/.config/herdr-app/mods/**/gpui-kit.d.ts
 /herdr-app/.config/herdr-app/mods/*/jsconfig.json

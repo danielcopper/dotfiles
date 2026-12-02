@@ -51,7 +51,9 @@ KEYS = REPO / "herdr-app/.config/herdr-app/keys.json"
 # Shaped like commands but none: shared-state and storage keys, the mod
 # commands that mods send with run(), a macOS sysctl name claude-resume
 # reads, and the usage labels (README, "herdr app").
-NOT_COMMANDS = {"focus.history", "leader.state", "workspace.panels", "leader.send_prefix", "lasso.focus",
+NOT_COMMANDS = {"focus.history", "focus.jumps", "focus.go", "focus.current", "focus.previous", "leader.state",
+                "workspace.panels", "leader.send_prefix", "lasso.focus",
+                "focus-history.back", "focus-history.forward", "focus-history.go",
                 "kern.bootsessionuuid", "space.colors", "machines.folded", "machines.reconnecting",
                 "agents.sort", "sidebar.width", "sidebar.collapsed",
                 "usage.provider", "usage.model", "usage.worktree", "usage.compactions", "usage.limits",

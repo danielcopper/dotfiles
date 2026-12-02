@@ -2,14 +2,14 @@
 // (in the personal layout through focus-history, see init); the next key
 // runs one action. At first only a small badge shows that the
 // prefix is active; the full list of keys appears after HINT_MS, like
-// which-key in nvim, so a known key never shows it. Movement and resize keys
-// repeat like tmux's `bind -r`: the overlay stays open for the same kind of
-// key until another key, Esc or a short pause ends it. A key that ends the
-// repeat is dropped, not passed to the terminal. A key can open a second
-// level of keys, like a which-key group in nvim; it closes the same way, and
-// shows its list at once when the first level's list is already up. A second
-// ctrl-space waits for one more key and gives it to the tmux in the focused
-// terminal as if typed after tmux's own prefix (see init).
+// which-key in nvim, so a known key never shows it. Movement, resize and
+// jumplist keys repeat like tmux's `bind -r`: the overlay stays open for the
+// same kind of key until another key, Esc or a short pause ends it. A key
+// that ends the repeat is dropped, not passed to the terminal. A key can open
+// a second level of keys, like a which-key group in nvim; it closes the same
+// way, and shows its list at once when the first level's list is already up.
+// A second ctrl-space waits for one more key and gives it to the tmux in the
+// focused terminal as if typed after tmux's own prefix (see init).
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -33,6 +33,14 @@ function place(layer) {
 }
 // ---- end place ----
 
+const NOT_RECORDING = "Focus history is not recording here";
+
+function recording(root) {
+  if (findNode(root, (n) => n.content?.mod === "focus-history")) return true;
+  notify({ title: NOT_RECORDING, body: "This layout has no focus-history block; the personal layout has one", level: "info" });
+  return false;
+}
+
 // Goes to the pane focus-history saw before the one the focus is in, and
 // pressed again (ctrl-space Tab) it jumps back. pane.focus also shows the
 // pane's space and tab, so focus changes once. It trusts the history only in
@@ -48,17 +56,13 @@ function place(layer) {
 // goes on to the pane before that one, not back to the block or the board.
 // With no pane to go to, or one that is gone, it shows "No previous pane".
 function focusPrevious() {
-  const title = "Focus history is not recording here";
   const root = layout();
-  if (!findNode(root, (n) => n.content?.mod === "focus-history")) {
-    notify({ title, body: "This layout has no focus-history block; the personal layout has one", level: "info" });
-    return;
-  }
+  if (!recording(root)) return;
   const history = shared("focus.history");
   const layer = boardLayer(root);
   const here = place(layer);
   if (here && history?.current !== here) {
-    notify({ title, body: "It has not recorded the focused pane", level: "info" });
+    notify({ title: NOT_RECORDING, body: "It has not recorded the focused pane", level: "info" });
     return;
   }
   const target = here ? history?.previous : history?.current;
@@ -68,6 +72,11 @@ function focusPrevious() {
   }
   if (layer?.shown) showTab(layer, { keyboard: false });
   run("pane.focus", { pane: target });
+}
+
+function travel({ by }) {
+  if (!recording(layout())) return;
+  run(by < 0 ? "focus-history.back" : "focus-history.forward");
 }
 
 // Finds a tmux client among the tmux servers in the user's socket folder
@@ -471,9 +480,9 @@ function level(title, actions, aliases = [], hint = "Esc") {
   };
 }
 
-// [key, label, group, command, args, repeats]; a function as command (only
-// for an action that doesn't repeat) runs itself instead of an app command,
-// and a level opens that level's keys.
+// [key, label, group, command, args, repeats]; a function as command runs
+// itself with args instead of an app command, and a level opens that level's
+// keys.
 // f: files. f f and f g are nvim's <leader>ff (find files) and <leader>fg
 // (changed files); f e shows the Files panel as nvim's <leader>fe opens the
 // explorer; f G the Changes panel; nvim's <leader>fG lists the branch's
@@ -506,10 +515,14 @@ const ACTIONS = [
   ["n", "next tab", "Tabs", "tab.next", {}],
   ["p", "previous tab", "Tabs", "tab.prev", {}],
   [",", "rename tab", "Tabs", "tab.rename", {}],
+  // One command for both, so they mix in one repeat (press).
+  ["o", "back", "Tabs", travel, { by: -1 }, true],
+  ["i", "forward", "Tabs", travel, { by: 1 }, true],
   ["N", "new space", "Spaces", "space.new", {}],
   ["$", "rename space", "Spaces", "space.rename", {}],
   ["s", "pick", "Spaces", "mod.open", { name: "picker" }],
   ["S", "pick", "Spaces", "mod.open", { name: "picker" }],
+  ["w", "recent spaces", "Spaces", "mod.open", { name: "recent-spaces" }],
   ["a", "sidebar", "View", "layout.toggle", { id: "sidebar" }],
   ["Z", "wide panel", "View", togglePanelWidth, {}],
   ["b", "board", "View", toggleBoard, {}],
@@ -780,12 +793,13 @@ export default class Leader extends View {
     // is on screen then, and herdr says so in a toast; there H, J, K and L
     // close the leader without running it, as a key without an action does.
     if (command === "pane.resize" && boardLayer(layout())?.shown) return this.close();
+    const go = () => (typeof command === "function" ? command(args) : run(command, args));
     if (!repeats) {
       this.close();
-      this.act(key, () => (typeof command === "function" ? command() : run(command, args)));
+      this.act(key, go);
       return;
     }
-    this.act(key, () => run(command, args));
+    this.act(key, go);
     this.repeating = command;
     const generation = ++this.generation;
     cx.timer.after(REPEAT_MS, () => {

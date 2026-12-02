@@ -27,9 +27,14 @@
 // LEADER_STALE_MS keeps the leader from opening for at most that long, and a
 // start of this mod (herdr started, a file saved, the layout shown again)
 // drops whatever state was left.
+//
+// It also keeps the jumplist the leader's o and i and the mouse's back and
+// forward buttons walk, and the recent spaces the recent-spaces popup lists
+// (the jumps block, below; README, "herdr app"):
+//   shared("focus.jumps") = { steps, at, spaces }   ({ space, tab, pane } each)
 
 import { View, div } from "gpui-kit";
-import { focused, shared, setShared, run, nextCommand, checking, layout } from "herdr";
+import { focused, shared, setShared, run, nextCommand, checking, layout, spaces, panes, notify } from "herdr";
 
 const LEADER_STALE_MS = 10000;
 
@@ -69,6 +74,60 @@ function boardLayer(root) {
 }
 // ---- end layer shape ----
 
+// ---- jumps: focus-history/main.js alone ----
+// A step is a tab, with the pane last focused in it; `at` is the step the
+// focus is on. `spaces` holds one place per space, the last visited first.
+
+export const DEPTH = 50;
+// herdr runs the commands a mod runs after its turn, one at a time, so a
+// place a jump passes on its way (the target space's shown tab) can render.
+export const JUMP_MS = 1500;
+
+const NO_JUMPS = { steps: [], at: -1, spaces: [] };
+
+// What the focus arriving at `place` makes of the jumps: { jumps, pending,
+// passing }. `pending` ({ tab, until }) is a jump under way: a place other
+// than its tab before `until` is one it passes and changes nothing.
+export function recordPlace(jumps, place, pending, now) {
+  const before = jumps ?? NO_JUMPS;
+  if (pending && place.tab !== pending.tab && now < pending.until) return { jumps: before, pending, passing: true };
+  const same = (a, b) => a?.space === b.space && a?.tab === b.tab && a?.pane === b.pane;
+  let { steps, at } = before;
+  if (steps[at]?.tab === place.tab) {
+    if (!same(steps[at], place)) steps = steps.map((s, i) => (i === at ? place : s));
+  } else {
+    steps = [...steps.slice(0, at + 1), place].slice(-DEPTH);
+    at = steps.length - 1;
+  }
+  const spaces = same(before.spaces[0], place) ? before.spaces : [place, ...before.spaces.filter((s) => s.space !== place.space)].slice(0, DEPTH);
+  const changed = steps !== before.steps || spaces !== before.spaces;
+  return { jumps: changed ? { steps, at, spaces } : before, pending: null, passing: false };
+}
+
+// The step `by` (-1 back, 1 forward) from the focus's: { jumps, target },
+// target null when there is none. Steps on a tab `open` denies are dropped,
+// and of two steps then side by side on one tab the later stays.
+export function jumpBy(jumps, by, open) {
+  const { steps, at, spaces } = jumps ?? NO_JUMPS;
+  const kept = [];
+  let keptAt = -1;
+  let onStep = false;
+  steps.forEach((s, i) => {
+    if (!open(s.tab)) return;
+    if (kept.at(-1)?.tab === s.tab) kept[kept.length - 1] = s;
+    else kept.push(s);
+    if (i <= at) {
+      keptAt = kept.length - 1;
+      onStep = i === at;
+    }
+  });
+  const to = (onStep || by > 0 ? keptAt : keptAt + 1) + by;
+  const pruned = { steps: kept, at: keptAt, spaces };
+  if (to < 0 || to >= kept.length) return { jumps: pruned, target: null };
+  return { jumps: { ...pruned, at: to }, target: kept[to] };
+}
+// ---- end jumps ----
+
 function leaderKey() {
   const state = shared("leader.state");
   if (state?.ready) return run("leader.send_prefix");
@@ -82,8 +141,11 @@ function leaderKey() {
 
 export default class FocusHistory extends View {
   init(_props, cx) {
+    this.pending = null;
     if (checking()) return;
     if (shared("leader.state")) setShared("leader.state", null);
+    // Written by builds before focus.history; nothing reads them.
+    for (const stale of ["focus.current", "focus.previous"]) if (shared(stale) !== null) setShared(stale, null);
     // A loop of an older build ends at its next cx use (AGENTS.md), hence
     // the notify on every command.
     cx.spawn(async (cx) => {
@@ -91,16 +153,56 @@ export default class FocusHistory extends View {
         const command = await nextCommand();
         cx.notify();
         if (command === "leader") leaderKey();
+        else if (command === "back") this.travel(-1);
+        else if (command === "forward") this.travel(1);
+        else if (command === "go") this.goRequested();
       }
     });
   }
 
+  travel(by) {
+    const open = new Set(spaces().flatMap((s) => s.tabs.map((t) => t.id)));
+    const { jumps, target } = jumpBy(shared("focus.jumps"), by, (tab) => open.has(tab));
+    setShared("focus.jumps", jumps);
+    if (!target) {
+      notify({ title: by < 0 ? "Nothing to go back to" : "Nothing to go forward to", level: "info" });
+      return;
+    }
+    this.go(target);
+  }
+
+  // The recent-spaces popup's pick, as shared("focus.go") = { space, tab, pane }.
+  goRequested() {
+    const target = shared("focus.go");
+    setShared("focus.go", null);
+    if (target?.space && target.tab) this.go(target);
+  }
+
+  go(target) {
+    this.pending = { tab: target.tab, until: Date.now() + JUMP_MS };
+    const layer = boardLayer(layout());
+    if (layer?.shown) run("layout.select", { stack: layer.stack, child: layer.tab });
+    run("space.select", { id: target.space });
+    run("tab.select", { id: target.tab });
+    if (target.pane && panes().some((p) => p.pane === target.pane)) run("pane.focus", { pane: target.pane });
+  }
+
   render() {
     const here = place(boardLayer(layout()));
+    const f = focused();
+    const jumps = shared("focus.jumps");
+    const recorded = here ? recordPlace(jumps, { space: f.space, tab: f.tab, pane: here }, this.pending, Date.now()) : null;
+    if (recorded) {
+      this.pending = recorded.pending;
+      if (recorded.jumps !== jumps) setShared("focus.jumps", recorded.jumps);
+    }
     const history = shared("focus.history");
-    if (here && history?.current !== here) {
+    if (here && !recorded.passing && history?.current !== here) {
       setShared("focus.history", { current: here, previous: history?.current ?? null });
     }
-    return div();
+    return div()
+      .id("focus-history")
+      .on_window_mouse_up("back", () => this.travel(-1))
+      .on_window_mouse_up("forward", () => this.travel(1));
   }
 }
