@@ -812,6 +812,7 @@ function limitParts(view, t, use) {
 
 // A card is a window, not a popup: it leaves the keyboard where it is.
 function cardZone(view, zone, el, spec, side) {
+  view.zones.add(zone);
   return el.id(zone)
     .on_mouse_move((e) => {
       view.overZone = zone;
@@ -856,6 +857,11 @@ function openCard(view, spec, zone) {
 function closeCard(view) {
   closeOverlay(view.card.id);
   view.card = null;
+}
+
+// A zone no longer drawn reports no hover end.
+function closeCardOfGoneZone(view) {
+  if (view.card && !view.zones.has(view.card.zone)) closeCard(view);
 }
 
 const PACE_LEGEND = "tick = how much of the window has passed; a bar left of it is under pace";
@@ -1006,6 +1012,7 @@ export default class WorkspaceStatus extends View {
     const t = theme();
     if (props()?.card) return card(this, t);
     if (this.card && shared(CARD_KEY) === this.card.id) this.card = null;
+    this.zones = new Set();
     this.usageNow = usageByTerminal();
     const use = this.usageNow.get(focused()?.terminal) ?? null;
     seeGit(this, cx);
@@ -1013,7 +1020,7 @@ export default class WorkspaceStatus extends View {
     const list = agents();
     const needs = list.filter(a => a.status === "blocked").length;
     const label = (icon, text) => h_flex().gap(6).items_center().child(svg(`mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
-    return h_flex().size_full().px(14).gap(16).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8).text_color(t.muted)
+    const bar = h_flex().size_full().px(14).gap(16).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8).text_color(t.muted)
       .child(label(space?.machine ? "server" : "monitor", space?.machine ?? "This computer"))
       .children(gitParts(this, t, space?.branch ? label("branch", space.branch) : null, use))
       .child(h_flex().gap(6).items_center().child(div().size(6).rounded(3).bg(t.dim)).child(`${list.length} ${list.length === 1 ? "agent" : "agents"}`)
@@ -1022,5 +1029,7 @@ export default class WorkspaceStatus extends View {
       .child(div().flex_1())
       .children(limitParts(this, t, use))
       .child(div().id("palette").text_color(t.dim).on_click(() => run("app.palette")).child(this.hint(t)));
+    closeCardOfGoneZone(this);
+    return bar;
   }
 }

@@ -314,13 +314,18 @@ const STATUS_LINES = [
   ["+", "  render(cx) {"],
   ["+", "    if (props()?.card) return card(this, t);"],
   ["+", "    if (this.card && shared(CARD_KEY) === this.card.id) this.card = null;"],
+  ["+", "    this.zones = new Set();"],
   ["+", "    this.usageNow = usageByTerminal();"],
   ["+", "    const use = this.usageNow.get(focused()?.terminal) ?? null;"],
   ["+", "    seeGit(this, cx);"],
+  ["-", "    return h_flex().size_full().px(14).gap(16).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8).text_color(t.muted)"],
+  ["+", "    const bar = h_flex().size_full().px(14).gap(16).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8).text_color(t.muted)"],
   ["-", "      .when(Boolean(space?.branch), el => el.child(label(\"branch\", space.branch)))"],
   ["+", "      .children(gitParts(this, t, space?.branch ? label(\"branch\", space.branch) : null, use))"],
   ["+", "      .children(paneParts(this, t, use))"],
   ["+", "      .children(limitParts(this, t, use))"],
+  ["+", "    closeCardOfGoneZone(this);"],
+  ["+", "    return bar;"],
 ];
 
 test("the status bar is herdr's workspace-status mod as upstream/main.js holds it, with its lines and its marked blocks alone, and its mod.json names herdr's workspace-status mod and a version as what it is cloned from", () => {
@@ -1104,6 +1109,22 @@ test("UI: a card stays open while the pointer is over its zone or over the card,
   bar = await render();
   hoverOver(limits());
   assert.deepEqual([host.closed.length, host.overlays.length], [2, 4], "closed by a layout switch: the pointer opens a new one");
+});
+
+test("UI: a card whose zone a render no longer draws closes with that render, once; a card whose zone is drawn stays", async () => {
+  const { host, render } = await statusBar({ host: cardHost() });
+  let bar = await render();
+  hoverOver(byId(bar, "pane-usage"));
+  bar = await render();
+  assert.deepEqual(host.closed, [], "its zone drawn: kept");
+  host.focusedValue = { ...host.focusedValue, terminal: "t3" };
+  bar = await render();
+  assert.deepEqual([byId(bar, "pane-usage"), host.closed], [null, ["overlay-1"]], "a shell focused: no context, no card");
+  bar = await render();
+  assert.deepEqual(host.closed, ["overlay-1"], "closed once");
+  hoverOver(byId(bar, "limits"));
+  bar = await render();
+  assert.deepEqual([host.overlays.length, host.closed], [2, ["overlay-1"]], "the limits' card opens and stays");
 });
 
 test("UI: +N after the limits counts the other providers with usage labels and opens the card on the first one's tab; it turns blocked, text and border, when one of them is at 80 % or more, not for the shown provider's own; with no other provider there is none", async () => {
