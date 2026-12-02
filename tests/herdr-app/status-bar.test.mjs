@@ -615,7 +615,7 @@ test("UI: the pointer over the git part opens the git card above it, left-aligne
   assert.deepEqual(host.closed, ["overlay-1"]);
 });
 
-test("UI: the git card names a merge or rebase under way in blocked's colour, a detached HEAD, a branch without upstream, and the branch symbolic-ref names where the counts are not read; it runs and reads nothing itself", async () => {
+test("UI: the git card names a merge or rebase under way in blocked's colour, its other rows in the text colour, a detached HEAD, a branch without upstream, and the branch symbolic-ref names where the counts are not read; it runs and reads nothing itself", async () => {
   const shown = async (more, files = {}) => {
     const host = fakeHost();
     Object.assign(host.git, more);
@@ -627,6 +627,7 @@ test("UI: the git card names a merge or rebase under way in blocked's colour, a 
   };
   const merging = await shown({}, { "/home/u/dotfiles/.git/MERGE_HEAD": "abc\n" });
   assert.deepEqual([merging["card-git-state"], merging["card-git-state-note"][0]], [[["in progress", "MERGING"], "#blocked"], ["a merge waits for its commit"]]);
+  assert.deepEqual(["branch", "upstream", "changes"].map((id) => merging[`card-git-${id}`][1]), ["#foreground", "#foreground", "#foreground"], "the other rows' values in the text colour");
   const rebasing = await shown({}, { "/home/u/dotfiles/.git/rebase-merge/msgnum": "2\n", "/home/u/dotfiles/.git/rebase-merge/end": "5\n" });
   assert.deepEqual([rebasing["card-git-state"], rebasing["card-git-state-note"][0]], [[["in progress", "REBASE 2/5"], "#blocked"], ["a rebase is under way"]]);
   const detached = await shown({ status: { code: 0, stdout: "# branch.head (detached)\n? new\n", stderr: "" } });
