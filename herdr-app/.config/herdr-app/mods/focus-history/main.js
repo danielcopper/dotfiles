@@ -130,7 +130,7 @@ export function recordPlace(jumps, place, pending, now) {
     if (!onTarget || pending.via?.some((v) => v.tab === pending.tab)) {
       const chain = own ? (pending.stay ? null : pending) : pending.via?.filter((v) => v.tab === place.tab).at(-1);
       const at = chain && before.steps[chain.at]?.tab === place.tab ? chain.at : before.at;
-      const released = chain && chain !== pending && pending.stay ? { ...pending, stay: false } : pending;
+      const released = chain && pending.stay ? { ...pending, stay: false } : pending;
       return { jumps: at === before.at ? before : { ...before, at }, pending: released, passing: !onTarget };
     }
   }

@@ -1306,6 +1306,32 @@ test("back, forward and back before any jump arrives land on the first back's ta
   assert.deepEqual(host.shared("focus.history"), { current: "p5", previous: "p3" });
 });
 
+test(`back, then back to a step on the tab the focus is on, with focus-history rendered before their commands ran and herdr refusing them, leave the jumplist where it was after ${JUMP_MS} ms, and back goes on from there`, async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const { world, host, history, visit, where, release } = await jumpWorld();
+  for (const pane of ["p3", "p4", "p3"]) visit(pane);
+  const at = () => host.shared("focus.jumps").at;
+  world.held = true;
+  await host.command("back");
+  await host.command("back");
+  history.render();
+  release(0);
+  t.mock.timers.tick(JUMP_MS);
+  history.render();
+  const settled = at();
+  await host.command("back");
+  assert.deepEqual([settled, where(), at()], [3, ["s2", "t3", "p4"], 2]);
+});
+
+test("a recent-spaces pick while a back is under way goes there and counts after the tab the back reached", async (t) => {
+  const { host, where, steps, release, at } = await heldWorld(t);
+  await host.command("back");
+  host.setShared("focus.go", { space: "s1", tab: "t1", pane: "p2" });
+  await host.command("go");
+  release();
+  assert.deepEqual([host.notes, where(), steps(), at()], [[], ["s1", "t1", "p2"], ["p2", "p4", "p5", "p2"], 3]);
+});
+
 for (const [closed, broken, to] of [[[], "tab.select", ["t3", "s2"]], [["t3"], "space.select", ["t1", "s1"]]]) {
   test(`a back whose ${broken} run() throws for while a jump is under way leaves that jump going: its arrival puts the jumplist on its tab (closed tabs: ${closed.join(", ") || "none"})`, async (t) => {
     const { world, host, where, steps, release, at } = await heldWorld(t);
