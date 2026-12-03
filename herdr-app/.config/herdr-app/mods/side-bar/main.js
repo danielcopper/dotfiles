@@ -325,7 +325,7 @@ function paneRow(view, t, w, p, { label, pad, line, at, use }) {
     .when(tall, (el) => el.items_start())
     .when(on, (el) => el.bg(t.raised))
     .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
-    .map(keyRow(view, t, `pane-${p.pane}`, { area: "spaces", at: w.id, enter: () => handTo({ pane: p.pane }) }))
+    .map(keyRow(view, t, `pane-${p.pane}`, { area: "spaces", space: w.id, enter: () => handTo({ pane: p.pane }) }))
     .on_click(() => run("pane.focus", { pane: p.pane }))
     .when(Boolean(line), (el) => el.child(div().w(9).mr(4).flex_none()))
     .when(!tall, (el) => el.child(cell).children(top))
@@ -346,7 +346,7 @@ function tabHead(view, t, w, tab, label, n) {
   };
   const row = h_flex().id(`tab-${tab.id}`).h(TREE_ROW).flex_none().pl(35).pr(8).gap(6).rounded(8).items_center().text_size(12.5)
     .hover((s) => s.bg(t.hover))
-    .map(keyRow(view, t, `tab-${tab.id}`, { area: "spaces", at: w.id, enter: () => (show(), handTo(focused())) }))
+    .map(keyRow(view, t, `tab-${tab.id}`, { area: "spaces", space: w.id, enter: () => enterTab(w, tab, show) }))
     .on_click(show)
     .child(div().flex_initial().min_w(0).truncate().text_color(tab.active ? t.foreground : t.muted).when(tab.active, (el) => el.font_medium()).child(label))
     .child(div().flex_1())
@@ -379,7 +379,7 @@ function withTabs(view, r, t, row) {
   let y = spaceRowH(view, r.w, r.tree);
   const lines = [];
   for (const { h, line, pad } of rows) {
-    if (line) lines.push(treeLine(t, line).absolute().left(pad).top(y - LINE_UP));
+    if (line) lines.push(treeLine(t, line).absolute().left(pad + CURSOR_BORDER).top(y - LINE_UP));
     y += h;
   }
   return v_flex().id(`space-tree-${r.w.id}`).relative().flex_none().child(row).children(rows.map((x) => x.el))
@@ -1067,10 +1067,13 @@ async function readSettings() {
 // The side bar by keyboard: pane.go hands it the keyboard (mod.json's
 // focusable); README, "herdr app", says what each key does.
 
-// The leader's z reads it.
+// The shown layout's name while the side bar has the keyboard; the leader's z reads it.
 const KEYBOARD = "side-bar.keyboard";
 const KEY_MOVES = { j: "down", down: "down", k: "up", up: "up", z: "fold", space: "fold", enter: "enter", escape: "back", l: "right", right: "right" };
 const NAMED_KEYS = new Set(["down", "up", "space", "enter", "escape", "right"]);
+// Every row keeps it, so the cursor lighting it moves nothing.
+const CURSOR_BORDER = 1;
+const NO_BORDER = "#00000000";
 
 function startKeys(view, cx) {
   view.keyHandle = cx.focus_handle();
@@ -1082,7 +1085,7 @@ function startKeys(view, cx) {
   view.rowsNow = [];
   view.keyAt = new Map();
   if (checking()) return;
-  if (shared(KEYBOARD)) setShared(KEYBOARD, false);
+  if (shared(KEYBOARD)) setShared(KEYBOARD, null);
   cx.timer.every(250, (cx) => keysTick(view, cx));
 }
 
@@ -1099,7 +1102,7 @@ function takeKeys(view, cx) {
     view.keys = true;
     view.keyFrom = focused();
     view.cursor = startRow(view);
-    setShared(KEYBOARD, true);
+    setShared(KEYBOARD, shared("layout"));
   }
   view.keyHandle.focus();
   cx.notify();
@@ -1108,7 +1111,7 @@ function takeKeys(view, cx) {
 function leaveKeys(view, cx) {
   view.keys = false;
   view.keyFrom = null;
-  setShared(KEYBOARD, false);
+  setShared(KEYBOARD, null);
   cx.notify();
 }
 
@@ -1130,25 +1133,38 @@ function nearest(before, rows, id) {
 
 const showsCursor = (view) => view.keys && (view.keyHandle.is_focused() || Boolean(shared("leader.state")));
 
-// at: the row's child index in its scroll area, or the id of the space whose child holds it.
-function keyRow(view, t, id, { area = null, at = null, enter = null, fold = null } = {}) {
+// at: the row's child index in its scroll area; space: the space whose child of the list holds it.
+function keyRow(view, t, id, { area = null, at = null, space = null, enter = null, fold = null } = {}) {
   const index = area === "agents" ? view.rowsNow.filter((r) => r.area === "agents").length : at;
-  view.rowsNow.push({ id, area, at: index, enter, fold });
-  return (el) => (showsCursor(view) && view.cursor === id ? el.bg(t.selected) : el);
+  view.rowsNow.push({ id, area, at: index, space, enter, fold });
+  return (el) => el.border(CURSOR_BORDER).border_color(showsCursor(view) && view.cursor === id ? t.accent : NO_BORDER);
 }
 
+// Whether it ran a pane.focus.
 function handTo(f) {
   if (f?.pane) run("pane.focus", { pane: f.pane });
   else if (f?.terminal) run("pane.focus", { terminal: f.terminal });
+  else return false;
   return true;
 }
 
+// A run takes effect after the key that ran it, so focused() names the pane
+// to go to only where the row's space and tab are shown already.
+function enterTab(w, tab, show) {
+  const shown = w.active && Boolean(tab?.active);
+  show();
+  if (shown) {
+    if (handTo(focused())) return true;
+    notify({ title: `${w.name} has no pane to go to`, level: "info" });
+    return false;
+  }
+  const pane = panes().find((p) => p.tab === tab?.id && p.focused);
+  return pane ? handTo({ pane: pane.pane }) : true;
+}
+
 const spaceKey = (view, t, w) => keyRow(view, t, `space-${w.id}`, {
-  area: "spaces", at: w.id,
-  enter: () => {
-    run("space.select", { id: w.id });
-    return handTo(focused());
-  },
+  area: "spaces", space: w.id,
+  enter: () => enterTab(w, w.tabs.find((tab) => tab.active), () => run("space.select", { id: w.id })),
   fold: narrow() ? null : (cx) => toggleOpen(view, w, cx),
 });
 
@@ -1201,35 +1217,52 @@ function keyboard(view, root) {
 }
 
 function reveal(view, row) {
-  if (row.area === "agents") view.agentsScroll.scroll_to_item(row.at);
-  const at = typeof row.at === "number" ? row.at : view.keyAt.get(row.at);
-  if (row.area === "spaces" && at !== undefined) view.scroll.scroll_to_item(at);
+  const at = row.space === null ? row.at : view.keyAt.get(row.space);
+  if (at === null || at === undefined) return;
+  if (row.area === "agents") view.agentsScroll.scroll_to_item(at);
+  else if (row.area === "spaces") view.scroll.scroll_to_item(at);
 }
+
+function cameFrom(f) {
+  if (f?.pane) return panes().some((p) => p.pane === f.pane) ? { pane: f.pane } : null;
+  return f?.terminal && terminals().some((k) => k.address === f.terminal) ? { terminal: f.terminal } : null;
+}
+
+function move(view, by, cx) {
+  const next = view.rows[view.rows.findIndex((r) => r.id === view.cursor) + by];
+  if (!next) return;
+  view.cursor = next.id;
+  reveal(view, next);
+  cx.notify();
+}
+
+// Each returns whether the side bar lets go of the keyboard.
+const KEY_ACTIONS = {
+  down: (view, row, cx) => move(view, 1, cx),
+  up: (view, row, cx) => move(view, -1, cx),
+  fold: (view, row, cx) => row?.fold?.(cx),
+  enter: (view, row, cx) => row?.enter?.(cx) === true,
+  back: (view) => {
+    if (!handTo(cameFrom(view.keyFrom))) run("pane.go", { direction: "right" });
+    return true;
+  },
+  right: () => {
+    run("pane.go", { direction: "right" });
+    return true;
+  },
+};
 
 function pressKey(view, e, cx) {
   const m = e.modifiers ?? {};
   if (m.control || m.alt || m.platform || m.function) return;
   cx.stop_propagation();
-  const move = m.shift ? null : KEY_MOVES[NAMED_KEYS.has(e.key) ? e.key : (e.key_char ?? e.key)];
-  const at = view.rows.findIndex((r) => r.id === view.cursor);
-  const row = view.rows[at];
-  if (move === "down" || move === "up") {
-    const next = view.rows[move === "down" ? at + 1 : at - 1];
-    if (!next) return;
-    view.cursor = next.id;
-    reveal(view, next);
-    cx.notify();
-  } else if (move === "fold") row?.fold?.(cx);
-  else if (move === "enter") {
-    if (row?.enter?.(cx) === true) leaveKeys(view, cx);
-  } else if (move === "back") {
-    const from = view.keyFrom;
-    if (!from || (from.pane && !panes().some((p) => p.pane === from.pane))) run("pane.go", { direction: "right" });
-    else handTo(from);
-    leaveKeys(view, cx);
-  } else if (move === "right") {
-    run("pane.go", { direction: "right" });
-    leaveKeys(view, cx);
+  const action = m.shift ? null : KEY_MOVES[NAMED_KEYS.has(e.key) ? e.key : (e.key_char ?? e.key)];
+  if (!action) return;
+  try {
+    if (KEY_ACTIONS[action](view, view.rows.find((r) => r.id === view.cursor), cx) === true) leaveKeys(view, cx);
+  } catch (err) {
+    console.log(err?.stack ?? String(err));
+    notify({ title: `Side bar: ${e.keystroke ?? e.key} failed`, body: String(err?.message ?? err), level: "error" });
   }
 }
 // ---- end keys ----
