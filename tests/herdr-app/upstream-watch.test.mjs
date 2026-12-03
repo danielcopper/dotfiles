@@ -421,6 +421,25 @@ test("UI: files gone from a watched mod's base are one warning that names them, 
   assert.deepEqual(host.notes, [said, said], "again after the base was whole");
 });
 
+test("UI: a change of a watched mod's file that was said is not said again after the file's base was lost and is back", async () => {
+  fresh();
+  const host = fakeHost();
+  const base = host.files[baseFile(sheetSide, "main.js")];
+  const day = async () => {
+    host.notes = [];
+    host.now += DAY;
+    await start(host);
+    return host.notes;
+  };
+  host.files[herdrsFile(sheetSide, "main.js")] = "// next\n";
+  await start(host);
+  assert.deepEqual(host.notes, [watchChanged(sheetSide, "Changed: main.js")], "the change");
+  delete host.files[baseFile(sheetSide, "main.js")];
+  assert.deepEqual(await day(), [watchNoBase(sheetSide, "main.js")], "the base lost");
+  host.files[baseFile(sheetSide, "main.js")] = base;
+  assert.deepEqual(await day(), [], "the base back");
+});
+
 test("UI: a read of a watched mod's file it cannot make is one line in herdr's log and holds off that mod's notices at this check; the other mods are still checked", async () => {
   fresh();
   const host = fakeHost();
