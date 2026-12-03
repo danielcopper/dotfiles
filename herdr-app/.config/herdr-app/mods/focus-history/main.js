@@ -209,7 +209,7 @@ export default class FocusHistory extends View {
     if (!target) {
       setShared("focus.jumps", jumps);
       const way = by < 0 ? "back" : "forward";
-      const title = waiting ? `The tab to go ${way} to on ${machineOf(waiting)} is not ready yet` : `Nothing to go ${way} to`;
+      const title = waiting ? `The tab to go ${way} to on ${machineOf(waiting) ?? "this computer"} is not ready yet` : `Nothing to go ${way} to`;
       notify({ title, level: "info" });
       return;
     }

@@ -1066,6 +1066,25 @@ test("a step stored without its machine counts as on the machine its tab id name
   assert.deepEqual(steps(), ["p2", "vps/p6", "p4"]);
 });
 
+test("a waiting step is named by its machine: its tab id's when stored without one, this computer for a local one", async () => {
+  const remote = await jumpWorld();
+  remote.visit("vps/p6");
+  remote.visit("p4");
+  const jumps = remote.host.shared("focus.jumps");
+  remote.host.setShared("focus.jumps", { ...jumps, steps: jumps.steps.map(({ machine, ...step }) => step) });
+  remote.world.closed.add("t1");
+  remote.world.vps = "loading";
+  await remote.host.command("back");
+  assert.deepEqual(remote.host.notes.map((n) => n.title), ["The tab to go back to on vps is not ready yet"]);
+  const local = await jumpWorld();
+  local.visit("p2");
+  local.visit("p4");
+  local.world.closed.add("t1");
+  local.host.machines = () => [{ name: null, layout: "loading" }, { name: "vps", layout: "ready" }];
+  await local.host.command("back");
+  assert.deepEqual(local.host.notes.map((n) => n.title), ["The tab to go back to on this computer is not ready yet"]);
+});
+
 // A failed tab.select leaves the focus on s2's shown tab, a place like any
 // other once the jump has failed.
 for (const [broken, after] of [["space.select", ["p2", "p4", "p3", "p5"]], ["tab.select", ["p2", "p4", "p3", "p4", "p5"]]]) {
