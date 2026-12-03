@@ -1227,6 +1227,7 @@ test("z zooms the focused pane; while the side bar has the keyboard (shared side
     return host;
   };
   for (const keyboard of [null, false]) assert.deepEqual((await zoom(keyboard, personal)).runs, [["pane.zoom", {}]], String(keyboard));
+  assert.deepEqual((await zoom(null, personal, null)).runs, [["pane.zoom", {}]], "no flag, no layout name");
   const widened = await zoom("personal", personal);
   assert.deepEqual([widened.runs, widened.closed], [[["layout.resize", { id: "sidebar", px: max }]], ["mod-leader"]]);
   assert.deepEqual((await zoom("personal", sized(max))).runs, [["layout.resize", { id: "sidebar", px: size.px }]], "wide: back");

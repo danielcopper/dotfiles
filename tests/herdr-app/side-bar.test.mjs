@@ -1798,7 +1798,7 @@ test("UI: a key fold and a click fold on the same row leave the same state and l
   assert.deepEqual(subs[1], ["a1"]);
 });
 
-test("UI: Enter does what a click on the row does and hands the keyboard to the pane it leads to: a pane row's pane, a shown tab's or space's focused pane, another tab's or space's focused pane from panes(), an agent's pane; then the side bar draws no cursor and takes no keys", async () => {
+test("UI: Enter does what a click on the row does and hands the keyboard to the pane it leads to: a pane row's pane, a shown tab's or space's focused pane, another tab's or space's focused pane from panes(), also another tab of the shown space, an agent's pane; then the side bar draws no cursor and takes no keys", async () => {
   const leaves = async (moves, runs, what, change = () => {}) => {
     const host = keysHost();
     host.agentList = [agent("a6", "p6", "s2", "t4", "blocked")];
@@ -1816,6 +1816,7 @@ test("UI: Enter does what a click on the row does and hands the keyboard to the 
   await leaves(["k"], [["space.select", { id: "s1" }], ["tab.select", { id: "t1" }], ["pane.focus", { pane: "p1" }]], "the shown tab: focused()");
   await leaves([], [["space.select", { id: "s1" }], ["tab.select", { id: "t1" }], ["pane.focus", { terminal: "x9" }]], "the shown tab: its terminal block", (h) => (h.focusedValue = { space: "s1", tab: "t1", pane: null, terminal: "x9" }));
   await leaves(["k", "k"], [["space.select", { id: "s1" }], ["pane.focus", { pane: "p1" }]], "the shown space");
+  await leaves(["j", "j"], [["space.select", { id: "s1" }], ["tab.select", { id: "t2" }], ["pane.focus", { pane: "p3" }]], "another tab of the shown space", (h) => h.paneList.splice(3, 0, { ...h.paneList[2], pane: "p7", terminal: "a7", focused: false }));
   await leaves(["j", "j", "j", "j"], [["space.select", { id: "s2" }], ["tab.select", { id: "t3" }], ["pane.focus", { pane: "p4" }]], "another space's tab");
   await leaves(["j", "j", "j"], [["space.select", { id: "s2" }], ["pane.focus", { pane: "p4" }]], "another space");
   await leaves(["j", "j", "j"], [["space.select", { id: "s2" }]], "another space, no focused pane known", (h) => (h.paneList.find((p) => p.pane === "p4").focused = false));
