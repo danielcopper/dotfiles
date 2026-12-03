@@ -839,29 +839,33 @@ by that run. Which files of the package git tracks is set in the root
   when it refuses one; focus-history sees only that the focus did not come.
   `o` or `i` again while a jump is under way (for its 1.5 s, until it
   arrives) goes on from the tab that jump goes to, so a fast `o o` goes two
-  tabs back and `o i` back to the tab they started from. A jump that has not
-  arrived after the 1.5 s leaves the jumplist where it was, the tabs ahead
-  included, and the next visit, that tab's too, counts from the tab the jump
-  started from. When such an `o` or `i` does not arrive, the focus still on
-  the tab the jump before it reached after the 1.5 s puts the jumplist
-  there. A pick from the recent spaces (below) works the same: it becomes a
-  step only once the focus is there. A jump whose commands throw (`run`
-  throws at once for arguments herdr's command list rejects) says so in a
-  notice naming the tab and space it was going to, and leaves the jumplist
-  as it was; an error in focus-history's own code before that says `Focus
-  history: back failed`. Like `Tab`, the jumplist records neither the board
-  nor a focused layout terminal block. From either, as `Tab` goes to the
-  pane just left, `o` goes to the tab left for it and `i` to the tab after
-  that, adding no step; a jump from the board shows the tab's content first.
-  With no tab back or ahead a notice says so, or, when the only tabs that
-  way are on a machine whose layout is not ready, that the tab on that
-  machine is not ready yet; in a layout without a focus-history block `o`,
-  `i` and `w` say that it is not recording there. In the personal layout
-  the mouse's back and forward buttons do what `o` and `i` do, wherever
-  they are released in the window (focus-history watches for them;
-  `keys.json` binds no mouse button), and a throw there says so in a
-  notice as one in a command does. A start of focus-history clears the
-  shared `focus.current` and `focus.previous`.
+  tabs back and `o i` back to the tab they started from. Within such a run's
+  1.5 s the focus on the tab of any of its jumps puts the jumplist there at
+  once and adds no step; a later one of them moves it again, and when the
+  last does not arrive the jumplist stays where the last tab reached put it.
+  When the last jump goes to a tab an earlier one went to, the run lasts its
+  whole 1.5 s, and a tab visited in that time adds no step. A jump that has
+  not arrived after the 1.5 s, with none before it reached, leaves the
+  jumplist where it was, the tabs ahead included, and the next visit, that
+  tab's too, counts from the tab the jump started from. A pick from the
+  recent spaces (below) works the same: it becomes a step only once the focus
+  is there. A jump whose commands throw (`run` throws at once for arguments
+  herdr's command list rejects) says so in a notice naming the tab and space
+  it was going to, and leaves the jumplist as it was, a jump still under way
+  from before it going on; an error in focus-history's own code before that
+  gives a `Focus history: … failed` notice. Like `Tab`, the jumplist records
+  neither the board nor a focused layout terminal block. From either, as
+  `Tab` goes to the pane just left, `o` goes to the tab left for it and `i`
+  to the tab after that, adding no step; a jump from the board shows the
+  tab's content first. With no tab back or ahead a notice says so, or, when
+  the only tabs that way are on a machine whose layout is not ready, that the
+  tab on that machine is not ready yet; in a layout without a focus-history
+  block `o`, `i` and `w` say that it is not recording there. In the personal
+  layout the mouse's back and forward buttons do what `o` and `i` do,
+  wherever they are released in the window (focus-history watches for them;
+  `keys.json` binds no mouse button), and a throw there says so in a notice
+  as one in a command does. A start of focus-history clears the shared
+  `focus.current` and `focus.previous`.
 - **The leader's `w` opens the recent spaces popup (`mods/recent-spaces/`).**
   It lists the open spaces, the one visited last first and those never
   visited after them in herdr's space order, with the shown space last,

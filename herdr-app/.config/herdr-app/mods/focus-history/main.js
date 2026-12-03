@@ -113,26 +113,30 @@ export const JUMP_MS = 1500;
 const NO_JUMPS = { steps: [], at: -1, spaces: [] };
 
 // What the focus arriving at `place` makes of the jumps: { jumps, pending,
-// passing }. `pending` is a jump under way: before `until`, a place other
-// than its tab, or than its pane when it names one, is one it passes and
-// changes nothing, and its tab ends it, its `at` (a back or forward jump's
-// step) becoming the jumps' `at`. `via` holds the targets ({ tab, at }) of
-// the jumps it replaced, `reached` the last of them a render saw, which
-// becomes the jumps' `at` when the focus is still there after `until`. With
-// `stay` its tab is the one the focus was on when it started: the replaced
-// jumps' commands run first, so that tab ends it only once one was reached.
+// passing }. `pending` is a jump under way until `until`, `via` the targets
+// ({ tab, at }) of the jumps it replaced, whose commands herdr runs first.
+// Until then a place on a tab of that chain puts the jumps' `at` on its step
+// (a back or forward jump's), any other is one it passes, and its own tab,
+// on its pane when it names one, ends it, unless a tab in `via` is its tab
+// too: commands still to run may leave and come back. With `stay` its tab
+// is the one the focus was on when it started, which counts only once the
+// focus was on another tab of the chain.
 export function recordPlace(jumps, place, pending, now) {
   const before = jumps ?? NO_JUMPS;
   const live = pending && now < pending.until;
-  const off = pending && (place.tab !== pending.tab || (pending.pane && place.pane !== pending.pane));
-  if (live && (off || (pending.stay && !pending.reached))) {
-    const seen = place.tab !== pending.tab && pending.via?.filter((v) => v.tab === place.tab).at(-1);
-    return { jumps: before, pending: seen ? { ...pending, reached: seen } : pending, passing: true };
+  if (live) {
+    const own = place.tab === pending.tab;
+    const onTarget = own && !pending.stay && (!pending.pane || place.pane === pending.pane);
+    if (!onTarget || pending.via?.some((v) => v.tab === pending.tab)) {
+      const chain = own ? (pending.stay ? null : pending) : pending.via?.filter((v) => v.tab === place.tab).at(-1);
+      const at = chain && before.steps[chain.at]?.tab === place.tab ? chain.at : before.at;
+      const released = chain && chain !== pending && pending.stay ? { ...pending, stay: false } : pending;
+      return { jumps: at === before.at ? before : { ...before, at }, pending: released, passing: !onTarget };
+    }
   }
   const same = (a, b) => a?.space === b.space && a?.tab === b.tab && a?.pane === b.pane;
   let { steps, at } = before;
-  const arrived = live ? pending : pending?.reached;
-  if (arrived?.at !== undefined && place.tab === arrived.tab && steps[arrived.at]?.tab === arrived.tab) at = arrived.at;
+  if (live && steps[pending.at]?.tab === place.tab) at = pending.at;
   if (steps[at]?.tab === place.tab) {
     if (!same(steps[at], place)) steps = steps.map((s, i) => (i === at ? place : s));
   } else {
@@ -183,7 +187,7 @@ export function jumpBy(jumps, by, state, { placed = true, start } = {}) {
 
 function reindex(pending, index) {
   const step = (j) => j && { ...j, at: index[j.at] };
-  return { ...step(pending), via: pending.via?.map(step), reached: step(pending.reached) };
+  return { ...step(pending), via: pending.via?.map(step) };
 }
 // ---- end jumps ----
 
@@ -231,17 +235,21 @@ export default class FocusHistory extends View {
     const ready = new Set(machines().filter((m) => m.layout === "ready").map((m) => m.name));
     const state = (s) => (open.has(s.tab) ? "open" : ready.has(machineOf(s)) ? "closed" : "waiting");
     const placed = place(boardLayer(layout())) !== null;
-    const under = this.pending && Date.now() < this.pending.until ? this.pending : null;
+    const under = this.underWay();
     const { jumps, from, target, waiting, index } = jumpBy(shared("focus.jumps"), by, state, { placed, start: under?.at });
-    if (under) this.pending = reindex(under, index);
     if (!target) {
       setShared("focus.jumps", jumps);
+      if (under) this.pending = reindex(under, index);
       const way = by < 0 ? "back" : "forward";
       const title = waiting ? `The tab to go ${way} to on ${machineOf(waiting) ?? "this computer"} is not ready yet` : `Nothing to go ${way} to`;
       notify({ title, level: "info" });
       return;
     }
-    this.go(target, { ...jumps, at: from }, jumps.at);
+    this.go(target, { jumps: { ...jumps, at: from }, to: jumps.at, index });
+  }
+
+  underWay() {
+    return this.pending && Date.now() < this.pending.until ? this.pending : null;
   }
 
   // The recent-spaces popup's pick, as shared("focus.go") = { space, tab, pane }.
@@ -253,20 +261,21 @@ export default class FocusHistory extends View {
 
   // A command herdr refuses gets herdr's own toast and throws nothing here:
   // run() throws only for arguments herdr's command list rejects.
-  go(target, jumps = null, to = undefined) {
+  go(target, { jumps = null, to, index } = {}) {
     const before = shared("focus.jumps");
+    const previous = this.pending;
     const pane = target.pane && panes().some((p) => p.pane === target.pane) ? target.pane : null;
-    const under = this.pending && Date.now() < this.pending.until ? this.pending : null;
-    const replaced = under && { via: [...(under.via ?? []), { tab: under.tab, at: under.at }], stay: target.tab === focused()?.tab, reached: under.reached };
-    this.pending = { tab: target.tab, pane, at: to, until: Date.now() + JUMP_MS, ...replaced };
+    const stay = target.tab === focused()?.tab;
     try {
       if (jumps) setShared("focus.jumps", jumps);
+      const under = this.underWay() && (index ? reindex(previous, index) : previous);
+      this.pending = { tab: target.tab, pane, at: to, until: Date.now() + JUMP_MS, ...(under && { via: [...(under.via ?? []), { tab: under.tab, at: under.at }], stay }) };
       leaveLayer({ keyboard: false });
       run("space.select", { id: target.space });
       run("tab.select", { id: target.tab });
       if (pane) run("pane.focus", { pane });
     } catch (e) {
-      this.pending = null;
+      this.pending = previous;
       setShared("focus.jumps", before);
       notify({ title: `Could not go to tab "${target.tab}" in space "${target.space}"`, body: String(e?.message ?? e), level: "error" });
     }
