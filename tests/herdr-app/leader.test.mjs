@@ -15,8 +15,9 @@
 // mods/focus-history/main.js, whose record of the focus the leader's Tab
 // reads and whose render the tests here drive too.
 //
-// README, "herdr app", says what these tests check. That the leader's bindings come before herdr's own
-// bindings of those keys is the app's behaviour, which no test here covers.
+// README, "herdr app", says what these tests check. That the leader's
+// bindings come before herdr's own bindings of those keys is the app's
+// behaviour, which no test here covers.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

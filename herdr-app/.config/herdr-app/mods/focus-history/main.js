@@ -107,7 +107,7 @@ function leaveLayer(options) {
 // ---- jumps: focus-history/main.js alone ----
 export const DEPTH = 50;
 // herdr runs the commands a mod runs after its turn, one at a time, so a
-// place a jump passes on its way (the target space's shown tab) can render.
+// place a jump passes on its way can render.
 export const JUMP_MS = 1500;
 
 const NO_JUMPS = { steps: [], at: -1, spaces: [] };
