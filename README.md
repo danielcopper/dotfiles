@@ -314,10 +314,9 @@ by that run. Which files of the package git tracks is set in the root
   `main.js` rather than in a `./list.js`, and `mods/tab-bar/` keeps its
   own marked copies of the leader's board layer block and board toggle; the
   board's `src/ui/layer.js` (in herdr-lasso, below) holds the layer block's
-  code too, and `mods/focus-history/` the part of it that finds the layer
-  and a copy of the leader's place block (the place the focus is in, for
-  `Tab`). An icon is no module: `mods/tab-bar/board.svg` draws through its
-  link.
+  code too, and `mods/focus-history/` a copy of the layer block and of
+  the leader's place block (the place the focus is in, for `Tab`). An icon
+  is no module: `mods/tab-bar/board.svg` draws through its link.
 - **A scroll area needs a definite height.** Without one it lays out at
   0 px and draws nothing, as the side bar's agents list once did:
   `flex_none()` with only `max_h()`, in a part without a height. Every
@@ -768,9 +767,9 @@ by that run. Which files of the package git tracks is set in the root
   (without mise, `node --test tests/herdr-app/leader.test.mjs` from the
   repo) tests what the leader binds and what Tab, shift-Tab and Esc then
   do, in the leader and on their way to tmux, what focus-history
-  records for Tab, its jumplist with the leader's `o`, `i` and `w` and
-  the mouse's buttons (below), and that neither names a scroll area. It
-  needs node.
+  records for Tab, its jumplist with the leader's `o` and `i` and the
+  mouse's buttons, the leader's `w` (below), and that neither names a
+  scroll area. It needs node.
   `mise run herdr-file-popup-test` (without mise, `node --test
   tests/herdr-app/file-popup.test.mjs` from the repo) tests the git the
   leader's file popup runs and that the popup names no scroll area. It
@@ -781,18 +780,22 @@ by that run. Which files of the package git tracks is set in the root
   forward, onto that pane, or onto the pane the tab shows when that pane is
   gone; they repeat like `h` and mix in one repeat. Going to a tab by any
   other way after going back drops the tabs ahead. A closed tab is skipped
-  and dropped. focus-history goes there itself, space, tab and pane in
-  that order, and neither a jump of its own nor the tabs a jump passes on
-  its way (the target space's shown tab, for 1.5 s) count as visits, for
-  the leader's `Tab` neither. Like `Tab`, the jumplist records neither the
-  board nor a focused layout terminal block; a jump from the board shows
-  the tab's content first. With no tab back or ahead a notice says so;
-  in a layout without a focus-history block `o`, `i` and `w` say that it
-  is not recording there. In the personal layout the mouse's back and
-  forward buttons do what `o` and `i` do, wherever they are released in
-  the window (focus-history watches for them; `keys.json` binds no mouse
-  button). A start of focus-history clears the shared `focus.current` and
-  `focus.previous` older builds left.
+  and dropped; a tab on another machine whose layout is not ready (loading
+  or unavailable) is skipped and kept. focus-history goes there itself,
+  space, tab and pane in that order. Going back or forward adds no step,
+  and what a jump passes on its way (the target space's shown tab, and the
+  target tab's shown pane when it goes on to another, for 1.5 s) is no
+  visit, for the leader's `Tab` neither; the pane it lands on becomes
+  `Tab`'s current pane. A jump that fails says so in a notice naming the tab and space it
+  was going to, and leaves the jumplist as it was. Like `Tab`, the
+  jumplist records neither the board nor a focused layout terminal block;
+  a jump from the board shows the tab's content first. With no tab back or
+  ahead a notice says so; in a layout without a focus-history block `o`,
+  `i` and `w` say that it is not recording there. In the personal layout
+  the mouse's back and forward buttons do what `o` and `i` do, wherever
+  they are released in the window (focus-history watches for them;
+  `keys.json` binds no mouse button). A start of focus-history clears the
+  shared `focus.current` and `focus.previous`.
 - **The leader's `w` opens the recent spaces popup (`mods/recent-spaces/`).**
   It lists the open spaces, the one visited last first and those never
   visited after them in the side bar's order, with the shown space last,

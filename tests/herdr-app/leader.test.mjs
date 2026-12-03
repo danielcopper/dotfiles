@@ -15,11 +15,7 @@
 // mods/focus-history/main.js, whose record of the focus the leader's Tab
 // reads and whose render the tests here drive too.
 //
-// These tests check what the leader binds and what its handlers and its
-// on_key_down then do, what focus-history records for the leader's Tab, and
-// its jumplist: the jumps block, its back, forward and go commands, the
-// mouse's back and forward buttons, and the leader's o, i and w.
-// That the leader's bindings come before herdr's own
+// README, "herdr app", says what these tests check. That the leader's bindings come before herdr's own
 // bindings of those keys is the app's behaviour, which no test here covers.
 
 import { test } from "node:test";
@@ -145,6 +141,8 @@ function fakeHost({ history = { current: "p1", previous: "p2" }, focusedPane = "
       await settle();
     },
     panes: () => [{ pane: "p1" }, { pane: "p2" }],
+    spaces: () => [],
+    machines: () => [{ name: null, layout: "ready" }],
     focused: () => ({ pane: focusedPane, terminal: "t1", shown: null }),
     theme: () => ({}),
     layout: () => layout,
@@ -695,7 +693,7 @@ const { recordPlace, jumpBy, DEPTH, JUMP_MS } = historyModule;
 const P = (tab, pane = `${tab}-p`, space = "s1") => ({ space, tab, pane });
 const tabsOf = (jumps) => jumps.steps.map((s) => s.tab);
 const walk = (places, jumps = null) => places.reduce((j, p) => recordPlace(j, p, null, 0).jumps, jumps);
-const allOpen = () => true;
+const allOpen = () => "open";
 
 test("a step is a tab: a new tab adds one, another pane in the same tab changes the step's pane, and the same place again changes nothing", () => {
   let jumps = walk([P("t1", "p1")]);
@@ -709,14 +707,15 @@ test("a step is a tab: a new tab adds one, another pane in the same tab changes 
   assert.equal(again.passing, false);
 });
 
-test(`the jumplist keeps ${DEPTH} steps: the ${DEPTH + 1}st drops the oldest`, () => {
-  const tabs = Array.from({ length: DEPTH + 1 }, (_, i) => P(`t${i}`));
-  const full = walk(tabs.slice(0, DEPTH));
-  assert.equal(full.steps.length, DEPTH);
-  assert.deepEqual([full.steps[0].tab, full.at], ["t0", DEPTH - 1]);
-  const over = walk([tabs[DEPTH]], full);
-  assert.equal(over.steps.length, DEPTH);
-  assert.deepEqual([over.steps[0].tab, over.steps.at(-1).tab, over.at], ["t1", `t${DEPTH}`, DEPTH - 1]);
+test("the jumplist keeps 50 steps: the 51st drops the oldest", () => {
+  const tabs = Array.from({ length: 51 }, (_, i) => P(`t${i + 1}`));
+  const full = walk(tabs.slice(0, 50));
+  assert.equal(full.steps.length, 50);
+  assert.deepEqual([full.steps[0].tab, full.at], ["t1", 49]);
+  const over = walk([tabs[50]], full);
+  assert.equal(over.steps.length, 50);
+  assert.deepEqual([over.steps[0].tab, over.steps.at(-1).tab, over.at], ["t2", "t51", 49]);
+  assert.equal(DEPTH, 50);
 });
 
 test("going somewhere new after going back drops the forward steps; arriving on the step gone back to adds none", () => {
@@ -744,7 +743,7 @@ test("back and forward step one tab, with none past either end", () => {
 });
 
 test("closed tabs are skipped and dropped; two steps that then meet on one tab become the later one", () => {
-  const open = (...closed) => (tab) => !closed.includes(tab);
+  const open = (...closed) => (step) => (closed.includes(step.tab) ? "closed" : "open");
   const jumps = walk(["t1", "t2", "t3", "t4"].map((t) => P(t)));
   const back = jumpBy(jumps, -1, open("t3"));
   assert.deepEqual([back.target, tabsOf(back.jumps), back.jumps.at], [P("t2"), ["t1", "t2", "t4"], 1]);
@@ -755,13 +754,23 @@ test("closed tabs are skipped and dropped; two steps that then meet on one tab b
 });
 
 test("with the focus's own step closed, back goes to the open step before it and forward to the one after it", () => {
-  const open = (tab) => tab !== "t3";
+  const open = (step) => (step.tab === "t3" ? "closed" : "open");
   const last = walk(["t1", "t2", "t3"].map((t) => P(t)));
   assert.deepEqual(jumpBy(last, -1, open).target, P("t2"));
   assert.equal(jumpBy(last, 1, open).target, null);
   const middle = { ...walk(["t1", "t3", "t4"].map((t) => P(t))), at: 1 };
   assert.deepEqual(jumpBy(middle, -1, open).target, P("t1"));
   assert.deepEqual(jumpBy(middle, 1, open).target, P("t4"));
+});
+
+test("a step that waits for its machine is skipped and kept", () => {
+  const jumps = walk(["t1", "t2", "t3"].map((t) => P(t)));
+  const state = (step) => (step.tab === "t2" ? "waiting" : "open");
+  const back = jumpBy(jumps, -1, state);
+  assert.deepEqual([back.target, tabsOf(back.jumps), back.jumps.at], [P("t1"), ["t1", "t2", "t3"], 0]);
+  const forward = jumpBy(back.jumps, 1, state);
+  assert.deepEqual([forward.target, tabsOf(forward.jumps), forward.jumps.at], [P("t3"), ["t1", "t2", "t3"], 2]);
+  assert.equal(jumpBy(walk([P("t2"), P("t3")]), -1, state).target, null);
 });
 
 test(`a jump's own window: places it passes before its tab are no steps for ${JUMP_MS} ms, its tab ends it and adds no step, and after the window a place counts again`, () => {
@@ -776,26 +785,43 @@ test(`a jump's own window: places it passes before its tab are no steps for ${JU
   assert.deepEqual([late.passing, late.pending, tabsOf(late.jumps)], [false, null, ["t1", "t2", "t9"]]);
 });
 
+test("a jump to a pane that is there passes its tab's other panes on its way and ends on that pane", () => {
+  const jumps = walk(["t1", "t2"].map((t) => P(t)));
+  const pending = { tab: "t1", pane: "t1-p", until: 1000 };
+  const passed = recordPlace(jumps, P("t1", "other"), pending, 999);
+  assert.deepEqual([passed.passing, passed.jumps, passed.pending], [true, jumps, pending]);
+  const arrived = recordPlace(jumps, P("t1"), pending, 999);
+  assert.deepEqual([arrived.passing, arrived.pending], [false, null]);
+});
+
 test("the recent spaces hold one place per space, the last visited first, with the pane last focused there", () => {
   const jumps = walk([P("t1", "p1", "s1"), P("t3", "p4", "s2"), P("t2", "p3", "s1"), P("t2", "p9", "s1")]);
   assert.deepEqual(jumps.spaces, [P("t2", "p9", "s1"), P("t3", "p4", "s2")]);
 });
 
-// Two spaces as herdr keeps them: s1 with t1 (p1, p2) and t2 (p3), s2 with
-// t3 (p4) and t4 (p5); a space shows its last shown tab, a tab its last
-// focused pane. run() applies space.select, tab.select, pane.focus and the
-// work stack's layout.select, and focus-history renders after each, as herdr
+// Spaces as herdr keeps them: s1 with t1 (p1, p2) and t2 (p3), s2 with t3
+// (p4) and t4 (p5), and on the machine vps, vps/s3 with vps/t5 (vps/p6),
+// which herdr lists only while vps's layout (world.vps) is ready. A space
+// shows its last shown tab, a tab its last focused pane. run() applies
+// space.select, tab.select, pane.focus and the work stack's layout.select,
+// or throws for world.fail, and focus-history renders after each, as herdr
 // may between the commands a mod queued. visit(pane) is the person going
-// there.
+// there; world.block: a layout terminal block has the focus.
 async function jumpWorld() {
-  const TABS = { t1: ["s1", ["p1", "p2"]], t2: ["s1", ["p3"]], t3: ["s2", ["p4"]], t4: ["s2", ["p5"]] };
-  const world = { space: "s1", shown: { s1: "t1", s2: "t3" }, pane: { t1: "p1", t2: "p3", t3: "p4", t4: "p5" }, active: "main", closed: new Set(), gone: new Set() };
+  const TABS = { t1: ["s1", ["p1", "p2"]], t2: ["s1", ["p3"]], t3: ["s2", ["p4"]], t4: ["s2", ["p5"]], "vps/t5": ["vps/s3", ["vps/p6"]] };
+  const MACHINE = { s1: null, s2: null, "vps/s3": "vps" };
+  const world = {
+    space: "s1", shown: { s1: "t1", s2: "t3", "vps/s3": "vps/t5" }, pane: { t1: "p1", t2: "p3", t3: "p4", t4: "p5", "vps/t5": "vps/p6" },
+    active: "main", block: false, vps: "ready", fail: null, closed: new Set(), gone: new Set(),
+  };
   const host = fakeHost({ history: null });
   const tab = () => world.shown[world.space];
-  host.focused = () => ({ space: world.space, tab: tab(), pane: world.pane[tab()], terminal: "x", shown: null });
+  host.focused = () => ({ space: world.space, tab: tab(), pane: world.block ? null : world.pane[tab()], terminal: "x", shown: null });
   host.layout = () => personal(world.active);
-  const openTabs = () => Object.keys(TABS).filter((t) => !world.closed.has(t));
-  host.spaces = () => ["s1", "s2"].map((id) => ({ id, active: world.space === id, tabs: openTabs().filter((t) => TABS[t][0] === id).map((t) => ({ id: t })) }));
+  host.machines = () => [{ name: null, layout: "ready" }, { name: "vps", layout: world.vps }];
+  const listed = (space) => MACHINE[space] === null || world.vps === "ready";
+  const openTabs = () => Object.keys(TABS).filter((t) => !world.closed.has(t) && listed(TABS[t][0]));
+  host.spaces = () => Object.keys(MACHINE).filter(listed).map((id) => ({ id, machine: MACHINE[id], active: world.space === id, tabs: openTabs().filter((t) => TABS[t][0] === id).map((t) => ({ id: t })) }));
   host.panes = () => openTabs().flatMap((t) => TABS[t][1].filter((p) => !world.gone.has(p)).map((p) => ({ pane: p, tab: t })));
   globalThis.__leaderHost = host;
   const history = new historyModule.default();
@@ -808,13 +834,17 @@ async function jumpWorld() {
   };
   const record = host.run;
   host.run = (name, args) => {
+    if (name === world.fail) throw new Error(`${name} broke`);
     record(name, args);
     if (name === "space.select") world.space = args.id;
     if (name === "tab.select") {
       world.space = TABS[args.id][0];
       world.shown[world.space] = args.id;
     }
-    if (name === "pane.focus") focusPane(args.pane);
+    if (name === "pane.focus") {
+      focusPane(args.pane);
+      world.block = false;
+    }
     if (name === "layout.select" && args.stack === "work-stack") world.active = args.child;
     history.render();
   };
@@ -924,7 +954,86 @@ test("go takes the recent-spaces popup's pick from shared focus.go, clears it, g
   assert.deepEqual(steps(), ["p1", "p5", "p3"]);
 });
 
-test("a start of focus-history clears the shared keys focus.current and focus.previous older builds left", () => {
+test("the board and a focused layout terminal block are no step: focus-history rendered there leaves the jumplist as it was, and back and forward then land on the tabs visited", async () => {
+  for (const away of ["board", "block"]) {
+    const { world, host, history, visit, where } = await jumpWorld();
+    visit("p2");
+    visit("p4");
+    const before = host.shared("focus.jumps");
+    if (away === "board") world.active = "board";
+    else world.block = true;
+    history.render();
+    visit("p5");
+    assert.equal(host.shared("focus.jumps"), before, away);
+    await host.command("back");
+    assert.deepEqual([world.active, ...where()], ["main", "s1", "t1", "p2"], away);
+    host.runs.length = 0;
+    await host.command("forward");
+    assert.deepEqual(host.runs, [["space.select", { id: "s2" }], ["tab.select", { id: "t3" }], ["pane.focus", { pane: "p4" }]], away);
+    assert.deepEqual([world.active, ...where()], ["main", "s2", "t3", "p4"], away);
+  }
+});
+
+test("the pane a jump's tab shows before the jump's pane gets the focus is no pane for Tab", async () => {
+  const { host, visit, where } = await jumpWorld();
+  for (const pane of ["p2", "p3", "p1", "p4"]) visit(pane);
+  for (let i = 0; i < 3; i++) await host.command("back");
+  assert.deepEqual(where(), ["s1", "t1", "p2"]);
+  assert.deepEqual(host.shared("focus.history"), { current: "p2", previous: "p3" });
+});
+
+test("a step on a machine whose layout is loading is skipped and kept, and gone back to once it is ready", async () => {
+  const { world, host, visit, where, steps } = await jumpWorld();
+  visit("p2");
+  visit("vps/p6");
+  visit("p4");
+  assert.deepEqual(host.shared("focus.jumps").steps[1].machine, "vps");
+  world.vps = "loading";
+  await host.command("back");
+  assert.deepEqual(where(), ["s1", "t1", "p2"]);
+  assert.deepEqual(steps(), ["p2", "vps/p6", "p4"]);
+  world.vps = "ready";
+  await host.command("forward");
+  assert.deepEqual(where(), ["vps/s3", "vps/t5", "vps/p6"]);
+  assert.deepEqual(host.notes, []);
+});
+
+// A failed tab.select leaves the focus on s2's shown tab, a place like any
+// other once the jump has failed.
+for (const [broken, after] of [["space.select", ["p2", "p4", "p3", "p5"]], ["tab.select", ["p2", "p4", "p3", "p4", "p5"]]]) {
+  test(`a jump whose ${broken} fails says so naming the tab and its space, keeps the jumplist as it was and the commands going, and a visit after it counts`, async () => {
+    const { world, host, visit, steps } = await jumpWorld();
+    visit("p2");
+    visit("p4");
+    visit("p3");
+    const before = host.shared("focus.jumps");
+    world.fail = broken;
+    await host.command("back");
+    assert.deepEqual(host.notes.map((n) => [n.title, n.body, n.level]), [['Could not go to tab "t3" in space "s2"', `${broken} broke`, "error"]]);
+    assert.equal(host.shared("focus.jumps"), before);
+    world.fail = null;
+    host.runs.length = 0;
+    await host.command("leader");
+    assert.deepEqual(host.runs, [["mod.open", { name: "leader" }]]);
+    visit("p5");
+    assert.deepEqual(steps(), after);
+  });
+}
+
+test("a command whose handling throws says so and the commands go on", async () => {
+  const { host, visit, where } = await jumpWorld();
+  visit("p4");
+  host.machines = () => {
+    throw new Error("machines broke");
+  };
+  await host.command("back");
+  assert.deepEqual(host.notes.map((n) => [n.title, n.body, n.level]), [["Focus history: back failed", "machines broke", "error"]]);
+  host.machines = () => [{ name: null, layout: "ready" }];
+  await host.command("back");
+  assert.deepEqual(where(), ["s1", "t1", "p1"]);
+});
+
+test("a start of focus-history clears the shared keys focus.current and focus.previous", () => {
   const host = fakeHost();
   host.setShared("focus.current", "p1");
   host.setShared("focus.previous", "p2");

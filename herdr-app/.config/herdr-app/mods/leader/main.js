@@ -324,7 +324,7 @@ function openFilePopup(mode) {
   openOverlay({ mod: "file-popup", kind: "popup", at: "top", offset: 40, width: 720, height: 0.8, props: { mode } });
 }
 
-// ---- layer: the same in leader/main.js and tab-bar/main.js, its code in herdr-lasso's src/ui/layer.js ----
+// ---- layer: the same in leader/main.js, tab-bar/main.js and focus-history/main.js, its code in herdr-lasso's src/ui/layer.js ----
 // (a mod here is one main.js: README, "herdr app"; tab-bar.test.mjs checks
 // that the copies match.)
 

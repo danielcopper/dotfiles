@@ -3,7 +3,9 @@
 // (@alt_cur/@alt_prev). Herdr re-renders a mod when live data it read
 // changes, the focus and the layout among it (AGENTS.md, live data), so
 // render compares the place the focus is in (place) with the last one it
-// saw and, when it changed, moves current to previous in one shared value:
+// saw and, when it changed, moves current to previous in one shared value,
+// unless it is a place one of its own jumps passes on its way (the jumps
+// block):
 //   shared("focus.history") = { current, previous }   (pane ids)
 // The board is no place: nothing is recorded while the layout's board layer
 // shows it, so showing the board and bringing the tab's content back leave
@@ -28,13 +30,11 @@
 // start of this mod (herdr started, a file saved, the layout shown again)
 // drops whatever state was left.
 //
-// It also keeps the jumplist the leader's o and i and the mouse's back and
-// forward buttons walk, and the recent spaces the recent-spaces popup lists
-// (the jumps block, below; README, "herdr app"):
-//   shared("focus.jumps") = { steps, at, spaces }   ({ space, tab, pane } each)
+// The jumplist and the recent spaces (README, "herdr app"):
+//   shared("focus.jumps") = { steps, at, spaces }   ({ space, tab, pane, machine } each)
 
 import { View, div } from "gpui-kit";
-import { focused, shared, setShared, run, nextCommand, checking, layout, spaces, panes, notify } from "herdr";
+import { focused, shared, setShared, run, nextCommand, checking, layout, spaces, panes, machines, notify } from "herdr";
 
 const LEADER_STALE_MS = 10000;
 
@@ -47,6 +47,10 @@ function place(layer) {
   return layer?.shown ? null : (focused()?.pane ?? null);
 }
 // ---- end place ----
+
+// ---- layer: the same in leader/main.js, tab-bar/main.js and focus-history/main.js, its code in herdr-lasso's src/ui/layer.js ----
+// (a mod here is one main.js: README, "herdr app"; tab-bar.test.mjs checks
+// that the copies match.)
 
 // ---- layer shape: the same in leader/main.js, tab-bar/main.js and focus-history/main.js, its code in herdr-lasso's src/ui/layer.js ----
 // The board layer (README, "herdr app") is a stack in the layout with a
@@ -74,10 +78,33 @@ function boardLayer(root) {
 }
 // ---- end layer shape ----
 
-// ---- jumps: focus-history/main.js alone ----
-// A step is a tab, with the pane last focused in it; `at` is the step the
-// focus is on. `spaces` holds one place per space, the last visited first.
+// layout.select leaves the keyboard where it was.
+function showTab(layer, { keyboard = true } = {}) {
+  try {
+    run("layout.select", { stack: layer.stack, child: layer.tab });
+  } catch (e) {
+    notify({ title: `Could not show "${layer.tab}" in "${layer.stack}"`, body: String(e?.message ?? e), level: "error" });
+    return;
+  }
+  if (!keyboard) return;
+  const f = focused();
+  const target = f?.pane ? { pane: f.pane } : f?.terminal ? { terminal: f.terminal } : null;
+  if (!target) return;
+  try {
+    run("pane.focus", target);
+  } catch (e) {
+    const [kind, id] = Object.entries(target)[0];
+    notify({ title: `Could not give ${kind} ${id} the keyboard`, body: String(e?.message ?? e), level: "error" });
+  }
+}
 
+function leaveLayer(options) {
+  const layer = boardLayer(layout());
+  if (layer?.shown) showTab(layer, options);
+}
+// ---- end layer ----
+
+// ---- jumps: focus-history/main.js alone ----
 export const DEPTH = 50;
 // herdr runs the commands a mod runs after its turn, one at a time, so a
 // place a jump passes on its way (the target space's shown tab) can render.
@@ -86,11 +113,13 @@ export const JUMP_MS = 1500;
 const NO_JUMPS = { steps: [], at: -1, spaces: [] };
 
 // What the focus arriving at `place` makes of the jumps: { jumps, pending,
-// passing }. `pending` ({ tab, until }) is a jump under way: a place other
-// than its tab before `until` is one it passes and changes nothing.
+// passing }. `pending` ({ tab, pane, until }) is a jump under way: before
+// `until`, a place other than its tab, or than its pane when it names one,
+// is one it passes and changes nothing.
 export function recordPlace(jumps, place, pending, now) {
   const before = jumps ?? NO_JUMPS;
-  if (pending && place.tab !== pending.tab && now < pending.until) return { jumps: before, pending, passing: true };
+  const off = pending && (place.tab !== pending.tab || (pending.pane && place.pane !== pending.pane));
+  if (off && now < pending.until) return { jumps: before, pending, passing: true };
   const same = (a, b) => a?.space === b.space && a?.tab === b.tab && a?.pane === b.pane;
   let { steps, at } = before;
   if (steps[at]?.tab === place.tab) {
@@ -104,16 +133,13 @@ export function recordPlace(jumps, place, pending, now) {
   return { jumps: changed ? { steps, at, spaces } : before, pending: null, passing: false };
 }
 
-// The step `by` (-1 back, 1 forward) from the focus's: { jumps, target },
-// target null when there is none. Steps on a tab `open` denies are dropped,
-// and of two steps then side by side on one tab the later stays.
-export function jumpBy(jumps, by, open) {
+export function jumpBy(jumps, by, state) {
   const { steps, at, spaces } = jumps ?? NO_JUMPS;
   const kept = [];
   let keptAt = -1;
   let onStep = false;
   steps.forEach((s, i) => {
-    if (!open(s.tab)) return;
+    if (state(s) === "closed") return;
     if (kept.at(-1)?.tab === s.tab) kept[kept.length - 1] = s;
     else kept.push(s);
     if (i <= at) {
@@ -121,7 +147,10 @@ export function jumpBy(jumps, by, open) {
       onStep = i === at;
     }
   });
-  const to = (onStep || by > 0 ? keptAt : keptAt + 1) + by;
+  let to = onStep || by > 0 ? keptAt : keptAt + 1;
+  do {
+    to += by;
+  } while (to >= 0 && to < kept.length && state(kept[to]) !== "open");
   const pruned = { steps: kept, at: keptAt, spaces };
   if (to < 0 || to >= kept.length) return { jumps: pruned, target: null };
   return { jumps: { ...pruned, at: to }, target: kept[to] };
@@ -144,7 +173,6 @@ export default class FocusHistory extends View {
     this.pending = null;
     if (checking()) return;
     if (shared("leader.state")) setShared("leader.state", null);
-    // Written by builds before focus.history; nothing reads them.
     for (const stale of ["focus.current", "focus.previous"]) if (shared(stale) !== null) setShared(stale, null);
     // A loop of an older build ends at its next cx use (AGENTS.md), hence
     // the notify on every command.
@@ -152,23 +180,29 @@ export default class FocusHistory extends View {
       for (;;) {
         const command = await nextCommand();
         cx.notify();
-        if (command === "leader") leaderKey();
-        else if (command === "back") this.travel(-1);
-        else if (command === "forward") this.travel(1);
-        else if (command === "go") this.goRequested();
+        try {
+          if (command === "leader") leaderKey();
+          else if (command === "back") this.travel(-1);
+          else if (command === "forward") this.travel(1);
+          else if (command === "go") this.goRequested();
+        } catch (e) {
+          notify({ title: `Focus history: ${command} failed`, body: String(e?.message ?? e), level: "error" });
+        }
       }
     });
   }
 
   travel(by) {
     const open = new Set(spaces().flatMap((s) => s.tabs.map((t) => t.id)));
-    const { jumps, target } = jumpBy(shared("focus.jumps"), by, (tab) => open.has(tab));
-    setShared("focus.jumps", jumps);
+    const ready = new Set(machines().filter((m) => m.layout === "ready").map((m) => m.name));
+    const state = (s) => (open.has(s.tab) ? "open" : ready.has(s.machine ?? null) ? "closed" : "waiting");
+    const { jumps, target } = jumpBy(shared("focus.jumps"), by, state);
     if (!target) {
+      setShared("focus.jumps", jumps);
       notify({ title: by < 0 ? "Nothing to go back to" : "Nothing to go forward to", level: "info" });
       return;
     }
-    this.go(target);
+    this.go(target, jumps);
   }
 
   // The recent-spaces popup's pick, as shared("focus.go") = { space, tab, pane }.
@@ -178,20 +212,29 @@ export default class FocusHistory extends View {
     if (target?.space && target.tab) this.go(target);
   }
 
-  go(target) {
-    this.pending = { tab: target.tab, until: Date.now() + JUMP_MS };
-    const layer = boardLayer(layout());
-    if (layer?.shown) run("layout.select", { stack: layer.stack, child: layer.tab });
-    run("space.select", { id: target.space });
-    run("tab.select", { id: target.tab });
-    if (target.pane && panes().some((p) => p.pane === target.pane)) run("pane.focus", { pane: target.pane });
+  go(target, jumps = null) {
+    const before = shared("focus.jumps");
+    const pane = target.pane && panes().some((p) => p.pane === target.pane) ? target.pane : null;
+    this.pending = { tab: target.tab, pane, until: Date.now() + JUMP_MS };
+    try {
+      if (jumps) setShared("focus.jumps", jumps);
+      leaveLayer({ keyboard: false });
+      run("space.select", { id: target.space });
+      run("tab.select", { id: target.tab });
+      if (pane) run("pane.focus", { pane });
+    } catch (e) {
+      this.pending = null;
+      setShared("focus.jumps", before);
+      notify({ title: `Could not go to tab "${target.tab}" in space "${target.space}"`, body: String(e?.message ?? e), level: "error" });
+    }
   }
 
   render() {
     const here = place(boardLayer(layout()));
     const f = focused();
     const jumps = shared("focus.jumps");
-    const recorded = here ? recordPlace(jumps, { space: f.space, tab: f.tab, pane: here }, this.pending, Date.now()) : null;
+    const machine = here ? (spaces().find((s) => s.id === f.space)?.machine ?? null) : null;
+    const recorded = here ? recordPlace(jumps, { space: f.space, tab: f.tab, pane: here, machine }, this.pending, Date.now()) : null;
     if (recorded) {
       this.pending = recorded.pending;
       if (recorded.jumps !== jumps) setShared("focus.jumps", recorded.jumps);
