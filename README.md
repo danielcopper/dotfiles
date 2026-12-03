@@ -319,8 +319,8 @@ by that run. Which files of the package git tracks is set in the root
   one from another mod's folder. So `mods/file-popup/` keeps its listers in
   `main.js` rather than in a `./list.js`, and `mods/tab-bar/` keeps its
   own marked copies of the leader's board layer block and board toggle; the
-  board's `src/ui/layer.js` (in herdr-lasso, below) holds the layer block's
-  code too, `mods/focus-history/` a copy of the layer block and of the
+  board's `src/lasso/ui/layer.js` (in herdr-mods, below) holds the layer
+  block's code too, `mods/focus-history/` a copy of the layer block and of the
   leader's place block (the place the focus is in, for `Tab`), and
   `mods/recent-spaces/` one of the leader's recording block (whether the
   layout runs focus-history), of the side bar's folder block (a folder
@@ -902,7 +902,7 @@ by that run. Which files of the package git tracks is set in the root
   scroll height; the side bar's and tab bar's tests check that each line
   it took from them is still there. It needs node.
 - **The board is the lasso mod, from its own repo.** lasso lives in
-  [herdr-lasso](https://github.com/danielcopper/herdr-lasso), whose README
+  [herdr-mods](https://github.com/danielcopper/herdr-mods), whose README
   says what it shows and how it works. It is installed from a checkout by a
   link, not by a package here: `ln -sT ~/Repos/herdr-lasso/mods/lasso
   ~/.config/herdr-app/mods/lasso`. Its settings,
@@ -928,7 +928,7 @@ by that run. Which files of the package git tracks is set in the root
   Without one, the button and `b` show the board's "Board" tab or open one,
   except in the personal layout, where they say the layer is missing. What
   else brings the tab's content back (`Esc`, `Enter` to a session, a click
-  outside the board, a focus elsewhere) is the board's own, in herdr-lasso's
+  outside the board, a focus elsewhere) is the board's own, in herdr-mods'
   README, "Showing the board". `mise run herdr-tab-bar-test` (without mise,
   `node --test tests/herdr-app/tab-bar.test.mjs` from the repo) tests the
   tab bar with its buttons, settings and drags, the scroll height of every
@@ -936,7 +936,7 @@ by that run. Which files of the package git tracks is set in the root
   copies of the layer's blocks and the tab bar's, side bar's, status bar's
   and upstream-watch's compare blocks match, and that each line the
   recent spaces popup took from it is still there;
-  where a herdr-lasso checkout exists (`HERDR_LASSO_DIR`, by default
+  where a herdr-mods checkout exists (`HERDR_LASSO_DIR`, by default
   `~/Repos/herdr-lasso`; a set one must exist), it compares that
   checkout's layer block's code too. It needs node.
 - **`upstreams.json` lists what the package took from elsewhere.** One entry

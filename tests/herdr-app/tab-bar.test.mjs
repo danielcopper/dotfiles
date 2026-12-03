@@ -19,7 +19,7 @@ const modsDir = resolve(here, "../../herdr-app/.config/herdr-app/mods");
 const tabsDir = join(modsDir, "tab-bar");
 const lassoSet = Boolean(process.env.HERDR_LASSO_DIR);
 const lassoDir = resolve(process.env.HERDR_LASSO_DIR || join(homedir(), "Repos/herdr-lasso"));
-const lassoLayer = join(lassoDir, "src/ui/layer.js");
+const lassoLayer = join(lassoDir, "src/lasso/ui/layer.js");
 // Asked outside node: under --permission node may not look at a path it was not granted.
 const lassoCheck = spawnSync("test", ["-d", lassoDir]);
 if (lassoCheck.error || ![0, 1].includes(lassoCheck.status)) {
@@ -169,7 +169,7 @@ test("the leader, the tab bar and focus-history hold the same board layer block,
 });
 
 const lassoSkip = !lassoSet && !lassoThere && `no herdr-lasso checkout at ${lassoDir}`;
-test("herdr-lasso's src/ui/layer.js holds the code of the tab bar's layer block and its layer shape", { skip: lassoSkip }, () => {
+test("herdr-lasso's src/lasso/ui/layer.js holds the code of the tab bar's layer block and its layer shape", { skip: lassoSkip }, () => {
   assert.ok(lassoThere, `HERDR_LASSO_DIR: no directory at ${lassoDir}`);
   assert.ok(!process.permission || process.permission.has("fs.read", lassoLayer), `not readable under --permission: ${lassoLayer}`);
   assert.ok(existsSync(lassoLayer), `the herdr-lasso checkout has no ${lassoLayer}`);
