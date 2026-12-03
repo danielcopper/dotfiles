@@ -36,6 +36,7 @@ const prog = (key, name, { agent = false, tint = true } = {}) => ({ key, name, i
 const CLAUDE = prog("claude", "Claude Code", { agent: true, tint: false });
 const SHELL = prog("shell", "bash");
 const NVIM = prog("nvim", "Neovim");
+const CODEX = prog("codex", "Codex", { agent: true, tint: false });
 
 // homelab (shown, s1): tab t1 with Claude (focused, working) and a shell
 // below it, tab t2 with nvim. dotfiles (s2): tab t3 "nvim config" with nvim
@@ -1417,7 +1418,6 @@ test("a usage level: under 50 done, under 80 working, from 80 blocked; token cou
 // homelab's Claude (a1, p1) at 61 % with a worktree and below it a Codex
 // (a2, p2) at 23 %, dotfiles' Claude (a6, p6, its tab's only pane) at 87 %;
 // the shell a5 still carries the labels of a Claude that ran in it.
-const CODEX = prog("codex", "Codex", { agent: true, tint: false });
 function usageHost(context) {
   const host = agentsHost();
   host.paneList = host.paneList.map((p) => (p.pane === "p2" ? { ...p, program: CODEX } : p));
