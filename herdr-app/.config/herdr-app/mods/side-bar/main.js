@@ -1153,13 +1153,10 @@ function handTo(f) {
 function enterTab(w, tab, show) {
   const shown = w.active && Boolean(tab?.active);
   show();
-  if (shown) {
-    if (handTo(focused())) return true;
-    notify({ title: `${w.name} has no pane to go to`, level: "info" });
-    return false;
-  }
-  const pane = panes().find((p) => p.tab === tab?.id && p.focused);
-  return pane ? handTo({ pane: pane.pane }) : true;
+  // herdr hands the keyboard to the focused pane of the tab this shows.
+  if (!shown || handTo(focused())) return true;
+  notify({ title: `${w.name} has no pane to go to`, level: "info" });
+  return false;
 }
 
 const spaceKey = (view, t, w) => keyRow(view, t, `space-${w.id}`, {

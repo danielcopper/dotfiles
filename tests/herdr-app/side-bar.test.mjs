@@ -1545,11 +1545,9 @@ test("the rings: a track and an arc a 5 % step from 5 to 100, each a stroke on a
 
 // ---- The side bar by keyboard ----
 
-// Each tab's focused pane as panes() marks it; run() is queued as herdr's is,
-// so focused() still names p1 while the key that ran it is handled.
+// run() is queued as herdr's is, so focused() still names p1 while the key that ran it is handled.
 function keysHost() {
   const host = fakeHost();
-  for (const pane of ["p3", "p4", "p6"]) host.paneList.find((p) => p.pane === pane).focused = true;
   host.sharedValues.layout = "personal";
   host.focusedValue = { space: "s1", tab: "t1", pane: "p1", terminal: "a1", shown: null };
   host.focused = () => host.focusedValue;
@@ -1798,7 +1796,7 @@ test("UI: a key fold and a click fold on the same row leave the same state and l
   assert.deepEqual(subs[1], ["a1"]);
 });
 
-test("UI: Enter does what a click on the row does and hands the keyboard to the pane it leads to: a pane row's pane, a shown tab's or space's focused pane, another tab's or space's focused pane from panes(), also another tab of the shown space, an agent's pane; then the side bar draws no cursor and takes no keys", async () => {
+test("UI: Enter does what a click on the row does and lets go of the keyboard: a pane row's or an agent's pane gets it, a shown tab or space its focused pane, another tab or space is only shown (herdr gives its focused pane the keyboard); then the side bar draws no cursor and takes no keys", async () => {
   const leaves = async (moves, runs, what, change = () => {}) => {
     const host = keysHost();
     host.agentList = [agent("a6", "p6", "s2", "t4", "blocked")];
@@ -1816,11 +1814,27 @@ test("UI: Enter does what a click on the row does and hands the keyboard to the 
   await leaves(["k"], [["space.select", { id: "s1" }], ["tab.select", { id: "t1" }], ["pane.focus", { pane: "p1" }]], "the shown tab: focused()");
   await leaves([], [["space.select", { id: "s1" }], ["tab.select", { id: "t1" }], ["pane.focus", { terminal: "x9" }]], "the shown tab: its terminal block", (h) => (h.focusedValue = { space: "s1", tab: "t1", pane: null, terminal: "x9" }));
   await leaves(["k", "k"], [["space.select", { id: "s1" }], ["pane.focus", { pane: "p1" }]], "the shown space");
-  await leaves(["j", "j"], [["space.select", { id: "s1" }], ["tab.select", { id: "t2" }], ["pane.focus", { pane: "p3" }]], "another tab of the shown space", (h) => h.paneList.splice(3, 0, { ...h.paneList[2], pane: "p7", terminal: "a7", focused: false }));
-  await leaves(["j", "j", "j", "j"], [["space.select", { id: "s2" }], ["tab.select", { id: "t3" }], ["pane.focus", { pane: "p4" }]], "another space's tab");
-  await leaves(["j", "j", "j"], [["space.select", { id: "s2" }], ["pane.focus", { pane: "p4" }]], "another space");
-  await leaves(["j", "j", "j"], [["space.select", { id: "s2" }]], "another space, no focused pane known", (h) => (h.paneList.find((p) => p.pane === "p4").focused = false));
+  await leaves(["j", "j"], [["space.select", { id: "s1" }], ["tab.select", { id: "t2" }]], "another tab of the shown space", (h) => h.paneList.splice(3, 0, { ...h.paneList[2], pane: "p7", terminal: "a7" }));
+  await leaves(["j", "j", "j", "j"], [["space.select", { id: "s2" }], ["tab.select", { id: "t3" }]], "another space's tab");
+  await leaves(["j", "j", "j"], [["space.select", { id: "s2" }]], "another space");
   await leaves(Array(10).fill("j"), [["pane.focus", { pane: "p6" }]], "an agent row");
+});
+
+test("UI: Enter on a space whose active tab is its second runs what a click runs: another space is only shown; the shown space hands the keyboard to the pane focused in that tab", async () => {
+  const secondActive = (h, space) => h.spaceList.find((w) => w.id === space).tabs.forEach((tab, i) => (tab.active = i === 1));
+  const enter = async (space, change) => {
+    const host = keysHost();
+    change(host);
+    const bar = await keyed(host);
+    goTo(bar, `space-${space}`);
+    press(bar, "enter");
+    return [host.runs, cursor(bar), host.sharedValues["side-bar.keyboard"]];
+  };
+  assert.deepEqual(await enter("s2", (h) => secondActive(h, "s2")), [[["space.select", { id: "s2" }]], null, null], "another space, t4 active");
+  assert.deepEqual(await enter("s1", (h) => {
+    secondActive(h, "s1");
+    h.focusedValue = { space: "s1", tab: "t2", pane: "p3", terminal: "a3", shown: null };
+  }), [[["space.select", { id: "s1" }], ["pane.focus", { pane: "p3" }]], null, null], "the shown space, t2 active");
 });
 
 test("UI: Enter on the shown space when focused() names no pane says so and keeps the keyboard", async () => {
@@ -1886,7 +1900,7 @@ test("UI: Enter on a sub-agent does what a click does: a listed one's terminal g
   }
 });
 
-test("UI: Enter on a space's row runs what a click on it runs, then hands the keyboard over; wide and in the narrow rail", async () => {
+test("UI: Enter on another space's row runs what a click on it runs and lets go of the keyboard; wide and in the narrow rail", async () => {
   for (const tree of [null, { id: "sidebar", size: { px: 44 } }]) {
     const clickHost = keysHost();
     clickHost.tree = tree;
@@ -1903,7 +1917,7 @@ test("UI: Enter on a space's row runs what a click on it runs, then hands the ke
     goTo(bar, "space-s2");
     press(bar, "enter");
     assert.deepEqual(clickHost.runs, [["space.select", { id: "s2" }]], String(tree));
-    assert.deepEqual(host.runs, [...clickHost.runs, ["pane.focus", { pane: "p4" }]], String(tree));
+    assert.deepEqual([host.runs, cursor(bar), host.sharedValues["side-bar.keyboard"]], [clickHost.runs, null, null], String(tree));
   }
 });
 
@@ -2034,7 +2048,7 @@ test("UI: at its start the side bar clears a side-bar.keyboard a run before left
   assert.equal(checked.sharedValues["side-bar.keyboard"], "personal");
 });
 
-test("UI: in the narrow rail the cursor walks the spaces and the agents head; z folds nothing there; Enter on another space shows it and hands the keyboard to that space's focused pane", async () => {
+test("UI: in the narrow rail the cursor walks the spaces and the agents head; z folds nothing there; Enter on another space shows it and lets go of the keyboard", async () => {
   const host = keysHost();
   host.tree = { id: "sidebar", size: { px: 44 } };
   const bar = await keyed(host);
@@ -2043,5 +2057,5 @@ test("UI: in the narrow rail the cursor walks the spaces and the agents head; z 
   press(bar, "z");
   assert.deepEqual([host.runs, memory.get("spaces-open")], [[], undefined], "nothing folds a space in the rail");
   press(bar, "enter");
-  assert.deepEqual(host.runs, [["space.select", { id: "s2" }], ["pane.focus", { pane: "p4" }]]);
+  assert.deepEqual([host.runs, cursor(bar)], [[["space.select", { id: "s2" }]], null]);
 });

@@ -471,12 +471,12 @@ by that run. Which files of the package git tracks is set in the root
   inside something folded are not shown, so they are passed. `z` and `Space`
   fold or unfold the row under it where a click does (a space, a machine,
   the agents, a group, an agent's sub-agents). `Enter` does what a click on
-  the row does and hands the keyboard to the pane it leads to: a space's or
-  tab's focused pane, the one focused now where that space and tab are shown
-  already (another space's tab whose focused pane `panes()` does not name is
-  only shown, and the side bar lets go); when the shown space has no pane to
-  go to, it says so and the side bar keeps the keyboard; on a row whose
-  click folds, it folds and the side bar keeps the keyboard. `Esc` gives the
+  the row does and lets go of the keyboard: a pane's or an agent's row
+  hands it to that pane, the shown space or tab to the pane focused in it,
+  and another space or tab is only shown, herdr then giving the keyboard to
+  its focused pane; when the shown space has no pane to go to, it says so
+  and the side bar keeps the keyboard; on a row whose click folds, it folds
+  and the side bar keeps the keyboard. `Esc` gives the
   keyboard back to the pane or terminal block it came from (to the right
   when that is gone), `l` and `→` go right as `pane.go` does, and `h` and
   any other key, shifted or not, do nothing; keys with `ctrl`, `alt` or the
