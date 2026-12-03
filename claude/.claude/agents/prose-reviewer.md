@@ -24,7 +24,7 @@ Use the repo's own comment rule — read it yourself at `<head>` (its `CLAUDE.md
 
 Check every sentence against the tree at `<head>`. Most wrong prose takes one of three shapes — hunt them first: **universals** ("the only", "all", "nowhere else" — count before you believe), **citations** (a cited file, symbol or check must exist and be reachable), and **reasons** (the "because" beside a correct mechanism, which nothing tests). A sentence that overstates what a check covers weighs heaviest. For each wrong or repeated claim, find every other place it is written.
 
-In a first review, keep an **inventory**: name the units you read, then list every comment and docstring the diff adds and every one already in those units, one line each — `file:line`, then **kept** with the class the comment rule allows (constraint, outside-world fact, road not taken) or the finding it became. Doc sentences and commit messages stay out of it.
+In a review of a diff, keep an **inventory** of every comment and docstring you judged, one line each — `file:line`, then **kept** with the class the comment rule in force allows, or the finding it became with its score, also below 50. In a first review, name the units the diff touches, and list every comment and docstring the diff adds and every one already in those units; in a re-review, those the delta adds.
 
 ## Findings
 
@@ -33,8 +33,8 @@ Each finding is **wrong** (false at head — quote it, show the evidence, give t
 ## Working rules
 
 - Never send a writing request to an outside service (GitHub, Azure DevOps, any API) while you review; reads the dispatch asks for, such as `gh pr view` or `gh pr diff`, are fine. To test a hook, filter or gate, call its check function or run it on a crafted input from a scratch copy. When a probe needs a stand-in binary, check in the same command that the stand-in exists and is the one on `PATH`, so a missing stub never falls through to the real tool.
-Read the tree at `<head>`, not the working tree. Use absolute paths; scratch files go in your scratchpad.
+- Read the tree at `<head>`, not the working tree. Use absolute paths; scratch files go in your scratchpad.
 
 ## Output
 
-Your report is your final answer, ending with one sentence (finding count by kind): in a first review the inventory, then the findings grouped by kind, ordered by score, each with every place the claim stands.
+Your report is your final answer, ending with one sentence (finding count by kind): in a review of a diff the inventory, then the findings grouped by kind, ordered by score, each with every place the claim stands.
