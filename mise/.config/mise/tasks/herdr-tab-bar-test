@@ -3,7 +3,7 @@
 # buttons and the board layer copies) from the dotfiles repo with node's
 # test runner; README, "herdr app", says what they cover. They
 # run under node's permission model: reads only in the repo and in the
-# herdr-lasso checkout, no writes. Child processes are allowed (the runner
+# herdr-mods checkout, no writes. Child processes are allowed (the runner
 # starts each test file as one, under the same limits). TAB_BAR_TEST_PERMISSION
 # tells the tests they must run under those limits.
 #
@@ -18,7 +18,7 @@ if [ -n "${HERDR_LASSO_DIR:-}" ]; then
   [[ $HERDR_LASSO_DIR == /* ]] || HERDR_LASSO_DIR="${MISE_ORIGINAL_CWD:-$PWD}/$HERDR_LASSO_DIR"
   export HERDR_LASSO_DIR
 fi
-lasso="${HERDR_LASSO_DIR:-$HOME/Repos/herdr-lasso}"
+lasso="${HERDR_LASSO_DIR:-$HOME/Repos/herdr-mods}"
 
 # From the repo and by a relative path: the test runner looks an absolute
 # path up from /, which the permission model does not let it read.

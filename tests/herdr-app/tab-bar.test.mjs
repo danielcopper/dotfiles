@@ -18,7 +18,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const modsDir = resolve(here, "../../herdr-app/.config/herdr-app/mods");
 const tabsDir = join(modsDir, "tab-bar");
 const lassoSet = Boolean(process.env.HERDR_LASSO_DIR);
-const lassoDir = resolve(process.env.HERDR_LASSO_DIR || join(homedir(), "Repos/herdr-lasso"));
+const lassoDir = resolve(process.env.HERDR_LASSO_DIR || join(homedir(), "Repos/herdr-mods"));
 const lassoLayer = join(lassoDir, "src/lasso/ui/layer.js");
 // Asked outside node: under --permission node may not look at a path it was not granted.
 const lassoCheck = spawnSync("test", ["-d", lassoDir]);
@@ -32,10 +32,10 @@ installHerdr("__boardHost");
 // mise run herdr-tab-bar-test sets TAB_BAR_TEST_PERMISSION; then node must run
 // under its permission model, and this test fails rather than skips.
 const underTask = Boolean(process.env.TAB_BAR_TEST_PERMISSION);
-test("under mise run herdr-tab-bar-test reads stay in the repo and the herdr-lasso checkout and nothing is written", { skip: !underTask && !process.permission && "node runs without --permission" }, () => {
+test("under mise run herdr-tab-bar-test reads stay in the repo and the herdr-mods checkout and nothing is written", { skip: !underTask && !process.permission && "node runs without --permission" }, () => {
   assert.ok(process.permission, "TAB_BAR_TEST_PERMISSION is set but node runs without --permission");
   assert.equal(process.permission.has("fs.read", join(realHome, ".bashrc")), false);
-  assert.equal(process.permission.has("fs.read", join(dirname(lassoDir), "not-herdr-lasso")), false);
+  assert.equal(process.permission.has("fs.read", join(dirname(lassoDir), "not-herdr-mods")), false);
   if (lassoThere) assert.equal(process.permission.has("fs.read", lassoLayer), true, lassoLayer);
   assert.equal(process.permission.has("fs.write", realHome), false);
   assert.equal(process.permission.has("fs.write", modsDir), false);
@@ -168,11 +168,11 @@ test("the leader, the tab bar and focus-history hold the same board layer block,
   assert.equal(markedCopy(history, "place"), place, "focus-history's");
 });
 
-const lassoSkip = !lassoSet && !lassoThere && `no herdr-lasso checkout at ${lassoDir}`;
-test("herdr-lasso's src/lasso/ui/layer.js holds the code of the tab bar's layer block and its layer shape", { skip: lassoSkip }, () => {
+const lassoSkip = !lassoSet && !lassoThere && `no herdr-mods checkout at ${lassoDir}`;
+test("herdr-mods' src/lasso/ui/layer.js holds the code of the tab bar's layer block and its layer shape", { skip: lassoSkip }, () => {
   assert.ok(lassoThere, `HERDR_LASSO_DIR: no directory at ${lassoDir}`);
   assert.ok(!process.permission || process.permission.has("fs.read", lassoLayer), `not readable under --permission: ${lassoLayer}`);
-  assert.ok(existsSync(lassoLayer), `the herdr-lasso checkout has no ${lassoLayer}`);
+  assert.ok(existsSync(lassoLayer), `the herdr-mods checkout has no ${lassoLayer}`);
   const bar = join(tabsDir, "main.js");
   for (const block of ["layer", "layer shape"]) {
     const code = codeOf(markedCopy(bar, block));

@@ -905,7 +905,7 @@ by that run. Which files of the package git tracks is set in the root
 - **The board is the lasso mod, from its own repo.** lasso lives in
   [herdr-mods](https://github.com/danielcopper/herdr-mods), whose README
   says what it shows and how it works. It is installed from a checkout by a
-  link, not by a package here: `ln -sT ~/Repos/herdr-lasso/mods/lasso
+  link, not by a package here: `ln -sT ~/Repos/herdr-mods/mods/lasso
   ~/.config/herdr-app/mods/lasso`. Its settings,
   `~/.config/herdr-app/lasso/settings.json`, are this machine's alone and
   outside the dotfiles. In the personal layout the board is a layer of the
@@ -938,7 +938,7 @@ by that run. Which files of the package git tracks is set in the root
   and upstream-watch's compare blocks match, and that each line the
   recent spaces popup took from it is still there;
   where a herdr-mods checkout exists (`HERDR_LASSO_DIR`, by default
-  `~/Repos/herdr-lasso`; a set one must exist), it compares that
+  `~/Repos/herdr-mods`; a set one must exist), it compares that
   checkout's layer block's code too. It needs node.
 - **`upstreams.json` lists what the package took from elsewhere.** One entry
   per original, with its `name`, `kind` and `source`; paths other than
