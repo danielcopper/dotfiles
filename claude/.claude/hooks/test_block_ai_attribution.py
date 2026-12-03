@@ -209,10 +209,20 @@ class WhatCounts(unittest.TestCase):
     def test_a_real_credit_counts_beside_a_path_on_the_same_line(self):
         self.assert_named_as_author(("the .claude/rules file was written with Claude",))
 
-    def test_a_tool_name_as_a_command_argument_counts_too(self):
-        # An over-deny the module docstring names among its limits: a stow
-        # package quoted in a command reads like any other mention of the tool.
-        self.assert_named_as_author(("migration and made 'stow -R claude' abort",))
+    def test_a_word_before_a_name_counts_with_an_agent_word_or_only_punctuation_between(self):
+        self.assert_named_as_author((
+            "written entirely " + "by Claude",
+            "created " + "using GitHub Copilot",
+            "generated " + "via Codex",
+            "text generated " + "from Claude output",
+            "generated" + ": Claude",
+            "made " + "Claude",
+            "written through Claude " + "by Copilot",
+        ))
+
+    def test_an_escaped_line_break_before_the_agent_word_is_a_blank(self):
+        self.assert_named_as_author(("$'Summary\\n\\nGenerated\\n" + "by Claude'",))
+
 
 
 class WhatMustStillPass(unittest.TestCase):
@@ -245,6 +255,14 @@ class WhatMustStillPass(unittest.TestCase):
         for message in messages:
             with self.subTest(message=message):
                 self.assertIsNone(guard.offence(message))
+
+    def test_a_word_before_a_name_with_other_words_between_is_prose(self):
+        self.assert_passes((
+            "A change is written through Claude Code, and a row a policy owns shows as locked.",
+            "settings are created inside Claude Code's own menu",
+            "the notes were written about Claude Code hooks",
+            "migration and made 'stow -R claude' abort",
+        ))
 
     def test_a_name_joined_to_a_path_on_either_side_is_not_attribution(self):
         self.assert_passes((
@@ -313,7 +331,7 @@ class KnownLimits(unittest.TestCase):
             "fix(hooks,claude): made x",
             "opencode/opencode.jsonc made executable",
             "update claude/copilot-instructions.md written for agents",
-            "migration and made 'stow -R claude' abort",
+            "The Claude Code mod is written against an interface that can change.",
         ):
             with self.subTest(line=line):
                 self.assertEqual(guard.offence(line), "an AI tool named as an author")

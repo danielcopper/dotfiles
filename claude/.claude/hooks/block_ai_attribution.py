@@ -97,6 +97,12 @@ file name or a longer word: `.claude/rules made it clearer` goes through.
   model names and count.
 - A full stop, a comma or a bracket joins nothing: `written by Claude.` and
   `made with (Claude)` count.
+- A word before the name counts with an agent word between the two (`by`,
+  `with`, `using`, `via`, `from`) or with nothing but punctuation and blanks:
+  `written by Claude`, `made with (Claude)`, `generated: Claude`. Other words
+  between them make it prose about the tool: `written through Claude Code` and
+  `made 'stow -R claude' abort` pass. After the name any attribution word
+  counts: `Claude generated this`.
 - A Conventional-Commit scope — `fix(claude):`, `feat(claude)!:` — is a
   scope, not a name, where a subject starts: at the start of a line, or right
   after the opening quote (`"`, `'`, `$'`) of a `-m`, `--message`, `-t`,
@@ -115,8 +121,9 @@ though nothing is credited: a scope of another shape (`fix(claude-code):`,
 the `/` rule splits (`opencode/opencode.jsonc`,
 `claude/copilot-instructions.md`); a scope
 behind a value with no blank after `-m` (`-m"fix(claude): …"`), with no quote
-(`-m fix\\(claude\\):…`), or behind a `\\n` escape in a `$'…'` value; and a
-tool name used as a command argument (`made 'stow -R claude' abort`).
+(`-m fix\\(claude\\):…`), or behind a `\\n` escape in a `$'…'` value; and prose
+with the name first and an attribution word within reach behind it (`the
+Claude Code mod is written against an interface`).
 """
 
 import json
@@ -177,10 +184,17 @@ ATTRIBUTION_WORDS = r"generated|authored|assisted|co-?written|written|created|pr
 # Either order — "generated with Claude" and "Claude generated this" both count —
 # and within one line: `.` does not cross a newline, so a tool named in one
 # paragraph cannot be paired with a verb three lines away.
-NAME_WITH_WORD_RE = re.compile(
-    rf"(?:{ATTRIBUTION_WORDS}).{{0,25}}{TOOL_NAME}|{TOOL_NAME}.{{0,25}}(?:{ATTRIBUTION_WORDS})",
-    re.IGNORECASE,
-)
+NAME_THEN_WORD_RE = re.compile(rf"{TOOL_NAME}.{{0,25}}(?:{ATTRIBUTION_WORDS})", re.IGNORECASE)
+# A word before the name is a credit only with an agent word between the two,
+# or with nothing but punctuation and blanks — see the module docstring.
+ATTRIBUTION_WORD_RE = re.compile(ATTRIBUTION_WORDS, re.IGNORECASE)
+TOOL_NAME_RE = re.compile(TOOL_NAME, re.IGNORECASE)
+AGENT_WORD_RE = re.compile(r"\b(?:by|with|using|via|from)\b", re.IGNORECASE)
+SHELL_ESCAPE_RE = re.compile(r"\\[nrt]")
+WORD_TO_NAME = 25
+# How far past the reach a name's own ending is read (a file extension behind a
+# hyphenated word), so one attribution word never scans the rest of the text.
+NAME_ENDING = 200
 # A commit scope where a subject starts — see the module docstring. Both starts
 # are anchored, so `\w+\(` is only tried there.
 SUBJECT_START = r"""^|(?<![\w-])(?:-[a-z]*m|--message|-t|--title|--subject)(?:\s+|=)\$?["']"""
@@ -196,7 +210,7 @@ def _without_scope_names(text: str) -> str:
 
 PATTERNS = [
     (TRAILER_RE, "an attribution trailer"),
-    (NAME_WITH_WORD_RE, "an AI tool named as an author"),
+    (NAME_THEN_WORD_RE, "an AI tool named as an author"),
     (re.compile(r"\U0001F916"), "the robot emoji"),
     (re.compile(r"noreply@(?:anthropic|openai)\.com", re.IGNORECASE), "a vendor noreply address"),
     (re.compile(r"https?://(?:claude\.ai|chatgpt\.com|chat\.openai\.com)/\S*", re.IGNORECASE), "an assistant session link"),
@@ -243,11 +257,27 @@ def read_message_files(command: str, cwd: str) -> str:
     return "\n".join(chunks)
 
 
+def _word_before_name(text: str) -> bool:
+    """Whether an attribution word stands before a tool name as a credit does."""
+    for word in ATTRIBUTION_WORD_RE.finditer(text):
+        reach = word.end() + WORD_TO_NAME
+        for name in TOOL_NAME_RE.finditer(text, word.end(), min(len(text), reach + NAME_ENDING)):
+            between = text[word.end() : name.start()]
+            if name.start() > reach or "\n" in between:
+                break
+            between = SHELL_ESCAPE_RE.sub(" ", between)
+            if not re.search(r"\w", between) or AGENT_WORD_RE.search(between):
+                return True
+    return False
+
+
 def offence(text: str) -> str | None:
     """What attribution `text` carries, or None. A commit scope where a subject starts is not read as a name."""
     text = _without_scope_names(text)
     for pattern, label in PATTERNS:
         if pattern.search(text):
+            return label
+        if pattern is NAME_THEN_WORD_RE and _word_before_name(text):
             return label
     return None
 
