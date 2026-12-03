@@ -1,6 +1,7 @@
-// Tests for the herdr tab bar (mods/tab-bar/) and the copies of the board
-// layer's blocks and of the compare block; README, "herdr app", says what
-// they cover and how to run them.
+// Tests for the herdr tab bar (mods/tab-bar/), the copies of the board
+// layer's blocks and of the compare block, and the recent-spaces popup's
+// lines of the tab bar; README, "herdr app", says what they cover and how
+// to run them.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,7 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { setImmediate } from "node:timers";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { element, installHerdr, lineDiff, markedCopy, sized, unsizedScrolls } from "./herdr-stub.mjs";
+import { element, installHerdr, lineDiff, markedCopy, runsNotIn, sized, unsizedScrolls } from "./herdr-stub.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const modsDir = resolve(here, "../../herdr-app/.config/herdr-app/mods");
@@ -159,7 +160,6 @@ test("the leader, the tab bar and focus-history hold the same board layer block,
   for (const file of files.slice(1)) assert.equal(markedCopy(file, "layer"), layer, file);
   const shape = markedCopy(files[0], "layer shape");
   assert.ok(shape?.includes("function boardLayer(root) {") && !shape.includes("function showTab("), "the tab bar's layer block has the layer shape");
-  for (const file of files.slice(1)) assert.equal(markedCopy(file, "layer shape"), shape, file);
   const toggle = markedCopy(files[0], "board");
   assert.ok(toggle?.includes("function toggleBoard() {") && toggle.includes("function openBoard() {"), "the tab bar has the board block");
   assert.equal(markedCopy(files[1], "board"), toggle, "the leader's");
@@ -186,6 +186,12 @@ test("the tab bar, the side bar, the status bar and upstream-watch hold the same
   assert.ok(compare?.includes("async function compareWithHerdr({ by, name, shipped, base, ours, say = (notice) => notify(notice) }) {"), "the tab bar has the compare block");
   assert.ok(compare.startsWith("// ---- compare: the same in tab-bar/main.js, side-bar/main.js, status-bar/main.js and upstream-watch/main.js ----\n"), "its head names the four");
   for (const mod of ["side-bar", "status-bar", "upstream-watch"]) assert.equal(markedCopy(join(modsDir, `${mod}/main.js`), "compare"), compare, mod);
+});
+
+test("the recent-spaces popup's tabs block holds lines of the tab bar word for word", () => {
+  const copy = markedCopy(join(modsDir, "recent-spaces/main.js"), "tabs");
+  for (const need of ["const clean = ", "function label(tab, lead) {", "const lead = panes()"]) assert.ok(copy?.includes(need), need);
+  assert.deepEqual(runsNotIn(copy, readFileSync(join(tabsDir, "main.js"), "utf8"), ["function tabLabel(c) {"]), []);
 });
 
 // ---- The board button (mods/tab-bar/) ----

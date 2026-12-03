@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { setImmediate } from "node:timers";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { element, installHerdr, lineDiff, markedCopy, sized, unsizedScrolls } from "./herdr-stub.mjs";
+import { element, installHerdr, lineDiff, markedCopy, runsNotIn, sized, unsizedScrolls } from "./herdr-stub.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = resolve(here, "../../herdr-app/.config/herdr-app");
@@ -261,6 +261,16 @@ test("the side bar is herdr's spaces mod as upstream/main.js holds it, with its 
   const { name, version } = JSON.parse(readFileSync(join(sideDir, "mod.json"), "utf8")).cloned_from;
   assert.equal(name, "spaces");
   assert.ok(typeof version === "string" && version.trim() !== "", `a version: ${version}`);
+});
+
+test("the recent-spaces popup's spaces block holds lines of the side bar word for word, and the two hold the same folder block", () => {
+  const popup = join(modsDir, "recent-spaces/main.js");
+  const copy = markedCopy(popup, "spaces");
+  for (const need of ["function place(s, ps) {", "const MARK = {", "const EMOJI = ", "function spaceAvatar(name) {", "const fill = ", "h_flex().size(18)"]) assert.ok(copy?.includes(need), need);
+  assert.deepEqual(runsNotIn(copy, readFileSync(join(sideDir, "main.js"), "utf8"), ["function avatar(w, t) {"]), []);
+  const folder = markedCopy(join(sideDir, "main.js"), "folder");
+  assert.ok(folder?.includes("function relPlace(w, cwd, at) {"), "the side bar has the folder block");
+  assert.equal(markedCopy(popup, "folder"), folder);
 });
 
 // What the agents block, after its opening comment, changes in herdr's

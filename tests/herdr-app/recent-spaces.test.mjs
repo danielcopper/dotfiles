@@ -3,7 +3,6 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { setImmediate } from "node:timers";
@@ -327,45 +326,10 @@ test("each row draws its space's avatar (colour and initial) and agent mark as t
   }
 });
 
-// ---- The copies of the leader's recording block and of the side bar's and tab bar's lines ----
+// ---- The copy of the leader's recording block ----
 
 test("the leader and the popup hold the same recording block", () => {
   const recording = markedCopy(join(modsDir, "leader/main.js"), "recording");
   assert.ok(recording?.includes("function recording(root) {"), "the leader has the recording block");
   assert.equal(markedCopy(popupPath, "recording"), recording);
-});
-
-// Lines compared trimmed, comments left out. Each run of the copy's lines
-// between blank lines and the heads and ends of its own functions is a run
-// of the original's; in its own function, a line that returns what the
-// original computes in a longer line is found there as that expression.
-test("the popup's spaces and tabs blocks hold lines of the side bar and the tab bar word for word", () => {
-  for (const [block, mod, own, needs] of [
-    ["spaces", "side-bar", ["function avatar(w, t) {"], ["function place(s, ps) {", "const MARK = {", "const EMOJI = ", "function spaceAvatar(name) {", "const fill = ", "h_flex().size(18)"]],
-    ["tabs", "tab-bar", ["function tabLabel(c) {"], ["const clean = ", "function label(tab, lead) {", "const lead = panes()"]],
-  ]) {
-    const source = readFileSync(join(modsDir, mod, "main.js"), "utf8");
-    const original = `\n${source.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//")).join("\n")}\n`;
-    const copy = markedCopy(popupPath, block);
-    for (const need of needs) assert.ok(copy?.includes(need), `${block}: ${need}`);
-    let run = [];
-    let inOwn = false;
-    const end = () => {
-      if (run.length) assert.ok(original.includes(`\n${run.join("\n")}\n`), `${block}: ${run.join(" / ")}`);
-      run = [];
-    };
-    for (const line of copy.split("\n").map((l) => l.trim()).filter((l) => !l.startsWith("//"))) {
-      const returned = inOwn && line.match(/^return (.*);$/)?.[1];
-      if (!line) end();
-      else if (own.includes(line) || (inOwn && line === "}")) {
-        end();
-        inOwn = line !== "}";
-      } else if (returned && !original.includes(`\n${line}\n`)) {
-        end();
-        assert.ok(source.includes(returned), `${block}: ${line}`);
-      } else run.push(line);
-    }
-    end();
-    assert.equal(inOwn, false, `${block}: an own function without its end`);
-  }
 });

@@ -23,8 +23,8 @@ function recording(root) {
 // ---- end recording ----
 
 // ---- spaces: lines of side-bar/main.js, herdr's spaces mod, where they are explained ----
-// (recent-spaces.test.mjs checks that side-bar/main.js still has each run
-// of lines between blank ones.)
+// avatar() is this mod's own; side-bar.test.mjs checks the rest against
+// side-bar/main.js.
 function place(s, ps) {
   const tabs = new Set((s.tabs ?? []).map((c) => c.id));
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
@@ -45,8 +45,8 @@ function avatar(w, t) {
 // ---- end spaces ----
 
 // ---- tabs: lines of tab-bar/main.js, herdr's tabs mod, where they are explained ----
-// (recent-spaces.test.mjs checks that tab-bar/main.js still has each run
-// of lines between blank ones.)
+// tabLabel() is this mod's own; tab-bar.test.mjs checks the rest against
+// tab-bar/main.js.
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
 function label(tab, lead) {
   const prog = lead?.program?.name;
@@ -64,12 +64,19 @@ function tabLabel(c) {
 }
 // ---- end tabs ----
 
-function folderOf(space, allPanes, homeDir) {
-  const dir = place(space, allPanes) || "";
-  if (space.machine || !homeDir) return dir;
-  if (dir === homeDir) return "~";
-  return dir.startsWith(`${homeDir}/`) ? `~${dir.slice(homeDir.length)}` : dir;
+// ---- folder: the same in side-bar/main.js and recent-spaces/main.js ----
+// (a mod here is one main.js: README, "herdr app"; side-bar.test.mjs checks
+// that both copies match.)
+function relPlace(w, cwd, at) {
+  if (!cwd || cwd === at) return "";
+  if (at && cwd.startsWith(`${at}/`)) return cwd.slice(at.length + 1);
+  const h = w.machine ? null : home();
+  if (h && cwd === h) return "~";
+  return h && cwd.startsWith(`${h}/`) ? `~/${cwd.slice(h.length + 1)}` : cwd;
 }
+// ---- end folder ----
+
+const folderOf = (space, allPanes) => relPlace(space, place(space, allPanes));
 
 function recentRows(allSpaces, allPanes, visited) {
   const open = new Map(allSpaces.map((s) => [s.id, s]));
@@ -141,7 +148,7 @@ export default class RecentSpaces extends View {
     cx.notify();
   }
 
-  row(t, allPanes, homeDir, r, i) {
+  row(t, allPanes, r, i) {
     const { space, tab, current } = r;
     const selected = i === this.selected;
     return h_flex()
@@ -159,7 +166,7 @@ export default class RecentSpaces extends View {
       .child(div().w(14).flex_none().text_size(12).font_semibold().text_color(t.accent).text_right().child(current || i > 8 ? "" : String(i + 1)))
       .child(current ? avatar(space, t).opacity(0.5) : avatar(space, t))
       .child(div().flex_initial().min_w(0).truncate().text_color(current ? t.dim : t.foreground).child(space.name))
-      .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(folderOf(space, allPanes, homeDir)))
+      .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(folderOf(space, allPanes)))
       .when(current, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child("current")))
       .when(!current && Boolean(tab), (el) =>
         el.child(
@@ -181,7 +188,6 @@ export default class RecentSpaces extends View {
     const t = theme();
     const rows = this.rows();
     const allPanes = panes();
-    const homeDir = home();
     return h_flex()
       .id("recent-spaces")
       .track_focus(this.handle)
@@ -215,7 +221,7 @@ export default class RecentSpaces extends View {
               .h(Math.min(rows.length, ROWS_SHOWN) * ROW)
               .overflow_y_scrollbar()
               .track_scroll(this.scroll)
-              .children(rows.map((r, i) => this.row(t, allPanes, homeDir, r, i))),
+              .children(rows.map((r, i) => this.row(t, allPanes, r, i))),
           ),
       );
   }

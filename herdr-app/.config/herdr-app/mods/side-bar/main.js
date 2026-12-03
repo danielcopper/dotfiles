@@ -257,6 +257,9 @@ function spaceExtras(view, w, t) {
   ];
 }
 
+// ---- folder: the same in side-bar/main.js and recent-spaces/main.js ----
+// (a mod here is one main.js: README, "herdr app"; side-bar.test.mjs checks
+// that both copies match.)
 function relPlace(w, cwd, at) {
   if (!cwd || cwd === at) return "";
   if (at && cwd.startsWith(`${at}/`)) return cwd.slice(at.length + 1);
@@ -264,6 +267,7 @@ function relPlace(w, cwd, at) {
   if (h && cwd === h) return "~";
   return h && cwd.startsWith(`${h}/`) ? `~/${cwd.slice(h.length + 1)}` : cwd;
 }
+// ---- end folder ----
 
 const paneIcon = (t, p) => icon(p.program, LOGO, t.foreground) ?? svg("mods/workspace-chrome/square.svg").size(LOGO).flex_none().text_color(t.muted);
 

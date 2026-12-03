@@ -317,8 +317,10 @@ by that run. Which files of the package git tracks is set in the root
   code too, `mods/focus-history/` a copy of the layer block and of the
   leader's place block (the place the focus is in, for `Tab`), and
   `mods/recent-spaces/` one of the leader's recording block (whether the
-  layout runs focus-history). An icon is no module:
-  `mods/tab-bar/board.svg` draws through its link.
+  layout runs focus-history), of the side bar's folder block (a folder
+  under the home folder with `~`) and of lines of the side bar and tab bar
+  (below). An icon is no module: `mods/tab-bar/board.svg` draws through
+  its link.
 - **A scroll area needs a definite height.** Without one it lays out at
   0 px and draws nothing, as the side bar's agents list once did:
   `flex_none()` with only `max_h()`, in a part without a height. Every
@@ -509,10 +511,11 @@ by that run. Which files of the package git tracks is set in the root
   defaults hold; a value it cannot use is named the same way and only that
   setting's default holds. The side bar reads it at its start and never
   writes it. `mise run herdr-side-bar-test` tests the side bar, its
-  settings, the rings, its comparisons with herdr's mods and the scroll
-  height of every side bar it draws ("A scroll area needs a definite
-  height" above), checks its figures with `side-bar-figures.py --check`
-  and runs that script's tests
+  settings, the rings, its comparisons with herdr's mods, that each line
+  the recent spaces popup took from it is still there and the popup holds
+  the same folder block, and the scroll height of every side bar it draws
+  ("A scroll area needs a definite height" above), checks its figures
+  with `side-bar-figures.py --check` and runs that script's tests
   (`tests/herdr-app/side-bar-figures-test.py`); it needs node and uv.
 - **The status bar (`mods/status-bar/`) is a copy of herdr's
   workspace-status mod.** The personal layout shows it in the `status`
@@ -818,13 +821,14 @@ by that run. Which files of the package git tracks is set in the root
   `focus-history.go`), lands on the pane last focused on that tab and
   counts as a visit. More than 12 rows scroll. The avatar, the folder and
   the tab's name are drawn by lines taken word for word from the side bar
-  (the marked block `spaces`) and the tab bar (`tabs`); those are herdr's,
-  Apache-2.0, and `LICENSE` in the popup's folder is herdr's. `mise run
-  herdr-recent-spaces-test` (without mise, `node --test
-  tests/herdr-app/recent-spaces.test.mjs` from the repo) tests the popup,
-  that it draws each space's avatar and mark as the side bar does, that
-  the side bar and tab bar still hold each line it took and the leader
-  the same recording block, and its scroll height. It needs node.
+  (the marked block `spaces`) and the tab bar (`tabs`), which are herdr's,
+  Apache-2.0 (`LICENSE` in the popup's folder is herdr's), and by the side
+  bar's own `folder` block. `mise run herdr-recent-spaces-test` (without
+  mise, `node --test tests/herdr-app/recent-spaces.test.mjs` from the
+  repo) tests the popup, that it draws each space's avatar and mark as the
+  side bar does, that the leader holds the same recording block, and its
+  scroll height; the side bar's and tab bar's tests check that each line
+  it took from them is still there. It needs node.
 - **The board is the lasso mod, from its own repo.** lasso lives in
   [herdr-lasso](https://github.com/danielcopper/herdr-lasso), whose README
   says what it shows and how it works. It is installed from a checkout by a
@@ -851,9 +855,10 @@ by that run. Which files of the package git tracks is set in the root
   README, "Showing the board". `mise run herdr-tab-bar-test` (without mise,
   `node --test tests/herdr-app/tab-bar.test.mjs` from the repo) tests the
   tab bar with its buttons, settings and drags, the scroll height of every
-  tab bar it draws, its place in the personal layout, and that the mods'
-  copies of the layer's blocks and the tab
-  bar's, side bar's, status bar's and upstream-watch's compare blocks match;
+  tab bar it draws, its place in the personal layout, that the mods'
+  copies of the layer's blocks and the tab bar's, side bar's, status bar's
+  and upstream-watch's compare blocks match, and that each line the
+  recent spaces popup took from it is still there;
   where a herdr-lasso checkout exists (`HERDR_LASSO_DIR`, by default
   `~/Repos/herdr-lasso`; a set one must exist), it compares that
   checkout's layer block's code too. It needs node.

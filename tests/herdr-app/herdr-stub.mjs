@@ -138,6 +138,37 @@ export const markedCopy = (file, block) => {
   return at < 0 ? null : src.slice(at, src.indexOf(`// ---- end ${block} ----`, at));
 };
 
+// What of `copy`, a marked block of lines taken from `source`, is not found
+// there. Lines compared trimmed, comments left out. Each run of the copy's
+// lines between blank lines and the heads and ends of its own functions
+// (`own`, their head lines) is a run of the original's; in its own
+// function, a line that returns what the original computes in a longer
+// line is found there as that expression.
+export function runsNotIn(copy, source, own) {
+  const original = `\n${source.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//")).join("\n")}\n`;
+  const missing = [];
+  let run = [];
+  let inOwn = false;
+  const end = () => {
+    if (run.length && !original.includes(`\n${run.join("\n")}\n`)) missing.push(run.join(" / "));
+    run = [];
+  };
+  for (const line of copy.split("\n").map((l) => l.trim()).filter((l) => !l.startsWith("//"))) {
+    const returned = inOwn && line.match(/^return (.*);$/)?.[1];
+    if (!line) end();
+    else if (own.includes(line) || (inOwn && line === "}")) {
+      end();
+      inOwn = line !== "}";
+    } else if (returned && !original.includes(`\n${line}\n`)) {
+      end();
+      if (!source.includes(returned)) missing.push(line);
+    } else run.push(line);
+  }
+  end();
+  if (inOwn) missing.push("an own function without its end");
+  return missing;
+}
+
 // The lines of `a` and `b` that differ, in order, as ["-", line of a] and
 // ["+", line of b], from their longest common subsequence of lines.
 export function lineDiff(a, b) {
