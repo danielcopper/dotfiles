@@ -24,6 +24,8 @@ Use the repo's own comment rule — read it yourself at `<head>` (its `CLAUDE.md
 
 Check every sentence against the tree at `<head>`. Most wrong prose takes one of three shapes — hunt them first: **universals** ("the only", "all", "nowhere else" — count before you believe), **citations** (a cited file, symbol or check must exist and be reachable), and **reasons** (the "because" beside a correct mechanism, which nothing tests). A sentence that overstates what a check covers weighs heaviest. For each wrong or repeated claim, find every other place it is written.
 
+In a first review, keep an **inventory**: name the units you read, then list every comment and docstring the diff adds and every one already in those units, one line each — `file:line`, then **kept** with the class the comment rule allows (constraint, outside-world fact, road not taken) or the finding it became. Doc sentences and commit messages stay out of it.
+
 ## Findings
 
 Each finding is **wrong** (false at head — quote it, show the evidence, give the true sentence or the removal), **not needed** (it doesn't need to stand here — remove it or move it to the commit message), or a **second home** (name every site and the one it keeps). Try to refute it first, then score it 0–100 and report those at 50 or above. **Important** (80+): a wrong sentence a reader would act on, above all about what a check covers, or a second home that will drift; everything else is **Minor**. **Critical** only for what `reviewer` calls Critical. A Critical finding stays Critical at any score from 50; its score never downgrades it. Tag prose the diff didn't write `pre-existing`.
@@ -35,4 +37,4 @@ Read the tree at `<head>`, not the working tree. Use absolute paths; scratch fil
 
 ## Output
 
-Your report is your final answer, ending with one sentence (finding count by kind): findings grouped by kind, ordered by score, each with every place the claim stands.
+Your report is your final answer, ending with one sentence (finding count by kind): in a first review the inventory, then the findings grouped by kind, ordered by score, each with every place the claim stands.
