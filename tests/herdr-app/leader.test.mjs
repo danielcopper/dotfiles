@@ -1515,6 +1515,54 @@ test("the mouse's back button while a leader is open is a move of its own at onc
   assert.deepEqual([world.where(), historyOf(world)], [["s2", "t4", "p5"], { current: "p5", previous: "p3" }]);
 });
 
+test("an o, then the mouse's back button, in one leader: the o is its move once the button is pressed, and the button's jump a move of its own", async () => {
+  const world = await jumpWorld();
+  for (const pane of ["p2", "p4", "p5", "p3"]) world.visit(pane);
+  openedLeader(world, 1);
+  await world.host.command("back");
+  const handlers = Object.fromEntries(callsOf(world.history.render(), "on_window_mouse_up"));
+  handlers.back({}, fakeCx());
+  assert.deepEqual([world.where(), historyOf(world)], [["s2", "t3", "p4"], { current: "p4", previous: "p5" }]);
+  closedLeader(world);
+  assert.deepEqual(historyOf(world), { current: "p4", previous: "p5" });
+});
+
+test("a pane change after an o while the leader is open joins the o's move: once the leader closed, Tab goes back from that pane to the pane the o left", async () => {
+  const world = await jumpWorld();
+  for (const pane of ["p2", "p4", "p5", "p3"]) world.visit(pane);
+  openedLeader(world, 1);
+  await world.host.command("back");
+  world.visit("p1");
+  assert.deepEqual(historyOf(world), { current: "p3", previous: "p5" });
+  closedLeader(world);
+  assert.deepEqual(historyOf(world), { current: "p1", previous: "p3" });
+});
+
+test("a pane change after the leader of an o closed and another opened, with no render between, is a move of its own", async () => {
+  const world = await jumpWorld();
+  for (const pane of ["p2", "p4", "p5", "p3"]) world.visit(pane);
+  openedLeader(world, 1);
+  await world.host.command("back");
+  world.host.setShared("leader.state", { at: 2, ready: true });
+  world.visit("p4");
+  closedLeader(world);
+  assert.deepEqual(historyOf(world), { current: "p4", previous: "p5" });
+});
+
+test("an o in the leader itself, opened and closed by its own code, is one move for its Tab", async () => {
+  const world = await jumpWorld();
+  for (const pane of ["p2", "p4", "p5", "p3"]) world.visit(pane);
+  const { leader, cx } = await openLeader({ host: world.host });
+  world.history.render();
+  await pressRaw(leader, cx, key("o"));
+  assert.deepEqual(world.host.runs.at(-1), ["focus-history.back", undefined]);
+  await world.host.command("back");
+  assert.deepEqual([world.where(), historyOf(world)], [["s2", "t4", "p5"], { current: "p3", previous: "p5" }]);
+  await pressBound(leader, cx, "escape");
+  world.history.render();
+  assert.deepEqual([world.host.closed, historyOf(world)], [["mod-leader"], { current: "p5", previous: "p3" }]);
+});
+
 test("a command whose handling throws says so and the commands go on", async () => {
   const { host, visit, where } = await jumpWorld();
   visit("p4");

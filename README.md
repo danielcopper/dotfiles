@@ -835,11 +835,14 @@ by that run. Which files of the package git tracks is set in the root
   another, for 1.5 s) is no visit, for the leader's `Tab` neither; the pane
   it lands on becomes `Tab`'s current pane. All `o` and `i` of one leader are
   one move for `Tab`: its history stays as it was while that leader is open,
-  and once the leader closed the pane they ended on becomes its current pane
-  and the one they started from its previous; the panes passed or landed on
-  in between never enter it, and when they end where they started it stays as
-  it was. `o` in each of two leaders is two moves, and the mouse's buttons,
-  which open no leader, are a move each. The jumplist moves onto the tab
+  and once the leader closed the pane the focus ended on becomes its current
+  pane and the one the first of them left its previous; the panes passed or
+  landed on in between never enter it, a pane the focus went to otherwise
+  while that leader was open (its `h`, a click) neither, and when the focus
+  ends where they started the history stays as it was. `o` in each of two
+  leaders is two moves. The mouse's buttons, which open no leader, are a move
+  each, also while a leader is open: the `o` and `i` before them are their
+  move at once. The jumplist moves onto the tab
   a jump goes to only once the focus is there within the jump's 1.5 s. herdr
   runs a mod's commands after its turn and says itself, in its own toast,
   when it refuses one; focus-history sees only that the focus did not come.

@@ -191,7 +191,7 @@ function reindex(pending, index) {
 }
 // ---- end jumps ----
 
-const ranTo = (run) => (run.end === run.from ? run.history : { current: run.end, previous: run.from });
+const ranTo = ({ history, end }) => (end === (history?.current ?? null) ? history : { current: end, previous: history?.current ?? null });
 
 function leaderKey() {
   const state = shared("leader.state");
@@ -234,7 +234,8 @@ export default class FocusHistory extends View {
   }
 
   travel(by, mouse) {
-    if (!mouse) this.joinRun();
+    if (mouse) this.endRun();
+    else this.joinRun();
     const open = new Set(spaces().flatMap((s) => s.tabs.map((t) => t.id)));
     const ready = new Set(machines().filter((m) => m.layout === "ready").map((m) => m.name));
     const state = (s) => (open.has(s.tab) ? "open" : ready.has(machineOf(s)) ? "closed" : "waiting");
@@ -256,14 +257,18 @@ export default class FocusHistory extends View {
   // (README): focus.history stays as it was while that leader is open
   // (leader.state.at names it), then goes from the pane the run started from
   // to the pane it reached, a jump still under way moving it on once it
-  // arrives. The mouse's buttons open no leader.
+  // arrives. The mouse's buttons open no leader: a jump of theirs ends a run.
   joinRun() {
     const state = shared("leader.state");
     if (!state?.ready || this.run?.leader === state.at) return;
-    if (this.run) this.writeHistory(ranTo(this.run));
+    this.endRun();
     const history = shared("focus.history");
-    const from = history?.current ?? null;
-    this.run = { leader: state.at, history, from, end: from };
+    this.run = { leader: state.at, history, end: history?.current ?? null };
+  }
+
+  endRun() {
+    if (this.run) this.writeHistory(ranTo(this.run));
+    this.run = null;
   }
 
   // Whether the run takes `counted`, the place a render found; `live`: a
