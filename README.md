@@ -480,9 +480,10 @@ by that run. Which files of the package git tracks is set in the root
   keyboard back to the pane or terminal block it came from (to the right
   when that is gone), `l` and `→` go right as `pane.go` does, and `h` and
   any other key, shifted or not, do nothing; keys with `ctrl`, `alt` or the
-  platform key go on to the app. A key whose command fails says so on the
-  console and in an error toast naming the key, and the side bar keeps the
-  keyboard. The cursor stays on its row while rows come and go, and takes
+  platform key go on to the app. A key that fails in the side bar's own
+  code says so on the console and in an error toast naming the key, and the
+  side bar keeps the keyboard; a command herdr refuses gets herdr's own
+  toast. The cursor stays on its row while rows come and go, and takes
   the nearest one when its row goes, shown at the side bar's next 250 ms
   tick. A move brings its row into view: in the spaces, the list scrolls by
   a space's whole block, so a pane deep in a long one may stay below the

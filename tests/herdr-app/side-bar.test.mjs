@@ -1960,23 +1960,26 @@ test("UI: Esc gives the keyboard back to the pane or terminal block it came from
   }
 });
 
-test("UI: a key whose command fails says so on the console and in an error toast naming the key, and the side bar keeps the keyboard", async () => {
+test("UI: a key that fails in the side bar's own code says so on the console and in an error toast naming the key, and the side bar keeps the keyboard", async () => {
   const log = console.log;
   const lines = [];
   console.log = (line) => lines.push(line);
   try {
-    for (const [k, moves] of [["escape", []], ["enter", ["j"]], ["l", []]]) {
+    for (const [k, moves, read] of [["escape", [], "panes"], ["enter", ["k"], "focused"]]) {
       const host = keysHost();
-      host.run = (name) => {
-        throw new Error(`${name} broke`);
-      };
       const bar = await keyed(host);
       for (const m of moves) press(bar, m);
       const before = cursor(bar);
+      const handler = bar.render().calls.find((c) => c[0] === "on_key_down")[1];
+      const works = host[read];
+      host[read] = () => {
+        throw new Error(`${read} broke`);
+      };
       lines.length = 0;
-      press(bar, k);
+      handler(keyEvent(k), fakeCx());
+      host[read] = works;
       assert.deepEqual(host.notes.map((n) => [n.title, n.level]), [[`Side bar: ${k} failed`, "error"]], k);
-      assert.match(host.notes[0].body, /pane\.(focus|go) broke/, k);
+      assert.match(host.notes[0].body, new RegExp(`${read} broke`), k);
       assert.ok(lines.some((l) => /broke/.test(l)), `${k}: the console`);
       assert.deepEqual([cursor(bar), host.sharedValues["side-bar.keyboard"]], [before, "personal"], k);
     }
