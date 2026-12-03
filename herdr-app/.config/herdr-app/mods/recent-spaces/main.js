@@ -1,7 +1,5 @@
-// The open spaces, the last visited first, from focus-history's record
-// (shared "focus.jumps"), and the shown one dimmed at the bottom. Each row
-// names the tab a pick lands on: that space's last visited tab. The leader's
-// w opens it; README, "herdr app", says what it shows and which keys it takes.
+// The recent-spaces popup; README, "herdr app", says what it shows and which
+// keys it takes.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
@@ -9,23 +7,60 @@ import { spaces, panes, shared, setShared, run, props, closeOverlay, theme, layo
 
 const ROW = 30;
 const ROWS_SHOWN = 12;
-// The side bar's avatar colours for its stored colour names.
-const AVATAR = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
-const EMOJI_PART = "[\\uFE0F\\u{1F3FB}-\\u{1F3FF}]*";
-const LEADING_EMOJI = new RegExp(
-  `^(?:\\p{Regional_Indicator}{2}|[#*0-9]\\uFE0F?\\u20E3|\\p{Extended_Pictographic}${EMOJI_PART}(?:\\u200D\\p{Extended_Pictographic}${EMOJI_PART})*)`,
-  "u",
-);
+
+// ---- recording: the same in leader/main.js and recent-spaces/main.js ----
+// (a mod here is one main.js: README, "herdr app"; recent-spaces.test.mjs
+// checks that both copies match.)
+const NOT_RECORDING = "Focus history is not recording here";
 
 const hasHistory = (node) => node?.content?.mod === "focus-history" || (node?.children ?? []).some(hasHistory);
 
-function initial(name) {
-  return LEADING_EMOJI.exec(name)?.[0] ?? [...name][0]?.toUpperCase() ?? "?";
+function recording(root) {
+  if (hasHistory(root)) return true;
+  notify({ title: NOT_RECORDING, body: "This layout has no focus-history block; the personal layout has one", level: "info" });
+  return false;
 }
+// ---- end recording ----
+
+// ---- spaces: lines of side-bar/main.js, herdr's spaces mod, where they are explained ----
+// (recent-spaces.test.mjs checks that side-bar/main.js still has each.)
+function place(s, ps) {
+  const tabs = new Set((s.tabs ?? []).map((c) => c.id));
+  return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
+}
+const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
+const EMOJI = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=\uFE0F)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))\uFE0F?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}\u200D])/u;
+function spaceAvatar(name) {
+  return EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?");
+}
+function avatar(w, t) {
+  const colors = shared("space.colors") ?? {};
+  const color = colors[w.id] ?? "ansi6";
+  const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
+  return h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name));
+}
+// ---- end spaces ----
+
+// ---- tabs: lines of tab-bar/main.js, herdr's tabs mod, where they are explained ----
+// (recent-spaces.test.mjs checks that tab-bar/main.js still has each.)
+const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
+function label(tab, lead) {
+  const prog = lead?.program?.name;
+  const base = tab.named ? tab.name : prog ?? "Terminal";
+  if (!lead?.program?.agent) return base;
+  const live = clean(lead.title);
+  const path = /^[~/]|^[A-Za-z]:\\/.test((lead.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
+  const telling = live && live !== lead.terminal && live !== prog && !path && !live.includes("@") && live.toLowerCase() !== lead.program.key;
+  return (tab.name === prog || !tab.named) && telling ? live : base;
+}
+function tabLabel(c) {
+  const lead = panes().find(p => p.tab === c.id && p.program?.agent) ?? panes().find(p => p.tab === c.id);
+  return label(c, lead);
+}
+// ---- end tabs ----
 
 function folderOf(space, allPanes, homeDir) {
-  const tabs = new Set(space.tabs.map((t) => t.id));
-  const dir = allPanes.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || space.folder || "";
+  const dir = place(space, allPanes) || "";
   if (space.machine || !homeDir) return dir;
   if (dir === homeDir) return "~";
   return dir.startsWith(`${homeDir}/`) ? `~${dir.slice(homeDir.length)}` : dir;
@@ -58,12 +93,6 @@ function statusMark(t, status) {
   return h_flex().w(14).flex_none().justify_center().child(mark);
 }
 
-function avatar(space, colors) {
-  const name = colors?.[space.id] ?? "ansi6";
-  const fill = name.startsWith("#") ? name : (AVATAR[name] ?? theme()[name]);
-  return h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(initial(space.name));
-}
-
 export default class RecentSpaces extends View {
   init(_props, cx) {
     this.handle = cx.focus_handle();
@@ -71,10 +100,7 @@ export default class RecentSpaces extends View {
     this.scroll = ScrollHandle.new();
     this.selected = 0;
     if (checking()) return;
-    if (!hasHistory(layout())) {
-      notify({ title: "Focus history is not recording here", body: "This layout has no focus-history block; the personal layout has one", level: "info" });
-      this.close();
-    }
+    if (!recording(layout())) this.close();
   }
 
   close() {
@@ -110,9 +136,9 @@ export default class RecentSpaces extends View {
     cx.notify();
   }
 
-  row(t, colors, allPanes, homeDir, { space, tab, pane, current }, i) {
-    const lands = allPanes.find((p) => p.pane === pane) ?? allPanes.find((p) => p.tab === tab?.id && p.terminal);
-    const tabName = tab && (tab.named ? tab.name : (lands?.program?.name ?? tab.name));
+  row(t, allPanes, homeDir, r, i) {
+    const { space, tab, current } = r;
+    const selected = i === this.selected;
     return h_flex()
       .id(`recent-${space.id}`)
       .h(ROW)
@@ -122,9 +148,11 @@ export default class RecentSpaces extends View {
       .items_center()
       .rounded(8)
       .text_size(13)
-      .when(i === this.selected, (el) => el.bg(t.selected))
+      .when(selected, (el) => el.bg(t.selected))
+      .when(!current, (el) => el.cursor_pointer().on_click(() => this.pick(r)))
+      .when(!current && !selected, (el) => el.hover((s) => s.bg(t.hover)))
       .child(div().w(14).flex_none().text_size(12).font_semibold().text_color(t.accent).text_right().child(current || i > 8 ? "" : String(i + 1)))
-      .child(current ? avatar(space, colors).opacity(0.5) : avatar(space, colors))
+      .child(current ? avatar(space, t).opacity(0.5) : avatar(space, t))
       .child(div().flex_initial().min_w(0).truncate().text_color(current ? t.dim : t.foreground).child(space.name))
       .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(folderOf(space, allPanes, homeDir)))
       .when(current, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child("current")))
@@ -137,7 +165,7 @@ export default class RecentSpaces extends View {
             .text_size(11)
             .text_color(t.dim)
             .child(svg("mods/workspace-chrome/layers.svg").size(11))
-            .child(div().text_size(12).text_color(t.muted).child(tabName))
+            .child(div().text_size(12).text_color(t.muted).child(tabLabel(tab)))
             .child(String(tab.index)),
         ),
       )
@@ -147,7 +175,6 @@ export default class RecentSpaces extends View {
   render(_cx) {
     const t = theme();
     const rows = this.rows();
-    const colors = shared("space.colors") ?? {};
     const allPanes = panes();
     const homeDir = home();
     return h_flex()
@@ -183,7 +210,7 @@ export default class RecentSpaces extends View {
               .h(Math.min(rows.length, ROWS_SHOWN) * ROW)
               .overflow_y_scrollbar()
               .track_scroll(this.scroll)
-              .children(rows.map((r, i) => this.row(t, colors, allPanes, homeDir, r, i))),
+              .children(rows.map((r, i) => this.row(t, allPanes, homeDir, r, i))),
           ),
       );
   }

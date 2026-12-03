@@ -3,11 +3,12 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { setImmediate } from "node:timers";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { element, installHerdr, sized } from "./herdr-stub.mjs";
+import { element, installHerdr, markedCopy, sized } from "./herdr-stub.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const modsDir = resolve(here, "../../herdr-app/.config/herdr-app/mods");
@@ -138,7 +139,7 @@ const PLAIN = { shift: false, control: false, alt: false, platform: false, funct
 const key = (k, modifiers = PLAIN) => ({ key: k, keystroke: k, key_char: k.length === 1 ? k : undefined, modifiers });
 const press = (root, event, cx) => root.calls.find((c) => c[0] === "on_key_down")[1](event, cx);
 
-test("the rows are the open spaces visited last first, then the others in the side bar's order, and the shown space last, dimmed, as current and without a digit", () => {
+test("the rows are the open spaces visited last first, then the others in herdr's space order, and the shown space last, dimmed, as current and without a digit", () => {
   const { render } = openPopup();
   const rows = rowsOf(render());
   assert.deepEqual(rows.map((r) => r.with.id[0]), ["recent-s2", "recent-s4", "recent-s3", "recent-s5", "recent-s1"]);
@@ -172,6 +173,40 @@ test("it opens with the space visited last selected, and Enter goes there throug
   assert.deepEqual(host.closed, ["popup-1"]);
   assert.deepEqual(host.shared("focus.go"), { space: "s2", tab: "t3", pane: "p3" });
   assert.deepEqual(host.runs, [["focus-history.go", undefined]]);
+});
+
+test("a row names an unnamed agent tab by its agent's title, as the tab bar does", () => {
+  const { host, render } = openPopup();
+  host.paneList = host.paneList.map((p) => (p.pane === "p6" ? { ...p, title: "✳ Fix the build" } : p));
+  const row = rowsOf(render()).find((r) => r.with.id[0] === "recent-s4");
+  assert.deepEqual(texts(row), ["2", "E", "emu-atlas", "~/Repos/emu-atlas", "Fix the build", "2", "!"]);
+});
+
+test("the digits go from 1 to 9: the tenth row and those after it have none", () => {
+  const { host, render } = openPopup();
+  const more = Array.from({ length: 6 }, (_, i) => space(`m${i}`, i + 6, `m${i}`, "/tmp", null, [tab(`mt${i}`, 1, "1", { active: true })]));
+  host.spaceList = [...host.spaceList, ...more];
+  const digits = rowsOf(render()).map((r) => r.kids[0].kids[0]);
+  assert.deepEqual(digits, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", ""]);
+});
+
+test("a click on a row goes to its space; a row lights up under the mouse unless it is the selected one, and the shown space's row takes no click", () => {
+  const { host, render } = openPopup();
+  const rows = rowsOf(render());
+  assert.deepEqual(rows.map((r) => [Boolean(r.with.on_click), Boolean(r.with.cursor_pointer), Boolean(r.with.hover)]), [
+    [true, true, false],
+    [true, true, true],
+    [true, true, true],
+    [true, true, true],
+    [false, false, false],
+  ]);
+  const lit = element("div");
+  rows[1].with.hover[0](lit);
+  assert.deepEqual(lit.with.bg, ["#hover"]);
+  rows[2].with.on_click[0]({}, fakeCx());
+  assert.deepEqual(host.shared("focus.go"), { space: "s3", tab: "t4", pane: null });
+  assert.deepEqual(host.runs, [["focus-history.go", undefined]]);
+  assert.deepEqual(host.closed, ["popup-1"]);
 });
 
 test("a pick whose tab visited last is closed goes to the tab its space shows, with no pane", () => {
@@ -239,7 +274,7 @@ test("the header says Recent spaces and its keys", () => {
 // What a drawn element is, its builder calls in any order.
 const drawn = (el) => (typeof el === "string" ? el : { kind: el.kind, calls: el.calls.map((c) => JSON.stringify(c)).sort(), kids: el.kids.map(drawn) });
 
-const NAMES = ["homelab", "❤️ deploy", "👩‍💻 dev", "🇩🇪 de", "1abc", "#️⃣ tag", "©x", "émile", "🖥 server"];
+const NAMES = ["homelab", "❤️ deploy", "👩‍💻 dev", "🇩🇪 de", "1abc", "#️⃣ tag", "©x", "émile", "🖥 server", "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F} scot"];
 const STATUSES = ["working", "blocked", "done", "idle", null];
 
 test("each row draws its space's avatar (colour and initial) and agent mark as the side bar draws them", async () => {
@@ -277,7 +312,7 @@ test("each row draws its space's avatar (colour and initial) and agent mark as t
   host.props = () => ({ overlay: "popup-1" });
   const popup = new popupModule.default();
   popup.init({}, fakeCx());
-  const rows = rowsOf(popup.render(fakeCx()));
+  const rows = rowsOf(sized(popup.render(fakeCx())));
   for (const s of host.spaceList) {
     const sideRow = byId(sideRoot, `space-${s.id}`);
     const sideAvatar = all(sideRow, (e) => e.with.size?.[0] === 18 && e.with.rounded?.[0] === 5);
@@ -289,5 +324,32 @@ test("each row draws its space's avatar (colour and initial) and agent mark as t
     if (s.active) avatar.calls = avatar.calls.filter((c) => c !== JSON.stringify(["opacity", 0.5]));
     assert.deepEqual(avatar, drawn(sideAvatar[0]), s.name);
     assert.deepEqual(drawn(row.kids.at(-1)), drawn(sideMark[0]), `${s.name}: ${s.status}`);
+  }
+});
+
+// ---- The copies of the leader's recording block and of the side bar's and tab bar's lines ----
+
+test("the leader and the popup hold the same recording block", () => {
+  const recording = markedCopy(join(modsDir, "leader/main.js"), "recording");
+  assert.ok(recording?.includes("function recording(root) {"), "the leader has the recording block");
+  assert.equal(markedCopy(popupPath, "recording"), recording);
+});
+
+// A code line of the copy is one of the original's, or returns what the
+// original computes in a longer line; its own function heads aside.
+test("the popup's spaces and tabs blocks hold lines of the side bar and the tab bar word for word", () => {
+  for (const [block, mod, own, needs] of [
+    ["spaces", "side-bar", ["function avatar(w, t) {"], ["function place(s, ps) {", "const MARK = {", "const EMOJI = ", "function spaceAvatar(name) {", "const fill = ", "h_flex().size(18)"]],
+    ["tabs", "tab-bar", ["function tabLabel(c) {"], ["const clean = ", "function label(tab, lead) {", "const lead = panes()"]],
+  ]) {
+    const source = readFileSync(join(modsDir, mod, "main.js"), "utf8");
+    const lines = new Set(source.split("\n").map((l) => l.trim()));
+    const copy = markedCopy(popupPath, block);
+    for (const need of needs) assert.ok(copy?.includes(need), `${block}: ${need}`);
+    for (const line of copy.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//"))) {
+      if (own.includes(line)) continue;
+      const returned = line.match(/^return (.*);$/)?.[1];
+      assert.ok(lines.has(line) || (returned && source.includes(returned)), `${block}: ${line}`);
+    }
   }
 });

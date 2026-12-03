@@ -33,13 +33,19 @@ function place(layer) {
 }
 // ---- end place ----
 
+// ---- recording: the same in leader/main.js and recent-spaces/main.js ----
+// (a mod here is one main.js: README, "herdr app"; recent-spaces.test.mjs
+// checks that both copies match.)
 const NOT_RECORDING = "Focus history is not recording here";
 
+const hasHistory = (node) => node?.content?.mod === "focus-history" || (node?.children ?? []).some(hasHistory);
+
 function recording(root) {
-  if (findNode(root, (n) => n.content?.mod === "focus-history")) return true;
+  if (hasHistory(root)) return true;
   notify({ title: NOT_RECORDING, body: "This layout has no focus-history block; the personal layout has one", level: "info" });
   return false;
 }
+// ---- end recording ----
 
 // Goes to the pane focus-history saw before the one the focus is in, and
 // pressed again (ctrl-space Tab) it jumps back. pane.focus also shows the

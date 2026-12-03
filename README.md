@@ -12,7 +12,7 @@ cd ~/dotfiles
 
 Where `<class>` is one of `arch`, `debian`, `steamdeck`, `wsl-arch`. A `debian` host clones over HTTPS and has steps of its own ("Debian server" below).
 
-The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-side-bar-test`, `herdr-status-bar-test`, `herdr-usage-check`, `herdr-leader-test`, `herdr-file-popup-test`, `memex-sync-test`, `install-dotfiles-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
+The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-side-bar-test`, `herdr-status-bar-test`, `herdr-usage-check`, `herdr-leader-test`, `herdr-file-popup-test`, `herdr-recent-spaces-test`, `herdr-upstream-watch-test`, `memex-sync-test`, `install-dotfiles-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
 
 `bootstrap.sh` is the only command needed — same call on a fresh machine and after pulling changes. The whole pipeline is idempotent: pacman runs with `--needed`, apt leaves installed packages alone unless a newer version is available, brew skips already-installed packages and `upgrade`s new versions, flatpak's `--noninteractive` is a no-op on installed apps, and stow re-links while moving what is in the way of a package file into a timestamped backup under `~/.dotfiles-pre-stow.<ts>/`, as below.
 
@@ -314,9 +314,11 @@ by that run. Which files of the package git tracks is set in the root
   `main.js` rather than in a `./list.js`, and `mods/tab-bar/` keeps its
   own marked copies of the leader's board layer block and board toggle; the
   board's `src/ui/layer.js` (in herdr-lasso, below) holds the layer block's
-  code too, and `mods/focus-history/` a copy of the layer block and of
-  the leader's place block (the place the focus is in, for `Tab`). An icon
-  is no module: `mods/tab-bar/board.svg` draws through its link.
+  code too, `mods/focus-history/` a copy of the layer block and of the
+  leader's place block (the place the focus is in, for `Tab`), and
+  `mods/recent-spaces/` one of the leader's recording block (whether the
+  layout runs focus-history). An icon is no module:
+  `mods/tab-bar/board.svg` draws through its link.
 - **A scroll area needs a definite height.** Without one it lays out at
   0 px and draws nothing, as the side bar's agents list once did:
   `flex_none()` with only `max_h()`, in a part without a height. Every
@@ -798,21 +800,26 @@ by that run. Which files of the package git tracks is set in the root
   shared `focus.current` and `focus.previous`.
 - **The leader's `w` opens the recent spaces popup (`mods/recent-spaces/`).**
   It lists the open spaces, the one visited last first and those never
-  visited after them in the side bar's order, with the shown space last,
+  visited after them in herdr's space order, with the shown space last,
   dimmed and marked `current`. Each row has its digit (1–9, none on the
   shown space), the space's avatar and agent mark as the side bar draws
   them, its name, its folder (under the home folder with `~`, on another
   machine in full) and the tab a pick lands on: the one visited last
-  there, its name (an unnamed tab by its pane's program) and number, or
-  the tab the space shows when that one is closed. It opens with the
-  space visited last selected, so `Enter` goes back there; `↑`/`↓` or
-  `k`/`j` move, a digit picks its row, `Esc` closes. A pick goes through
-  focus-history (shared `focus.go`, then `focus-history.go`), lands on the
-  pane last focused on that tab and counts as a visit. More than 12 rows
-  scroll. `mise run herdr-recent-spaces-test` (without mise, `node --test
+  there, its name as the tab bar shows it and its number, or the tab the
+  space shows when that one is closed. It opens with the space visited
+  last selected, so `Enter` goes back there; `↑`/`↓` or `k`/`j` move, a
+  digit or a click picks its row (the shown space's takes none), `Esc`
+  closes. A pick goes through focus-history (shared `focus.go`, then
+  `focus-history.go`), lands on the pane last focused on that tab and
+  counts as a visit. More than 12 rows scroll. The avatar, the folder and
+  the tab's name are drawn by lines taken word for word from the side bar
+  (the marked block `spaces`) and the tab bar (`tabs`); those are herdr's,
+  Apache-2.0, and `LICENSE` in the popup's folder is herdr's. `mise run
+  herdr-recent-spaces-test` (without mise, `node --test
   tests/herdr-app/recent-spaces.test.mjs` from the repo) tests the popup,
-  that it draws each space's avatar and mark as the side bar does, and its
-  scroll height. It needs node.
+  that it draws each space's avatar and mark as the side bar does, that
+  the side bar and tab bar still hold each line it took and the leader
+  the same recording block, and its scroll height. It needs node.
 - **The board is the lasso mod, from its own repo.** lasso lives in
   [herdr-lasso](https://github.com/danielcopper/herdr-lasso), whose README
   says what it shows and how it works. It is installed from a checkout by a
