@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { setImmediate } from "node:timers";
@@ -33,12 +33,13 @@ test("under mise run herdr-upstream-watch-test reads stay in the repo and nothin
 
 // ---- upstreams.json ----
 
-const KINDS = ["herdr-shipped", "github-release"];
+const KINDS = ["herdr-shipped", "herdr-watched", "github-release"];
 const TAG = /^[\w.+-]+$/;
 const isPath = (p) => typeof p === "string" && p !== "" && !p.startsWith("/") && !p.split("/").includes("..");
 const sha256 = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
 const releases = upstreams.filter((u) => u.kind === "github-release");
 const shipped = upstreams.filter((u) => u.kind === "herdr-shipped");
+const watched = upstreams.filter((u) => u.kind === "herdr-watched");
 
 test("upstreams.json lists each original once, by name and kind, with its source and our files, and every file it names is in the package", () => {
   assert.ok(Array.isArray(upstreams) && upstreams.length > 0, "an upstreams list");
@@ -47,8 +48,16 @@ test("upstreams.json lists each original once, by name and kind, with its source
     const at = JSON.stringify(u.name);
     assert.ok(typeof u.name === "string" && u.name !== "", `${at}: a name`);
     assert.ok(KINDS.includes(u.kind), `${at}: kind ${u.kind}`);
-    const keys = u.kind === "herdr-shipped" ? ["name", "kind", "source", "base", "files", "compared_by"] : ["name", "kind", "source", "files"];
+    const keys = { "herdr-shipped": ["name", "kind", "source", "base", "files", "compared_by"], "herdr-watched": ["name", "kind", "source", "base"] }[u.kind] ?? ["name", "kind", "source", "files"];
     assert.deepEqual(Object.keys(u).filter((k) => !keys.includes(k)), [], `${at}: no other keys`);
+    if (u.kind === "herdr-watched") {
+      assert.deepEqual(Object.keys(u.source), ["path", "files"], `${at}: source is herdr's mod folder and its files`);
+      assert.match(u.source.path, /^mods\/[\w.-]+$/, `${at}: source.path`);
+      assert.equal(u.base, u.source.path.replace(/^mods\//, "mods/upstream/"), `${at}: base`);
+      assert.ok(Array.isArray(u.source.files) && u.source.files.length > 0 && u.source.files.every((f) => /^[\w.-]+$/.test(f)), `${at}: source.files`);
+      for (const f of u.source.files) assert.ok(existsSync(join(appDir, u.base, f)), `${at}: ${u.base}/${f}`);
+      continue;
+    }
     assert.ok(Array.isArray(u.files) && u.files.length > 0, `${at}: files`);
     if (u.kind === "herdr-shipped") {
       assert.deepEqual(Object.keys(u.source), ["path"], `${at}: source is herdr's path`);
@@ -82,6 +91,12 @@ test("the personal layout's base, herdr's main layout as last compared, is in th
   assert.equal(base.id, "root");
   assert.ok(Array.isArray(base.children) && base.children.length > 0, "a layout tree");
   assert.equal(JSON.parse(readFileSync(join(appDir, "layouts/personal.json"), "utf8")).cloned_from?.name, "main");
+});
+
+test("herdr's sheet-side, sheet-tabs and sheet-pane mods are watched, each with every file its base holds, and mods/upstream holds their bases alone", () => {
+  assert.deepEqual(watched.map((u) => [u.name, u.source.path]).sort(), [["sheet-pane mod", "mods/sheet-pane"], ["sheet-side mod", "mods/sheet-side"], ["sheet-tabs mod", "mods/sheet-tabs"]]);
+  assert.deepEqual(readdirSync(join(modsDir, "upstream")).sort(), watched.map((u) => u.base.slice("mods/upstream/".length)).sort());
+  for (const u of watched) assert.deepEqual(readdirSync(join(appDir, u.base)).sort(), [...u.source.files].sort(), u.name);
 });
 
 test("the copies that compare themselves with herdr's mods compare exactly the files upstreams.json lists for them, under its names", () => {
@@ -132,6 +147,10 @@ const ASKS = releases.map((u) => ASK(u.source.repo));
 
 let starts = 0;
 const layoutBase = () => readFileSync(join(appDir, "layouts/upstream/main.json"), "utf8");
+const watchedFiles = () => Object.fromEntries(watched.flatMap((u) => u.source.files.flatMap((f) => {
+  const text = readFileSync(join(appDir, u.base, f), "utf8");
+  return [[`${APP}/${u.source.path}/${f}`, text], [`${APP}/${u.base}/${f}`, text]];
+})));
 const watchModule = async () => (await import(`${pathToFileURL(watchMain).href}?start=${++starts}`)).default;
 
 async function settle() {
@@ -148,7 +167,7 @@ function fakeHost({ latest = {}, files } = {}) {
     notes: [],
     execs: [],
     reads: [],
-    files: files ?? { [`${APP}/upstreams.json`]: upstreamsText, [`${APP}/layouts/main.json`]: base, [`${APP}/layouts/upstream/main.json`]: base },
+    files: files ?? { [`${APP}/upstreams.json`]: upstreamsText, [`${APP}/layouts/main.json`]: base, [`${APP}/layouts/upstream/main.json`]: base, ...watchedFiles() },
     latest: { ...Object.fromEntries(releases.map((u) => [u.source.repo, u.source.tag])), ...latest },
     appHome: () => APP,
     home: () => HOME,
@@ -252,7 +271,9 @@ test("UI: herdr's main layout other than its base is said once per text of herdr
   host.files[`${APP}/layouts/main.json`] = `${layoutBase()} `;
   await start(host);
   assert.deepEqual(host.notes, [layoutChanged]);
-  assert.deepEqual(host.reads.filter((p) => p.includes("/mods/")), [], "no mod file read");
+  const compared = shipped.filter((u) => u.compared_by).flatMap((u) => [u.source.path, u.base]).map((path) => `${APP}/${path}`);
+  assert.ok(compared.length > 0);
+  assert.deepEqual(host.reads.filter((p) => compared.includes(p)), [], "no file a copy compares read");
   host.notes = [];
   host.now += DAY;
   await start(host);
@@ -322,6 +343,97 @@ test("UI: a read it cannot make, of herdr's main layout or of its base, is one l
     const { lines } = await start(host);
     assert.deepEqual([lines, host.notes], [[line], []], path);
   }
+});
+
+const sheetSide = watched.find((u) => u.name === "sheet-side mod");
+const sheetPane = watched.find((u) => u.name === "sheet-pane mod");
+const herdrsFile = (u, f) => `${APP}/${u.source.path}/${f}`;
+const baseFile = (u, f) => `${APP}/${u.base}/${f}`;
+const watchChanged = (u, what) => [`herdr changed its ${u.name}`, `${what}. Nothing here is copied from it: see whether the change fixes something our copies need (diff -r ${u.base} ${u.source.path}), then copy herdr's files over the base: README, "herdr app".`, "info"];
+const watchNoBase = (u, files) => [`upstream-watch has lost its base of herdr's ${u.name}`, `Without ${files} in ${u.base} it cannot compare herdr's ${u.name} with it: README, "herdr app".`, "warning"];
+
+test("UI: it compares each file of herdr's sheet-side, sheet-tabs and sheet-pane mods with its base and says nothing while they are the same", async () => {
+  fresh();
+  const host = fakeHost();
+  const { lines } = await start(host);
+  const files = watched.flatMap((u) => u.source.files.flatMap((f) => [herdrsFile(u, f), baseFile(u, f)]));
+  assert.deepEqual([files.filter((p) => !host.reads.includes(p)), host.notes, lines], [[], [], []]);
+});
+
+test("UI: files of a watched herdr mod other than their bases are one notice for the mod that names them, once per text across checks, again for the next text and again after they were their bases once more", async () => {
+  fresh();
+  const host = fakeHost();
+  const change = (f, text) => (host.files[herdrsFile(sheetSide, f)] = text);
+  const day = async () => {
+    host.notes = [];
+    host.now += DAY;
+    await start(host);
+    return host.notes;
+  };
+  change("main.js", "// next\n");
+  change("spaces.js", "// next\n");
+  await start(host);
+  const said = [watchChanged(sheetSide, "Changed: main.js, spaces.js")];
+  assert.deepEqual(host.notes, said, "two files");
+  assert.deepEqual(await day(), [], "the same texts at the next check");
+  change("spaces.js", "// later\n");
+  assert.deepEqual(await day(), said, "herdr's next text");
+  for (const f of ["main.js", "spaces.js"]) change(f, host.files[baseFile(sheetSide, f)]);
+  assert.deepEqual(await day(), [], "the bases again");
+  change("main.js", "// next\n");
+  change("spaces.js", "// later\n");
+  assert.deepEqual(await day(), said, "the same change after the bases");
+});
+
+test("UI: a file gone from a watched herdr mod is named in the same notice as those changed, and alone when none changed", async () => {
+  fresh();
+  const host = fakeHost();
+  delete host.files[herdrsFile(sheetSide, "menus.js")];
+  host.files[herdrsFile(sheetSide, "main.js")] = "// next\n";
+  await start(host);
+  assert.deepEqual(host.notes, [watchChanged(sheetSide, "Changed: main.js; gone: menus.js")]);
+  fresh();
+  const alone = fakeHost();
+  delete alone.files[herdrsFile(sheetSide, "menus.js")];
+  await start(alone);
+  assert.deepEqual(alone.notes, [watchChanged(sheetSide, "Gone: menus.js")]);
+});
+
+test("UI: files gone from a watched mod's base are one warning that names them, said once until the base is whole again", async () => {
+  fresh();
+  const host = fakeHost();
+  const kept = { ...host.files };
+  const lose = () => ["agents.js", "mod.json"].forEach((f) => delete host.files[baseFile(sheetSide, f)]);
+  const day = async () => {
+    host.now += DAY;
+    await start(host);
+  };
+  lose();
+  await start(host);
+  const said = watchNoBase(sheetSide, "agents.js, mod.json");
+  assert.deepEqual(host.notes, [said], "at the first check");
+  await day();
+  assert.deepEqual(host.notes, [said], "not at the next");
+  host.files = { ...kept };
+  await day();
+  lose();
+  await day();
+  assert.deepEqual(host.notes, [said, said], "again after the base was whole");
+});
+
+test("UI: a read of a watched mod's file it cannot make is one line in herdr's log and holds off that mod's notices at this check; the other mods are still checked", async () => {
+  fresh();
+  const host = fakeHost();
+  host.files[herdrsFile(sheetSide, "main.js")] = new Error("read broke");
+  host.files[baseFile(sheetSide, "spaces.js")] = new Error("read broke");
+  host.files[herdrsFile(sheetSide, "agents.js")] = "// next\n";
+  host.files[herdrsFile(sheetPane, "main.js")] = "// next\n";
+  const { lines } = await start(host);
+  assert.deepEqual(lines, [
+    "upstream-watch: cannot compare with herdr's sheet-side mod: sheet-side/main.js: read broke",
+    "upstream-watch: cannot compare with herdr's sheet-side mod: upstream/sheet-side/spaces.js: read broke",
+  ]);
+  assert.deepEqual(host.notes, [watchChanged(sheetPane, "Changed: main.js")]);
 });
 
 const cannotAsk = (name, why) => [`Cannot ask GitHub for ${name}'s latest release`, `${why}. Check gh and the entry in upstreams.json: README, "herdr app".`, "warning"];

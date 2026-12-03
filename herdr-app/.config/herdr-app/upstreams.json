@@ -40,6 +40,24 @@
       "files": ["layouts/personal.json"]
     },
     {
+      "name": "sheet-side mod",
+      "kind": "herdr-watched",
+      "source": { "path": "mods/sheet-side", "files": ["agents.js", "main.js", "menus.js", "mod.json", "sidebar.js", "spaces.js"] },
+      "base": "mods/upstream/sheet-side"
+    },
+    {
+      "name": "sheet-tabs mod",
+      "kind": "herdr-watched",
+      "source": { "path": "mods/sheet-tabs", "files": ["foot-left.svg", "foot-right.svg", "main.js", "mod.json", "preview.svg", "sidebar.js"] },
+      "base": "mods/upstream/sheet-tabs"
+    },
+    {
+      "name": "sheet-pane mod",
+      "kind": "herdr-watched",
+      "source": { "path": "mods/sheet-pane", "files": ["main.js", "mod.json"] },
+      "base": "mods/upstream/sheet-pane"
+    },
+    {
       "name": "claude-resume",
       "kind": "github-release",
       "source": { "repo": "aolmosj/herdr-claude-resume", "tag": "v0.3.0" },

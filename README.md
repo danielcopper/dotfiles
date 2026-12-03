@@ -243,8 +243,10 @@ below), `mods/side-bar/` (the sidebar's spaces with their tabs and panes
 and the agents list below them, a copy of herdr's spaces mod, see below),
 `mods/status-bar/` (the bar at the bottom, a copy of herdr's
 workspace-status mod with git, context and limits, see below),
-`mods/upstream-watch/` (it says when an original we copied changes, see
-below) and `mods/claude-resume/` (the release of
+`mods/upstream-watch/` (it says when an original we copied changes, and
+when one of herdr's mods we copy nothing from changes, see below; the bases
+it keeps of those mods are in `mods/upstream/`) and `mods/claude-resume/`
+(the release of
 [aolmosj/herdr-claude-resume](https://github.com/aolmosj/herdr-claude-resume)
 that `upstreams.json` names, Apache-2.0, unchanged: after a reboot or core
 restart, herdr gives each terminal a bare shell, and this types `cd
@@ -948,10 +950,16 @@ by that run. Which files of the package git tracks is set in the root
   tab bar, the side bar and the status bar, above). The personal layout's
   base is `layouts/upstream/main.json`, herdr's `layouts/main.json` as last
   compared with it; `cloned_from` in `personal.json` names the version it
-  was cloned from. A `github-release` entry is files taken unchanged from a
-  GitHub release (`source.repo` and `source.tag`), each in `files` with its
-  `path` here, its path `from` in the repo and the `sha256` of that file at
-  the tag.
+  was cloned from. A `herdr-watched` entry is a mod herdr ships that
+  nothing here copies, watched for fixes the copies may need: its folder
+  (`source.path`, such as `mods/sheet-side`) with each of its files
+  (`source.files`), and the `base` that holds those files as they were
+  last compared, `mods/upstream/<mod>` (herdr's sheet-side, sheet-tabs and
+  sheet-pane mods, which herdr's main layout shows since herdr's redesign
+  of it). A `github-release` entry is files taken unchanged from a GitHub
+  release (`source.repo` and `source.tag`), each in `files` with its `path`
+  here, its path `from` in the repo and the `sha256` of that file at the
+  tag.
 - **upstream-watch says when an original changes.** At its start and then
   once a day while the window is seen (every 15 min it looks whether a day
   has passed since its last check; the mod's localStorage keeps that time,
@@ -959,12 +967,20 @@ by that run. Which files of the package git tracks is set in the root
   repos/<repo>/releases/latest` for each release's newest tag, under your
   `gh` login, and compares herdr's file of each `herdr-shipped` entry
   without `compared_by` with its base, with the copies' compare block and in
-  their words. A newer tag is one notice (`claude-resume has <tag> (we have
+  their words, and each file of a `herdr-watched` entry with the one in its
+  base. A newer tag is one notice (`claude-resume has <tag> (we have
   <tag>)`); herdr's file changed or gone and the base missing are warnings;
   each is said once per version: the localStorage keeps what it said, and
   herdr's file is a new version whenever its text changes. Once herdr's file
-  and the base are both there again, a later loss is said again. A read that
-  fails is one line on the console. So is a `gh` that cannot start or fails,
+  and the base are both there again, a later loss is said again. A watched
+  mod's files changed or gone are one notice for the mod (`herdr changed its
+  sheet-side mod`), not a warning, as nothing here breaks: it names them and
+  the two folders to diff, and is said again when one of those texts
+  changes, and for any change once the files were their bases in between;
+  files missing from its base are one warning that names them, said again
+  once the base was whole in between. A watched mod one of whose files
+  cannot be read says nothing at that check. A read that fails is one line
+  on the console. So is a `gh` that cannot start or fails,
   for the whole check; from an hour after a release was asked in vain, the
   first tick that sees the window asks it again, alone, every hour until it
   answers, and the next full check is still due a day after the last. A
@@ -992,14 +1008,21 @@ by that run. Which files of the package git tracks is set in the root
   `personal.json` to herdr's and run the test. A change the personal
   layout leaves out is copied over the base all the same, and
   `cloned_from` stays. A mod's copy is ported as the
-  tab bar's (above). `mise run herdr-upstream-watch-test` (without mise,
-  `node --test tests/herdr-app/upstream-watch.test.mjs` from the repo) tests
+  tab bar's (above). For a watched mod, `diff -r mods/upstream/<mod>
+  ~/.config/herdr-app/mods/<mod>` shows herdr's change (herdr writes files
+  there that it does not ship, such as `jsconfig.json`): make what the
+  copies need of it in them and copy herdr's files over the base. A file
+  new to herdr's folder is compared only once `source.files` lists it and
+  the base holds it; one herdr dropped leaves the list and the base. `mise
+  run herdr-upstream-watch-test` (without mise, `node --test
+  tests/herdr-app/upstream-watch.test.mjs` from the repo) tests
   that every file of ours `upstreams.json` names (each `base` and `files`
   entry) is in the package, that each release's file has its `sha256`, that
-  the layout's base is there and parses, that the copies compare the files
-  the list gives them, that this README states no release's tag, the
-  personal layout's block for upstream-watch, and the mod's checks with a
-  stand-in for `gh`. It needs node.
+  the layout's base is there and parses, that each watched mod's base holds
+  the files its entry lists and `mods/upstream/` nothing else, that the
+  copies compare the files the list gives them, that this README states no
+  release's tag, the personal layout's block for upstream-watch, and the
+  mod's checks with a stand-in for `gh`. It needs node.
 - **herdr writes `layouts/personal.json` itself.** `layout.set` saves the
   whole tree, in herdr's key order, through the link into this repo, so such
   a change shows up in `git diff`; clicks (sizes, shown or hidden, the child a

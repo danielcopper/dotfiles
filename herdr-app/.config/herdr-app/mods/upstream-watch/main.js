@@ -94,7 +94,7 @@ function sayOnce(slot, version, notice) {
 
 function forget(slot, version) {
   const said = load(SAID, isMap, {});
-  if (said[slot] !== version) return;
+  if (!(slot in said) || (version !== undefined && said[slot] !== version)) return;
   delete said[slot];
   save(SAID, said);
 }
@@ -158,6 +158,36 @@ async function compareRelease(entry, before, failures, failed, lock) {
   if (latest !== tag) sayOnce(entry.name, latest, { title: `${entry.name} has ${latest} (we have ${tag})`, body: 'README, "herdr app", says how to take it over.', level: "info" });
 }
 
+async function compareWatched({ name, source, base }) {
+  const read = async (path) => {
+    try {
+      return await readTextFile(`${appHome()}/${path}`);
+    } catch (e) {
+      console.warn(`upstream-watch: cannot compare with herdr's ${name}: ${path.replace(/^mods\//, "")}: ${firstLine(e)}`);
+      return undefined;
+    }
+  };
+  const [herdrs, bases] = await Promise.all([source.path, base].map((dir) => Promise.all(source.files.map((f) => read(`${dir}/${f}`)))));
+  if ([...herdrs, ...bases].includes(undefined)) return;
+  const lost = source.files.filter((_, i) => bases[i] === null);
+  if (lost.length) {
+    sayOnce(`${name}/base`, lost.join(","), { title: `upstream-watch has lost its base of herdr's ${name}`, body: `Without ${lost.join(", ")} in ${base} it cannot compare herdr's ${name} with it: README, "herdr app".`, level: "warning" });
+  } else forget(`${name}/base`);
+  const changed = source.files.filter((_, i) => herdrs[i] !== null && bases[i] !== null && herdrs[i] !== bases[i]);
+  const gone = source.files.filter((_, i) => herdrs[i] === null);
+  if (!changed.length && !gone.length) {
+    if (!lost.length) forget(`${name}/herdr`);
+    return;
+  }
+  const what = [changed.length && `changed: ${changed.join(", ")}`, gone.length && `gone: ${gone.join(", ")}`].filter(Boolean).join("; ");
+  const version = digest(JSON.stringify([changed.map((f) => [f, herdrs[source.files.indexOf(f)]]), gone]));
+  sayOnce(`${name}/herdr`, version, {
+    title: `herdr changed its ${name}`,
+    body: `${what[0].toUpperCase()}${what.slice(1)}. Nothing here is copied from it: see whether the change fixes something our copies need (diff -r ${base} ${source.path}), then copy herdr's files over the base: README, "herdr app".`,
+    level: "info",
+  });
+}
+
 // `only`: the names of the release entries to ask again, or null for all entries.
 async function watch(only, lock) {
   const { list, problem } = await upstreams();
@@ -178,6 +208,7 @@ async function watchList(list, only, lock) {
   for (const entry of entries) {
     try {
       if (entry.kind === "github-release") await compareRelease(entry, before[entry.name], failures, failed, lock);
+      else if (entry.kind === "herdr-watched") await compareWatched(entry);
       else if (entry.kind !== "herdr-shipped") console.warn(`upstream-watch: cannot check ${JSON.stringify(entry.name)}: unknown kind ${JSON.stringify(entry.kind)}`);
       else if (!entry.compared_by) {
         const slot = (about) => `${entry.name}/${about}`;
