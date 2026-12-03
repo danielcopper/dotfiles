@@ -795,8 +795,9 @@ by that run. Which files of the package git tracks is set in the root
   it lands on becomes `Tab`'s current pane. A jump that fails says so in a
   notice naming the tab and space it was going to, and leaves the jumplist
   as it was. Like `Tab`, the jumplist records neither the board nor a
-  focused layout terminal block; a jump from the board shows the tab's
-  content first.
+  focused layout terminal block. From either, as `Tab` goes to the pane
+  just left, `o` goes to the tab left for it and `i` to the tab after that,
+  adding no step; a jump from the board shows the tab's content first.
   With no tab back or ahead a notice says so, or, when the only tabs that
   way are on a machine whose layout is not ready, that the tab on that
   machine is not ready yet; in a layout without a focus-history block `o`,

@@ -139,7 +139,9 @@ export function machineOf(step) {
   return step.machine !== undefined ? step.machine : (step.tab.match(/^([^/]+)\//)?.[1] ?? null);
 }
 
-export function jumpBy(jumps, by, state) {
+// From no place (the board, a focused layout terminal block) back goes to
+// the step `at` itself, the tab left for it.
+export function jumpBy(jumps, by, state, { placed = true } = {}) {
   const { steps, at, spaces } = jumps ?? NO_JUMPS;
   const kept = [];
   let keptAt = -1;
@@ -153,7 +155,7 @@ export function jumpBy(jumps, by, state) {
       onStep = i === at;
     }
   });
-  let to = onStep || by > 0 ? keptAt : keptAt + 1;
+  let to = (onStep && placed) || by > 0 ? keptAt : keptAt + 1;
   let waiting = null;
   for (to += by; to >= 0 && to < kept.length && state(kept[to]) !== "open"; to += by) waiting ??= kept[to];
   const pruned = { steps: kept, at: keptAt, spaces };
@@ -205,7 +207,8 @@ export default class FocusHistory extends View {
     const open = new Set(spaces().flatMap((s) => s.tabs.map((t) => t.id)));
     const ready = new Set(machines().filter((m) => m.layout === "ready").map((m) => m.name));
     const state = (s) => (open.has(s.tab) ? "open" : ready.has(machineOf(s)) ? "closed" : "waiting");
-    const { jumps, target, waiting } = jumpBy(shared("focus.jumps"), by, state);
+    const placed = place(boardLayer(layout())) !== null;
+    const { jumps, target, waiting } = jumpBy(shared("focus.jumps"), by, state, { placed });
     if (!target) {
       setShared("focus.jumps", jumps);
       const way = by < 0 ? "back" : "forward";

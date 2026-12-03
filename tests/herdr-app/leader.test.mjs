@@ -764,6 +764,20 @@ test("with the focus's own step closed, back goes to the open step before it and
   assert.deepEqual(jumpBy(middle, 1, open).target, P("t4"));
 });
 
+test("from no place, back goes to the step the focus left and forward to the one after it, and neither adds a step", () => {
+  const away = { placed: false };
+  const last = walk(["t1", "t2", "t3"].map((t) => P(t)));
+  const back = jumpBy(last, -1, allOpen, away);
+  assert.deepEqual([back.target, tabsOf(back.jumps), back.jumps.at], [P("t3"), ["t1", "t2", "t3"], 2]);
+  assert.equal(jumpBy(last, 1, allOpen, away).target, null);
+  const middle = { ...last, at: 1 };
+  assert.deepEqual([jumpBy(middle, -1, allOpen, away).target, jumpBy(middle, -1, allOpen, away).jumps.at], [P("t2"), 1]);
+  assert.deepEqual([jumpBy(middle, 1, allOpen, away).target, jumpBy(middle, 1, allOpen, away).jumps.at], [P("t3"), 2]);
+  const closed = (step) => (step.tab === "t3" ? "closed" : "open");
+  assert.deepEqual(jumpBy(last, -1, closed, away).target, P("t2"));
+  assert.equal(jumpBy(null, -1, allOpen, away).target, null);
+});
+
 test("a step that waits for its machine is skipped and kept; a walk that finds no tab past one names the nearest it skipped", () => {
   const jumps = walk(["t1", "t2", "t3"].map((t) => P(t)));
   const state = (step) => (step.tab === "t2" ? "waiting" : "open");
@@ -945,14 +959,14 @@ test("back skips a closed tab and lands on a tab whose pane is gone on the pane 
   assert.deepEqual(steps(), ["p1", "p5"]);
 });
 
-test("back while the board layer shows the board shows the tab's content first", async () => {
+test("back while the board layer shows the board shows the tab's content first and goes to the tab left for the board", async () => {
   const { world, host, visit, where } = await jumpWorld();
   visit("p4");
   world.active = "board";
   host.runs.length = 0;
   await host.command("back");
   assert.deepEqual(host.runs[0], SHOW_MAIN);
-  assert.deepEqual([world.active, ...where()], ["main", "s1", "t1", "p1"]);
+  assert.deepEqual([world.active, ...where()], ["main", "s2", "t3", "p4"]);
 });
 
 test("the mouse's back and forward buttons, released anywhere in the window, go back and forward", async () => {
@@ -990,23 +1004,29 @@ test("go takes the recent-spaces popup's pick from shared focus.go, clears it, g
   assert.deepEqual(steps(), ["p1", "p5", "p3"]);
 });
 
-test("the board and a focused layout terminal block are no step: focus-history rendered there leaves the jumplist as it was, and back and forward then land on the tabs visited", async () => {
+test("the board and a focused layout terminal block are no step: focus-history rendered there leaves the jumplist as it was; back from there goes to the tab left for it and forward to the tab after that, adding no step", async () => {
   for (const away of ["board", "block"]) {
-    const { world, host, history, visit, where } = await jumpWorld();
+    const { world, host, history, visit, where, steps } = await jumpWorld();
+    const leave = () => {
+      if (away === "board") world.active = "board";
+      else world.block = true;
+      history.render();
+    };
     visit("p2");
     visit("p4");
     const before = host.shared("focus.jumps");
-    if (away === "board") world.active = "board";
-    else world.block = true;
-    history.render();
+    leave();
     visit("p5");
     assert.equal(host.shared("focus.jumps"), before, away);
     await host.command("back");
-    assert.deepEqual([world.active, ...where()], ["main", "s1", "t1", "p2"], away);
-    host.runs.length = 0;
-    await host.command("forward");
-    assert.deepEqual(host.runs, [["space.select", { id: "s2" }], ["tab.select", { id: "t3" }], ["pane.focus", { pane: "p4" }]], away);
     assert.deepEqual([world.active, ...where()], ["main", "s2", "t3", "p4"], away);
+    await host.command("back");
+    assert.deepEqual([world.active, ...where()], ["main", "s1", "t1", "p2"], away);
+    leave();
+    await host.command("forward");
+    assert.deepEqual([world.active, ...where()], ["main", "s2", "t3", "p4"], away);
+    assert.deepEqual([steps(), host.shared("focus.jumps").at], [["p2", "p4"], 1], away);
+    assert.deepEqual(host.notes, [], away);
   }
 });
 
