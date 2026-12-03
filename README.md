@@ -698,13 +698,15 @@ by that run. Which files of the package git tracks is set in the root
   - `usage.worktree`: the branch of the session's worktree, if any: the
     linked worktree Claude's last turn runs in, else the one the session
     last made with `mise run worktree-new`, while its folder is there.
-  - `usage.limits`: the ids of its limits, comma-separated, in the order
-    they show (`session,weekly_all,weekly_fable`); for each id
-    `usage.limit.<id>.name` (`5h`), `.kind` (`percent` or `amount`),
-    `.percent` (used), `.resets_at`, `.window` (the window's length in
-    seconds), `.scope` (the model a limit is kept for alone, such as
-    `Fable`), `.severity` (the provider's word for how close it is) and,
-    for an amount, `.amount` (text to show, such as `$4.20 left`).
+  - `usage.limits`: the ids of the limits its provider reports, no other,
+    comma-separated, in the order they show
+    (`session,weekly_all,weekly_fable`; `weekly_all,weekly_fable` for an
+    account without a 5-hour window); for each id `usage.limit.<id>.name`
+    (`5h`), `.kind` (`percent` or `amount`), `.percent` (used),
+    `.resets_at`, `.window` (the window's length in seconds), `.scope` (the
+    model a limit is kept for alone, such as `Fable`), `.severity` (the
+    provider's word for how close it is) and, for an amount, `.amount`
+    (text to show, such as `$4.20 left`).
   - `usage.limits.at`: when the limits were read; `usage.extra`: extra
     usage beyond the limits, as text (`off`, `4.2 of 50 USD`).
   - `usage.at`: when the supplier last wrote them. A provider's limits
@@ -744,11 +746,12 @@ by that run. Which files of the package git tracks is set in the root
   seen and a Claude terminal is there, never two at once (one still out 5 s
   after its 60 s timeout counts as gone, its late answer dropped); every
   Claude terminal gets them, a new one from the newest. Claude's limits are
-  the 5-hour window (`5h`, 0 % where the report leaves it out), the week
-  (`wk`) and a model's week (`wk Fable`). A run that fails keeps the limits
-  the terminals have, with the time they were read, and is said once on the
-  console. A Claude terminal whose session cannot be read (`hc get` fails,
-  no `sessions/<pid>.json` or one without a session id and folder, a `find`
+  the 5-hour window (`5h`, none where the report has none: the bar, the card
+  and the labels then show no `5h`), the week (`wk`) and a model's week
+  (`wk Fable`). A run that fails keeps the limits the terminals have, with
+  the time they were read, and is said once on the console. A Claude
+  terminal whose session cannot be read (`hc get` fails, no
+  `sessions/<pid>.json` or one without a session id and folder, a `find`
   for a moved transcript that exits other than 0) gets the provider alone.
   That, a failed `hc label` and a git that cannot tell whether the folder is
   a linked worktree (the worktree is then the one the session made, if any,

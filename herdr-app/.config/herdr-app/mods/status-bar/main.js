@@ -269,7 +269,6 @@ export function limitsIn(stdout) {
   const list = report?.rate_limits?.limits;
   if (!Array.isArray(list)) return null;
   const limits = list.map(limitOf).filter(Boolean);
-  if (!limits.some((l) => l.id === "session")) limits.unshift({ id: "session", name: "5h", window: 5 * 3600, scope: null, percent: 0, resetsAt: null, severity: null });
   const order = (l) => (l.id === "session" ? 0 : l.id === "weekly_all" ? 1 : 2);
   limits.sort((a, b) => order(a) - order(b));
   return { limits, extra: extraOf(report.rate_limits.extra_usage) };

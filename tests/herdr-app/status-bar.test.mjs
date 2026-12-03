@@ -1217,6 +1217,23 @@ test("UI: the card's limits: name, a 150 px bar with its pace tick, percent and 
   assert.equal(texts(card).some((x) => /\$|plan|Max|cost/i.test(x)), false, "no plan, no cost");
 });
 
+test("UI: a report without the 5-hour window shows none: no 5h in the bar, no tick for it, no row or pace line for it in the card", async () => {
+  const host = cardHost();
+  for (const k of Object.keys(host.terminalList[0].labels)) if (k.startsWith("usage.limit")) delete host.terminalList[0].labels[k];
+  Object.assign(host.terminalList[0].labels, claudeLimits([
+    { kind: "weekly_all", percent: 31, resets_at: iso(WEEK_RESET), severity: "normal" },
+    { kind: "weekly_scoped", percent: 0, resets_at: iso(WEEK_RESET), severity: "normal", scope: { model: { display_name: "Fable" } } },
+  ], NOW - 150));
+  const bar = await (await statusBar({ host })).render();
+  assert.deepEqual(limitIds(bar), ["limit-weekly_all"]);
+  assert.equal(byId(bar, "tick-session"), null);
+  assert.equal(texts(byId(bar, "limits")).includes("5h"), false);
+  const card = await (await openedCard(undefined, host)).render();
+  assert.deepEqual(all(card, (e) => idOf(e)?.startsWith("card-limit-")).map(idOf), ["card-limit-weekly_all", "card-limit-weekly_fable"]);
+  assert.equal(byId(card, "card-pace-session"), null);
+  assert.equal(texts(card).includes("5h"), false);
+});
+
 test("the pace line: on pace, over pace, and no percent at reset at the window's start", async () => {
   const { paceLine } = await barModule();
   const lim = (percent, left) => ({ kind: "percent", percent, window: 18000, resetsAt: NOW + left, scope: null });
@@ -1437,18 +1454,17 @@ test("supplier: a transcript's tail gives the newest main-chain reply's model an
   assert.equal(compactionsIn(""), null);
 });
 
-test("supplier: /usage's report gives the limits: the 5-hour window as 5h (0 % where the report leaves it out), the week as wk, a model's week as wk and its name, each with its percent, reset, window and severity; a model's week without its name and a kind it does not know left out; extra usage off or its amount of the limit", async () => {
+test("supplier: /usage's report gives the limits: the 5-hour window as 5h where the report has one and none where it has not, the week as wk, a model's week as wk and its name, each with its percent, reset, window and severity; a model's week without its name and a kind it does not know left out; extra usage off or its amount of the limit", async () => {
   const { limitsIn } = await barModule();
   const week = { id: "weekly_all", name: "wk", window: 604800, scope: null, percent: 31, resetsAt: Math.floor(Date.parse(WEEKLY[0].resets_at) / 1000), severity: "normal" };
   const fable = { id: "weekly_fable", name: "wk Fable", window: 604800, scope: "Fable", percent: 0, resetsAt: Math.floor(Date.parse(WEEKLY[1].resets_at) / 1000), severity: "normal" };
-  const five = { id: "session", name: "5h", window: 18000, scope: null, percent: 0, resetsAt: null, severity: null };
-  assert.deepEqual(limitsIn(USAGE_OUT), { limits: [five, week, fable], extra: "off" });
+  assert.deepEqual(limitsIn(USAGE_OUT), { limits: [week, fable], extra: "off" });
   const session = { kind: "session", group: "session", percent: 12.4, resets_at: "2027-01-15T11:50:00+00:00", scope: null, severity: "warning", is_active: true };
   const out = [usageReport([WEEKLY[1], session, WEEKLY[0]], { is_enabled: true, monthly_limit: 50, used_credits: 4.2, utilization: 8, currency: "USD" })].map(line).join("\n");
-  assert.deepEqual(limitsIn(out), { limits: [{ ...five, percent: 12, resetsAt: NOW + 3 * 3600 + 50 * 60, severity: "warning" }, week, fable], extra: "4.2 of 50 USD" });
+  assert.deepEqual(limitsIn(out), { limits: [{ id: "session", name: "5h", window: 18000, scope: null, percent: 12, resetsAt: NOW + 3 * 3600 + 50 * 60, severity: "warning" }, week, fable], extra: "4.2 of 50 USD" });
   const nameless = [{ ...WEEKLY[1], scope: null }, { ...WEEKLY[1], scope: { model: null } }, { ...WEEKLY[1], scope: { model: { display_name: 7 } } }, { ...WEEKLY[1], scope: { model: { display_name: "" } } }];
-  assert.deepEqual(limitsIn(line(usageReport([WEEKLY[0], ...nameless]))).limits.map((l) => l.id), ["session", "weekly_all"], "a model's week without the model's name is left out");
-  assert.deepEqual(limitsIn(line(usageReport([{ ...WEEKLY[0], kind: "monthly" }, WEEKLY[0]]))).limits.map((l) => l.id), ["session", "weekly_all"], "a kind the bar does not know is left out");
+  assert.deepEqual(limitsIn(line(usageReport([WEEKLY[0], ...nameless]))).limits.map((l) => l.id), ["weekly_all"], "a model's week without the model's name is left out");
+  assert.deepEqual(limitsIn(line(usageReport([{ ...WEEKLY[0], kind: "monthly" }, WEEKLY[0]]))).limits.map((l) => l.id), ["weekly_all"], "a kind the bar does not know is left out");
   assert.equal(limitsIn("not json\n"), null);
   assert.equal(limitsIn(line({ type: "result" })), null);
 });
@@ -1650,8 +1666,7 @@ test("supplier: the limits come from claude -p /usage, asked in the home folder 
   assert.deepEqual(runs().map(([cmd, args, opts]) => [cmd, args, opts]), [["claude", ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--setting-sources", "user", "--strict-mcp-config", "--settings", '{"disableAllHooks":true}'], { cwd: "/home/u", timeout: 60000 }]], "only the user's settings, no MCP server, in the home folder");
   const resets = String(Math.floor(Date.parse(WEEKLY[0].resets_at) / 1000));
   const LIMIT_LABELS = {
-    "usage.limits": "session,weekly_all,weekly_fable", "usage.limits.at": String(NOW), "usage.extra": "off",
-    "usage.limit.session.name": "5h", "usage.limit.session.kind": "percent", "usage.limit.session.percent": "0", "usage.limit.session.window": "18000",
+    "usage.limits": "weekly_all,weekly_fable", "usage.limits.at": String(NOW), "usage.extra": "off",
     "usage.limit.weekly_all.name": "wk", "usage.limit.weekly_all.kind": "percent", "usage.limit.weekly_all.percent": "31", "usage.limit.weekly_all.resets_at": resets, "usage.limit.weekly_all.window": "604800", "usage.limit.weekly_all.severity": "normal",
     "usage.limit.weekly_fable.name": "wk Fable", "usage.limit.weekly_fable.kind": "percent", "usage.limit.weekly_fable.percent": "0", "usage.limit.weekly_fable.resets_at": String(Math.floor(Date.parse(WEEKLY[1].resets_at) / 1000)), "usage.limit.weekly_fable.window": "604800", "usage.limit.weekly_fable.scope": "Fable", "usage.limit.weekly_fable.severity": "normal",
   };
@@ -1669,6 +1684,18 @@ test("supplier: the limits come from claude -p /usage, asked in the home folder 
   host.terminalList = host.terminalList.filter((t) => t.address !== "t1" && t.address !== "t9");
   await supplyTick(cx, NOW + 1200);
   assert.equal(runs().length, 2, "no Claude terminal: no ask");
+});
+
+test("supplier: a report without the 5-hour window writes none and clears the one a terminal has from an earlier read; one that has it again writes it", async () => {
+  const host = supplyHost();
+  Object.assign(host.terminalList[0].labels, { "usage.provider": "claude", ...limits(42, 68, NOW - 600) });
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  const sessionKeys = () => Object.keys(usageOf(host, "t1")).filter((k) => k.startsWith("usage.limit.session."));
+  assert.deepEqual([usageOf(host, "t1")["usage.limits"], sessionKeys()], ["weekly_all,weekly_fable", []]);
+  host.usageRun = { code: 0, stdout: [usageReport([{ kind: "session", percent: 12, resets_at: iso(NOW + 3600), severity: "normal" }, ...WEEKLY])].map(line).join("\n"), stderr: "" };
+  await supplyTick(cx, NOW + 180);
+  assert.deepEqual([usageOf(host, "t1")["usage.limits"], usageOf(host, "t1")["usage.limit.session.percent"]], ["session,weekly_all,weekly_fable", "12"]);
 });
 
 test("supplier: a /usage run that fails after a newer one started is not said; a failure after that is", async () => {
@@ -1821,7 +1848,7 @@ test("supplier: an hc label that fails is said once on the console with its term
   });
   assert.deepEqual(warned, ["status-bar: hc label t1 failed with 1: no such terminal"]);
   assert.equal(host.hcCalls.filter((a) => a[0] === "label" && a[1] === "t1").length, 4, "the session's and the limits' at the first tick, the session's at each one after");
-  assert.equal(usageOf(host, "t9")["usage.limits"], "session,weekly_all,weekly_fable");
+  assert.equal(usageOf(host, "t9")["usage.limits"], "weekly_all,weekly_fable");
 });
 
 test("supplier: an hc label that fails after one that worked is said again", async () => {
@@ -1854,7 +1881,7 @@ test("supplier: an hc label that throws is said once on the console with its ter
     await supplyTick(cx, NOW + 5);
   });
   assert.deepEqual(warned, ["status-bar: hc label t1 failed: socket gone"]);
-  assert.equal(usageOf(host, "t9")["usage.limits"], "session,weekly_all,weekly_fable");
+  assert.equal(usageOf(host, "t9")["usage.limits"], "weekly_all,weekly_fable");
 });
 
 test("supplier: one /usage run at a time; one still out 5 s after its timeout counts as gone, the next ask starts another, and the late answer is dropped", async () => {
