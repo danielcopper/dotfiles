@@ -222,8 +222,8 @@ opens a second level for files: `f f` and `f g`, the keys of nvim's
 right panel on Files or Changes; `Z` switches that panel between its normal
 width and about two thirds of the space beside the sidebar; `z` zooms the
 focused pane, and while the side bar has the keyboard (below) switches the
-sidebar between 268 px and 480 px, the `px` and `max` the personal layout
-gives it, from the narrow rail too; `H`, `J`, `K`
+sidebar between the `px` and `max` the personal layout gives it, from the
+narrow rail too; `H`, `J`, `K`
 and `L` move the focused pane's border, repeating like `h`, `j`, `k` and
 `l`, and do nothing while the board shows; `o` and `i` go back and
 forward through the tabs visited and `w` opens the recent spaces popup, see
@@ -442,14 +442,16 @@ by that run. Which files of the package git tracks is set in the root
   home folder itself as `~`), and on another machine in full. The focused
   pane's row is raised. A space starts unfolded,
   and from then on which space is shown never folds or unfolds it; its
-  chevron or the button beside `+` does. The button folds every space
+  chevron, the button beside `+`, or `z` and `Space` under the keyboard
+  cursor (below) do. The button folds every space
   when all are unfolded, else unfolds every one, and is lit while all
   are. Folded, a space shows a spinner while an agent in it works and
   the red `!` once one needs you. What the chevrons and the button chose
   is kept in the mod's localStorage. Below the spaces the agents list
   follows, built from herdr's agents mod (its rows, sort, pins and
   sub-agents): folded at first, one header that counts the agents that
-  need you (`!`), are done and work, dim at zero; a click unfolds the
+  need you (`!`), are done and work, dim at zero; a click (or `z`, `Space`
+  or `Enter` under the keyboard cursor) unfolds the
   list, at most 240 px high with its own scroll, and nothing unfolds it by
   itself. It stays as you left it across starts. It publishes its order
   for `agent.next` and `agent.prev`, folded too. The palette's "Side bar:
@@ -458,30 +460,41 @@ by that run. Which files of the package git tracks is set in the root
   is bound to it. The side bar also takes the keyboard: its `mod.json` says
   `"focusable": true`, so the leader's `h` (or `alt-h`) from the leftmost
   pane goes into it, and the leader's `l` leaves it. While it has the
-  keyboard, a cursor in the selection colour stands on one row: at first
-  the focused pane's, else its tab's, its space's or its machine's. `j` and
-  `↓`, `k` and `↑` move it through every row the side bar shows (machines,
-  spaces, tabs, panes, the agents header, the agents' groups, agents and
-  sub-agents) and stop at either end; rows inside something folded are not
-  shown, so they are passed. `z` and `Space` fold or unfold the row under
-  it where a click does (a space, a machine, the agents, a group, an
-  agent's sub-agents). `Enter` does what a click on the row does and hands
-  the keyboard to the pane it leads to (a space's or tab's focused pane);
-  on a row whose click folds, it folds and the side bar keeps the
-  keyboard. `Esc` gives the keyboard back to the pane it came from (to the
-  right when that pane is gone), `l` and `→` go right as `pane.go` does, and
-  `h` and any other key do nothing. The cursor stays on its row while rows
-  come and go, and takes the nearest one when its row goes, shown at the
-  side bar's next 250 ms tick. A move brings its row into view: in the
-  spaces, the list scrolls by a space's whole block, so a pane deep in a
-  long one may stay below the fold; in the agents list, the row itself.
-  While the leader is open over it the side bar keeps the keyboard and its
-  cursor; when a click or another key took the keyboard, it lets go at its
-  next tick, and the cursor starts on the focused pane again the next time.
-  It sets the shared `side-bar.keyboard` while it has the keyboard, which
-  the leader's `z` reads. The git it asks for a space's branch and ahead/behind
-  runs with the status bar's overrides (below). Where git refuses a
-  space's folder (a git older than 2.44, a bare repo it was not pointed
+  keyboard, a cursor stands on one row, a 1 px frame in the theme's accent
+  colour like the focused pane's, drawn over the row's own background: on a
+  machine's header, a space, a tab, a pane, the agents header, a group of
+  agents, an agent or a sub-agent, never on a login note, a loading row or
+  "New space there". Every such row keeps a clear 1 px frame without the
+  cursor, so nothing moves when it comes or goes. At first it stands on the
+  focused pane's row, else its tab's, its space's or its machine's. `j` and
+  `↓`, `k` and `↑` move it through those rows and stop at either end; rows
+  inside something folded are not shown, so they are passed. `z` and `Space`
+  fold or unfold the row under it where a click does (a space, a machine,
+  the agents, a group, an agent's sub-agents). `Enter` does what a click on
+  the row does and hands the keyboard to the pane it leads to: a space's or
+  tab's focused pane, the one focused now where that space and tab are shown
+  already (another space's tab whose focused pane `panes()` does not name is
+  only shown, and the side bar lets go); when the shown space has no pane to
+  go to, it says so and the side bar keeps the keyboard; on a row whose
+  click folds, it folds and the side bar keeps the keyboard. `Esc` gives the
+  keyboard back to the pane or terminal block it came from (to the right
+  when that is gone), `l` and `→` go right as `pane.go` does, and `h` and
+  any other key, shifted or not, do nothing; keys with `ctrl`, `alt` or the
+  platform key go on to the app. A key whose command fails says so on the
+  console and in an error toast naming the key, and the side bar keeps the
+  keyboard. The cursor stays on its row while rows come and go, and takes
+  the nearest one when its row goes, shown at the side bar's next 250 ms
+  tick. A move brings its row into view: in the spaces, the list scrolls by
+  a space's whole block, so a pane deep in a long one may stay below the
+  fold; in the agents list, the row itself. While the leader is open over it
+  the side bar keeps the keyboard and its cursor; when a click or another
+  key took the keyboard, it lets go at its next tick, and the cursor starts
+  on the focused pane again the next time. While it has the keyboard it sets
+  the shared `side-bar.keyboard` to the shown layout's name; the leader's
+  `z` reads it and believes it only while that layout is shown and has a
+  side bar. The git it asks for a space's branch and ahead/behind runs with
+  the status bar's overrides (below). Where git refuses a space's folder (a
+  git older than 2.44, a bare repo it was not pointed
   at, a folder of another owner), the space keeps what it showed, is asked
   again later and is said once on the console. Both mods are herdr's,
   Apache-2.0; `LICENSE` in the copy's folder is herdr's. The `agents` block
