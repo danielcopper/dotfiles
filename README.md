@@ -836,9 +836,12 @@ by that run. Which files of the package git tracks is set in the root
   it lands on becomes `Tab`'s current pane. The jumplist moves onto the tab
   a jump goes to only once the focus is there. herdr runs a mod's commands
   after its turn and says itself, in its own toast, when it refuses one;
-  focus-history sees only that the focus did not come. A jump that has not
-  arrived after the 1.5 s leaves the jumplist where it was, the tabs ahead
-  included, and the next visit counts from the tab the jump started from.
+  focus-history sees only that the focus did not come. `o` or `i` again
+  while a jump is under way (for its 1.5 s, until it arrives) goes on from
+  the tab that jump goes to, so a fast `o o` goes two tabs back and `o i`
+  back to the tab they started from. A jump that has not arrived after the
+  1.5 s leaves the jumplist where it was, the tabs ahead included, and the
+  next visit counts from the tab the jump started from.
   A pick from the recent spaces (below) works the same: it becomes a step
   only once the focus is there. A jump that throws in focus-history's own
   code (a reader, or arguments herdr's command list rejects, which `run`

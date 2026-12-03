@@ -865,14 +865,16 @@ test("the recent spaces hold one place per space, the last visited first, with t
 // mod queued. A command in world.refused changes nothing and throws
 // nothing, as one herdr refuses (herdr's own toast says so); world.throws
 // names one run() throws for, as it does for arguments herdr's command list
-// rejects. visit(pane) is the person going there; world.block: a layout
-// terminal block has the focus.
+// rejects. While world.held, run() only queues the command, as herdr does
+// until the mod's turn ends, and release() runs the queue. visit(pane) is
+// the person going there; world.block: a layout terminal block has the
+// focus.
 async function jumpWorld() {
   const TABS = { t1: ["s1", ["p1", "p2"]], t2: ["s1", ["p3"]], t3: ["s2", ["p4"]], t4: ["s2", ["p5"]], "vps/t5": ["vps/s3", ["vps/p6"]] };
   const MACHINE = { s1: null, s2: null, "vps/s3": "vps" };
   const world = {
     space: "s1", shown: { s1: "t1", s2: "t3", "vps/s3": "vps/t5" }, pane: { t1: "p1", t2: "p3", t3: "p4", t4: "p5", "vps/t5": "vps/p6" },
-    active: "main", block: false, vps: "ready", throws: null, refused: new Set(), closed: new Set(), gone: new Set(),
+    active: "main", block: false, vps: "ready", throws: null, refused: new Set(), held: false, closed: new Set(), gone: new Set(),
   };
   const host = fakeHost({ history: null });
   const tab = () => world.shown[world.space];
@@ -893,9 +895,18 @@ async function jumpWorld() {
     world.pane[t] = pane;
   };
   const record = host.run;
+  const queue = [];
   host.run = (name, args) => {
     if (name === world.throws) throw new Error(`${name} broke`);
     record(name, args);
+    if (world.held) queue.push([name, args]);
+    else apply(name, args);
+  };
+  const release = () => {
+    world.held = false;
+    for (const [name, args] of queue.splice(0)) apply(name, args);
+  };
+  const apply = (name, args) => {
     if (world.refused.has(name)) return;
     if (name === "space.select") world.space = args.id;
     if (name === "tab.select") {
@@ -916,7 +927,7 @@ async function jumpWorld() {
   history.render();
   const where = () => [world.space, tab(), world.pane[tab()]];
   const steps = () => host.shared("focus.jumps").steps.map((s) => s.pane);
-  return { world, host, history, visit, where, steps };
+  return { world, host, history, visit, where, steps, release };
 }
 
 test("back and forward go to the tabs visited, each on the pane last focused there, space, tab and pane in that order, and add no step", async () => {
@@ -1189,6 +1200,48 @@ test(`a jump herdr refuses leaves the jumplist on the tab it started from, with 
   world.refused.clear();
   await host.command("forward");
   assert.deepEqual(where(), ["s1", "t2", "p3"]);
+});
+
+// t1, t3, t4, t2 visited, with run() holding the commands of what comes next.
+async function heldWorld(t) {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const world = await jumpWorld();
+  for (const pane of ["p2", "p4", "p5", "p3"]) world.visit(pane);
+  world.world.held = true;
+  world.host.runs.length = 0;
+  return { ...world, at: () => world.host.shared("focus.jumps").at };
+}
+
+test("back twice before the first jump arrives goes two tabs back, the jumplist staying put until the focus is on the second", async (t) => {
+  const { host, where, steps, release, at } = await heldWorld(t);
+  await host.command("back");
+  await host.command("back");
+  assert.deepEqual(host.runs.slice(3), [["space.select", { id: "s2" }], ["tab.select", { id: "t3" }], ["pane.focus", { pane: "p4" }]]);
+  assert.equal(at(), 3);
+  release();
+  assert.deepEqual([where(), steps(), at()], [["s2", "t3", "p4"], ["p2", "p4", "p5", "p3"], 1]);
+  assert.deepEqual(host.notes, []);
+});
+
+// The walk forward goes from the step the first jump goes to.
+test("back, then forward before that jump arrives, goes back to the tab the jumps started from", async (t) => {
+  const { host, where, steps, release, at } = await heldWorld(t);
+  await host.command("back");
+  await host.command("forward");
+  assert.deepEqual(host.runs.slice(3), [["space.select", { id: "s1" }], ["tab.select", { id: "t2" }], ["pane.focus", { pane: "p3" }]]);
+  release();
+  assert.deepEqual([where(), steps(), at()], [["s1", "t2", "p3"], ["p2", "p4", "p5", "p3"], 3]);
+});
+
+
+test(`back after a refused jump's ${JUMP_MS} ms, with nothing rendered since, goes from the tab the jump started from`, async (t) => {
+  const { world, host, where, at } = await backOnce(t);
+  REFUSED.forEach((name) => world.refused.add(name));
+  await host.command("back");
+  t.mock.timers.tick(JUMP_MS);
+  world.refused.clear();
+  await host.command("back");
+  assert.deepEqual([where(), at()], [["s2", "t3", "p4"], 1]);
 });
 
 test(`a visit after a refused jump's ${JUMP_MS} ms counts after the tab the jump started from`, async (t) => {

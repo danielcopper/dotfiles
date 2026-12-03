@@ -142,24 +142,28 @@ export function machineOf(step) {
   return step.machine !== undefined ? step.machine : (step.tab.match(/^([^/]+)\//)?.[1] ?? null);
 }
 
-// `jumps` is the jumplist once the focus is on `target`, `from` its index
-// of the step the jump leaves. From no place (the board, a focused layout
-// terminal block) back goes to the step `at` itself, the tab left for it.
-export function jumpBy(jumps, by, state, { placed = true } = {}) {
+// The walk goes from step `start`, by default `at`. `jumps` is the jumplist
+// once the focus is on `target`, `from` its index of `at` until then. From
+// no place (the board, a focused layout terminal block) back goes to the
+// step `start` itself, the tab left for it.
+export function jumpBy(jumps, by, state, { placed = true, start } = {}) {
   const { steps, at, spaces } = jumps ?? NO_JUMPS;
+  const walkFrom = start ?? at;
   const kept = [];
   let keptAt = -1;
+  let keptStart = -1;
   let onStep = false;
   steps.forEach((s, i) => {
     if (state(s) === "closed") return;
     if (kept.at(-1)?.tab === s.tab) kept[kept.length - 1] = s;
     else kept.push(s);
-    if (i <= at) {
-      keptAt = kept.length - 1;
-      onStep = i === at;
+    if (i <= at) keptAt = kept.length - 1;
+    if (i <= walkFrom) {
+      keptStart = kept.length - 1;
+      onStep = i === walkFrom;
     }
   });
-  let to = (onStep && placed) || by > 0 ? keptAt : keptAt + 1;
+  let to = (onStep && placed) || by > 0 ? keptStart : keptStart + 1;
   let waiting = null;
   for (to += by; to >= 0 && to < kept.length && state(kept[to]) !== "open"; to += by) waiting ??= kept[to];
   const pruned = { steps: kept, at: keptAt, spaces };
@@ -212,7 +216,8 @@ export default class FocusHistory extends View {
     const ready = new Set(machines().filter((m) => m.layout === "ready").map((m) => m.name));
     const state = (s) => (open.has(s.tab) ? "open" : ready.has(machineOf(s)) ? "closed" : "waiting");
     const placed = place(boardLayer(layout())) !== null;
-    const { jumps, from, target, waiting } = jumpBy(shared("focus.jumps"), by, state, { placed });
+    const start = this.pending?.at !== undefined && Date.now() < this.pending.until ? this.pending.at : undefined;
+    const { jumps, from, target, waiting } = jumpBy(shared("focus.jumps"), by, state, { placed, start });
     if (!target) {
       setShared("focus.jumps", jumps);
       const way = by < 0 ? "back" : "forward";
