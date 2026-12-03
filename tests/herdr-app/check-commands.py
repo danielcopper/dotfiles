@@ -16,7 +16,8 @@ every mod under herdr-app/.config/herdr-app/mods/, comments included:
   shape, by the same rule;
 - every mod named by mod.open (`"mod.open", { name: "picker" }`) or
   openOverlay (`openOverlay({ mod: "file-popup", ... })`), keys quoted or
-  not: it must be a mod folder in this repo or in the live mods folder.
+  not: it must be a mod folder with a main.js in this repo or in the live
+  mods folder.
   An openOverlay( call whose object has no literal `mod` at its top level
   (a `mod` inside its props does not count) fails too, so the check does
   not support openOverlay({ layout }); no mod here uses it;
@@ -158,8 +159,7 @@ def check_keys(known, home, mods, checked):
 def main():
     home = Path(sys.argv[1]).expanduser() if len(sys.argv) > 1 else Path.home() / ".config/herdr-app"
     known = documented(home)
-    mods = {p.name for p in MODS.iterdir() if p.is_dir()}
-    mods |= {p.name for p in (home / "mods").iterdir() if (p / "main.js").exists()}
+    mods = {p.name for folder in (MODS, home / "mods") for p in folder.iterdir() if (p / "main.js").exists()}
 
     findings = []
     checked = set()

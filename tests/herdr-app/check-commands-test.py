@@ -25,8 +25,9 @@ export function run(name: string): null;
 AGENTS = "# Herdr app\n\n## Commands\n\n- `tab.new`, `pane.split`, `mod.open`.\n\n## More\n"
 
 
-def check(mods):
-    """Runs the checker over `mods` ({name: main.js text}); returns (exit, output)."""
+def check(mods, folders=()):
+    """Runs the checker over `mods` ({name: main.js text}) beside `folders`, mod folders without
+    a main.js; returns (exit, output)."""
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         (root / "tests/herdr-app").mkdir(parents=True)
@@ -35,6 +36,9 @@ def check(mods):
         for name, text in mods.items():
             (package / "mods" / name).mkdir(parents=True)
             (package / "mods" / name / "main.js").write_text(text)
+        for name in folders:
+            (package / "mods" / name / "inner").mkdir(parents=True)
+            (package / "mods" / name / "inner/main.js").write_text("// a base")
         (package / "keys.json").write_text("{}")
         home = root / "home"
         (home / "mods").mkdir(parents=True)
@@ -60,6 +64,11 @@ class ModInNewTabs(unittest.TestCase):
         code, out = check({"a": 'run("tab.new", { name: "A", mod: "b" });', "b": "// b"})
         self.assertEqual(code, 0, out)
         self.assertIn("PASS", out)
+
+    def test_a_folder_without_main_js_is_no_mod(self):
+        code, out = check({"a": 'run("tab.new", { name: "A", mod: "upstream" });'}, folders=["upstream"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("no mod named 'upstream'", out)
 
     def test_a_mod_inside_props_is_not_the_tabs(self):
         code, out = check({"a": 'run("tab.new", { props: { mod: "nosuch" }, name: "A" });'})
