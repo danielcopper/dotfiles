@@ -1406,6 +1406,115 @@ test(`a recent-spaces pick herdr refuses adds no step, also after ${JUMP_MS} ms`
   assert.deepEqual(host.notes, []);
 });
 
+// The leader's o and i as focus-history sees them: its commands while
+// shared("leader.state") names an open leader, which the leader sets ready
+// in init and clears in close(). herdr renders every mod after a setShared.
+function openedLeader({ host, history }, at) {
+  host.setShared("leader.state", { at, ready: true });
+  history.render();
+}
+function closedLeader({ host, history }) {
+  host.setShared("leader.state", null);
+  history.render();
+}
+async function leaderTab({ host }) {
+  const { leader, cx } = await openLeader({ host });
+  await pressBound(leader, cx, "tab");
+}
+const historyOf = ({ host }) => host.shared("focus.history");
+
+test("o o in one leader go two tabs back and are one move for its Tab: the history stays as it was while the leader is open, and once it closed Tab goes back to the pane the run started from", async () => {
+  const world = await jumpWorld();
+  for (const pane of ["p2", "p4", "p5", "p3"]) world.visit(pane);
+  openedLeader(world, 1);
+  await world.host.command("back");
+  await world.host.command("back");
+  assert.deepEqual([world.where(), world.host.shared("focus.jumps").at], [["s2", "t3", "p4"], 1]);
+  assert.deepEqual(historyOf(world), { current: "p3", previous: "p5" });
+  closedLeader(world);
+  assert.deepEqual(historyOf(world), { current: "p4", previous: "p3" });
+  await leaderTab(world);
+  assert.deepEqual(world.where(), ["s1", "t2", "p3"]);
+  assert.deepEqual(world.host.notes, []);
+});
+
+test("o i o i in one leader, ending on the pane they started from, leave Tab's history as it was", async () => {
+  const world = await jumpWorld();
+  for (const pane of ["p4", "p5", "p3", "p2", "p1"]) world.visit(pane);
+  openedLeader(world, 1);
+  for (const command of ["back", "forward", "back", "forward"]) await world.host.command(command);
+  closedLeader(world);
+  assert.deepEqual([world.where(), historyOf(world)], [["s1", "t1", "p1"], { current: "p1", previous: "p2" }]);
+});
+
+test("a single o in a leader is one move: Tab goes back to the pane it left", async () => {
+  const world = await jumpWorld();
+  for (const pane of ["p2", "p4", "p5", "p3"]) world.visit(pane);
+  openedLeader(world, 1);
+  await world.host.command("back");
+  closedLeader(world);
+  assert.deepEqual(historyOf(world), { current: "p5", previous: "p3" });
+  await leaderTab(world);
+  assert.deepEqual(world.where(), ["s1", "t2", "p3"]);
+});
+
+for (const rendered of [true, false]) {
+  test(`o in each of two leaders is two moves: Tab goes back to the tab the first o reached (focus-history ${rendered ? "rendered" : "not rendered"} between the leaders)`, async () => {
+    const world = await jumpWorld();
+    for (const pane of ["p2", "p4", "p5", "p3"]) world.visit(pane);
+    openedLeader(world, 1);
+    await world.host.command("back");
+    if (rendered) {
+      closedLeader(world);
+      openedLeader(world, 2);
+    } else world.host.setShared("leader.state", { at: 2, ready: true });
+    await world.host.command("back");
+    closedLeader(world);
+    assert.deepEqual(historyOf(world), { current: "p4", previous: "p5" });
+    await leaderTab(world);
+    assert.deepEqual(world.where(), ["s2", "t4", "p5"]);
+  });
+}
+
+test("o, then an o herdr refuses, in one leader: once it closed, within the refused jump's window, Tab goes back from the tab the first o reached to the pane the run started from", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const world = await jumpWorld();
+  for (const pane of ["p2", "p4", "p5", "p3"]) world.visit(pane);
+  openedLeader(world, 1);
+  await world.host.command("back");
+  REFUSED.forEach((name) => world.world.refused.add(name));
+  await world.host.command("back");
+  closedLeader(world);
+  assert.deepEqual(historyOf(world), { current: "p5", previous: "p3" });
+  world.world.refused.clear();
+  await leaderTab(world);
+  assert.deepEqual(world.where(), ["s1", "t2", "p3"]);
+  assert.deepEqual(world.host.notes, []);
+});
+
+test("o o in one leader that closes before the second jump arrives are still one move: Tab goes back to the pane the run started from", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const world = await jumpWorld();
+  for (const pane of ["p2", "p4", "p5", "p3"]) world.visit(pane);
+  openedLeader(world, 1);
+  await world.host.command("back");
+  world.world.held = true;
+  await world.host.command("back");
+  closedLeader(world);
+  assert.deepEqual(historyOf(world), { current: "p5", previous: "p3" });
+  world.release();
+  assert.deepEqual([world.where(), historyOf(world)], [["s2", "t3", "p4"], { current: "p4", previous: "p3" }]);
+});
+
+test("the mouse's back button while a leader is open is a move of its own at once, as without a leader", async () => {
+  const world = await jumpWorld();
+  for (const pane of ["p2", "p4", "p5", "p3"]) world.visit(pane);
+  openedLeader(world, 1);
+  const handlers = Object.fromEntries(callsOf(world.history.render(), "on_window_mouse_up"));
+  handlers.back({}, fakeCx());
+  assert.deepEqual([world.where(), historyOf(world)], [["s2", "t4", "p5"], { current: "p5", previous: "p3" }]);
+});
+
 test("a command whose handling throws says so and the commands go on", async () => {
   const { host, visit, where } = await jumpWorld();
   visit("p4");

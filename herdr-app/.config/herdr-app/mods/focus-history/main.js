@@ -5,7 +5,7 @@
 // render compares the place the focus is in (place) with the last one it
 // saw and, when it changed, moves current to previous in one shared value,
 // unless it is a place one of its own jumps passes on its way (the jumps
-// block):
+// block) or one in a run of the leader's o and i (joinRun):
 //   shared("focus.history") = { current, previous }   (pane ids)
 // The board is no place: nothing is recorded while the layout's board layer
 // shows it, so showing the board and bringing the tab's content back leave
@@ -191,6 +191,8 @@ function reindex(pending, index) {
 }
 // ---- end jumps ----
 
+const ranTo = (run) => (run.end === run.from ? run.history : { current: run.end, previous: run.from });
+
 function leaderKey() {
   const state = shared("leader.state");
   if (state?.ready) return run("leader.send_prefix");
@@ -205,6 +207,7 @@ function leaderKey() {
 export default class FocusHistory extends View {
   init(_props, cx) {
     this.pending = null;
+    this.run = null;
     if (checking()) return;
     if (shared("leader.state")) setShared("leader.state", null);
     for (const stale of ["focus.current", "focus.previous"]) if (shared(stale) !== null) setShared(stale, null);
@@ -219,18 +222,19 @@ export default class FocusHistory extends View {
     });
   }
 
-  handle(command) {
+  handle(command, { mouse = false } = {}) {
     try {
       if (command === "leader") leaderKey();
-      else if (command === "back") this.travel(-1);
-      else if (command === "forward") this.travel(1);
+      else if (command === "back") this.travel(-1, mouse);
+      else if (command === "forward") this.travel(1, mouse);
       else if (command === "go") this.goRequested();
     } catch (e) {
       notify({ title: `Focus history: ${command} failed`, body: String(e?.message ?? e), level: "error" });
     }
   }
 
-  travel(by) {
+  travel(by, mouse) {
+    if (!mouse) this.joinRun();
     const open = new Set(spaces().flatMap((s) => s.tabs.map((t) => t.id)));
     const ready = new Set(machines().filter((m) => m.layout === "ready").map((m) => m.name));
     const state = (s) => (open.has(s.tab) ? "open" : ready.has(machineOf(s)) ? "closed" : "waiting");
@@ -246,6 +250,39 @@ export default class FocusHistory extends View {
       return;
     }
     this.go(target, { jumps: { ...jumps, at: from }, to: jumps.at, index });
+  }
+
+  // The jumps one leader asks for, its o and i, are one move for its Tab
+  // (README): focus.history stays as it was while that leader is open
+  // (leader.state.at names it), then goes from the pane the run started from
+  // to the pane it reached, a jump still under way moving it on once it
+  // arrives. The mouse's buttons open no leader.
+  joinRun() {
+    const state = shared("leader.state");
+    if (!state?.ready || this.run?.leader === state.at) return;
+    if (this.run) this.writeHistory(ranTo(this.run));
+    const history = shared("focus.history");
+    const from = history?.current ?? null;
+    this.run = { leader: state.at, history, from, end: from };
+  }
+
+  // Whether the run takes `counted`, the place a render found; `live`: a
+  // jump was under way before that render.
+  runOn(counted, live) {
+    const open = shared("leader.state")?.at === this.run.leader;
+    if (open || live) {
+      if (counted) this.run.end = counted;
+      if (open) return true;
+    }
+    this.writeHistory(ranTo(this.run));
+    if (live && this.underWay()) return true;
+    this.run = null;
+    return false;
+  }
+
+  writeHistory(history) {
+    const now = shared("focus.history");
+    if (now?.current !== history?.current || now?.previous !== history?.previous) setShared("focus.history", history);
   }
 
   underWay() {
@@ -282,6 +319,7 @@ export default class FocusHistory extends View {
   }
 
   render() {
+    const live = Boolean(this.underWay());
     const here = place(boardLayer(layout()));
     const f = focused();
     const jumps = shared("focus.jumps");
@@ -291,13 +329,13 @@ export default class FocusHistory extends View {
       this.pending = recorded.pending;
       if (recorded.jumps !== jumps) setShared("focus.jumps", recorded.jumps);
     }
+    const counted = here && !recorded.passing ? here : null;
+    const taken = this.run ? this.runOn(counted, live) : false;
     const history = shared("focus.history");
-    if (here && !recorded.passing && history?.current !== here) {
-      setShared("focus.history", { current: here, previous: history?.current ?? null });
-    }
+    if (!taken && counted && history?.current !== counted) setShared("focus.history", { current: counted, previous: history?.current ?? null });
     return div()
       .id("focus-history")
-      .on_window_mouse_up("back", () => this.handle("back"))
-      .on_window_mouse_up("forward", () => this.handle("forward"));
+      .on_window_mouse_up("back", () => this.handle("back", { mouse: true }))
+      .on_window_mouse_up("forward", () => this.handle("forward", { mouse: true }));
   }
 }
