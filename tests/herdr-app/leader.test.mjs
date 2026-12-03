@@ -916,6 +916,18 @@ test("back with nothing before, and forward with nothing after, say so and go no
   assert.deepEqual(host.notes.map((n) => [n.title, n.level]), [["Nothing to go forward to", "info"], ["Nothing to go back to", "info"]]);
 });
 
+test("back with only a closed tab before says there is nothing to go back to and drops it", async () => {
+  const { world, host, visit, steps } = await jumpWorld();
+  visit("p2");
+  visit("p4");
+  world.closed.add("t1");
+  host.runs.length = 0;
+  await host.command("back");
+  assert.deepEqual(host.runs, []);
+  assert.deepEqual(host.notes.map((n) => [n.title, n.level]), [["Nothing to go back to", "info"]]);
+  assert.deepEqual(steps(), ["p4"]);
+});
+
 test("back skips a closed tab and lands on a tab whose pane is gone on the pane the tab shows", async () => {
   const { world, host, visit, where, steps } = await jumpWorld();
   visit("p2");
