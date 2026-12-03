@@ -244,8 +244,9 @@ and the agents list below them, a copy of herdr's spaces mod, see below),
 `mods/status-bar/` (the bar at the bottom, a copy of herdr's
 workspace-status mod with git, context and limits, see below),
 `mods/upstream-watch/` (it says when an original we copied changes, and
-when one of herdr's mods we copy nothing from changes, see below; the bases
-it keeps of those mods are in `mods/upstream/`) and `mods/claude-resume/`
+when herdr's sheet-side, sheet-tabs or sheet-pane mod, which we copy
+nothing from, changes, see below; the bases it keeps of those mods are in
+`mods/upstream/`) and `mods/claude-resume/`
 (the release of
 [aolmosj/herdr-claude-resume](https://github.com/aolmosj/herdr-claude-resume)
 that `upstreams.json` names, Apache-2.0, unchanged: after a reboot or core
