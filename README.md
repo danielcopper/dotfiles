@@ -867,13 +867,15 @@ by that run. Which files of the package git tracks is set in the root
   `from` are relative to `~/.config/herdr-app`. A `herdr-shipped` entry is a
   file herdr ships (`source.path`, such as `mods/tabs/main.js`), with the
   `base` kept of it (herdr's file as it was when copied) and the `files`
-  made from it; `compared_by` names the copy that compares itself with
-  herdr's file at its start (the tab bar, the side bar and the status bar,
-  above). The personal layout's base is `layouts/upstream/main.json`,
-  herdr's `layouts/main.json` as it was cloned. A `github-release` entry is
-  files taken unchanged from a GitHub release (`source.repo` and
-  `source.tag`), each in `files` with its `path` here, its path `from` in
-  the repo and the `sha256` of that file at the tag.
+  made from it (`mods/recent-spaces/main.js` from both the spaces and the
+  tabs mod, through lines of the side bar and the tab bar); `compared_by`
+  names the copy that compares itself with herdr's file at its start (the
+  tab bar, the side bar and the status bar, above). The personal layout's
+  base is `layouts/upstream/main.json`, herdr's `layouts/main.json` as it
+  was cloned. A `github-release` entry is files taken unchanged from a
+  GitHub release (`source.repo` and `source.tag`), each in `files` with its
+  `path` here, its path `from` in the repo and the `sha256` of that file at
+  the tag.
 - **upstream-watch says when an original changes.** At its start and then
   once a day while the window is seen (every 15 min it looks whether a day
   has passed since its last check; the mod's localStorage keeps that time,

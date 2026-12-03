@@ -5,7 +5,7 @@
       "kind": "herdr-shipped",
       "source": { "path": "mods/tabs/main.js" },
       "base": "mods/tab-bar/upstream/main.js",
-      "files": ["mods/tab-bar/main.js"],
+      "files": ["mods/tab-bar/main.js", "mods/recent-spaces/main.js"],
       "compared_by": "tab-bar"
     },
     {
@@ -13,7 +13,7 @@
       "kind": "herdr-shipped",
       "source": { "path": "mods/spaces/main.js" },
       "base": "mods/side-bar/upstream/main.js",
-      "files": ["mods/side-bar/main.js"],
+      "files": ["mods/side-bar/main.js", "mods/recent-spaces/main.js"],
       "compared_by": "side-bar"
     },
     {
