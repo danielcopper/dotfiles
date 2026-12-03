@@ -783,21 +783,26 @@ by that run. Which files of the package git tracks is set in the root
   gone; they repeat like `h` and mix in one repeat. Going to a tab by any
   other way after going back drops the tabs ahead. A closed tab is skipped
   and dropped; a tab on another machine whose layout is not ready (loading
-  or unavailable) is skipped and kept. focus-history goes there itself,
-  space, tab and pane in that order. Going back or forward adds no step,
-  and what a jump passes on its way (the target space's shown tab, and the
-  target tab's shown pane when it goes on to another, for 1.5 s) is no
-  visit, for the leader's `Tab` neither; the pane it lands on becomes
-  `Tab`'s current pane. A jump that fails says so in a notice naming the
-  tab and space it was going to, and leaves the jumplist as it was. Like
-  `Tab`, the jumplist records neither the board nor a focused layout
-  terminal block; a jump from the board shows the tab's content first.
-  With no tab back or ahead a notice says so; in a layout without a
-  focus-history block `o`, `i` and `w` say that it is not recording there.
-  In the personal layout the mouse's back and forward buttons do what `o`
-  and `i` do, wherever they are released in the window (focus-history
-  watches for them; `keys.json` binds no mouse button). A start of
-  focus-history clears the shared `focus.current` and `focus.previous`.
+  or unavailable) is skipped and kept (a step saved before steps named
+  their machine goes by its tab id's `<machine>/` prefix). focus-history
+  goes there itself, space, tab and pane in that order. Going back or
+  forward adds no step, and what a jump passes on its way (the target
+  space's shown tab, and the target tab's shown pane when it goes on to
+  another, for 1.5 s) is no visit, for the leader's `Tab` neither; the pane
+  it lands on becomes `Tab`'s current pane. A jump that fails says so in a
+  notice naming the tab and space it was going to, and leaves the jumplist
+  as it was. Like `Tab`, the jumplist records neither the board nor a
+  focused layout terminal block; a jump from the board shows the tab's
+  content first.
+  With no tab back or ahead a notice says so, or, when the only tabs that
+  way are on a machine whose layout is not ready, that the tab on that
+  machine is not ready yet; in a layout without a focus-history block `o`,
+  `i` and `w` say that it is not recording there. In the personal layout
+  the mouse's back and forward buttons do what `o` and `i` do, wherever
+  they are released in the window (focus-history watches for them;
+  `keys.json` binds no mouse button), and a failure there says so in a
+  notice as a failed command does. A start of focus-history clears the
+  shared `focus.current` and `focus.previous`.
 - **The leader's `w` opens the recent spaces popup (`mods/recent-spaces/`).**
   It lists the open spaces, the one visited last first and those never
   visited after them in herdr's space order, with the shown space last,

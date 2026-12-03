@@ -689,7 +689,7 @@ test("pane A, pane B, the board, then a press in pane A that brings the tab's co
 
 // ---- The jumplist: focus-history's jumps block, its commands, and o and i ----
 
-const { recordPlace, jumpBy, DEPTH, JUMP_MS } = historyModule;
+const { recordPlace, jumpBy, machineOf, DEPTH, JUMP_MS } = historyModule;
 const P = (tab, pane = `${tab}-p`, space = "s1") => ({ space, tab, pane });
 const tabsOf = (jumps) => jumps.steps.map((s) => s.tab);
 const walk = (places, jumps = null) => places.reduce((j, p) => recordPlace(j, p, null, 0).jumps, jumps);
@@ -763,14 +763,25 @@ test("with the focus's own step closed, back goes to the open step before it and
   assert.deepEqual(jumpBy(middle, 1, open).target, P("t4"));
 });
 
-test("a step that waits for its machine is skipped and kept", () => {
+test("a step that waits for its machine is skipped and kept; a walk that finds no tab past one names the nearest it skipped", () => {
   const jumps = walk(["t1", "t2", "t3"].map((t) => P(t)));
   const state = (step) => (step.tab === "t2" ? "waiting" : "open");
   const back = jumpBy(jumps, -1, state);
-  assert.deepEqual([back.target, tabsOf(back.jumps), back.jumps.at], [P("t1"), ["t1", "t2", "t3"], 0]);
+  assert.deepEqual([back.target, back.waiting, tabsOf(back.jumps), back.jumps.at], [P("t1"), null, ["t1", "t2", "t3"], 0]);
   const forward = jumpBy(back.jumps, 1, state);
-  assert.deepEqual([forward.target, tabsOf(forward.jumps), forward.jumps.at], [P("t3"), ["t1", "t2", "t3"], 2]);
-  assert.equal(jumpBy(walk([P("t2"), P("t3")]), -1, state).target, null);
+  assert.deepEqual([forward.target, forward.waiting, tabsOf(forward.jumps), forward.jumps.at], [P("t3"), null, ["t1", "t2", "t3"], 2]);
+  const waits = (...tabs) => (step) => (tabs.includes(step.tab) ? "waiting" : "open");
+  assert.deepEqual(jumpBy(walk([P("t1"), P("t2"), P("t3")]), -1, waits("t1", "t2")), { jumps: walk([P("t1"), P("t2"), P("t3")]), target: null, waiting: P("t2") });
+  const first = { ...walk([P("t1"), P("t2"), P("t3")]), at: 0 };
+  assert.deepEqual([jumpBy(first, 1, waits("t2", "t3")).target, jumpBy(first, 1, waits("t2", "t3")).waiting], [null, P("t2")]);
+  assert.equal(jumpBy(walk([P("t1"), P("t2")]), -1, waits("t2")).waiting, null);
+});
+
+test("a step's machine is the one it names, else its tab id's machine prefix, else none", () => {
+  assert.equal(machineOf({ tab: "vps/t5", machine: null }), null);
+  assert.equal(machineOf({ tab: "t5", machine: "vps" }), "vps");
+  assert.equal(machineOf({ tab: "vps/t5" }), "vps");
+  assert.equal(machineOf({ tab: "t5" }), null);
 });
 
 test(`a jump's own window: places it passes before its tab are no steps for ${JUMP_MS} ms, its tab ends it and adds no step, and after the window a place counts again`, () => {
@@ -942,6 +953,18 @@ test("the mouse's back and forward buttons, released anywhere in the window, go 
   assert.deepEqual(where(), ["s2", "t3", "p4"]);
 });
 
+test("a mouse button whose handling throws says so as the commands do", async () => {
+  const { host, history, visit, where } = await jumpWorld();
+  visit("p4");
+  const handlers = Object.fromEntries(callsOf(history.render(), "on_window_mouse_up"));
+  host.machines = () => {
+    throw new Error("machines broke");
+  };
+  for (const button of ["back", "forward"]) assert.doesNotThrow(() => handlers[button]({}, fakeCx()), button);
+  assert.deepEqual(host.notes.map((n) => [n.title, n.body, n.level]), [["Focus history: back failed", "machines broke", "error"], ["Focus history: forward failed", "machines broke", "error"]]);
+  assert.deepEqual(where(), ["s2", "t3", "p4"]);
+});
+
 test("go takes the recent-spaces popup's pick from shared focus.go, clears it, goes there and adds that tab as a step", async () => {
   const { host, visit, where, steps } = await jumpWorld();
   visit("p5");
@@ -996,6 +1019,38 @@ test("a step on a machine whose layout is loading is skipped and kept, and gone 
   await host.command("forward");
   assert.deepEqual(where(), ["vps/s3", "vps/t5", "vps/p6"]);
   assert.deepEqual(host.notes, []);
+});
+
+test("back or forward with only tabs on a machine whose layout is loading that way says the tab on that machine is not ready yet, and keeps it", async () => {
+  const { world, host, visit, steps } = await jumpWorld();
+  visit("vps/p6");
+  visit("p4");
+  world.closed.add("t1");
+  world.vps = "loading";
+  host.runs.length = 0;
+  await host.command("back");
+  assert.deepEqual(host.runs, []);
+  assert.deepEqual(host.notes.map((n) => [n.title, n.level]), [["The tab to go back to on vps is not ready yet", "info"]]);
+  assert.deepEqual(steps(), ["vps/p6", "p4"]);
+  const ahead = await jumpWorld();
+  ahead.visit("vps/p6");
+  await ahead.host.command("back");
+  ahead.world.vps = "loading";
+  await ahead.host.command("forward");
+  assert.deepEqual(ahead.host.notes.map((n) => [n.title, n.level]), [["The tab to go forward to on vps is not ready yet", "info"]]);
+});
+
+test("a step stored without its machine counts as on the machine its tab id names", async () => {
+  const { world, host, visit, where, steps } = await jumpWorld();
+  visit("p2");
+  visit("vps/p6");
+  visit("p4");
+  const jumps = host.shared("focus.jumps");
+  host.setShared("focus.jumps", { ...jumps, steps: jumps.steps.map(({ machine, ...step }) => step) });
+  world.vps = "loading";
+  await host.command("back");
+  assert.deepEqual(where(), ["s1", "t1", "p2"]);
+  assert.deepEqual(steps(), ["p2", "vps/p6", "p4"]);
 });
 
 // A failed tab.select leaves the focus on s2's shown tab, a place like any

@@ -133,6 +133,12 @@ export function recordPlace(jumps, place, pending, now) {
   return { jumps: changed ? { steps, at, spaces } : before, pending: null, passing: false };
 }
 
+// A step recorded before steps named their machine has it in its id
+// (AGENTS.md: remote ids carry a "<machine>/" prefix).
+export function machineOf(step) {
+  return step.machine !== undefined ? step.machine : (step.tab.match(/^([^/]+)\//)?.[1] ?? null);
+}
+
 export function jumpBy(jumps, by, state) {
   const { steps, at, spaces } = jumps ?? NO_JUMPS;
   const kept = [];
@@ -148,12 +154,11 @@ export function jumpBy(jumps, by, state) {
     }
   });
   let to = onStep || by > 0 ? keptAt : keptAt + 1;
-  do {
-    to += by;
-  } while (to >= 0 && to < kept.length && state(kept[to]) !== "open");
+  let waiting = null;
+  for (to += by; to >= 0 && to < kept.length && state(kept[to]) !== "open"; to += by) waiting ??= kept[to];
   const pruned = { steps: kept, at: keptAt, spaces };
-  if (to < 0 || to >= kept.length) return { jumps: pruned, target: null };
-  return { jumps: { ...pruned, at: to }, target: kept[to] };
+  if (to < 0 || to >= kept.length) return { jumps: pruned, target: null, waiting };
+  return { jumps: { ...pruned, at: to }, target: kept[to], waiting: null };
 }
 // ---- end jumps ----
 
@@ -180,26 +185,32 @@ export default class FocusHistory extends View {
       for (;;) {
         const command = await nextCommand();
         cx.notify();
-        try {
-          if (command === "leader") leaderKey();
-          else if (command === "back") this.travel(-1);
-          else if (command === "forward") this.travel(1);
-          else if (command === "go") this.goRequested();
-        } catch (e) {
-          notify({ title: `Focus history: ${command} failed`, body: String(e?.message ?? e), level: "error" });
-        }
+        this.handle(command);
       }
     });
+  }
+
+  handle(command) {
+    try {
+      if (command === "leader") leaderKey();
+      else if (command === "back") this.travel(-1);
+      else if (command === "forward") this.travel(1);
+      else if (command === "go") this.goRequested();
+    } catch (e) {
+      notify({ title: `Focus history: ${command} failed`, body: String(e?.message ?? e), level: "error" });
+    }
   }
 
   travel(by) {
     const open = new Set(spaces().flatMap((s) => s.tabs.map((t) => t.id)));
     const ready = new Set(machines().filter((m) => m.layout === "ready").map((m) => m.name));
-    const state = (s) => (open.has(s.tab) ? "open" : ready.has(s.machine ?? null) ? "closed" : "waiting");
-    const { jumps, target } = jumpBy(shared("focus.jumps"), by, state);
+    const state = (s) => (open.has(s.tab) ? "open" : ready.has(machineOf(s)) ? "closed" : "waiting");
+    const { jumps, target, waiting } = jumpBy(shared("focus.jumps"), by, state);
     if (!target) {
       setShared("focus.jumps", jumps);
-      notify({ title: by < 0 ? "Nothing to go back to" : "Nothing to go forward to", level: "info" });
+      const way = by < 0 ? "back" : "forward";
+      const title = waiting ? `The tab to go ${way} to on ${machineOf(waiting)} is not ready yet` : `Nothing to go ${way} to`;
+      notify({ title, level: "info" });
       return;
     }
     this.go(target, jumps);
@@ -245,7 +256,7 @@ export default class FocusHistory extends View {
     }
     return div()
       .id("focus-history")
-      .on_window_mouse_up("back", () => this.travel(-1))
-      .on_window_mouse_up("forward", () => this.travel(1));
+      .on_window_mouse_up("back", () => this.handle("back"))
+      .on_window_mouse_up("forward", () => this.handle("forward"));
   }
 }
