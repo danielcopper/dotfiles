@@ -417,6 +417,20 @@ test("UI: with no usage labels and the focus on no terminal the status bar draws
   assert.deepEqual(gitAsks(host), [], "no git for a pane that is no terminal");
 });
 
+test("UI: the palette hint names the palette's key as herdr's workspace-status mod does, on Linux and on macOS, and says commands alone without one", async () => {
+  const hint = async (platform, keys) => {
+    const host = fakeHost();
+    host.windowValue = { platform, visible: true };
+    host.keys = () => keys;
+    return texts(byId(await (await statusBar({ host })).render(), "palette"));
+  };
+  const palette = (keys) => [{ section: "global", keys, action: "app.palette" }];
+  assert.deepEqual(await hint("linux", palette("ctrl-shift-p")), ["Ctrl ⇧ P  commands"]);
+  assert.deepEqual(await hint("macos", palette("cmd-shift-p")), ["⇧⌘P  commands"]);
+  assert.deepEqual(await hint("linux", palette("ctrl-k ctrl--")), ["Ctrl K, Ctrl -  commands"]);
+  assert.deepEqual(await hint("linux", []), ["commands"]);
+});
+
 // ---- Git ----
 
 test("UI: after herdr's branch the focused pane's git as one sign each: ± in working's colour for changed files, ↑ and ↓ with how many commits ahead and behind, no dot the agents' could be taken for; asked in the pane's folder on its machine", async () => {
