@@ -26,8 +26,6 @@ AGENTS = "# Herdr app\n\n## Commands\n\n- `tab.new`, `pane.split`, `mod.open`.\n
 
 
 def check(mods, folders=()):
-    """Runs the checker over `mods` ({name: main.js text}) beside `folders`, mod folders without
-    a main.js; returns (exit, output)."""
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         (root / "tests/herdr-app").mkdir(parents=True)
