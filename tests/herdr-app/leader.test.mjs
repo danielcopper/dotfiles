@@ -1209,3 +1209,36 @@ test("the key list shows o back and i forward last under Tabs, and w recent spac
   assert.deepEqual(column("Tabs").slice(-4), ["o", "back", "i", "forward"]);
   assert.deepEqual(column("Spaces").slice(-2), ["w", "recent spaces"]);
 });
+
+test("z zooms the focused pane; while the side bar has the keyboard (shared side-bar.keyboard) it switches the sidebar between the px layouts/personal.json gives it and its max there, wide from the rail too, and closes the leader", async () => {
+  const personal = JSON.parse(readFileSync(personalPath, "utf8"));
+  const { size, max } = personal.children.find((c) => c.id === "sidebar");
+  const sized = (px) => {
+    const tree = structuredClone(personal);
+    tree.children.find((c) => c.id === "sidebar").size = { px };
+    return tree;
+  };
+  const zoom = async (keyboard, layout) => {
+    const { leader, cx, host } = await openLeader();
+    host.layout = () => layout;
+    host.setShared("side-bar.keyboard", keyboard);
+    await pressRaw(leader, cx, key("z"));
+    return host;
+  };
+  for (const keyboard of [null, false]) assert.deepEqual((await zoom(keyboard, personal)).runs, [["pane.zoom", {}]], String(keyboard));
+  const widened = await zoom(true, personal);
+  assert.deepEqual([widened.runs, widened.closed], [[["layout.resize", { id: "sidebar", px: max }]], ["mod-leader"]]);
+  assert.deepEqual((await zoom(true, sized(max))).runs, [["layout.resize", { id: "sidebar", px: size.px }]], "wide: back");
+  assert.deepEqual((await zoom(true, sized(44))).runs, [["layout.resize", { id: "sidebar", px: max }]], "the rail");
+  const none = await zoom(true, HISTORY_LAYOUT);
+  assert.deepEqual([none.runs, none.notes.map((n) => [n.title, n.level])], [[], [["This layout has no sidebar", "info"]]]);
+});
+
+test("the key list shows z under Panes as zoom · wide side bar", async () => {
+  const { leader, cx } = await openLeader();
+  leader.expanded = true;
+  const texts = textsOf(leader.render(cx));
+  const at = texts.indexOf("z");
+  assert.ok(at > 0, texts.join(" | "));
+  assert.equal(texts[at + 1], "zoom · wide side bar");
+});

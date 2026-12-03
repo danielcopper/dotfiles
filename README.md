@@ -220,7 +220,10 @@ see below), the mods `mods/leader/` (its `f`
 opens a second level for files: `f f` and `f g`, the keys of nvim's
 `<leader>ff` and `<leader>fg`, open the file popup, `f e` and `f G` show the
 right panel on Files or Changes; `Z` switches that panel between its normal
-width and about two thirds of the space beside the sidebar; `H`, `J`, `K`
+width and about two thirds of the space beside the sidebar; `z` zooms the
+focused pane, and while the side bar has the keyboard (below) switches the
+sidebar between 268 px and 480 px, the `px` and `max` the personal layout
+gives it, from the narrow rail too; `H`, `J`, `K`
 and `L` move the focused pane's border, repeating like `h`, `j`, `k` and
 `l`, and do nothing while the board shows; `o` and `i` go back and
 forward through the tabs visited and `w` opens the recent spaces popup, see
@@ -452,7 +455,31 @@ by that run. Which files of the package git tracks is set in the root
   for `agent.next` and `agent.prev`, folded too. The palette's "Side bar:
   jump to the oldest waiting agent" gives the keyboard to the agent that
   has needed you longest; it works while the side bar is shown, and no key
-  is bound to it. The git it asks for a space's branch and ahead/behind
+  is bound to it. The side bar also takes the keyboard: its `mod.json` says
+  `"focusable": true`, so the leader's `h` (or `alt-h`) from the leftmost
+  pane goes into it, and the leader's `l` leaves it. While it has the
+  keyboard, a cursor in the selection colour stands on one row: at first
+  the focused pane's, else its tab's, its space's or its machine's. `j` and
+  `↓`, `k` and `↑` move it through every row the side bar shows (machines,
+  spaces, tabs, panes, the agents header, the agents' groups, agents and
+  sub-agents) and stop at either end; rows inside something folded are not
+  shown, so they are passed. `z` and `Space` fold or unfold the row under
+  it where a click does (a space, a machine, the agents, a group, an
+  agent's sub-agents). `Enter` does what a click on the row does and hands
+  the keyboard to the pane it leads to (a space's or tab's focused pane);
+  on a row whose click folds, it folds and the side bar keeps the
+  keyboard. `Esc` gives the keyboard back to the pane it came from (to the
+  right when that pane is gone), `l` and `→` go right as `pane.go` does, and
+  `h` and any other key do nothing. The cursor stays on its row while rows
+  come and go, and takes the nearest one when its row goes, shown at the
+  side bar's next 250 ms tick. A move brings its row into view: in the
+  spaces, the list scrolls by a space's whole block, so a pane deep in a
+  long one may stay below the fold; in the agents list, the row itself.
+  While the leader is open over it the side bar keeps the keyboard and its
+  cursor; when a click or another key took the keyboard, it lets go at its
+  next tick, and the cursor starts on the focused pane again the next time.
+  It sets the shared `side-bar.keyboard` while it has the keyboard, which
+  the leader's `z` reads. The git it asks for a space's branch and ahead/behind
   runs with the status bar's overrides (below). Where git refuses a
   space's folder (a git older than 2.44, a bare repo it was not pointed
   at, a folder of another owner), the space keeps what it showed, is asked
@@ -466,7 +493,7 @@ by that run. Which files of the package git tracks is set in the root
   port, do as for the tab bar, with `mise run herdr-side-bar-test`, whose
   tests list the lines in which `main.js` differs from `upstream/main.js`
   beside its marked blocks (`compare`, `usage`, `read`, `tree`, `agents`,
-  `figures`, `settings`), and
+  `figures`, `settings`, `keys`), and
   those in which the `agents` block differs from `upstream/agents.js`.
 - **A working agent's row shows a moving figure in place of its logo.**
   Claude Code, Codex, Pi and OpenCode have 21 figures between them, drawn
@@ -511,7 +538,7 @@ by that run. Which files of the package git tracks is set in the root
   defaults hold; a value it cannot use is named the same way and only that
   setting's default holds. The side bar reads it at its start and never
   writes it. `mise run herdr-side-bar-test` tests the side bar, its
-  settings, the rings, its comparisons with herdr's mods, that each line
+  settings, its keys, the rings, its comparisons with herdr's mods, that each line
   the recent spaces popup took from it is still there and the popup holds
   the same folder block, and the scroll height of every side bar it draws
   ("A scroll area needs a definite height" above), checks its figures
@@ -773,8 +800,8 @@ by that run. Which files of the package git tracks is set in the root
   repo) tests what the leader binds and what Tab, shift-Tab and Esc then
   do, in the leader and on their way to tmux, what focus-history
   records for Tab, its jumplist with the leader's `o` and `i` and the
-  mouse's buttons, the leader's `w` (below), and that neither names a
-  scroll area. It needs node.
+  mouse's buttons, the leader's `w` (below) and `z`, and that neither
+  names a scroll area. It needs node.
   `mise run herdr-file-popup-test` (without mise, `node --test
   tests/herdr-app/file-popup.test.mjs` from the repo) tests the git the
   leader's file popup runs and that the popup names no scroll area. It

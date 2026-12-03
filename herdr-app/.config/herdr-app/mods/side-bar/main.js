@@ -325,6 +325,7 @@ function paneRow(view, t, w, p, { label, pad, line, at, use }) {
     .when(tall, (el) => el.items_start())
     .when(on, (el) => el.bg(t.raised))
     .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+    .map(keyRow(view, t, `pane-${p.pane}`, { area: "spaces", at: w.id, enter: () => handTo({ pane: p.pane }) }))
     .on_click(() => run("pane.focus", { pane: p.pane }))
     .when(Boolean(line), (el) => el.child(div().w(9).mr(4).flex_none()))
     .when(!tall, (el) => el.child(cell).children(top))
@@ -338,13 +339,15 @@ function paneRow(view, t, w, p, { label, pad, line, at, use }) {
   return { el: row, h: tall ? TREE_ROW + WORKTREE_LINE : TREE_ROW, line, pad };
 }
 
-function tabHead(t, w, tab, label, n) {
+function tabHead(view, t, w, tab, label, n) {
+  const show = () => {
+    run("space.select", { id: w.id });
+    run("tab.select", { id: tab.id });
+  };
   const row = h_flex().id(`tab-${tab.id}`).h(TREE_ROW).flex_none().pl(35).pr(8).gap(6).rounded(8).items_center().text_size(12.5)
     .hover((s) => s.bg(t.hover))
-    .on_click(() => {
-      run("space.select", { id: w.id });
-      run("tab.select", { id: tab.id });
-    })
+    .map(keyRow(view, t, `tab-${tab.id}`, { area: "spaces", at: w.id, enter: () => (show(), handTo(focused())) }))
+    .on_click(show)
     .child(div().flex_initial().min_w(0).truncate().text_color(tab.active ? t.foreground : t.muted).when(tab.active, (el) => el.font_medium()).child(label))
     .child(div().flex_1())
     .child(div().flex_none().text_size(11).text_color(t.dim).child(String(n)))
@@ -361,7 +364,7 @@ function tabRows(view, w, t) {
     const mine = ps.filter((p) => p.tab === tab.id);
     const label = tabLabel(tab, leads.get(tab.id));
     if (mine.length === 1) return [paneRow(view, t, w, mine[0], { label, pad: 35, at, use: usage.get(mine[0].terminal) })];
-    return [tabHead(t, w, tab, label, mine.length), ...mine.map((p, i) => paneRow(view, t, w, p, {
+    return [tabHead(view, t, w, tab, label, mine.length), ...mine.map((p, i) => paneRow(view, t, w, p, {
       label: p.name || p.program?.name || p.title || p.mod || p.pane, pad: 39, line: i === mine.length - 1 ? "└" : "├", at, use: usage.get(p.terminal),
     }))];
   });
@@ -601,6 +604,7 @@ class Agents {
       .text_size(12.5)
       .when(on, (el) => el.bg(t.raised))
       .hover((s) => s.bg(t.hover))
+      .map(subKey(this, t, k))
       .on_click(() => (this.listed.has(k.address) ? run("pane.focus", { terminal: k.address }) : this.peek(k.address)))
       .children(s.lines.map(l => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
         .when(Boolean(l), el => el.border_l(1.5).border_color(t.input))
@@ -723,6 +727,7 @@ class Agents {
           .gap(4)
           .when(a.focused, (el) => el.bg(t.selected))
           .hover((s) => s.bg(t.hover))
+          .map(agentKey(this, t, a, false))
           .on_click(() => run("pane.focus", { pane: a.pane }))
           .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1)))
           .child(h_flex().w(14).flex_none().items_center().justify_center().child(this.status(t, a, true)));
@@ -762,6 +767,7 @@ class Agents {
         .when(a.focused, (el) => el.bg(t.selected))
         .cursor_pointer()
         .hover((s) => s.bg(t.hover))
+        .map(agentKey(this, t, a, subs.length > 0))
         .on_hover((on, cx) => {
           if (on) this.hovered = a.address;
           else if (this.hovered === a.address) this.hovered = null;
@@ -810,6 +816,7 @@ class Agents {
         .font_medium()
         .cursor_pointer()
         .hover((s) => s.text_color(t.foreground))
+        .map(groupKey(this, t, g.id))
         .on_click((_e, cx) => {
           open ? this.folded.add(g.id) : this.folded.delete(g.id);
           cx.notify();
@@ -838,10 +845,11 @@ class Agents {
         .child(h_flex().id("agents-head").h(26).mx(6).rounded(6).flex_none().items_center().justify_center().gap(4)
           .text_size(11).text_color(t.dim).hover((s) => s.bg(t.hover))
           .tooltip(this.open ? "Fold the agents" : "Agents")
+          .map(agentsHeadKey(this, t))
           .on_click(toggle)
           .when(!this.open, (el) => el.child(top ? this.status(t, { status: top }, true) : svg("mods/workspace-chrome/chevron-right.svg").size(11)))
           .when(this.open, (el) => el.child(svg("mods/workspace-chrome/chevron-down.svg").size(11))))
-        .when(this.open, (el) => el.child(v_flex().id("ag-list").flex_none().h(listH(0)).overflow_y_scrollbar().mode("always").children(rows.map(([el]) => el))))
+        .when(this.open, (el) => el.child(v_flex().id("ag-list").flex_none().h(listH(0)).overflow_y_scrollbar().mode("always").track_scroll(this.side.agentsScroll).children(rows.map(([el]) => el))))
         .child(h_flex().h(28).items_center().justify_center()
           .child(div().id("collapse").text_size(13).text_color(t.dim).hover((s) => s.text_color(t.foreground)).on_click(toggleSidebar).child("»")));
     }
@@ -849,6 +857,7 @@ class Agents {
     return v_flex().flex_none().border_t(1).border_color(t.border)
       .child(h_flex().id("agents-head").h(36).pl(12).pr(16).gap(7).flex_none().items_center().cursor_pointer()
         .text_color(t.dim).hover((s) => s.text_color(t.foreground))
+        .map(agentsHeadKey(this, t))
         .on_click(toggle)
         .child(svg(`mods/workspace-chrome/chevron-${this.open ? "down" : "right"}.svg`).size(11).flex_none())
         .child(div().text_size(11.5).font_medium().child("Agents"))
@@ -867,7 +876,7 @@ class Agents {
           .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)))))
       .when(this.open && list.length === 0, (el) =>
         el.child(div().px(12).pb(10).text_size(12).text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")))
-      .when(this.open && list.length > 0, (el) => el.child(v_flex().id("ag-list").flex_none().h(listH(8)).px(8).pb(8).overflow_y_scrollbar().mode("always").children(rows.map(([el]) => el))));
+      .when(this.open && list.length > 0, (el) => el.child(v_flex().id("ag-list").flex_none().h(listH(8)).px(8).pb(8).overflow_y_scrollbar().mode("always").track_scroll(this.side.agentsScroll).children(rows.map(([el]) => el))));
   }
 }
 
@@ -1054,6 +1063,177 @@ async function readSettings() {
 }
 // ---- end settings ----
 
+// ---- keys: side-bar/main.js alone ----
+// The side bar by keyboard: pane.go hands it the keyboard (mod.json's
+// focusable); README, "herdr app", says what each key does.
+
+// The leader's z reads it.
+const KEYBOARD = "side-bar.keyboard";
+const KEY_MOVES = { j: "down", down: "down", k: "up", up: "up", z: "fold", space: "fold", enter: "enter", escape: "back", l: "right", right: "right" };
+const NAMED_KEYS = new Set(["down", "up", "space", "enter", "escape", "right"]);
+
+function startKeys(view, cx) {
+  view.keyHandle = cx.focus_handle();
+  view.agentsScroll = ScrollHandle.new();
+  view.keys = false;
+  view.keyFrom = null;
+  view.cursor = null;
+  view.rows = [];
+  view.rowsNow = [];
+  view.keyAt = new Map();
+  if (checking()) return;
+  if (shared(KEYBOARD)) setShared(KEYBOARD, false);
+  cx.timer.every(250, (cx) => keysTick(view, cx));
+}
+
+// herdr tells no mod it lost the keyboard; a popup over it closing sends "focus" again.
+function keysTick(view, cx) {
+  if (view.keys && !view.keyHandle.is_focused() && !shared("leader.state")) return leaveKeys(view, cx);
+  if (!view.redraw) return;
+  view.redraw = false;
+  cx.notify();
+}
+
+function takeKeys(view, cx) {
+  if (!view.keys) {
+    view.keys = true;
+    view.keyFrom = focused();
+    view.cursor = startRow(view);
+    setShared(KEYBOARD, true);
+  }
+  view.keyHandle.focus();
+  cx.notify();
+}
+
+function leaveKeys(view, cx) {
+  view.keys = false;
+  view.keyFrom = null;
+  setShared(KEYBOARD, false);
+  cx.notify();
+}
+
+function startRow(view) {
+  const f = view.keyFrom;
+  const machine = spaces().find((s) => s.id === f?.space)?.machine ?? "local";
+  const ids = [`pane-${f?.pane}`, `tab-${f?.tab}`, `space-${f?.space}`, `machine-${machine}`];
+  return ids.find((id) => view.rows.some((r) => r.id === id)) ?? view.rows[0]?.id ?? null;
+}
+
+function nearest(before, rows, id) {
+  const drawn = new Set(rows.map((r) => r.id));
+  const at = before.findIndex((r) => r.id === id);
+  for (let d = 1; at >= 0 && d < before.length; d++) {
+    for (const i of [at + d, at - d]) if (drawn.has(before[i]?.id)) return before[i].id;
+  }
+  return rows[0]?.id ?? null;
+}
+
+const showsCursor = (view) => view.keys && (view.keyHandle.is_focused() || Boolean(shared("leader.state")));
+
+// at: the row's child index in its scroll area, or the id of the space whose child holds it.
+function keyRow(view, t, id, { area = null, at = null, enter = null, fold = null } = {}) {
+  const index = area === "agents" ? view.rowsNow.filter((r) => r.area === "agents").length : at;
+  view.rowsNow.push({ id, area, at: index, enter, fold });
+  return (el) => (showsCursor(view) && view.cursor === id ? el.bg(t.selected) : el);
+}
+
+function handTo(f) {
+  if (f?.pane) run("pane.focus", { pane: f.pane });
+  else if (f?.terminal) run("pane.focus", { terminal: f.terminal });
+  return true;
+}
+
+const spaceKey = (view, t, w) => keyRow(view, t, `space-${w.id}`, {
+  area: "spaces", at: w.id,
+  enter: () => {
+    run("space.select", { id: w.id });
+    return handTo(focused());
+  },
+  fold: narrow() ? null : (cx) => toggleOpen(view, w, cx),
+});
+
+function machineKey(view, t, m, at, login) {
+  const fold = (cx) => {
+    view.folded.has(m) ? view.folded.delete(m) : view.folded.add(m);
+    localStorage.setItem("machines.folded", JSON.stringify([...view.folded]));
+    cx.notify();
+  };
+  return keyRow(view, t, `machine-${m ?? "local"}`, { area: "spaces", at, fold, enter: login ? () => run("app.settings", { section: "machines" }) : fold });
+}
+
+const foldAgents = (agents, id) => (cx) => {
+  agents.folded.has(id) ? agents.folded.delete(id) : agents.folded.add(id);
+  cx.notify();
+};
+
+// The head is built after the list's rows but drawn above them.
+function agentsHeadKey(agents, t) {
+  const draw = keyRow(agents.side, t, "agents-head", { enter: (cx) => agents.toggle(cx), fold: (cx) => agents.toggle(cx) });
+  const rows = agents.side.rowsNow;
+  const first = rows.findIndex((r) => r.area === "agents");
+  if (first >= 0) rows.splice(first, 0, rows.pop());
+  return draw;
+}
+
+const groupKey = (agents, t, id) => keyRow(agents.side, t, id, { area: "agents", enter: foldAgents(agents, id), fold: foldAgents(agents, id) });
+
+const agentKey = (agents, t, a, folds) => keyRow(agents.side, t, `ag-${a.address}`, {
+  area: "agents",
+  enter: () => handTo({ pane: a.pane }),
+  fold: folds ? foldAgents(agents, a.address) : null,
+});
+
+const subKey = (agents, t, k) => keyRow(agents.side, t, `sub-${k.address}`, {
+  area: "agents",
+  enter: () => (agents.listed.has(k.address) ? handTo({ terminal: k.address }) : agents.peek(k.address)),
+});
+
+// Runs last in a render, when every row has said where it is.
+function keyboard(view, root) {
+  const before = view.rows;
+  view.rows = view.rowsNow;
+  view.rowsNow = [];
+  if (view.keys && !view.rows.some((r) => r.id === view.cursor)) {
+    view.cursor = view.cursor === null ? startRow(view) : nearest(before, view.rows, view.cursor);
+    view.redraw = true;
+  }
+  return view.keys ? root.track_focus(view.keyHandle).on_key_down((e, cx) => pressKey(view, e, cx)) : root;
+}
+
+function reveal(view, row) {
+  if (row.area === "agents") view.agentsScroll.scroll_to_item(row.at);
+  const at = typeof row.at === "number" ? row.at : view.keyAt.get(row.at);
+  if (row.area === "spaces" && at !== undefined) view.scroll.scroll_to_item(at);
+}
+
+function pressKey(view, e, cx) {
+  const m = e.modifiers ?? {};
+  if (m.control || m.alt || m.platform || m.function) return;
+  cx.stop_propagation();
+  const move = m.shift ? null : KEY_MOVES[NAMED_KEYS.has(e.key) ? e.key : (e.key_char ?? e.key)];
+  const at = view.rows.findIndex((r) => r.id === view.cursor);
+  const row = view.rows[at];
+  if (move === "down" || move === "up") {
+    const next = view.rows[move === "down" ? at + 1 : at - 1];
+    if (!next) return;
+    view.cursor = next.id;
+    reveal(view, next);
+    cx.notify();
+  } else if (move === "fold") row?.fold?.(cx);
+  else if (move === "enter") {
+    if (row?.enter?.(cx) === true) leaveKeys(view, cx);
+  } else if (move === "back") {
+    const from = view.keyFrom;
+    if (!from || (from.pane && !panes().some((p) => p.pane === from.pane))) run("pane.go", { direction: "right" });
+    else handTo(from);
+    leaveKeys(view, cx);
+  } else if (move === "right") {
+    run("pane.go", { direction: "right" });
+    leaveKeys(view, cx);
+  }
+}
+// ---- end keys ----
+
 export default class Spaces extends View {
   init(_props, cx) {
     this.agentsView = new Agents(this);
@@ -1062,9 +1242,12 @@ export default class Spaces extends View {
     compareAtStart(cx, { by: "side-bar", name: "spaces mod", shipped: "mods/spaces/main.js", base: "mods/side-bar/upstream/main.js", ours: "mods/side-bar" });
     startTree(this);
     startFigures(this, cx);
+    startKeys(this, cx);
     cx.spawn(async (cx) => {
       for (;;) {
-        if ((await nextCommand()) === JUMP) this.agentsView.jumpOldestWaiting();
+        const command = await nextCommand();
+        if (command === JUMP) this.agentsView.jumpOldestWaiting();
+        else if (command === "focus") takeKeys(this, cx);
         cx.notify();
       }
     });
@@ -1347,6 +1530,7 @@ export default class Spaces extends View {
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
     this.activeAt = -1;
+    this.keyAt = new Map();
     let before = 0;
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
     const loading = m => {
@@ -1358,6 +1542,7 @@ export default class Spaces extends View {
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)];
       this.activeAt = rows.findIndex(r => r.w.active);
+      rows.forEach((r, i) => this.keyAt.set(r.w.id, i));
       return rows.map(draw);
     }
     const machineNames = [null, ...remote];
@@ -1374,6 +1559,7 @@ export default class Spaces extends View {
       const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().text_size(11).text_color(t.dim)
         .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
         .cursor_pointer().hover(s => s.bg(t.hover))
+        .map(machineKey(this, t, m, before, collapsed && login))
         .on_click((_e, cx) => {
           if (collapsed && login) { run("app.settings", { section: "machines" }); return; }
           folded ? this.folded.delete(m) : this.folded.add(m);
@@ -1418,6 +1604,7 @@ export default class Spaces extends View {
       const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
       const first = folded ? -1 : mine.findIndex(r => r.w.active);
       if (first >= 0) this.activeAt = before + 1 + guidance.length + first;
+      mine.forEach((r, i) => this.keyAt.set(r.w.id, before + 1 + guidance.length + i));
       before += items.length;
       return items;
     });
@@ -1468,6 +1655,7 @@ export default class Spaces extends View {
       .rounded(8)
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .map(spaceKey(this, t, w))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
         div().absolute().left(0).right(0).h(2).bg(t.accent)
@@ -1521,6 +1709,7 @@ export default class Spaces extends View {
       .items_center()
       .when(w.active, (el) => el.bg(t.selected))
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
+      .map(spaceKey(this, t, w))
       .on_click(() => run("space.select", { id: w.id }))
       .child(div().text_color(w.active ? t.foreground : t.muted).child(String(i + 1)))
       .child(div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
@@ -1563,6 +1752,7 @@ export default class Spaces extends View {
         .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
         .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
         .children(list))
-      .child(this.agentsView.render());
+      .child(this.agentsView.render())
+      .map((root) => keyboard(this, root));
   }
 }

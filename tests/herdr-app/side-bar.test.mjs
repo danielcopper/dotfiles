@@ -125,7 +125,11 @@ function fakeHost() {
     settingsValue: {},
     settings: () => host.settingsValue,
     theme: () => THEME,
-    "ScrollHandle.new": () => ({ scroll_to_item() {} }),
+    scrolls: [],
+    "ScrollHandle.new": () => {
+      const handle = { scroll_to_item: (index) => host.scrolls.push([handle, index]) };
+      return handle;
+    },
     div: () => element("div"),
     h_flex: () => element("h_flex"),
     v_flex: () => element("v_flex"),
@@ -139,9 +143,14 @@ async function settle() {
   for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
 }
 
+// focus_handle() has the keyboard from focus() until a test sets focused = false.
 function fakeCx() {
   const cx = { stopped: 0, notified: 0, timers: [] };
   return Object.assign(cx, {
+    focus_handle: () => {
+      const handle = { focused: false, focus: () => (handle.focused = true), is_focused: () => handle.focused };
+      return handle;
+    },
     spawn: (fn) => Promise.resolve().then(() => fn(cx)),
     notify: () => {
       cx.notified++;
@@ -202,7 +211,7 @@ async function sideBar({ Side, host = fakeHost(), keep = false } = {}) {
 
 const sideBase = join(sideDir, "upstream/main.js");
 
-const BLOCKS = ["compare", "usage", "read", "tree", "agents", "figures", "settings"];
+const BLOCKS = ["compare", "usage", "read", "tree", "agents", "figures", "settings", "keys"];
 
 // What the side bar changes in herdr's spaces mod besides its marked blocks:
 // a port applies these to herdr's new main.js.
@@ -219,9 +228,12 @@ const SIDE_LINES = [
   ["+", "    compareAtStart(cx, { by: \"side-bar\", name: \"spaces mod\", shipped: \"mods/spaces/main.js\", base: \"mods/side-bar/upstream/main.js\", ours: \"mods/side-bar\" });"],
   ["+", "    startTree(this);"],
   ["+", "    startFigures(this, cx);"],
+  ["+", "    startKeys(this, cx);"],
   ["+", "    cx.spawn(async (cx) => {"],
   ["+", "      for (;;) {"],
-  ["+", "        if ((await nextCommand()) === JUMP) this.agentsView.jumpOldestWaiting();"],
+  ["+", "        const command = await nextCommand();"],
+  ["+", "        if (command === JUMP) this.agentsView.jumpOldestWaiting();"],
+  ["+", "        else if (command === \"focus\") takeKeys(this, cx);"],
   ["+", "        cx.notify();"],
   ["+", "      }"],
   ["+", "    });"],
@@ -236,11 +248,17 @@ const SIDE_LINES = [
   ["+", "        exec(\"git\", [...READ, \"rev-list\", \"--left-right\", \"--count\", \"HEAD...@{upstream}\"], { cwd, on }),"],
   ["-", "    const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));"],
   ["+", "    const draw = (r) => (collapsed ? this.compact(r, t) : withTabs(this, r, t, this.row(r, t)));"],
+  ["+", "    this.keyAt = new Map();"],
+  ["+", "      rows.forEach((r, i) => this.keyAt.set(r.w.id, i));"],
+  ["+", "        .map(machineKey(this, t, m, before, collapsed && login))"],
+  ["+", "      mine.forEach((r, i) => this.keyAt.set(r.w.id, before + 1 + guidance.length + i));"],
   ["-", "      .h(rowHeight({ tree }))"],
   ["+", "      .h(spaceRowH(this, w, tree)).pt(openGap(this, w))"],
+  ["+", "      .map(spaceKey(this, t, w))"],
   ["-", "          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),"],
   ["+", "          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())"],
   ["+", "          .children(spaceExtras(this, w, t)),"],
+  ["+", "      .map(spaceKey(this, t, w))"],
   ["+", "    if (props()?.sortMenu) return this.agentsView.render();"],
   ["+", "    this.panesNow = panes();"],
   ["+", "    this.usageNow = usageByTerminal();"],
@@ -248,7 +266,8 @@ const SIDE_LINES = [
   ["+", "        .when(!collapsed, el => el.child(\"Spaces\").child(div().flex_1()).child(modeToggle(this, t)))"],
   ["-", "        .children(list));"],
   ["+", "        .children(list))"],
-  ["+", "      .child(this.agentsView.render());"],
+  ["+", "      .child(this.agentsView.render())"],
+  ["+", "      .map((root) => keyboard(this, root));"],
 ];
 
 test("the side bar is herdr's spaces mod as upstream/main.js holds it, with its lines and its marked blocks alone, and its mod.json names herdr's spaces mod and a version as what it is cloned from", () => {
@@ -331,6 +350,7 @@ const AGENTS_LINES = [
   ["+", "    const pic = icon(k.program, LOGO, t.foreground);"],
   ["-", "      .h(26)"],
   ["+", "      .h(SUB_H)"],
+  ["+", "      .map(subKey(this, t, k))"],
   ["-", "      .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))"],
   ["+", "      .child(programCell(this.side, k.address, k.program, st, t, pic).mr(9))"],
   ["-", "  // compact: a ! for blocked where a header already says \"Needs you\"."],
@@ -349,14 +369,17 @@ const AGENTS_LINES = [
   ["+", "      const pic = icon(a.program, LOGO, t.foreground);"],
   ["-", "          .h(26)"],
   ["+", "          .h(RAIL_H)"],
+  ["+", "          .map(agentKey(this, t, a, false))"],
   ["-", "        .h(30)"],
   ["+", "        .h(ROW_H)"],
+  ["+", "        .map(agentKey(this, t, a, subs.length > 0))"],
   ["-", "        .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)"],
   ["+", "        .child(programCell(this.side, a.address, a.program, a.status, t, pic).id(`agent-fold-${a.address}`)"],
   ["-", "          })).child(pic)))"],
   ["+", "          })))"],
   ["-", "        .h(30)"],
   ["+", "        .h(ROW_H)"],
+  ["+", "        .map(groupKey(this, t, g.id))"],
   ["-", "      : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);"],
   ["+", "      : groups.flatMap((g) => [[header(g), ROW_H], ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);"],
   ["-", "    return v_flex()"],
@@ -422,10 +445,11 @@ const AGENTS_LINES = [
   ["+", "        .child(h_flex().id(\"agents-head\").h(26).mx(6).rounded(6).flex_none().items_center().justify_center().gap(4)"],
   ["+", "          .text_size(11).text_color(t.dim).hover((s) => s.bg(t.hover))"],
   ["+", "          .tooltip(this.open ? \"Fold the agents\" : \"Agents\")"],
+  ["+", "          .map(agentsHeadKey(this, t))"],
   ["+", "          .on_click(toggle)"],
   ["+", "          .when(!this.open, (el) => el.child(top ? this.status(t, { status: top }, true) : svg(\"mods/workspace-chrome/chevron-right.svg\").size(11)))"],
   ["+", "          .when(this.open, (el) => el.child(svg(\"mods/workspace-chrome/chevron-down.svg\").size(11))))"],
-  ["+", "        .when(this.open, (el) => el.child(v_flex().id(\"ag-list\").flex_none().h(listH(0)).overflow_y_scrollbar().mode(\"always\").children(rows.map(([el]) => el))))"],
+  ["+", "        .when(this.open, (el) => el.child(v_flex().id(\"ag-list\").flex_none().h(listH(0)).overflow_y_scrollbar().mode(\"always\").track_scroll(this.side.agentsScroll).children(rows.map(([el]) => el))))"],
   ["+", "        .child(h_flex().h(28).items_center().justify_center()"],
   ["+", "          .child(div().id(\"collapse\").text_size(13).text_color(t.dim).hover((s) => s.text_color(t.foreground)).on_click(toggleSidebar).child(\"»\")));"],
   ["+", "    }"],
@@ -433,6 +457,7 @@ const AGENTS_LINES = [
   ["+", "    return v_flex().flex_none().border_t(1).border_color(t.border)"],
   ["+", "      .child(h_flex().id(\"agents-head\").h(36).pl(12).pr(16).gap(7).flex_none().items_center().cursor_pointer()"],
   ["+", "        .text_color(t.dim).hover((s) => s.text_color(t.foreground))"],
+  ["+", "        .map(agentsHeadKey(this, t))"],
   ["+", "        .on_click(toggle)"],
   ["+", "        .child(svg(`mods/workspace-chrome/chevron-${this.open ? \"down\" : \"right\"}.svg`).size(11).flex_none())"],
   ["+", "        .child(div().text_size(11.5).font_medium().child(\"Agents\"))"],
@@ -451,7 +476,7 @@ const AGENTS_LINES = [
   ["+", "          .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)))))"],
   ["+", "      .when(this.open && list.length === 0, (el) =>"],
   ["+", "        el.child(div().px(12).pb(10).text_size(12).text_color(t.dim).child(\"No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.\")))"],
-  ["+", "      .when(this.open && list.length > 0, (el) => el.child(v_flex().id(\"ag-list\").flex_none().h(listH(8)).px(8).pb(8).overflow_y_scrollbar().mode(\"always\").children(rows.map(([el]) => el))));"],
+  ["+", "      .when(this.open && list.length > 0, (el) => el.child(v_flex().id(\"ag-list\").flex_none().h(listH(8)).px(8).pb(8).overflow_y_scrollbar().mode(\"always\").track_scroll(this.side.agentsScroll).children(rows.map(([el]) => el))));"],
   ["+", "  }"],
   ["+", "const statusMark = (t, status, compact) => Agents.prototype.status(t, { status }, compact);"],
   ["+", ""],
@@ -1508,4 +1533,308 @@ test("the rings: a track and an arc a 5 % step from 5 to 100, each a stroke on a
   }
   const dir = join(sideDir, "rings");
   assert.deepEqual(Object.fromEntries(readdirSync(dir).sort().map((f) => [f, readFileSync(join(dir, f), "utf8")])), Object.fromEntries(Object.entries(want).sort()));
+});
+
+// ---- The side bar by keyboard ----
+
+// No space shown and no agent focused: the selection colour is the cursor's alone.
+function keysHost() {
+  const host = fakeHost();
+  host.spaceList.forEach((s) => (s.active = false));
+  host.focusedValue = { space: "s1", tab: "t1", pane: "p1", terminal: "a1", shown: null };
+  host.focused = () => host.focusedValue;
+  return host;
+}
+
+// The side bar as pane.go hands it the keyboard: drawn once, then "focus".
+async function keyed(host = keysHost()) {
+  const bar = await sideBar({ host });
+  bar.render();
+  await command(host, "focus");
+  return bar;
+}
+
+const PLAIN = { shift: false, control: false, alt: false, platform: false, function: false };
+const KEY_CHARS = { space: " " };
+const keyEvent = (k, modifiers = {}) => ({ key: k.toLowerCase(), keystroke: k, key_char: KEY_CHARS[k] ?? (k.length === 1 ? k : undefined), modifiers: { ...PLAIN, ...modifiers } });
+
+// A key as GPUI hands it to the root's on_key_down; the cx it went with.
+function press(bar, k, modifiers) {
+  const handler = bar.render().calls.find((c) => c[0] === "on_key_down")?.[1];
+  assert.ok(handler, "the side bar's root takes no keys");
+  const cx = fakeCx();
+  handler(keyEvent(k, modifiers), cx);
+  return cx;
+}
+
+// The rows in the selection colour; the button beside + is lit in it while every space is unfolded.
+const cursorRows = (tree) => all(tree, (e) => ![null, "space-mode"].includes(idOf(e)) && e.calls.filter((c) => c[0] === "bg").at(-1)?.[1] === "#selected").map(idOf);
+const cursor = (bar) => {
+  const rows = cursorRows(bar.render());
+  assert.ok(rows.length <= 1, `one cursor: ${rows}`);
+  return rows[0] ?? null;
+};
+const ROWS = ["space-s1", "tab-t1", "pane-p1", "pane-p2", "pane-p3", "space-s2", "tab-t3", "pane-p4", "pane-p5", "pane-p6", "agents-head"];
+
+function walk(bar, k) {
+  const seen = [cursor(bar)];
+  for (;;) {
+    press(bar, k);
+    if (cursor(bar) === seen.at(-1)) return seen;
+    seen.push(cursor(bar));
+  }
+}
+
+test("the side bar's mod.json makes it focusable, so pane.go reaches it from the leftmost pane", () => {
+  assert.equal(JSON.parse(readFileSync(join(sideDir, "mod.json"), "utf8")).focusable, true);
+});
+
+test("UI: \"focus\" gives the side bar the keyboard: it focuses its own handle, its root takes keys, the cursor starts on the focused pane's row in the selection colour, and shared side-bar.keyboard says so; before it, no cursor and no keys", async () => {
+  const bar = await sideBar({ host: keysHost() });
+  const before = bar.render();
+  assert.deepEqual([cursorRows(before), before.calls.filter((c) => ["track_focus", "on_key_down"].includes(c[0]))], [[], []]);
+  await command(bar.host, "focus");
+  const root = bar.render();
+  const handle = root.calls.find((c) => c[0] === "track_focus")?.[1];
+  assert.ok(handle?.is_focused(), "its handle has the keyboard");
+  assert.deepEqual([cursorRows(root), bar.host.sharedValues["side-bar.keyboard"]], [["pane-p1"], true]);
+  assert.deepEqual(byId(root, "pane-p1").calls.filter((c) => c[0] === "bg").map((c) => c[1]), ["#raised", "#selected"], "the focused pane's raise gives way to the cursor");
+});
+
+test("UI: the cursor starts on the focused pane's row, else its tab's, else its space's (folded, or in the narrow rail), else its machine's", async () => {
+  const at = async (focus, change = () => {}) => {
+    const host = keysHost();
+    host.focusedValue = focus;
+    change(host);
+    return cursor(await keyed(host));
+  };
+  assert.equal(await at({ space: "s2", tab: "t3", pane: "p5", terminal: "a5" }), "pane-p5");
+  assert.equal(await at({ space: "s2", tab: "t3", pane: null, terminal: "x9" }), "tab-t3", "a layout terminal block: no pane");
+  memory.set("spaces-open", JSON.stringify({ s2: false }));
+  const host = keysHost();
+  host.focusedValue = { space: "s2", tab: "t4", pane: "p6", terminal: "a6" };
+  const folded = await sideBar({ host, keep: true });
+  folded.render();
+  await command(host, "focus");
+  assert.equal(cursor(folded), "space-s2", "folded");
+  assert.equal(await at({ space: "s2", tab: "t4", pane: "p6", terminal: "a6" }, (h) => (h.tree = { id: "sidebar", size: { px: 44 } })), "space-s2", "the rail");
+  const remote = (h) => {
+    h.spaceList[1].machine = "vps";
+    h.machines = () => [{ name: "vps", layout: "ready" }];
+  };
+  const machine = keysHost();
+  remote(machine);
+  machine.focusedValue = { space: "s2", tab: "t4", pane: "p6", terminal: "a6" };
+  const away = await sideBar({ host: machine });
+  clickOf(byId(away.render(), "machine-vps"))({}, away.cx);
+  away.render();
+  await command(machine, "focus");
+  assert.equal(cursor(away), "machine-vps", "its machine folded");
+});
+
+test("UI: j and ↓ move the cursor down through every row the side bar shows, k and ↑ up, and it stays at either end; each move brings its row into view: a space's row, tab or pane by that space's place in the list, an agents row by its place in the agents list", async () => {
+  const host = keysHost();
+  host.agentList = [agent("a1", "p1", "s1", "t1", "working"), agent("a6", "p6", "s2", "t4", "blocked")];
+  host.agents = () => host.agentList;
+  host.terminals = () => [{ address: "a1", state: "live" }, { address: "k1", parent: "a1", state: "live", status: "working", program: CLAUDE }];
+  const bar = await keyed(host);
+  clickOf(byId(bar.render(), "agents-head"))({}, bar.cx);
+  const rows = [...ROWS, "sec-4", "ag-a6", "sec-2", "ag-a1", "sub-k1"];
+  assert.deepEqual(walk(bar, "j"), rows.slice(2));
+  assert.deepEqual(walk(bar, "k"), [...rows].reverse());
+  assert.deepEqual([press(bar, "down"), cursor(bar)].slice(1), ["tab-t1"]);
+  press(bar, "up");
+  assert.equal(cursor(bar), "space-s1");
+  const list = bar.view.scroll, agentsList = byId(bar.render(), "ag-list").calls.find((c) => c[0] === "track_scroll")[1];
+  host.scrolls.length = 0;
+  walk(bar, "j");
+  const by = (handle) => host.scrolls.filter(([h]) => h === handle).map(([, i]) => i);
+  assert.deepEqual(by(list), [0, 0, 0, 0, 1, 1, 1, 1, 1], "tab-t1 … pane-p6: s1 is the list's first child, s2 its second");
+  assert.deepEqual(by(agentsList), [0, 1, 2, 3, 4], "sec-4 … sub-k1; the agents head is no child of a scroll area");
+});
+
+test("UI: z and Space fold and unfold the row under the cursor where a click folds it: a space, a machine, the agents, a group of them, an agent's sub-agents; j then goes past the folded rows; on a row that does not fold they do nothing", async () => {
+  const host = keysHost();
+  host.agentList = [agent("a1", "p1", "s1", "t1", "working"), agent("a6", "p6", "s2", "t4", "blocked")];
+  host.agents = () => host.agentList;
+  host.terminals = () => [{ address: "a1", state: "live" }, { address: "k1", parent: "a1", state: "live", status: "working", program: CLAUDE }];
+  const bar = await keyed(host);
+  press(bar, "z");
+  assert.equal(cursor(bar), "pane-p1");
+  assert.deepEqual(opened(bar.render()), [true, true], "a pane row does not fold");
+  press(bar, "k");
+  press(bar, "k");
+  press(bar, "z");
+  assert.deepEqual([opened(bar.render()), cursor(bar)], [[false, true], "space-s1"]);
+  press(bar, "j");
+  assert.equal(cursor(bar), "space-s2", "past the folded space");
+  press(bar, "k");
+  press(bar, "space");
+  assert.deepEqual(opened(bar.render()), [true, true], "Space unfolds");
+  for (let i = 0; i < 10; i++) press(bar, "j");
+  assert.equal(cursor(bar), "agents-head");
+  press(bar, "z");
+  assert.notEqual(byId(bar.render(), "ag-list"), null, "the agents unfold");
+  press(bar, "j");
+  press(bar, "z");
+  press(bar, "j");
+  assert.equal(cursor(bar), "sec-2", "past the folded group");
+  press(bar, "j");
+  assert.equal(cursor(bar), "ag-a1");
+  press(bar, "z");
+  assert.equal(byId(bar.render(), "sub-k1"), null, "its sub-agents fold");
+  press(bar, "j");
+  assert.equal(cursor(bar), "ag-a1", "the last row");
+  assert.deepEqual(host.runs, []);
+  const machine = keysHost();
+  machine.spaceList[1].machine = "vps";
+  machine.machines = () => [{ name: "vps", layout: "ready" }];
+  const remote = await keyed(machine);
+  assert.deepEqual(walk(remote, "k"), ["pane-p1", "tab-t1", "space-s1", "machine-local"]);
+  press(remote, "z");
+  assert.equal(byId(remote.render(), "space-s1"), null, "its machine folds");
+  press(remote, "j");
+  assert.equal(cursor(remote), "machine-vps");
+  machine.scrolls.length = 0;
+  press(remote, "j");
+  assert.deepEqual(machine.scrolls.map(([, i]) => i), [2], "s2 after the two machine heads, s1 folded away");
+});
+
+test("UI: Enter does what a click on the row does and hands the keyboard to the pane it leads to: a pane row's pane, a tab's or a space's focused pane, an agent's pane; then the side bar draws no cursor and takes no keys", async () => {
+  const leaves = async (moves, runs, what) => {
+    const host = keysHost();
+    host.agentList = [agent("a6", "p6", "s2", "t4", "blocked")];
+    host.agents = () => host.agentList;
+    host.run = (name, args) => {
+      host.runs.push([name, args]);
+      if (name === "space.select" || name === "tab.select") host.focusedValue = { space: "s2", tab: "t3", pane: "p4", terminal: "a4" };
+    };
+    memory.set("agents-open", "true");
+    const bar = await sideBar({ host, keep: true });
+    bar.render();
+    await command(host, "focus");
+    for (const k of moves) press(bar, k);
+    press(bar, "enter");
+    assert.deepEqual(host.runs, runs, what);
+    const root = bar.render();
+    assert.deepEqual([cursorRows(root), root.calls.some((c) => c[0] === "on_key_down"), host.sharedValues["side-bar.keyboard"]], [[], false, false], what);
+  };
+  await leaves(["j"], [["pane.focus", { pane: "p2" }]], "a pane row");
+  await leaves(["j", "j", "j", "j"], [["space.select", { id: "s2" }], ["tab.select", { id: "t3" }], ["pane.focus", { pane: "p4" }]], "a tab row");
+  await leaves(["j", "j", "j"], [["space.select", { id: "s2" }], ["pane.focus", { pane: "p4" }]], "a space row");
+  await leaves(Array(10).fill("j"), [["pane.focus", { pane: "p6" }]], "an agent row");
+});
+
+test("UI: Enter on a row whose click folds folds it and keeps the keyboard: the agents head, a group of agents, a machine", async () => {
+  const host = keysHost();
+  host.agentList = [agent("a6", "p6", "s2", "t4", "blocked")];
+  host.agents = () => host.agentList;
+  const bar = await keyed(host);
+  for (let i = 0; i < 8; i++) press(bar, "j");
+  press(bar, "enter");
+  assert.notEqual(byId(bar.render(), "ag-list"), null, "the agents unfold");
+  press(bar, "j");
+  press(bar, "enter");
+  assert.equal(byId(bar.render(), "ag-a6"), null, "its group folds");
+  assert.deepEqual([cursor(bar), host.runs, host.sharedValues["side-bar.keyboard"]], ["sec-4", [], true]);
+  const machine = keysHost();
+  machine.spaceList[1].machine = "vps";
+  machine.machines = () => [{ name: "vps", layout: "ready" }];
+  const remote = await keyed(machine);
+  for (let i = 0; i < 3; i++) press(remote, "j");
+  assert.equal(cursor(remote), "machine-vps");
+  press(remote, "enter");
+  assert.deepEqual([byId(remote.render(), "space-s2"), cursor(remote), machine.runs], [null, "machine-vps", []], "its spaces fold");
+});
+
+test("UI: Esc gives the keyboard back to the pane it came from, wherever the cursor is, or goes right when that pane is gone; l and → go right as pane.go does; h, ←, other keys and keys with a modifier do nothing", async () => {
+  const back = await keyed();
+  press(back, "j");
+  press(back, "j");
+  press(back, "escape");
+  assert.deepEqual([back.host.runs, cursorRows(back.render()), back.host.sharedValues["side-bar.keyboard"]], [[["pane.focus", { pane: "p1" }]], [], false]);
+  const gone = await keyed();
+  gone.host.paneList = gone.host.paneList.filter((p) => p.pane !== "p1");
+  press(gone, "escape");
+  assert.deepEqual(gone.host.runs, [["pane.go", { direction: "right" }]]);
+  const block = keysHost();
+  block.focusedValue = { space: "s1", tab: "t1", pane: null, terminal: "x9" };
+  const fromBlock = await keyed(block);
+  press(fromBlock, "escape");
+  assert.deepEqual(block.runs, [["pane.focus", { terminal: "x9" }]], "from a layout terminal block");
+  for (const k of ["l", "right"]) {
+    const right = await keyed();
+    press(right, k);
+    assert.deepEqual([right.host.runs, right.host.sharedValues["side-bar.keyboard"]], [[["pane.go", { direction: "right" }]], false], k);
+  }
+  const still = await keyed();
+  for (const [k, modifiers] of [["h"], ["left"], ["x"], ["tab"], ["J", { shift: true }], ["down", { shift: true }], ["j", { control: true }], ["j", { alt: true }]]) {
+    const cx = press(still, k, modifiers);
+    assert.deepEqual([still.host.runs, cursor(still)], [[], "pane-p1"], k);
+    assert.equal(cx.stopped, modifiers?.control || modifiers?.alt ? 0 : 1, `${k}: a key with ctrl or alt goes on to the app's bindings`);
+  }
+});
+
+test("UI: the cursor stays on its row as rows come and go; when its row goes it takes the nearest one, drawn by the next tick", async () => {
+  const bar = await keyed();
+  press(bar, "j");
+  assert.equal(cursor(bar), "pane-p2");
+  bar.host.paneList.unshift({ pane: "p0", terminal: "a0", tab: "t1", title: "bash", name: null, cwd: "/home/u/homelab", status: null, program: SHELL, focused: false });
+  assert.equal(cursor(bar), "pane-p2", "a row above came");
+  bar.host.paneList = bar.host.paneList.filter((p) => p.pane !== "p2");
+  assert.equal(cursor(bar), null, "its row went");
+  const tick = bar.cx.timers.find((t) => t.ms === 250 && !t.once && t.fn.toString().includes("keysTick"));
+  assert.ok(tick, "a 250 ms tick");
+  const tickCx = fakeCx();
+  tick.fn(tickCx);
+  assert.deepEqual([tickCx.notified, cursor(bar)], [1, "pane-p3"]);
+  tick.fn(tickCx);
+  assert.equal(tickCx.notified, 1, "once");
+});
+
+test("UI: the side bar keeps the keyboard while the leader is open over it and draws its cursor there; when something else took the keyboard it lets go at the next tick; a \"focus\" after the leader keeps the cursor, a new one starts on the focused pane again", async () => {
+  const bar = await keyed();
+  const tick = bar.cx.timers.find((t) => t.ms === 250 && t.fn.toString().includes("keysTick"));
+  const handle = bar.render().calls.find((c) => c[0] === "track_focus")[1];
+  press(bar, "j");
+  handle.focused = false;
+  bar.host.sharedValues["leader.state"] = { at: 1, ready: true };
+  tick.fn(fakeCx());
+  assert.deepEqual([cursor(bar), bar.host.sharedValues["side-bar.keyboard"]], ["pane-p2", true], "the leader is open");
+  bar.host.sharedValues["leader.state"] = null;
+  await command(bar.host, "focus");
+  assert.equal(cursor(bar), "pane-p2", "focus again after the leader");
+  handle.focused = false;
+  assert.equal(cursor(bar), null, "no cursor without the keyboard");
+  const tickCx = fakeCx();
+  tick.fn(tickCx);
+  const root = bar.render();
+  assert.deepEqual([tickCx.notified, root.calls.some((c) => c[0] === "track_focus"), bar.host.sharedValues["side-bar.keyboard"]], [1, false, false]);
+  bar.host.focusedValue = { space: "s2", tab: "t3", pane: "p4", terminal: "a4" };
+  await command(bar.host, "focus");
+  assert.equal(cursor(bar), "pane-p4", "a new start");
+});
+
+test("UI: at its start the side bar clears a side-bar.keyboard a run before left set; under herdr-app check it sets nothing", async () => {
+  const host = keysHost();
+  host.sharedValues["side-bar.keyboard"] = true;
+  await sideBar({ host });
+  assert.equal(host.sharedValues["side-bar.keyboard"], false);
+  const checked = keysHost();
+  checked.checking = () => true;
+  checked.sharedValues["side-bar.keyboard"] = true;
+  await sideBar({ host: checked });
+  assert.equal(checked.sharedValues["side-bar.keyboard"], true);
+});
+
+test("UI: in the narrow rail the cursor walks the spaces and the agents head; Enter on a space shows it and hands the keyboard to its focused pane", async () => {
+  const host = keysHost();
+  host.tree = { id: "sidebar", size: { px: 44 } };
+  const bar = await keyed(host);
+  assert.deepEqual(walk(bar, "j"), ["space-s1", "space-s2", "agents-head"]);
+  press(bar, "k");
+  press(bar, "z");
+  assert.deepEqual([host.runs, memory.get("spaces-open")], [[], undefined], "nothing folds a space in the rail");
+  press(bar, "enter");
+  assert.deepEqual(host.runs, [["space.select", { id: "s2" }], ["pane.focus", { pane: "p1" }]]);
 });
