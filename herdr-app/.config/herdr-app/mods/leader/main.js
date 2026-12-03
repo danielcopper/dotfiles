@@ -26,7 +26,7 @@ const PANEL_PX = 368;
 const SIDEBAR = "sidebar";
 const SIDEBAR_PX = 268;
 const SIDEBAR_WIDE_PX = 480;
-// Set by the side bar while it has the keyboard.
+// The layout the side bar has the keyboard in; a flag a closed side bar left names another.
 const SIDE_BAR_KEYBOARD = "side-bar.keyboard";
 
 // ---- place: the same in leader/main.js and focus-history/main.js ----
@@ -480,8 +480,10 @@ function togglePanelWidth() {
 }
 
 function zoom() {
-  if (!shared(SIDE_BAR_KEYBOARD)) return run("pane.zoom", {});
-  const sidebar = findNode(layout(), (n) => n.id === SIDEBAR);
+  const root = layout();
+  const keyboard = shared(SIDE_BAR_KEYBOARD);
+  if (!keyboard || keyboard !== shared("layout") || !findNode(root, (n) => n.content?.mod === "side-bar")) return run("pane.zoom", {});
+  const sidebar = findNode(root, (n) => n.id === SIDEBAR);
   if (!sidebar) {
     notify({ title: "This layout has no sidebar", level: "info" });
     return;

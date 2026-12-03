@@ -1210,7 +1210,7 @@ test("the key list shows o back and i forward last under Tabs, and w recent spac
   assert.deepEqual(column("Spaces").slice(-2), ["w", "recent spaces"]);
 });
 
-test("z zooms the focused pane; while the side bar has the keyboard (shared side-bar.keyboard) it switches the sidebar between the px layouts/personal.json gives it and its max there, wide from the rail too, and closes the leader", async () => {
+test("z zooms the focused pane; while the side bar has the keyboard (shared side-bar.keyboard names the shown layout, which has a side-bar block) it switches the sidebar between the px layouts/personal.json gives it and its max there, wide from the rail too, and closes the leader", async () => {
   const personal = JSON.parse(readFileSync(personalPath, "utf8"));
   const { size, max } = personal.children.find((c) => c.id === "sidebar");
   const sized = (px) => {
@@ -1218,19 +1218,23 @@ test("z zooms the focused pane; while the side bar has the keyboard (shared side
     tree.children.find((c) => c.id === "sidebar").size = { px };
     return tree;
   };
-  const zoom = async (keyboard, layout) => {
+  const zoom = async (keyboard, layout, shown = "personal") => {
     const { leader, cx, host } = await openLeader();
     host.layout = () => layout;
+    host.setShared("layout", shown);
     host.setShared("side-bar.keyboard", keyboard);
     await pressRaw(leader, cx, key("z"));
     return host;
   };
   for (const keyboard of [null, false]) assert.deepEqual((await zoom(keyboard, personal)).runs, [["pane.zoom", {}]], String(keyboard));
-  const widened = await zoom(true, personal);
+  const widened = await zoom("personal", personal);
   assert.deepEqual([widened.runs, widened.closed], [[["layout.resize", { id: "sidebar", px: max }]], ["mod-leader"]]);
-  assert.deepEqual((await zoom(true, sized(max))).runs, [["layout.resize", { id: "sidebar", px: size.px }]], "wide: back");
-  assert.deepEqual((await zoom(true, sized(44))).runs, [["layout.resize", { id: "sidebar", px: max }]], "the rail");
-  const none = await zoom(true, HISTORY_LAYOUT);
+  assert.deepEqual((await zoom("personal", sized(max))).runs, [["layout.resize", { id: "sidebar", px: size.px }]], "wide: back");
+  assert.deepEqual((await zoom("personal", sized(44))).runs, [["layout.resize", { id: "sidebar", px: max }]], "the rail");
+  assert.deepEqual((await zoom("personal", personal, "main")).runs, [["pane.zoom", {}]], "left in another layout");
+  assert.deepEqual((await zoom("personal", HISTORY_LAYOUT)).runs, [["pane.zoom", {}]], "a layout without the side bar");
+  const bare = { id: "root", type: "row", children: [{ id: "bar", type: "block", content: { mod: "side-bar" } }, ...HISTORY_LAYOUT.children] };
+  const none = await zoom("personal", bare);
   assert.deepEqual([none.runs, none.notes.map((n) => [n.title, n.level])], [[], [["This layout has no sidebar", "info"]]]);
 });
 
