@@ -833,20 +833,29 @@ by that run. Which files of the package git tracks is set in the root
   forward adds no step, and what a jump passes on its way (the target
   space's shown tab, and the target tab's shown pane when it goes on to
   another, for 1.5 s) is no visit, for the leader's `Tab` neither; the pane
-  it lands on becomes `Tab`'s current pane. A jump that fails says so in a
-  notice naming the tab and space it was going to, and leaves the jumplist
-  as it was. Like `Tab`, the jumplist records neither the board nor a
-  focused layout terminal block. From either, as `Tab` goes to the pane
-  just left, `o` goes to the tab left for it and `i` to the tab after that,
-  adding no step; a jump from the board shows the tab's content first.
+  it lands on becomes `Tab`'s current pane. The jumplist moves onto the tab
+  a jump goes to only once the focus is there. herdr runs a mod's commands
+  after its turn and says itself, in its own toast, when it refuses one;
+  focus-history sees only that the focus did not come. A jump that has not
+  arrived after the 1.5 s leaves the jumplist where it was, the tabs ahead
+  included, and the next visit counts from the tab the jump started from.
+  A pick from the recent spaces (below) works the same: it becomes a step
+  only once the focus is there. A jump that throws in focus-history's own
+  code (a reader, or arguments herdr's command list rejects, which `run`
+  throws for at once) says so in a notice naming the tab and space it was
+  going to, and leaves the jumplist as it was. Like `Tab`, the jumplist
+  records neither the board nor a focused layout terminal block. From
+  either, as `Tab` goes to the pane just left, `o` goes to the tab left for
+  it and `i` to the tab after that, adding no step; a jump from the board
+  shows the tab's content first.
   With no tab back or ahead a notice says so, or, when the only tabs that
   way are on a machine whose layout is not ready, that the tab on that
   machine is not ready yet; in a layout without a focus-history block `o`,
   `i` and `w` say that it is not recording there. In the personal layout
   the mouse's back and forward buttons do what `o` and `i` do, wherever
   they are released in the window (focus-history watches for them;
-  `keys.json` binds no mouse button), and a failure there says so in a
-  notice as a failed command does. A start of focus-history clears the
+  `keys.json` binds no mouse button), and a throw there says so in a
+  notice as one in a command does. A start of focus-history clears the
   shared `focus.current` and `focus.previous`.
 - **The leader's `w` opens the recent spaces popup (`mods/recent-spaces/`).**
   It lists the open spaces, the one visited last first and those never
@@ -889,7 +898,12 @@ by that run. Which files of the package git tracks is set in the root
   focus-history does not record it, so showing the board and bringing the
   tab's content back leave its history as it was, and `Tab` from the board
   brings the tab's content back with the pane just left, the pane under it
-  too. The board layer is found by its shape, not by ids.
+  too. The board layer is found by its shape, not by ids. A switch of the
+  layer herdr refuses gets herdr's own toast alone, and the command after it
+  still runs: `lasso.focus` while the board stays hidden, `pane.focus` on
+  the pane under it while the board stays. The notices `Could not show …`
+  and `Could not give … the keyboard` come only from a `run` that throws, as
+  it does for arguments herdr's command list rejects.
   Without one, the button and `b` show the board's "Board" tab or open one,
   except in the personal layout, where they say the layer is missing. What
   else brings the tab's content back (`Esc`, `Enter` to a session, a click

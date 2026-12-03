@@ -302,7 +302,7 @@ test("UI: the board layer is found by its shape: a stack with a board block whos
   }
 });
 
-test("UI: a failed switch of the board layer says which stack and child; a failed hand-over of the keyboard says so apart", async () => {
+test("UI: a switch of the board layer that run() throws for says which stack and child; a hand-over of the keyboard that throws says so apart", async () => {
   let active = "main";
   let failing = "layout.select";
   const { host, click } = await boardButton({ tree: () => layerLayout(active) });

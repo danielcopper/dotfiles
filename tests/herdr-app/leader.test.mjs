@@ -115,7 +115,8 @@ const NOT_RECORDING = "Focus history is not recording here";
 // default one with a focus-history block). `leaderState` is what
 // focus-history left in shared("leader.state") before the leader started;
 // host.command(name) hands the leader a key command (leader.<name>).
-// `failRun`: a command run throws for, as a broken app command would.
+// `failRun`: a command run() throws for, as it does for arguments herdr's
+// command list rejects; a command herdr refuses throws nothing.
 function fakeHost({ history = { current: "p1", previous: "p2" }, focusedPane = "p1", layout = HISTORY_LAYOUT, leaderState = null, failRun = null } = {}) {
   const shared = new Map([["focus.history", history], ["leader.state", leaderState]]);
   const waiting = [];
@@ -402,7 +403,7 @@ test("b in the personal layout without a board layer says so and opens no Board 
   assert.deepEqual(host.notes.map((n) => [n.title, n.level]), [["The personal layout has no board layer", "error"]]);
 });
 
-test("a raw key whose command fails says so in a toast; a failed switch of the board layer names its stack and child", async () => {
+test("a raw key whose command run() throws for says so in a toast; a switch of the board layer that throws names its stack and child", async () => {
   const opened = await openLeader({ failRun: "tab.new" });
   await pressRaw(opened.leader, opened.cx, B);
   assert.deepEqual(opened.host.notes.map((n) => [n.title, n.body, n.level]), [["Leader: b failed", "tab.new broke", "error"]]);
@@ -411,6 +412,19 @@ test("a raw key whose command fails says so in a toast; a failed switch of the b
   layered.host.layout = () => layerLayout("tab");
   await pressRaw(layered.leader, layered.cx, B);
   assert.deepEqual(layered.host.notes.map((n) => [n.title, n.body]), [['Could not show "b" in "layer"', "layout.select broke"]]);
+});
+
+// A refused layout.select leaves layout() as it was, as host.layout here does.
+test("b whose layout.select herdr refuses adds no notice of its own and still hands the keyboard on as after a switch", async () => {
+  for (const [shown, runs] of [
+    ["tab", [["layout.select", { stack: "layer", child: "b" }], ["lasso.focus", undefined]]],
+    ["b", [["layout.select", { stack: "layer", child: "tab" }], ["pane.focus", { pane: "p1" }]]],
+  ]) {
+    const { leader, cx, host } = await openLeader();
+    host.layout = () => layerLayout(shown);
+    await pressRaw(leader, cx, B);
+    assert.deepEqual([host.runs, host.notes], [runs, []], shown);
+  }
 });
 
 // A layout with the right panel: hidden or not, its width, and the tab its
@@ -523,7 +537,7 @@ test("the key list shows H, J, K and L under Panes as resize left, down, up and 
   assert.deepEqual(panes.slice(at, at + 8), ["H", "resize left", "J", "resize down", "K", "resize up", "L", "resize right"]);
 });
 
-test("a digit or a repeating key whose command fails says so in one toast naming the key", async () => {
+test("a digit or a repeating key whose command run() throws for says so in one toast naming the key", async () => {
   for (const [k, failing] of [["1", "tab.select"], ["h", "pane.go"]]) {
     const { leader, cx, host } = await openLeader({ failRun: failing });
     await pressRaw(leader, cx, key(k));
@@ -811,6 +825,23 @@ test(`a jump's own window: places it passes before its tab are no steps for ${JU
   assert.deepEqual([late.passing, late.pending, tabsOf(late.jumps)], [false, null, ["t1", "t2", "t9"]]);
 });
 
+test("a back or forward jump moves the jumplist's at onto its step only once the focus is on its tab, then also after its window; a jump whose window ends elsewhere changes nothing", () => {
+  const jumps = walk(["t1", "t2", "t3"].map((t) => P(t)));
+  const { jumps: there, from, target } = jumpBy(jumps, -1, allOpen);
+  assert.deepEqual([from, there.at], [2, 1]);
+  const left = { ...there, at: from };
+  const pending = { tab: target.tab, pane: target.pane, at: there.at, until: 1000 + JUMP_MS };
+  const passed = recordPlace(left, P("t3"), pending, 1001);
+  assert.deepEqual([passed.passing, passed.jumps.at], [true, 2]);
+  const arrived = recordPlace(left, P("t2"), pending, 1001);
+  assert.deepEqual([arrived.passing, arrived.pending, tabsOf(arrived.jumps), arrived.jumps.at], [false, null, ["t1", "t2", "t3"], 1]);
+  assert.equal(recordPlace({ ...left, spaces: [P("t2")] }, P("t2"), pending, 1001).jumps.at, 1, "with the recent spaces already on that place");
+  const late = recordPlace(left, P("t2", "other"), pending, 1000 + JUMP_MS);
+  assert.deepEqual([tabsOf(late.jumps), late.jumps.at, late.jumps.steps[1].pane], [["t1", "t2", "t3"], 1, "other"]);
+  const refused = recordPlace(left, P("t3"), pending, 1000 + JUMP_MS);
+  assert.deepEqual([refused.passing, refused.pending, refused.jumps], [false, null, left]);
+});
+
 test("a jump to a pane that is there passes its tab's other panes on its way and ends on that pane", () => {
   const jumps = walk(["t1", "t2"].map((t) => P(t)));
   const pending = { tab: "t1", pane: "t1-p", until: 1000 };
@@ -830,15 +861,18 @@ test("the recent spaces hold one place per space, the last visited first, with t
 // which herdr lists only while vps's layout (world.vps) is ready. A space
 // shows its last shown tab, a tab its last focused pane. run() applies
 // space.select, tab.select, pane.focus and the work stack's layout.select,
-// or throws for world.fail, and focus-history renders after each, as herdr
-// may between the commands a mod queued. visit(pane) is the person going
-// there; world.block: a layout terminal block has the focus.
+// and focus-history renders after each, as herdr may between the commands a
+// mod queued. A command in world.refused changes nothing and throws
+// nothing, as one herdr refuses (herdr's own toast says so); world.throws
+// names one run() throws for, as it does for arguments herdr's command list
+// rejects. visit(pane) is the person going there; world.block: a layout
+// terminal block has the focus.
 async function jumpWorld() {
   const TABS = { t1: ["s1", ["p1", "p2"]], t2: ["s1", ["p3"]], t3: ["s2", ["p4"]], t4: ["s2", ["p5"]], "vps/t5": ["vps/s3", ["vps/p6"]] };
   const MACHINE = { s1: null, s2: null, "vps/s3": "vps" };
   const world = {
     space: "s1", shown: { s1: "t1", s2: "t3", "vps/s3": "vps/t5" }, pane: { t1: "p1", t2: "p3", t3: "p4", t4: "p5", "vps/t5": "vps/p6" },
-    active: "main", block: false, vps: "ready", fail: null, closed: new Set(), gone: new Set(),
+    active: "main", block: false, vps: "ready", throws: null, refused: new Set(), closed: new Set(), gone: new Set(),
   };
   const host = fakeHost({ history: null });
   const tab = () => world.shown[world.space];
@@ -860,8 +894,9 @@ async function jumpWorld() {
   };
   const record = host.run;
   host.run = (name, args) => {
-    if (name === world.fail) throw new Error(`${name} broke`);
+    if (name === world.throws) throw new Error(`${name} broke`);
     record(name, args);
+    if (world.refused.has(name)) return;
     if (name === "space.select") world.space = args.id;
     if (name === "tab.select") {
       world.space = TABS[args.id][0];
@@ -1105,20 +1140,20 @@ test("a waiting step is named by its machine: its tab id's when stored without o
   assert.deepEqual(local.host.notes.map((n) => n.title), ["The tab to go back to on this computer is not ready yet"]);
 });
 
-// A failed tab.select leaves the focus on s2's shown tab, a place like any
-// other once the jump has failed.
+// A tab.select that throws leaves the focus on s2's shown tab, a place like
+// any other once the jump has failed.
 for (const [broken, after] of [["space.select", ["p2", "p4", "p3", "p5"]], ["tab.select", ["p2", "p4", "p3", "p4", "p5"]]]) {
-  test(`a jump whose ${broken} fails says so naming the tab and its space, keeps the jumplist as it was and the commands going, and a visit after it counts`, async () => {
+  test(`a jump whose ${broken} run() throws for says so naming the tab and its space, keeps the jumplist as it was and the commands going, and a visit after it counts`, async () => {
     const { world, host, visit, steps } = await jumpWorld();
     visit("p2");
     visit("p4");
     visit("p3");
     const before = host.shared("focus.jumps");
-    world.fail = broken;
+    world.throws = broken;
     await host.command("back");
     assert.deepEqual(host.notes.map((n) => [n.title, n.body, n.level]), [['Could not go to tab "t3" in space "s2"', `${broken} broke`, "error"]]);
     assert.equal(host.shared("focus.jumps"), before);
-    world.fail = null;
+    world.throws = null;
     host.runs.length = 0;
     await host.command("leader");
     assert.deepEqual(host.runs, [["mod.open", { name: "leader" }]]);
@@ -1126,6 +1161,59 @@ for (const [broken, after] of [["space.select", ["p2", "p4", "p3", "p5"]], ["tab
     assert.deepEqual(steps(), after);
   });
 }
+
+const REFUSED = ["space.select", "tab.select", "pane.focus"];
+
+// t1, t3, t4, t2 visited, then back to t4, with Date.now() under `t`'s mock.
+async function backOnce(t) {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const world = await jumpWorld();
+  for (const pane of ["p2", "p4", "p5", "p3"]) world.visit(pane);
+  await world.host.command("back");
+  assert.deepEqual(world.where(), ["s2", "t4", "p5"]);
+  return { ...world, at: () => world.host.shared("focus.jumps").at };
+}
+
+test(`a jump herdr refuses leaves the jumplist on the tab it started from, with no notice of ours, and after ${JUMP_MS} ms the tabs ahead are still there to go forward to`, async (t) => {
+  const { world, host, history, where, steps, at } = await backOnce(t);
+  assert.equal(at(), 2);
+  REFUSED.forEach((name) => world.refused.add(name));
+  host.runs.length = 0;
+  await host.command("back");
+  assert.deepEqual(host.runs.map(([name]) => name), REFUSED);
+  assert.deepEqual([where(), at()], [["s2", "t4", "p5"], 2]);
+  t.mock.timers.tick(JUMP_MS);
+  history.render();
+  assert.deepEqual([steps(), at()], [["p2", "p4", "p5", "p3"], 2]);
+  assert.deepEqual(host.notes, []);
+  world.refused.clear();
+  await host.command("forward");
+  assert.deepEqual(where(), ["s1", "t2", "p3"]);
+});
+
+test(`a visit after a refused jump's ${JUMP_MS} ms counts after the tab the jump started from`, async (t) => {
+  const { world, host, visit, steps, at } = await backOnce(t);
+  REFUSED.forEach((name) => world.refused.add(name));
+  await host.command("back");
+  t.mock.timers.tick(JUMP_MS);
+  visit("p1");
+  assert.deepEqual([steps(), at()], [["p2", "p4", "p5", "p1"], 3]);
+});
+
+test(`a recent-spaces pick herdr refuses adds no step, also after ${JUMP_MS} ms`, async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const { world, host, history, visit, steps } = await jumpWorld();
+  visit("p2");
+  visit("p4");
+  REFUSED.forEach((name) => world.refused.add(name));
+  host.setShared("focus.go", { space: "s1", tab: "t2", pane: "p3" });
+  await host.command("go");
+  assert.deepEqual([steps(), host.shared("focus.jumps").at], [["p2", "p4"], 1]);
+  t.mock.timers.tick(JUMP_MS);
+  history.render();
+  assert.deepEqual([steps(), host.shared("focus.jumps").at], [["p2", "p4"], 1]);
+  assert.deepEqual(host.notes, []);
+});
 
 test("a command whose handling throws says so and the commands go on", async () => {
   const { host, visit, where } = await jumpWorld();

@@ -113,15 +113,18 @@ export const JUMP_MS = 1500;
 const NO_JUMPS = { steps: [], at: -1, spaces: [] };
 
 // What the focus arriving at `place` makes of the jumps: { jumps, pending,
-// passing }. `pending` ({ tab, pane, until }) is a jump under way: before
-// `until`, a place other than its tab, or than its pane when it names one,
-// is one it passes and changes nothing.
+// passing }. `pending` ({ tab, pane, at, until }) is a jump under way:
+// before `until`, a place other than its tab, or than its pane when it
+// names one, is one it passes and changes nothing. A back or forward jump's
+// `at`, the step it goes to, becomes the jumps' `at` once the focus is on
+// its tab.
 export function recordPlace(jumps, place, pending, now) {
   const before = jumps ?? NO_JUMPS;
   const off = pending && (place.tab !== pending.tab || (pending.pane && place.pane !== pending.pane));
   if (off && now < pending.until) return { jumps: before, pending, passing: true };
   const same = (a, b) => a?.space === b.space && a?.tab === b.tab && a?.pane === b.pane;
   let { steps, at } = before;
+  if (pending?.at !== undefined && place.tab === pending.tab) at = pending.at;
   if (steps[at]?.tab === place.tab) {
     if (!same(steps[at], place)) steps = steps.map((s, i) => (i === at ? place : s));
   } else {
@@ -129,7 +132,7 @@ export function recordPlace(jumps, place, pending, now) {
     at = steps.length - 1;
   }
   const spaces = same(before.spaces[0], place) ? before.spaces : [place, ...before.spaces.filter((s) => s.space !== place.space)].slice(0, DEPTH);
-  const changed = steps !== before.steps || spaces !== before.spaces;
+  const changed = steps !== before.steps || at !== before.at || spaces !== before.spaces;
   return { jumps: changed ? { steps, at, spaces } : before, pending: null, passing: false };
 }
 
@@ -139,8 +142,9 @@ export function machineOf(step) {
   return step.machine !== undefined ? step.machine : (step.tab.match(/^([^/]+)\//)?.[1] ?? null);
 }
 
-// From no place (the board, a focused layout terminal block) back goes to
-// the step `at` itself, the tab left for it.
+// `jumps` is the jumplist once the focus is on `target`, `from` its index
+// of the step the jump leaves. From no place (the board, a focused layout
+// terminal block) back goes to the step `at` itself, the tab left for it.
 export function jumpBy(jumps, by, state, { placed = true } = {}) {
   const { steps, at, spaces } = jumps ?? NO_JUMPS;
   const kept = [];
@@ -160,7 +164,7 @@ export function jumpBy(jumps, by, state, { placed = true } = {}) {
   for (to += by; to >= 0 && to < kept.length && state(kept[to]) !== "open"; to += by) waiting ??= kept[to];
   const pruned = { steps: kept, at: keptAt, spaces };
   if (to < 0 || to >= kept.length) return { jumps: pruned, target: null, waiting };
-  return { jumps: { ...pruned, at: to }, target: kept[to], waiting: null };
+  return { jumps: { ...pruned, at: to }, from: keptAt, target: kept[to], waiting: null };
 }
 // ---- end jumps ----
 
@@ -208,7 +212,7 @@ export default class FocusHistory extends View {
     const ready = new Set(machines().filter((m) => m.layout === "ready").map((m) => m.name));
     const state = (s) => (open.has(s.tab) ? "open" : ready.has(machineOf(s)) ? "closed" : "waiting");
     const placed = place(boardLayer(layout())) !== null;
-    const { jumps, target, waiting } = jumpBy(shared("focus.jumps"), by, state, { placed });
+    const { jumps, from, target, waiting } = jumpBy(shared("focus.jumps"), by, state, { placed });
     if (!target) {
       setShared("focus.jumps", jumps);
       const way = by < 0 ? "back" : "forward";
@@ -216,7 +220,7 @@ export default class FocusHistory extends View {
       notify({ title, level: "info" });
       return;
     }
-    this.go(target, jumps);
+    this.go(target, { ...jumps, at: from }, jumps.at);
   }
 
   // The recent-spaces popup's pick, as shared("focus.go") = { space, tab, pane }.
@@ -226,10 +230,12 @@ export default class FocusHistory extends View {
     if (target?.space && target.tab) this.go(target);
   }
 
-  go(target, jumps = null) {
+  // A command herdr refuses gets herdr's own toast and throws nothing here:
+  // run() throws only for arguments herdr's command list rejects.
+  go(target, jumps = null, to = undefined) {
     const before = shared("focus.jumps");
     const pane = target.pane && panes().some((p) => p.pane === target.pane) ? target.pane : null;
-    this.pending = { tab: target.tab, pane, until: Date.now() + JUMP_MS };
+    this.pending = { tab: target.tab, pane, at: to, until: Date.now() + JUMP_MS };
     try {
       if (jumps) setShared("focus.jumps", jumps);
       leaveLayer({ keyboard: false });

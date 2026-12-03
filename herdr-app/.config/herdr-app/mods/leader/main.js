@@ -769,9 +769,9 @@ export default class Leader extends View {
     closeOverlay(props().overlay);
   }
 
-  // Runs what a key does (`go`); a failure says so in a toast naming the
-  // key. Used for a bound key (render), a digit, and an action and its
-  // repeats (press).
+  // Runs what a key does (`go`); a throw says so in a toast naming the key,
+  // a command herdr refuses gets herdr's own. Used for a bound key
+  // (render), a digit, and an action and its repeats (press).
   act(key, go) {
     try {
       go();
