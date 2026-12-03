@@ -75,7 +75,7 @@ test("each unchanged copy of a release holds the file of its pinned tag: its sha
   for (const u of releases) for (const f of u.files) assert.equal(sha256(join(appDir, f.path)), f.sha256, `${u.name}: ${f.path}`);
 });
 
-test("the personal layout's base, herdr's main layout as cloned, is in the package and parses, and personal.json is cloned from main", () => {
+test("the personal layout's base, herdr's main layout as last compared, is in the package and parses, and personal.json is cloned from main", () => {
   const layout = shipped.find((u) => u.source.path === "layouts/main.json");
   assert.deepEqual([layout?.base, layout?.files], ["layouts/upstream/main.json", ["layouts/personal.json"]]);
   const base = JSON.parse(readFileSync(join(appDir, layout.base), "utf8"));

@@ -257,9 +257,10 @@ bar's block on `tab-bar` in place of herdr's `tabs`, one block on
 `side-bar` in place of herdr's `spaces` and `agents`, the `status` block on
 `status-bar` in place of herdr's `workspace-status`, and the work area as a
 stack of the shown tab and the board; its right panel has no maximum width)
-with its base `layouts/upstream/main.json` (herdr's `main` as it was
-cloned), `upstreams.json` (what the package took from elsewhere, below)
-and the themes: `themes/copper-light.json` and `themes/copper-dark.json`,
+with its base `layouts/upstream/main.json` (herdr's `main` as last
+compared with it), `upstreams.json` (what the package took from elsewhere,
+below) and the themes: `themes/copper-light.json` and
+`themes/copper-dark.json`,
 which `settings.json` picks by the system's light or dark mode, plus
 `themes/catppuccin-mocha.json`. The copper pair is copied unchanged from
 `ports/herdr/` of the copper-design release `upstreams.json` names;
@@ -945,8 +946,9 @@ by that run. Which files of the package git tracks is set in the root
   tabs mod, through lines of the side bar and the tab bar); `compared_by`
   names the copy that compares itself with herdr's file at its start (the
   tab bar, the side bar and the status bar, above). The personal layout's
-  base is `layouts/upstream/main.json`, herdr's `layouts/main.json` as it
-  was cloned. A `github-release` entry is files taken unchanged from a
+  base is `layouts/upstream/main.json`, herdr's `layouts/main.json` as last
+  compared with it; `cloned_from` in `personal.json` names the version it
+  was cloned from. A `github-release` entry is files taken unchanged from a
   GitHub release (`source.repo` and `source.tag`), each in `files` with its
   `path` here, its path `from` in the repo and the `sha256` of that file at
   the tag.
@@ -987,7 +989,9 @@ by that run. Which files of the package git tracks is set in the root
   layouts/upstream/main.json ~/.config/herdr-app/layouts/main.json` shows
   herdr's change: make it in `layouts/personal.json`, copy herdr's file over
   `layouts/upstream/main.json`, set `cloned_from`'s version in
-  `personal.json` to herdr's and run the test. A mod's copy is ported as the
+  `personal.json` to herdr's and run the test. A change the personal
+  layout leaves out is copied over the base all the same, and
+  `cloned_from` stays. A mod's copy is ported as the
   tab bar's (above). `mise run herdr-upstream-watch-test` (without mise,
   `node --test tests/herdr-app/upstream-watch.test.mjs` from the repo) tests
   that every file of ours `upstreams.json` names (each `base` and `files`
