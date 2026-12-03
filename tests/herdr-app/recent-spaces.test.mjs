@@ -335,21 +335,37 @@ test("the leader and the popup hold the same recording block", () => {
   assert.equal(markedCopy(popupPath, "recording"), recording);
 });
 
-// A code line of the copy is one of the original's, or returns what the
-// original computes in a longer line; its own function heads aside.
+// Lines compared trimmed, comments left out. Each run of the copy's lines
+// between blank lines and the heads and ends of its own functions is a run
+// of the original's; in its own function, a line that returns what the
+// original computes in a longer line is found there as that expression.
 test("the popup's spaces and tabs blocks hold lines of the side bar and the tab bar word for word", () => {
   for (const [block, mod, own, needs] of [
     ["spaces", "side-bar", ["function avatar(w, t) {"], ["function place(s, ps) {", "const MARK = {", "const EMOJI = ", "function spaceAvatar(name) {", "const fill = ", "h_flex().size(18)"]],
     ["tabs", "tab-bar", ["function tabLabel(c) {"], ["const clean = ", "function label(tab, lead) {", "const lead = panes()"]],
   ]) {
     const source = readFileSync(join(modsDir, mod, "main.js"), "utf8");
-    const lines = new Set(source.split("\n").map((l) => l.trim()));
+    const original = `\n${source.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//")).join("\n")}\n`;
     const copy = markedCopy(popupPath, block);
     for (const need of needs) assert.ok(copy?.includes(need), `${block}: ${need}`);
-    for (const line of copy.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//"))) {
-      if (own.includes(line)) continue;
-      const returned = line.match(/^return (.*);$/)?.[1];
-      assert.ok(lines.has(line) || (returned && source.includes(returned)), `${block}: ${line}`);
+    let run = [];
+    let inOwn = false;
+    const end = () => {
+      if (run.length) assert.ok(original.includes(`\n${run.join("\n")}\n`), `${block}: ${run.join(" / ")}`);
+      run = [];
+    };
+    for (const line of copy.split("\n").map((l) => l.trim()).filter((l) => !l.startsWith("//"))) {
+      const returned = inOwn && line.match(/^return (.*);$/)?.[1];
+      if (!line) end();
+      else if (own.includes(line) || (inOwn && line === "}")) {
+        end();
+        inOwn = line !== "}";
+      } else if (returned && !original.includes(`\n${line}\n`)) {
+        end();
+        assert.ok(source.includes(returned), `${block}: ${line}`);
+      } else run.push(line);
     }
+    end();
+    assert.equal(inOwn, false, `${block}: an own function without its end`);
   }
 });

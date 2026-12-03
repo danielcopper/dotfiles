@@ -23,16 +23,19 @@ function recording(root) {
 // ---- end recording ----
 
 // ---- spaces: lines of side-bar/main.js, herdr's spaces mod, where they are explained ----
-// (recent-spaces.test.mjs checks that side-bar/main.js still has each.)
+// (recent-spaces.test.mjs checks that side-bar/main.js still has each run
+// of lines between blank ones.)
 function place(s, ps) {
   const tabs = new Set((s.tabs ?? []).map((c) => c.id));
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
+
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
 const EMOJI = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=\uFE0F)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))\uFE0F?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}\u200D])/u;
 function spaceAvatar(name) {
   return EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?");
 }
+
 function avatar(w, t) {
   const colors = shared("space.colors") ?? {};
   const color = colors[w.id] ?? "ansi6";
@@ -42,7 +45,8 @@ function avatar(w, t) {
 // ---- end spaces ----
 
 // ---- tabs: lines of tab-bar/main.js, herdr's tabs mod, where they are explained ----
-// (recent-spaces.test.mjs checks that tab-bar/main.js still has each.)
+// (recent-spaces.test.mjs checks that tab-bar/main.js still has each run
+// of lines between blank ones.)
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
 function label(tab, lead) {
   const prog = lead?.program?.name;
@@ -53,6 +57,7 @@ function label(tab, lead) {
   const telling = live && live !== lead.terminal && live !== prog && !path && !live.includes("@") && live.toLowerCase() !== lead.program.key;
   return (tab.name === prog || !tab.named) && telling ? live : base;
 }
+
 function tabLabel(c) {
   const lead = panes().find(p => p.tab === c.id && p.program?.agent) ?? panes().find(p => p.tab === c.id);
   return label(c, lead);
