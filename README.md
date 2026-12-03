@@ -834,23 +834,25 @@ by that run. Which files of the package git tracks is set in the root
   space's shown tab, and the target tab's shown pane when it goes on to
   another, for 1.5 s) is no visit, for the leader's `Tab` neither; the pane
   it lands on becomes `Tab`'s current pane. The jumplist moves onto the tab
-  a jump goes to only once the focus is there. herdr runs a mod's commands
-  after its turn and says itself, in its own toast, when it refuses one;
-  focus-history sees only that the focus did not come. `o` or `i` again
-  while a jump is under way (for its 1.5 s, until it arrives) goes on from
-  the tab that jump goes to, so a fast `o o` goes two tabs back and `o i`
-  back to the tab they started from. A jump that has not arrived after the
-  1.5 s leaves the jumplist where it was, the tabs ahead included, and the
-  next visit counts from the tab the jump started from.
-  A pick from the recent spaces (below) works the same: it becomes a step
-  only once the focus is there. A jump that throws in focus-history's own
-  code (a reader, or arguments herdr's command list rejects, which `run`
-  throws for at once) says so in a notice naming the tab and space it was
-  going to, and leaves the jumplist as it was. Like `Tab`, the jumplist
-  records neither the board nor a focused layout terminal block. From
-  either, as `Tab` goes to the pane just left, `o` goes to the tab left for
-  it and `i` to the tab after that, adding no step; a jump from the board
-  shows the tab's content first.
+  a jump goes to only once the focus is there within the jump's 1.5 s. herdr
+  runs a mod's commands after its turn and says itself, in its own toast,
+  when it refuses one; focus-history sees only that the focus did not come.
+  `o` or `i` again while a jump is under way (for its 1.5 s, until it
+  arrives) goes on from the tab that jump goes to, so a fast `o o` goes two
+  tabs back and `o i` back to the tab they started from. A jump that has not
+  arrived after the 1.5 s leaves the jumplist where it was, the tabs ahead
+  included, and the next visit, that tab's too, counts from the tab the jump
+  started from. When such an `o` or `i` does not arrive, the focus still on
+  the tab the jump before it reached after the 1.5 s puts the jumplist
+  there. A pick from the recent spaces (below) works the same: it becomes a
+  step only once the focus is there. A jump whose commands throw (`run`
+  throws at once for arguments herdr's command list rejects) says so in a
+  notice naming the tab and space it was going to, and leaves the jumplist
+  as it was; an error in focus-history's own code before that says `Focus
+  history: back failed`. Like `Tab`, the jumplist records neither the board
+  nor a focused layout terminal block. From either, as `Tab` goes to the
+  pane just left, `o` goes to the tab left for it and `i` to the tab after
+  that, adding no step; a jump from the board shows the tab's content first.
   With no tab back or ahead a notice says so, or, when the only tabs that
   way are on a machine whose layout is not ready, that the tab on that
   machine is not ready yet; in a layout without a focus-history block `o`,

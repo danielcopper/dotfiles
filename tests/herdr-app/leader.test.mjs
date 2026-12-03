@@ -115,8 +115,7 @@ const NOT_RECORDING = "Focus history is not recording here";
 // default one with a focus-history block). `leaderState` is what
 // focus-history left in shared("leader.state") before the leader started;
 // host.command(name) hands the leader a key command (leader.<name>).
-// `failRun`: a command run() throws for, as it does for arguments herdr's
-// command list rejects; a command herdr refuses throws nothing.
+// `failRun`: a command run() throws for.
 function fakeHost({ history = { current: "p1", previous: "p2" }, focusedPane = "p1", layout = HISTORY_LAYOUT, leaderState = null, failRun = null } = {}) {
   const shared = new Map([["focus.history", history], ["leader.state", leaderState]]);
   const waiting = [];
@@ -757,15 +756,15 @@ test("back and forward step one tab, with none past either end", () => {
   assert.equal(jumpBy(null, 1, allOpen).target, null);
 });
 
-test("closed tabs are skipped and dropped; two steps that then meet on one tab become the later one", () => {
+test("closed tabs are skipped and dropped; two steps that then meet on one tab become the later one; index gives each old step's new index", () => {
   const open = (...closed) => (step) => (closed.includes(step.tab) ? "closed" : "open");
   const jumps = walk(["t1", "t2", "t3", "t4"].map((t) => P(t)));
   const back = jumpBy(jumps, -1, open("t3"));
-  assert.deepEqual([back.target, tabsOf(back.jumps), back.jumps.at], [P("t2"), ["t1", "t2", "t4"], 1]);
+  assert.deepEqual([back.target, tabsOf(back.jumps), back.jumps.at, back.index], [P("t2"), ["t1", "t2", "t4"], 1, [0, 1, , 2]]);
 
   const met = walk([P("t1", "first"), P("t2"), P("t1", "later"), P("t3")]);
   const merged = jumpBy(met, -1, open("t2"));
-  assert.deepEqual([merged.target, tabsOf(merged.jumps), merged.jumps.at], [P("t1", "later"), ["t1", "t3"], 0]);
+  assert.deepEqual([merged.target, tabsOf(merged.jumps), merged.jumps.at, merged.index], [P("t1", "later"), ["t1", "t3"], 0, [0, , 0, 1]]);
 });
 
 test("with the focus's own step closed, back goes to the open step before it and forward to the one after it", () => {
@@ -800,7 +799,7 @@ test("a step that waits for its machine is skipped and kept; a walk that finds n
   const forward = jumpBy(back.jumps, 1, state);
   assert.deepEqual([forward.target, forward.waiting, tabsOf(forward.jumps), forward.jumps.at], [P("t3"), null, ["t1", "t2", "t3"], 2]);
   const waits = (...tabs) => (step) => (tabs.includes(step.tab) ? "waiting" : "open");
-  assert.deepEqual(jumpBy(walk([P("t1"), P("t2"), P("t3")]), -1, waits("t1", "t2")), { jumps: walk([P("t1"), P("t2"), P("t3")]), target: null, waiting: P("t2") });
+  assert.deepEqual(jumpBy(walk([P("t1"), P("t2"), P("t3")]), -1, waits("t1", "t2")), { jumps: walk([P("t1"), P("t2"), P("t3")]), target: null, waiting: P("t2"), index: [0, 1, 2] });
   const first = { ...walk([P("t1"), P("t2"), P("t3")]), at: 0 };
   assert.deepEqual([jumpBy(first, 1, waits("t2", "t3")).target, jumpBy(first, 1, waits("t2", "t3")).waiting], [null, P("t2")]);
   assert.equal(jumpBy(walk([P("t1"), P("t2")]), -1, waits("t2")).waiting, null);
@@ -825,7 +824,7 @@ test(`a jump's own window: places it passes before its tab are no steps for ${JU
   assert.deepEqual([late.passing, late.pending, tabsOf(late.jumps)], [false, null, ["t1", "t2", "t9"]]);
 });
 
-test("a back or forward jump moves the jumplist's at onto its step only once the focus is on its tab, then also after its window; a jump whose window ends elsewhere changes nothing", () => {
+test(`a back or forward jump moves the jumplist's at onto its step only once the focus is on its tab within ${JUMP_MS} ms; the focus there later is a visit like any other; a jump whose window ends elsewhere changes nothing`, () => {
   const jumps = walk(["t1", "t2", "t3"].map((t) => P(t)));
   const { jumps: there, from, target } = jumpBy(jumps, -1, allOpen);
   assert.deepEqual([from, there.at], [2, 1]);
@@ -837,9 +836,17 @@ test("a back or forward jump moves the jumplist's at onto its step only once the
   assert.deepEqual([arrived.passing, arrived.pending, tabsOf(arrived.jumps), arrived.jumps.at], [false, null, ["t1", "t2", "t3"], 1]);
   assert.equal(recordPlace({ ...left, spaces: [P("t2")] }, P("t2"), pending, 1001).jumps.at, 1, "with the recent spaces already on that place");
   const late = recordPlace(left, P("t2", "other"), pending, 1000 + JUMP_MS);
-  assert.deepEqual([tabsOf(late.jumps), late.jumps.at, late.jumps.steps[1].pane], [["t1", "t2", "t3"], 1, "other"]);
+  assert.deepEqual([late.pending, late.jumps.steps.map((s) => s.pane), late.jumps.at], [null, ["t1-p", "t2-p", "t3-p", "other"], 3]);
   const refused = recordPlace(left, P("t3"), pending, 1000 + JUMP_MS);
-  assert.deepEqual([refused.passing, refused.pending, refused.jumps], [false, null, left]);
+  assert.deepEqual([refused.passing, refused.pending], [false, null]);
+  assert.equal(refused.jumps, left);
+});
+
+test("a jump whose at names a step of another tab arrives as a visit from where it started", () => {
+  const jumps = walk(["t1", "t3", "t4"].map((t) => P(t)));
+  const pending = { tab: "t2", pane: null, at: 1, until: 1000 + JUMP_MS };
+  const arrived = recordPlace(jumps, P("t2"), pending, 1001);
+  assert.deepEqual([arrived.pending, tabsOf(arrived.jumps), arrived.jumps.at], [null, ["t1", "t3", "t4", "t2"], 3]);
 });
 
 test("a jump to a pane that is there passes its tab's other panes on its way and ends on that pane", () => {
@@ -863,11 +870,10 @@ test("the recent spaces hold one place per space, the last visited first, with t
 // space.select, tab.select, pane.focus and the work stack's layout.select,
 // and focus-history renders after each, as herdr may between the commands a
 // mod queued. A command in world.refused changes nothing and throws
-// nothing, as one herdr refuses (herdr's own toast says so); world.throws
-// names one run() throws for, as it does for arguments herdr's command list
-// rejects. While world.held, run() only queues the command, as herdr does
-// until the mod's turn ends, and release() runs the queue. visit(pane) is
-// the person going there; world.block: a layout terminal block has the
+// nothing; world.throws names one run() throws for. While world.held, run()
+// only queues the command, as herdr does until the mod's turn ends, and
+// release(n) runs the first n queued, herdr refusing the rest. visit(pane)
+// is the person going there; world.block: a layout terminal block has the
 // focus.
 async function jumpWorld() {
   const TABS = { t1: ["s1", ["p1", "p2"]], t2: ["s1", ["p3"]], t3: ["s2", ["p4"]], t4: ["s2", ["p5"]], "vps/t5": ["vps/s3", ["vps/p6"]] };
@@ -902,9 +908,9 @@ async function jumpWorld() {
     if (world.held) queue.push([name, args]);
     else apply(name, args);
   };
-  const release = () => {
+  const release = (n = queue.length) => {
     world.held = false;
-    for (const [name, args] of queue.splice(0)) apply(name, args);
+    for (const [name, args] of queue.splice(0).slice(0, n)) apply(name, args);
   };
   const apply = (name, args) => {
     if (world.refused.has(name)) return;
@@ -1175,7 +1181,6 @@ for (const [broken, after] of [["space.select", ["p2", "p4", "p3", "p5"]], ["tab
 
 const REFUSED = ["space.select", "tab.select", "pane.focus"];
 
-// t1, t3, t4, t2 visited, then back to t4, with Date.now() under `t`'s mock.
 async function backOnce(t) {
   t.mock.timers.enable({ apis: ["Date"], now: 1000 });
   const world = await jumpWorld();
@@ -1202,7 +1207,6 @@ test(`a jump herdr refuses leaves the jumplist on the tab it started from, with 
   assert.deepEqual(where(), ["s1", "t2", "p3"]);
 });
 
-// t1, t3, t4, t2 visited, with run() holding the commands of what comes next.
 async function heldWorld(t) {
   t.mock.timers.enable({ apis: ["Date"], now: 1000 });
   const world = await jumpWorld();
@@ -1223,7 +1227,6 @@ test("back twice before the first jump arrives goes two tabs back, the jumplist 
   assert.deepEqual(host.notes, []);
 });
 
-// The walk forward goes from the step the first jump goes to.
 test("back, then forward before that jump arrives, goes back to the tab the jumps started from", async (t) => {
   const { host, where, steps, release, at } = await heldWorld(t);
   await host.command("back");
@@ -1233,6 +1236,61 @@ test("back, then forward before that jump arrives, goes back to the tab the jump
   assert.deepEqual([where(), steps(), at()], [["s1", "t2", "p3"], ["p2", "p4", "p5", "p3"], 3]);
 });
 
+test("back, then forward, with focus-history rendered before either jump's commands ran, goes back to the tab the jumps started from, leaves the jumplist as it was and counts a visit right after", async (t) => {
+  const { host, history, visit, where, steps, release, at } = await heldWorld(t);
+  await host.command("back");
+  await host.command("forward");
+  history.render();
+  assert.equal(at(), 3);
+  release();
+  assert.deepEqual([where(), steps(), at()], [["s1", "t2", "p3"], ["p2", "p4", "p5", "p3"], 3]);
+  visit("p1");
+  assert.deepEqual([steps(), at()], [["p2", "p4", "p5", "p3", "p1"], 4]);
+});
+
+for (const [closed, kept, from, to] of [[[], ["p2", "p4", "p5", "p3"], 3, 2], [["t1"], ["p4", "p5", "p3"], 2, 1]]) {
+  test(`a second back herdr refuses after the first arrived leaves the jumplist where it was for ${JUMP_MS} ms, then on the tab the first went to while the focus is still there (closed tabs: ${closed.join(", ") || "none"})`, async (t) => {
+    const { world, host, history, where, steps, release, at } = await heldWorld(t);
+    await host.command("back");
+    closed.forEach((tab) => world.closed.add(tab));
+    await host.command("back");
+    release(3);
+    history.render();
+    assert.deepEqual([where(), steps(), at()], [["s2", "t4", "p5"], kept, from]);
+    t.mock.timers.tick(JUMP_MS);
+    history.render();
+    assert.deepEqual([steps(), at()], [kept, to]);
+    assert.deepEqual(host.notes, []);
+  });
+}
+
+for (const ran of ["before", "after"]) {
+  test(`a back that finds nothing while two jumps are under way drops the closed tab, and the first jump, the only one herdr runs, puts the jumplist on its tab after ${JUMP_MS} ms (run ${ran} that back)`, async (t) => {
+    const { world, host, history, where, steps, release, at } = await heldWorld(t);
+    await host.command("back");
+    await host.command("back");
+    if (ran === "before") release(3);
+    world.closed.add("t1");
+    await host.command("back");
+    assert.deepEqual(host.notes.map((n) => n.title), ["Nothing to go back to"]);
+    if (ran === "after") release(3);
+    t.mock.timers.tick(JUMP_MS);
+    history.render();
+    assert.deepEqual([where(), steps(), at()], [["s2", "t4", "p5"], ["p4", "p5", "p3"], 1]);
+  });
+}
+
+test("back again with only closed tabs before the jump under way drops them, and that jump arriving puts the jumplist on its tab", async (t) => {
+  const { world, host, where, steps, release, at } = await heldWorld(t);
+  await host.command("back");
+  world.closed.add("t1");
+  world.closed.add("t3");
+  await host.command("back");
+  assert.deepEqual(host.notes.map((n) => n.title), ["Nothing to go back to"]);
+  assert.deepEqual([steps(), at()], [["p5", "p3"], 1]);
+  release();
+  assert.deepEqual([where(), steps(), at()], [["s2", "t4", "p5"], ["p5", "p3"], 0]);
+});
 
 test(`back after a refused jump's ${JUMP_MS} ms, with nothing rendered since, goes from the tab the jump started from`, async (t) => {
   const { world, host, where, at } = await backOnce(t);

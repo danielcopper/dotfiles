@@ -113,18 +113,26 @@ export const JUMP_MS = 1500;
 const NO_JUMPS = { steps: [], at: -1, spaces: [] };
 
 // What the focus arriving at `place` makes of the jumps: { jumps, pending,
-// passing }. `pending` ({ tab, pane, at, until }) is a jump under way:
-// before `until`, a place other than its tab, or than its pane when it
-// names one, is one it passes and changes nothing. A back or forward jump's
-// `at`, the step it goes to, becomes the jumps' `at` once the focus is on
-// its tab.
+// passing }. `pending` is a jump under way: before `until`, a place other
+// than its tab, or than its pane when it names one, is one it passes and
+// changes nothing, and its tab ends it, its `at` (a back or forward jump's
+// step) becoming the jumps' `at`. `via` holds the targets ({ tab, at }) of
+// the jumps it replaced, `reached` the last of them a render saw, which
+// becomes the jumps' `at` when the focus is still there after `until`. With
+// `stay` its tab is the one the focus was on when it started: the replaced
+// jumps' commands run first, so that tab ends it only once one was reached.
 export function recordPlace(jumps, place, pending, now) {
   const before = jumps ?? NO_JUMPS;
+  const live = pending && now < pending.until;
   const off = pending && (place.tab !== pending.tab || (pending.pane && place.pane !== pending.pane));
-  if (off && now < pending.until) return { jumps: before, pending, passing: true };
+  if (live && (off || (pending.stay && !pending.reached))) {
+    const seen = place.tab !== pending.tab && pending.via?.filter((v) => v.tab === place.tab).at(-1);
+    return { jumps: before, pending: seen ? { ...pending, reached: seen } : pending, passing: true };
+  }
   const same = (a, b) => a?.space === b.space && a?.tab === b.tab && a?.pane === b.pane;
   let { steps, at } = before;
-  if (pending?.at !== undefined && place.tab === pending.tab) at = pending.at;
+  const arrived = live ? pending : pending?.reached;
+  if (arrived?.at !== undefined && place.tab === arrived.tab && steps[arrived.at]?.tab === arrived.tab) at = arrived.at;
   if (steps[at]?.tab === place.tab) {
     if (!same(steps[at], place)) steps = steps.map((s, i) => (i === at ? place : s));
   } else {
@@ -142,14 +150,15 @@ export function machineOf(step) {
   return step.machine !== undefined ? step.machine : (step.tab.match(/^([^/]+)\//)?.[1] ?? null);
 }
 
-// The walk goes from step `start`, by default `at`. `jumps` is the jumplist
-// once the focus is on `target`, `from` its index of `at` until then. From
-// no place (the board, a focused layout terminal block) back goes to the
-// step `start` itself, the tab left for it.
+// `jumps` is the jumplist once the focus is on `target`, `from` its index
+// of `at` until then, `index` the new index of each old step (none for a
+// dropped one). From no place (the board, a focused layout terminal block)
+// back goes to the step the walk starts from itself.
 export function jumpBy(jumps, by, state, { placed = true, start } = {}) {
   const { steps, at, spaces } = jumps ?? NO_JUMPS;
   const walkFrom = start ?? at;
   const kept = [];
+  const index = [];
   let keptAt = -1;
   let keptStart = -1;
   let onStep = false;
@@ -157,6 +166,7 @@ export function jumpBy(jumps, by, state, { placed = true, start } = {}) {
     if (state(s) === "closed") return;
     if (kept.at(-1)?.tab === s.tab) kept[kept.length - 1] = s;
     else kept.push(s);
+    index[i] = kept.length - 1;
     if (i <= at) keptAt = kept.length - 1;
     if (i <= walkFrom) {
       keptStart = kept.length - 1;
@@ -167,8 +177,13 @@ export function jumpBy(jumps, by, state, { placed = true, start } = {}) {
   let waiting = null;
   for (to += by; to >= 0 && to < kept.length && state(kept[to]) !== "open"; to += by) waiting ??= kept[to];
   const pruned = { steps: kept, at: keptAt, spaces };
-  if (to < 0 || to >= kept.length) return { jumps: pruned, target: null, waiting };
-  return { jumps: { ...pruned, at: to }, from: keptAt, target: kept[to], waiting: null };
+  if (to < 0 || to >= kept.length) return { jumps: pruned, target: null, waiting, index };
+  return { jumps: { ...pruned, at: to }, from: keptAt, target: kept[to], waiting: null, index };
+}
+
+function reindex(pending, index) {
+  const step = (j) => j && { ...j, at: index[j.at] };
+  return { ...step(pending), via: pending.via?.map(step), reached: step(pending.reached) };
 }
 // ---- end jumps ----
 
@@ -216,8 +231,9 @@ export default class FocusHistory extends View {
     const ready = new Set(machines().filter((m) => m.layout === "ready").map((m) => m.name));
     const state = (s) => (open.has(s.tab) ? "open" : ready.has(machineOf(s)) ? "closed" : "waiting");
     const placed = place(boardLayer(layout())) !== null;
-    const start = this.pending?.at !== undefined && Date.now() < this.pending.until ? this.pending.at : undefined;
-    const { jumps, from, target, waiting } = jumpBy(shared("focus.jumps"), by, state, { placed, start });
+    const under = this.pending && Date.now() < this.pending.until ? this.pending : null;
+    const { jumps, from, target, waiting, index } = jumpBy(shared("focus.jumps"), by, state, { placed, start: under?.at });
+    if (under) this.pending = reindex(under, index);
     if (!target) {
       setShared("focus.jumps", jumps);
       const way = by < 0 ? "back" : "forward";
@@ -240,7 +256,9 @@ export default class FocusHistory extends View {
   go(target, jumps = null, to = undefined) {
     const before = shared("focus.jumps");
     const pane = target.pane && panes().some((p) => p.pane === target.pane) ? target.pane : null;
-    this.pending = { tab: target.tab, pane, at: to, until: Date.now() + JUMP_MS };
+    const under = this.pending && Date.now() < this.pending.until ? this.pending : null;
+    const replaced = under && { via: [...(under.via ?? []), { tab: under.tab, at: under.at }], stay: target.tab === focused()?.tab, reached: under.reached };
+    this.pending = { tab: target.tab, pane, at: to, until: Date.now() + JUMP_MS, ...replaced };
     try {
       if (jumps) setShared("focus.jumps", jumps);
       leaveLayer({ keyboard: false });
