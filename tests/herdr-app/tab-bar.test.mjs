@@ -1102,7 +1102,6 @@ test("UI: a button dropped on ⋮ is hidden; a click on ⋮ opens the menu with 
   assert.deepEqual(host.notes, []);
 });
 
-// "labels", "icons" or "none": what the bar shows of its buttons, all in the same stage.
 function stageOf(bar) {
   const chips = byId(bar, "tab-buttons").kids.filter((k) => k.with.id[0] !== "buttons-more");
   if (!chips.length) return "none";

@@ -169,7 +169,6 @@ const MOD_ICON = "mods/tab-bar/mod.svg";
 const DRAG_MS = 400;
 const DRAG_PX = 12;
 const DRAG_STALE_MS = 15000;
-// ⋮ stays in the row at every width.
 const MORE_WIDTH = 28;
 // herdr's sheet-tabs gives Files and Changes these widths with their labels.
 const LABELLED = new Map([["Files", 64], ["Changes", 86]]);
