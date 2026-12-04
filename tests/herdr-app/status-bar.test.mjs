@@ -1992,7 +1992,7 @@ const polls = (host) => there(host).filter(([cmd, args]) => cmd === "sh" && args
 const shown = ([cmd, args]) => (cmd !== "sh" ? [cmd, ...args] : args[1] === supplier.POLL ? ["POLL", ...args.slice(3)] : args[1] === supplier.PINNED_GREP ? ["grep up to", ...args.slice(3)] : [cmd, ...args]);
 const usageRuns = (host) => host.execs.filter(([cmd, args]) => cmd === "claude" && args[0] === "-p");
 
-test("supplier: a Claude terminal on a connected machine gets its session's labels from that machine, written with hc label <machine>/<terminal>: its home from printenv HOME there, every read there with a 10 s timeout, the transcript's end with tail and its compactions and ready line with grep up to the byte read; hc get, the session file and the transcript's size come in one run of POLL there every 10 s", async () => {
+test("supplier: a Claude terminal on a connected machine gets its session's labels from that machine, written with hc label <machine>/<terminal>: its home from printenv HOME there, every read there with a 10 s timeout, the transcript's end with dd and its compactions and ready line with grep up to the byte read; hc get, the session file and the transcript's size come in one run of POLL there every 10 s", async () => {
   const host = remoteHost();
   const { cx } = await statusBar({ host });
   await supplyTick(cx);
@@ -2160,10 +2160,11 @@ test("supplier: a machine not connected is not asked and keeps its labels; one t
   assert.equal(polls(host).length, tried + 1, "30 s after: the poll that worked started the steps again");
 });
 
-test("supplier: a POLL that fails or prints other than four lines a terminal fails the machine's poll, said once with its exit code and first line", async () => {
+test("supplier: a POLL that fails or prints other than six lines a terminal fails the machine's poll, said once with its exit code and first line", async () => {
   assert.throws(() => supplier.polledFrom({ code: 2, stdout: "", stderr: "sh: 1: hc: not found\nmore" }, 1), { message: "the poll exited with 2: sh: 1: hc: not found" });
   assert.throws(() => supplier.polledFrom({ code: 0, stdout: "0 {}\n\n\n\n\n", stderr: "" }, 1), { message: "the poll gave 5 lines for 1 terminals" });
   assert.throws(() => supplier.polledFrom({ code: 0, stdout: "0 {}\n\n\n\n\n\nx", stderr: "" }, 1), { message: "the poll gave 6 lines for 1 terminals" });
+  assert.throws(() => supplier.polledFrom({ code: 0, stdout: "0 {}\n\n\n\n\n\n\n", stderr: "" }, 1), { message: "the poll gave 7 lines for 1 terminals" });
   const host = remoteHost();
   const exec = host.exec;
   host.exec = async (cmd, args, opts) => (cmd === "sh" && args[1] === supplier.POLL ? (host.execs.push([cmd, args, opts]), { code: 127, stdout: "", stderr: "sh: 2: hc: not found\nmore" }) : exec(cmd, args, opts));
@@ -2320,7 +2321,7 @@ eval "$POLL"`;
 });
 
 test("supplier: a read ends at its last line break, counted in UTF-8 bytes", () => {
-  assert.deepEqual(["", "a", "ä", "€", "😀", "a\uD800b"].map(supplier.utf8Bytes), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(["", "a", "\u007F", "\u0080", "ä", "\u07FF", "\u0800", "€", "😀", "a\uD800b"].map(supplier.utf8Bytes), [0, 1, 1, 2, 2, 2, 3, 3, 4, 5]);
   assert.equal(supplier.wholeLines('{"a":"grün"}\n{"b":'), '{"a":"grün"}\n');
   assert.equal(supplier.wholeLines("no end yet"), "");
 });
