@@ -222,9 +222,7 @@ opens a second level for files: `f f` and `f g`, the keys of nvim's
 right panel on Files or Changes; `Z` switches that panel between its normal
 width and about two thirds of the space beside the sidebar, at most the
 900 px the personal layout allows it; `z` zooms the
-focused pane, and while the side bar has the keyboard (below) switches the
-sidebar between the `px` and `max` the personal layout gives it, from the
-narrow rail too; `H`, `J`, `K`
+focused pane, also while the side bar has the keyboard (below); `H`, `J`, `K`
 and `L` move the focused pane's border, repeating like `h`, `j`, `k` and
 `l`, and do nothing while the board shows; `o` and `i` go back and
 forward through the tabs visited and `w` opens the recent spaces popup, see
@@ -517,10 +515,7 @@ by that run. Which files of the package git tracks is set in the root
   fold; in the agents list, the row itself. While the leader is open over it
   the side bar keeps the keyboard and its cursor; when a click or another
   key took the keyboard, it lets go at its next tick, and the cursor starts
-  on the focused pane again the next time. While it has the keyboard it sets
-  the shared `side-bar.keyboard` to the shown layout's name; the leader's
-  `z` reads it and believes it only while that layout is shown and has a
-  side bar. The git it asks for a space's branch and ahead/behind runs with
+  on the focused pane again the next time. The git it asks for a space's branch and ahead/behind runs with
   the status bar's overrides (below). Where git refuses a space's folder (a
   git older than 2.44, a bare repo it was not pointed
   at, a folder of another owner), the space keeps what it showed, is asked

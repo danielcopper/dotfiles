@@ -22,12 +22,6 @@ const REPEAT_MS = 700;
 const PANEL = "panel";
 const PANEL_BODY = "panel-body";
 const PANEL_PX = 368;
-// Must match the sidebar's px and max in layouts/personal.json.
-const SIDEBAR = "sidebar";
-const SIDEBAR_PX = 268;
-const SIDEBAR_WIDE_PX = 480;
-// The layout the side bar has the keyboard in; a flag a closed side bar left names another.
-const SIDE_BAR_KEYBOARD = "side-bar.keyboard";
 
 // ---- place: the same in leader/main.js and focus-history/main.js ----
 // (a mod here is one main.js: README, "herdr app"; tab-bar.test.mjs checks
@@ -479,18 +473,6 @@ function togglePanelWidth() {
   else run("layout.resize", { id: PANEL, weight: 2 });
 }
 
-function zoom() {
-  const root = layout();
-  const keyboard = shared(SIDE_BAR_KEYBOARD);
-  if (!keyboard || keyboard !== shared("layout") || !findNode(root, (n) => n.content?.mod === "side-bar")) return run("pane.zoom", {});
-  const sidebar = findNode(root, (n) => n.id === SIDEBAR);
-  if (!sidebar) {
-    notify({ title: "This layout has no sidebar", level: "info" });
-    return;
-  }
-  run("layout.resize", { id: SIDEBAR, px: (sidebar.size?.px ?? 0) >= SIDEBAR_WIDE_PX ? SIDEBAR_PX : SIDEBAR_WIDE_PX });
-}
-
 // A level of keys: its title, its rows (below), the keys the list leaves out
 // as aliases, and the hint in its corner.
 function level(title, actions, aliases = [], hint = "Esc") {
@@ -530,7 +512,7 @@ const ACTIONS = [
   ["J", "resize down", "Panes", "pane.resize", { direction: "down" }, true],
   ["K", "resize up", "Panes", "pane.resize", { direction: "up" }, true],
   ["L", "resize right", "Panes", "pane.resize", { direction: "right" }, true],
-  ["z", "zoom · wide side bar", "Panes", zoom, {}],
+  ["z", "zoom", "Panes", "pane.zoom", {}],
   ["x", "close pane", "Panes", "pane.close", {}],
   // Pressed as ctrl-space; init takes it.
   ["C-Space", "tmux prefix", "Panes", null, {}],

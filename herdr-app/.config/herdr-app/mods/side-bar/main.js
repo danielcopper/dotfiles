@@ -1067,8 +1067,6 @@ async function readSettings() {
 // The side bar by keyboard: pane.go hands it the keyboard (mod.json's
 // focusable); README, "herdr app", says what each key does.
 
-// The shown layout's name while the side bar has the keyboard; the leader's z reads it.
-const KEYBOARD = "side-bar.keyboard";
 const KEY_MOVES = { j: "down", down: "down", k: "up", up: "up", z: "fold", space: "fold", enter: "enter", escape: "back", l: "right", right: "right" };
 const NAMED_KEYS = new Set(["down", "up", "space", "enter", "escape", "right"]);
 // Every row keeps it, so the cursor lighting it moves nothing.
@@ -1085,7 +1083,6 @@ function startKeys(view, cx) {
   view.rowsNow = [];
   view.keyAt = new Map();
   if (checking()) return;
-  if (shared(KEYBOARD)) setShared(KEYBOARD, null);
   cx.timer.every(250, (cx) => keysTick(view, cx));
 }
 
@@ -1102,7 +1099,6 @@ function takeKeys(view, cx) {
     view.keys = true;
     view.keyFrom = focused();
     view.cursor = startRow(view);
-    setShared(KEYBOARD, shared("layout"));
   }
   view.keyHandle.focus();
   cx.notify();
@@ -1111,7 +1107,6 @@ function takeKeys(view, cx) {
 function leaveKeys(view, cx) {
   view.keys = false;
   view.keyFrom = null;
-  setShared(KEYBOARD, null);
   cx.notify();
 }
 

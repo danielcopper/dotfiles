@@ -1638,7 +1638,7 @@ test("the side bar's mod.json makes it focusable, so pane.go reaches it from the
   assert.equal(JSON.parse(readFileSync(join(sideDir, "mod.json"), "utf8")).focusable, true);
 });
 
-test("UI: \"focus\" gives the side bar the keyboard: it focuses its own handle, its root takes keys, the cursor starts on the focused pane's row, and shared side-bar.keyboard names the shown layout; before it, no cursor and no keys", async () => {
+test("UI: \"focus\" gives the side bar the keyboard: it focuses its own handle, its root takes keys and the cursor starts on the focused pane's row, and it writes no shared value; before it, no cursor and no keys", async () => {
   const bar = await sideBar({ host: keysHost() });
   const before = bar.render();
   assert.deepEqual([cursorRows(before), before.calls.filter((c) => ["track_focus", "on_key_down"].includes(c[0]))], [[], []]);
@@ -1646,7 +1646,7 @@ test("UI: \"focus\" gives the side bar the keyboard: it focuses its own handle, 
   const root = bar.render();
   const handle = root.calls.find((c) => c[0] === "track_focus")?.[1];
   assert.ok(handle?.is_focused(), "its handle has the keyboard");
-  assert.deepEqual([cursorRows(root), bar.host.sharedValues["side-bar.keyboard"]], [["pane-p1"], "personal"]);
+  assert.deepEqual([cursorRows(root), Object.keys(bar.host.sharedValues).filter((k) => k.startsWith("side-bar."))], [["pane-p1"], []]);
 });
 
 test("UI: the cursor is a 1 px border in the theme's accent on every row kind it reaches, over the row's own background, which it leaves as it was; each of those rows keeps a 1 px border, clear, while the cursor is elsewhere or the side bar has no keyboard, so nothing moves", async () => {
@@ -1808,7 +1808,7 @@ test("UI: Enter does what a click on the row does and lets go of the keyboard: a
     press(bar, "enter");
     assert.deepEqual(host.runs, runs, what);
     const root = bar.render();
-    assert.deepEqual([cursorRows(root), root.calls.some((c) => c[0] === "on_key_down"), host.sharedValues["side-bar.keyboard"]], [[], false, null], what);
+    assert.deepEqual([cursorRows(root), root.calls.some((c) => c[0] === "on_key_down")], [[], false], what);
   };
   await leaves(["j"], [["pane.focus", { pane: "p2" }]], "a pane row");
   await leaves(["k"], [["space.select", { id: "s1" }], ["tab.select", { id: "t1" }], ["pane.focus", { pane: "p1" }]], "the shown tab: focused()");
@@ -1828,13 +1828,13 @@ test("UI: Enter on a space whose active tab is its second runs what a click runs
     const bar = await keyed(host);
     goTo(bar, `space-${space}`);
     press(bar, "enter");
-    return [host.runs, cursor(bar), host.sharedValues["side-bar.keyboard"]];
+    return [host.runs, cursor(bar)];
   };
-  assert.deepEqual(await enter("s2", (h) => secondActive(h, "s2")), [[["space.select", { id: "s2" }]], null, null], "another space, t4 active");
+  assert.deepEqual(await enter("s2", (h) => secondActive(h, "s2")), [[["space.select", { id: "s2" }]], null], "another space, t4 active");
   assert.deepEqual(await enter("s1", (h) => {
     secondActive(h, "s1");
     h.focusedValue = { space: "s1", tab: "t2", pane: "p3", terminal: "a3", shown: null };
-  }), [[["space.select", { id: "s1" }], ["pane.focus", { pane: "p3" }]], null, null], "the shown space, t2 active");
+  }), [[["space.select", { id: "s1" }], ["pane.focus", { pane: "p3" }]], null], "the shown space, t2 active");
 });
 
 test("UI: Enter on the shown space when focused() names no pane says so and keeps the keyboard", async () => {
@@ -1844,8 +1844,8 @@ test("UI: Enter on the shown space when focused() names no pane says so and keep
     host.focusedValue = focus;
     goTo(bar, "space-s1");
     press(bar, "enter");
-    assert.deepEqual([host.runs, host.notes.map((n) => [n.title, n.level]), cursor(bar), host.sharedValues["side-bar.keyboard"]],
-      [[["space.select", { id: "s1" }]], [["homelab has no pane to go to", "info"]], "space-s1", "personal"], String(focus));
+    assert.deepEqual([host.runs, host.notes.map((n) => [n.title, n.level]), cursor(bar)],
+      [[["space.select", { id: "s1" }]], [["homelab has no pane to go to", "info"]], "space-s1"], String(focus));
   }
 });
 
@@ -1860,7 +1860,7 @@ test("UI: Enter on a row whose click folds folds it and keeps the keyboard: the 
   press(bar, "j");
   press(bar, "enter");
   assert.equal(byId(bar.render(), "ag-a6"), null, "its group folds");
-  assert.deepEqual([cursor(bar), host.runs, host.sharedValues["side-bar.keyboard"]], ["sec-4", [], "personal"]);
+  assert.deepEqual([cursor(bar), host.runs], ["sec-4", []]);
   const machine = machineKeysHost();
   const remote = await keyed(machine);
   for (let i = 0; i < 3; i++) press(remote, "j");
@@ -1876,7 +1876,7 @@ test("UI: Enter on a row whose click folds folds it and keeps the keyboard: the 
   goTo(rail, "machine-vps");
   press(rail, "enter");
   assert.deepEqual(login.runs, [["app.settings", { section: "machines" }]]);
-  assert.deepEqual([login.runs, cursor(rail), login.sharedValues["side-bar.keyboard"]], [clicked.host.runs, "machine-vps", "personal"], "as a click, the keyboard kept");
+  assert.deepEqual([login.runs, cursor(rail)], [clicked.host.runs, "machine-vps"], "as a click, the keyboard kept");
 });
 
 test("UI: Enter on a sub-agent does what a click does: a listed one's terminal gets the keyboard and the side bar lets go; an unlisted one is peeked and the side bar keeps the keyboard", async () => {
@@ -1895,7 +1895,7 @@ test("UI: Enter on a sub-agent does what a click does: a listed one's terminal g
     press(bar, "enter");
     const want = listed ? [["pane.focus", { terminal: "k1" }]] : [["terminal.peek", { terminal: "k1" }]];
     assert.deepEqual([clicked.host.runs, keyHost.runs], [want, want], String(listed));
-    assert.deepEqual([cursor(bar), keyHost.sharedValues["side-bar.keyboard"]], listed ? [null, null] : ["sub-k1", "personal"], String(listed));
+    assert.equal(cursor(bar), listed ? null : "sub-k1", String(listed));
     memory.clear();
   }
 });
@@ -1917,7 +1917,7 @@ test("UI: Enter on another space's row runs what a click on it runs and lets go 
     goTo(bar, "space-s2");
     press(bar, "enter");
     assert.deepEqual(clickHost.runs, [["space.select", { id: "s2" }]], String(tree));
-    assert.deepEqual([host.runs, cursor(bar), host.sharedValues["side-bar.keyboard"]], [clickHost.runs, null, null], String(tree));
+    assert.deepEqual([host.runs, cursor(bar)], [clickHost.runs, null], String(tree));
   }
 });
 
@@ -1926,7 +1926,7 @@ test("UI: Esc gives the keyboard back to the pane or terminal block it came from
   press(back, "j");
   press(back, "j");
   press(back, "escape");
-  assert.deepEqual([back.host.runs, cursorRows(back.render()), back.host.sharedValues["side-bar.keyboard"]], [[["pane.focus", { pane: "p1" }]], [], null]);
+  assert.deepEqual([back.host.runs, cursorRows(back.render())], [[["pane.focus", { pane: "p1" }]], []]);
   const gone = await keyed();
   gone.host.paneList = gone.host.paneList.filter((p) => p.pane !== "p1");
   press(gone, "escape");
@@ -1946,11 +1946,11 @@ test("UI: Esc gives the keyboard back to the pane or terminal block it came from
   none.focusedValue = null;
   const fromNothing = await keyed(none);
   press(fromNothing, "escape");
-  assert.deepEqual([none.runs, none.sharedValues["side-bar.keyboard"]], [[["pane.go", { direction: "right" }]], null], "focused() was null");
+  assert.deepEqual(none.runs, [["pane.go", { direction: "right" }]], "focused() was null");
   for (const k of ["l", "right"]) {
     const right = await keyed();
     press(right, k);
-    assert.deepEqual([right.host.runs, right.host.sharedValues["side-bar.keyboard"]], [[["pane.go", { direction: "right" }]], null], k);
+    assert.deepEqual(right.host.runs, [["pane.go", { direction: "right" }]], k);
   }
   const still = await keyed();
   for (const [k, modifiers] of [["h"], ["left"], ["x"], ["tab"], ["J", { shift: true }], ["down", { shift: true }], ["j", { control: true }], ["j", { alt: true }], ["j", { platform: true }]]) {
@@ -1981,7 +1981,7 @@ test("UI: a key that fails in the side bar's own code says so on the console and
       assert.deepEqual(host.notes.map((n) => [n.title, n.level]), [[`Side bar: ${k} failed`, "error"]], k);
       assert.match(host.notes[0].body, new RegExp(`${read} broke`), k);
       assert.ok(lines.some((l) => /broke/.test(l)), `${k}: the console`);
-      assert.deepEqual([cursor(bar), host.sharedValues["side-bar.keyboard"]], [before, "personal"], k);
+      assert.equal(cursor(bar), before, k);
     }
   } finally {
     console.log = log;
@@ -2008,7 +2008,7 @@ test("UI: the cursor stays on its row as rows come and go; when its row goes it 
   assert.equal(cursor(tab), "pane-p6", "its tab closed: the row after it");
 });
 
-test("UI: without the keyboard the side bar's tick neither draws again nor writes side-bar.keyboard", async () => {
+test("UI: without the keyboard the side bar's tick neither draws again nor writes a shared value", async () => {
   const host = keysHost();
   const bar = await sideBar({ host });
   bar.render();
@@ -2025,7 +2025,7 @@ test("UI: the side bar keeps the keyboard while the leader is open over it and d
   handle.focused = false;
   bar.host.sharedValues["leader.state"] = { at: 1, ready: true };
   tick(bar);
-  assert.deepEqual([cursor(bar), bar.host.sharedValues["side-bar.keyboard"]], ["pane-p2", "personal"], "the leader is open");
+  assert.equal(cursor(bar), "pane-p2", "the leader is open");
   bar.host.sharedValues["leader.state"] = null;
   await command(bar.host, "focus");
   assert.equal(cursor(bar), "pane-p2", "focus again after the leader");
@@ -2033,22 +2033,10 @@ test("UI: the side bar keeps the keyboard while the leader is open over it and d
   assert.equal(cursor(bar), null, "no cursor without the keyboard");
   const tickCx = tick(bar);
   const root = bar.render();
-  assert.deepEqual([tickCx.notified, root.calls.some((c) => c[0] === "track_focus"), bar.host.sharedValues["side-bar.keyboard"]], [1, false, null]);
+  assert.deepEqual([tickCx.notified, root.calls.some((c) => c[0] === "track_focus")], [1, false]);
   bar.host.focusedValue = { space: "s2", tab: "t3", pane: "p4", terminal: "a4" };
   await command(bar.host, "focus");
   assert.equal(cursor(bar), "pane-p4", "a new start");
-});
-
-test("UI: at its start the side bar clears a side-bar.keyboard a run before left set; under herdr-app check it sets nothing", async () => {
-  const host = keysHost();
-  host.sharedValues["side-bar.keyboard"] = "personal";
-  await sideBar({ host });
-  assert.equal(host.sharedValues["side-bar.keyboard"], null);
-  const checked = keysHost();
-  checked.checking = () => true;
-  checked.sharedValues["side-bar.keyboard"] = "personal";
-  await sideBar({ host: checked });
-  assert.equal(checked.sharedValues["side-bar.keyboard"], "personal");
 });
 
 test("UI: in the narrow rail the cursor walks the spaces and the agents head; z folds nothing there; Enter on another space shows it and lets go of the keyboard", async () => {
