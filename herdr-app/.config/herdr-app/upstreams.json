@@ -49,7 +49,8 @@
       "name": "sheet-tabs mod",
       "kind": "herdr-watched",
       "source": { "path": "mods/sheet-tabs", "files": ["foot-left.svg", "foot-right.svg", "main.js", "mod.json", "preview.svg", "sidebar.js"] },
-      "base": "mods/upstream/sheet-tabs"
+      "base": "mods/upstream/sheet-tabs",
+      "files": ["mods/tab-bar/main.js"]
     },
     {
       "name": "sheet-pane mod",

@@ -96,6 +96,7 @@ function fakeHost() {
     settings: () => ({}),
     theme: () => ({}),
     "ScrollHandle.new": () => ({ scroll_to_item() {} }),
+    "Scrollbar.horizontal": (id) => element("scrollbar").of(id),
     div: () => element("div"),
     h_flex: () => element("h_flex"),
     v_flex: () => element("v_flex"),
@@ -407,7 +408,7 @@ const tabsBase = join(tabsDir, "upstream/main.js");
 // The two files the tab bar compares at start: herdr's tabs mod and its base.
 const SHIPPED_TABS = "/fake-home/mods/tabs/main.js";
 const TABS_BASE = "/fake-home/mods/tab-bar/upstream/main.js";
-const TABS_THEME = { ...THEME, raised: "#raised", dim: "#dim", working: "#working", blocked: "#blocked", done: "#done" };
+const TABS_THEME = { ...THEME, background: "#background", raised: "#raised", dim: "#dim", working: "#working", blocked: "#blocked", done: "#done" };
 // The tab bar's module, fresh as at the next start: herdr runs module code
 // once per source version, shared by every copy.
 let tabsImports = 0;
@@ -436,14 +437,17 @@ async function tabBar({ Tabs, tree = () => null, host = tabsHost() } = {}) {
   return { host, view, render: () => sized(view.render(cx)) };
 }
 
-test("UI: every tab bar the tests here draw passes the scroll height check (side-bar.test.mjs says what it reads); the tab strip passes it by its h_full() under the bar's size_full(), not by its flex_1() in the bar's row, and fails it without either", async () => {
+test("UI: every tab bar the tests here draw passes the scroll height check (side-bar.test.mjs says what it reads); the tab strip passes it by its h_full() under its holder's h_full() under the bar's size_full(), and fails it without any of them", async () => {
   const { render } = await tabBar();
   const own = render();
   delete byId(own, "tab-scroll").with.h_full;
-  assert.deepEqual(unsizedScrolls(own), ["tab-bar > tab-scroll"], "without its h_full()");
+  assert.deepEqual(unsizedScrolls(own), ["tab-bar > div > tab-scroll"], "without its h_full()");
+  const holder = render();
+  delete chainTo(holder, (e) => e.with.id?.[0] === "tab-scroll").at(-2).with.h_full;
+  assert.deepEqual(unsizedScrolls(holder), ["tab-bar > div > tab-scroll"], "without its holder's h_full()");
   const bars = render();
   delete bars.with.size_full;
-  assert.deepEqual(unsizedScrolls(bars), ["tab-bar > tab-scroll"], "without the bar's size_full()");
+  assert.deepEqual(unsizedScrolls(bars), ["tab-bar > div > tab-scroll"], "without the bar's size_full()");
 });
 
 const drawn = (el) => (typeof el === "string" ? el : {
@@ -452,12 +456,15 @@ const drawn = (el) => (typeof el === "string" ? el : {
   kids: el.kids.map(drawn),
 });
 
+// A tab's fill, its text colour, whether it has a close button and how many
+// feet its slot has.
 const tabLook = (bar, id) => {
   const el = byId(bar, `tab-${id}`);
-  return [el.with.border_color[0], el.with.bg[0], el.with.text_color[0], Boolean(byId(el, `close-${id}`))];
+  const feet = byId(bar, `tab-slot-${id}`).kids.filter((k) => k.with.path?.[0]?.startsWith("mods/sheet-tabs/foot-")).length;
+  return [el.with.bg?.[0] ?? null, el.with.text_color[0], Boolean(byId(el, `close-${id}`)), feet];
 };
-const MARKED = ["#border", "#raised", "#fg", true];
-const PLAIN = ["#chrome", "#chrome", "#muted", false];
+const MARKED = ["#background", "#fg", true, 2];
+const PLAIN = [null, "#muted", false, 0];
 
 test("UI: the tab bar marks no tab as the shown one while the board layer shows the board, and marks it again when the tab's content shows", async () => {
   let active = "main";
@@ -470,74 +477,194 @@ test("UI: the tab bar marks no tab as the shown one while the board layer shows 
   assert.deepEqual(looks(), [PLAIN, MARKED], "the tab's content again");
 });
 
-// A drawn bar without the kids of these ids, without the size it measures
-// for its buttons and without the releases it ends a press on beside
-// herdr's left one.
-const without = (bar, ids) => ({
-  ...bar,
-  calls: bar.calls.filter(([name, arg]) => !["on_size_change", "on_window_mouse_up"].includes(name) && !(name === "on_mouse_up" && arg !== "left") && !(name === "id" && arg === "tab-bar")),
-  kids: bar.kids.filter((k) => !ids.includes(k.calls?.find((c) => c[0] === "id")?.[1])),
-});
-// A button as drawn, without its id, its names and its handlers.
-const buttonDrawn = (el) => {
-  const shape = drawn(el);
-  return { ...shape, calls: shape.calls.filter(([name]) => !["id", "tooltip", "accessibility_label"].includes(name) && !name.startsWith("on_")) };
+// herdr's sheet-tabs mod as its base holds it, fresh as at the next start.
+const sheetTabsMain = join(modsDir, "upstream/sheet-tabs/main.js");
+const sheetTabsModule = async () => (await import(`${pathToFileURL(sheetTabsMain).href}?start=${++tabsImports}`)).default;
+
+// What an element draws, without its handlers.
+const look = (el) => {
+  const strip = (d) => (typeof d === "string" ? d : { ...d, calls: d.calls.filter(([name]) => !name.startsWith("on_")), kids: d.kids.map(strip) });
+  return strip(drawn(el));
+};
+// A button as drawn, without its handlers, its id and its names.
+const buttonLook = (el) => {
+  const shape = look(el);
+  return { ...shape, calls: shape.calls.filter(([name]) => !["id", "tooltip", "accessibility_label"].includes(name)) };
 };
 
-test("UI: the tab bar draws as herdr's tabs mod does, but for its buttons, in a layout without a board layer and while the layer shows the tab's content, and Files and Changes draw as herdr's", async () => {
-  const herdrs = await tabsModule(tabsBase);
-  const withoutLayer = () => {
-    const tree = layerLayout("main");
-    const stack = findById(tree, "work-stack");
-    stack.children = stack.children.filter((c) => c.id !== "board");
-    return tree;
+// The tab bar and herdr's sheet-tabs drawn in one world: the tabs `tabs`,
+// the panes `panes`, the layout `tree` (with the board shown for `board`),
+// window buttons and a zoom of 1. sheet-tabs knows no board: it draws the
+// same tabs with none shown.
+async function besideSheetTabs({ panes = [], tree = () => personalLayout(), tabs, board = false } = {}) {
+  const world = (host, shownTabs) => {
+    host.panes = () => panes;
+    host.window = () => ({ platform: "linux", buttons: true, maximized: false });
+    host.settings = () => ({ zoom: 1 });
+    host.layoutOptions = () => ({});
+    if (shownTabs) host.spaceList[0].tabs = shownTabs;
   };
+  const ours = await tabBar({ tree: () => {
+    const t = tree();
+    if (t && board) findById(t, "work-stack").active = "board";
+    return t;
+  } });
+  world(ours.host, tabs);
+  const theirs = await tabBar({ Tabs: await sheetTabsModule(), tree });
+  world(theirs.host, tabs);
+  if (board) theirs.host.spaceList[0].tabs = theirs.host.spaceList[0].tabs.map((tab) => ({ ...tab, active: false }));
+  const draw = (bar) => () => {
+    globalThis.__boardHost = bar.host;
+    return bar.render();
+  };
+  return { ours: draw(ours), theirs: draw(theirs) };
+}
+
+const NVIM = { name: "Neovim", key: "nvim", icon: "icons/nvim.svg", tint: false };
+const SHELL = { name: "bash", key: "bash", icon: "icons/terminal.svg", tint: true, shell: true };
+const ONE_PANE = [{ pane: "p1", tab: "t2", program: NVIM, program_background: "#1e1e2e" }];
+const SPLIT = [{ pane: "p1", tab: "t2", program: SHELL }, { pane: "p2", tab: "t2", program: NVIM, program_background: "#1e1e2e", focused: true }];
+
+test("UI: the tab bar draws its tabs, its +, Files and Changes, its window buttons and its row's margins as herdr's sheet-tabs mod does (mods/upstream/sheet-tabs): the shown tab merged into the sheet, in the program's background where the tab has one pane or a zoomed one, else in the theme's", async () => {
   const panelOn = () => {
-    const tree = layerLayout("main");
+    const tree = personalLayout();
     findById(tree, "panel").hidden = false;
     findById(tree, "panel-body").active = "changes";
     return tree;
   };
-  for (const [name, tree] of [["no layout", () => null], ["no board layer", withoutLayer], ["the tab's content", () => layerLayout("main")], ["Changes shown", panelOn]]) {
-    const copy = (await tabBar({ tree })).render();
-    const theirs = (await tabBar({ Tabs: herdrs, tree })).render();
-    assert.deepEqual(without(drawn(copy), ["tab-buttons"]), without(drawn(theirs), ["panel-files", "panel-changes"]), name);
-    for (const id of ["files", "changes"]) assert.deepEqual(buttonDrawn(byId(copy, `button-${id}`)), buttonDrawn(byId(theirs, `panel-${id}`)), `${name}: ${id}`);
+  const cases = [
+    ["one pane with a program background", ONE_PANE],
+    ["one light program background", [{ pane: "p1", tab: "t2", program: NVIM, program_background: "#f0f0f0" }]],
+    ["two panes, the focused one with a background", SPLIT],
+    ["two panes, one zoomed", [{ pane: "p1", tab: "t2", program: SHELL }, { pane: "p2", tab: "t2", program: NVIM, program_background: "#1e1e2e", zoomed: true }]],
+    ["no program background", [{ pane: "p1", tab: "t2", program: SHELL }, { pane: "p3", tab: "t1", program: NVIM }]],
+    ["Changes shown", [], panelOn],
+    ["no layout", [], () => null],
+  ];
+  for (const [name, panes, tree] of cases) {
+    const tabs = [{ id: "t1", name: "one", named: true, active: false, status: "working" }, { id: "t2", name: "two", named: true, active: true, status: "done", zoomed: panes.some((p) => p.zoomed) }];
+    const { ours, theirs } = await besideSheetTabs({ panes, tree, tabs });
+    const [a, b] = [ours(), theirs()];
+    for (const id of ["tab-slot-t1", "tab-slot-t2", "tab-new", "minimize", "maximize", "close-window"]) assert.deepEqual(look(byId(a, id)), look(byId(b, id)), `${name}: ${id}`);
+    for (const id of ["files", "changes"]) assert.deepEqual(buttonLook(byId(a, `button-${id}`)), buttonLook(byId(b, `panel-${id}`)), `${name}: ${id}`);
+    assert.deepEqual(look(byId(a, "tab-scroll")).calls, look(byId(b, "tab-scroll")).calls, `${name}: the tab strip`);
+    assert.deepEqual([a.with.pl, a.with.pr], [b.with.pl, b.with.pr], `${name}: the row's margins`);
   }
-  const copy = await tabBar({ tree: () => layerLayout("board") });
-  const theirs = await tabBar({ Tabs: herdrs, tree: () => layerLayout("board") });
-  assert.notDeepEqual(without(drawn(copy.render()), ["tab-buttons"]), without(drawn(theirs.render()), ["panel-files", "panel-changes"]), "the board shows");
+  assert.deepEqual(tabLook((await besideSheetTabs({ panes: ONE_PANE })).ours(), "t2"), ["#1e1e2e", "#ffffff", true, 2], "one pane: the program's background, its ink");
+  assert.deepEqual(tabLook((await besideSheetTabs({ panes: SPLIT })).ours(), "t2"), MARKED, "split: the theme's background");
+});
+
+test("UI: while the board layer shows the board, the tab bar fills no tab and draws its tabs as herdr's sheet-tabs draws them with none shown", async () => {
+  const { ours, theirs } = await besideSheetTabs({ panes: ONE_PANE, board: true });
+  const [a, b] = [ours(), theirs()];
+  for (const id of ["tab-slot-t1", "tab-slot-t2"]) assert.deepEqual(look(byId(a, id)), look(byId(b, id)), id);
+  assert.deepEqual(tabLook(a, "t2"), PLAIN);
+});
+
+test("UI: the tab bar shows herdr's sheet-left-margin while the sidebar is hidden and hides it while the sidebar shows, as herdr's sheet-tabs does, and leaves it alone while it already follows", async () => {
+  const tree = (sidebarHidden, marginHidden) => () => {
+    const t = personalLayout();
+    findById(t, "sidebar").hidden = sidebarHidden;
+    findById(t, "sheet-left-margin").hidden = marginHidden;
+    return t;
+  };
+  for (const [sidebarHidden, marginHidden, runs] of [
+    [true, true, [["layout.show", { id: "sheet-left-margin" }]]],
+    [false, false, [["layout.hide", { id: "sheet-left-margin" }]]],
+    [true, false, []],
+    [false, true, []],
+  ]) {
+    const { host, render } = await tabBar({ tree: tree(sidebarHidden, marginHidden) });
+    host.runs.splice(0);
+    render();
+    assert.deepEqual(host.runs.filter(([name]) => name.startsWith("layout.")), runs, `sidebar hidden ${sidebarHidden}, margin hidden ${marginHidden}`);
+  }
 });
 
 // What the tab bar changes in herdr's tabs mod besides its marked blocks
-// (compare, layer, board, buttons): a port applies these to herdr's new
-// main.js.
+// (compare, layer, board, buttons, sheet): a port applies these to herdr's
+// new main.js. A line marked "sheet-tabs" is one of herdr's sheet-tabs mod
+// (mods/upstream/sheet-tabs/main.js), word for word.
 const BAR_LINES = [
   ["-", "import { h_flex, ScrollHandle } from \"gpui-base\";"],
   ["-", "import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from \"herdr\";"],
-  ["+", "import { h_flex, v_flex, ScrollHandle } from \"gpui-base\";"],
+  ["+", "import { h_flex, v_flex, Scrollbar, ScrollHandle } from \"gpui-base\";"],
   ["+", "import { appHome, checking, closeOverlay, exec, focused, notify, props, readTextFile, setShared, writeTextFile, spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from \"herdr\";"],
   ["-", "  init() {"],
   ["+", "  init(_props, cx) {"],
   ["+", "    compareAtStart(cx, { by: \"tab-bar\", name: \"tabs mod\", shipped: \"mods/tabs/main.js\", base: \"mods/tab-bar/upstream/main.js\", ours: \"mods/tab-bar\" });"],
   ["+", "    startButtons(this, cx);"],
   ["+", "    if (this.menu) return renderMenu(this);"],
+  ["+", "    const allPanes = panes();", "sheet-tabs"],
+  ["+", "    const root = layout(), sidebar = find(root, \"sidebar\"), w = window();"],
+  ["+", "    // With the sidebar gone the sheet would touch the window's edge: give it the same margin as on the right.", "sheet-tabs"],
+  ["+", "    const leftMargin = find(root, \"sheet-left-margin\");"],
+  ["+", "    if (leftMargin && Boolean(leftMargin.hidden) === Boolean(sidebar?.hidden))", "sheet-tabs"],
+  ["+", "      run(sidebar?.hidden ? \"layout.show\" : \"layout.hide\", { id: \"sheet-left-margin\" });", "sheet-tabs"],
+  ["+", "    // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.", "sheet-tabs"],
+  ["+", "    const lightsPadding = w?.platform === \"macos\" && w.titlebar === \"none\" && !w.fullscreen && root?.traffic_lights", "sheet-tabs"],
+  ["+", "      ? Math.max(0, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))", "sheet-tabs"],
+  ["+", "      : 0;", "sheet-tabs"],
+  ["-", "    const button = (id, label, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))"],
+  ["-", "      .on_mouse_down(\"left\", stop).on_click(action).child(label);"],
   ["+", "    const boardShown = Boolean(boardLayer(layout())?.shown);"],
-  ["+", "      const marked = c.active && !boardShown;"],
+  ["+", "    const tabs = boardShown ? shown.map(tab => ({ ...tab, active: false })) : shown;"],
+  ["+", "    const windows = w?.platform === \"windows\";", "sheet-tabs"],
+  ["+", "    const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;", "sheet-tabs"],
+  ["+", "    const left = Math.max(11, lightsPadding);"],
+  ["+", "    const button = (id, icon, label, action, round = false, size = round ? 22 : 28) => div().id(id).size(size).flex_none().flex().items_center().justify_center()", "sheet-tabs"],
+  ["+", "      .rounded(round ? size / 2 : 6).when(round, el => el.bg(t.raised)).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))", "sheet-tabs"],
+  ["+", "      .accessibility_label(label).tooltip(label).on_mouse_down(\"left\", stop).on_click(action).child(icon);", "sheet-tabs"],
+  ["+", "    // A full-screen program that paints its own background (black, say) fills the sheet under the", "sheet-tabs"],
+  ["+", "    // active tab: the tab takes that color too, so it still reads as part of the sheet.", "sheet-tabs"],
+  ["+", "    const onSheet = allPanes.filter(p => p.tab === selected);", "sheet-tabs"],
+  ["+", "    const sheetColor = (onSheet.find(p => p.zoomed) ?? (onSheet.length === 1 ? onSheet[0] : null))?.program_background ?? null;", "sheet-tabs"],
+  ["+", "    const sheetInk = sheetColor && inkOn(sheetColor);", "sheet-tabs"],
+  ["+", "    const closeInk = sheetColor && mix(sheetColor, sheetInk, 0.78);", "sheet-tabs"],
+  ["+", "    const foot = side => svg(`mods/sheet-tabs/foot-${side}.svg`).size(9).absolute().bottom(0).text_color(sheetColor ?? t.background);", "sheet-tabs"],
+  ["-", "      return h_flex().id(`tab-${c.id}`).h(29).px(10).gap(7).rounded(7).items_center().flex_none().text_size(12.8)"],
+  ["-", "        // A rename or status dot on this or an earlier tab can push the active one out."],
+  ["-", "        .when(i <= active, el => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))"],
   ["-", "        .border(1).border_color(c.active ? t.border : t.chrome).bg(c.active ? t.raised : t.chrome).text_color(c.active ? t.foreground : t.muted)"],
-  ["+", "        .border(1).border_color(marked ? t.border : t.chrome).bg(marked ? t.raised : t.chrome).text_color(marked ? t.foreground : t.muted)"],
+  ["-", "        .hover(s => s.bg(t.hover))"],
   ["-", "        .on_mouse_down(\"left\", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run(\"tab.rename\", { id: c.id }); })"],
   ["-", "        .on_mouse_up(\"left\", () => {"],
   ["-", "          const from = this.pressed; this.pressed = null;"],
   ["-", "          if (from !== null && from !== i) run(\"tab.move\", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });"],
+  ["+", "      const programSheet = c.active && sheetColor;", "sheet-tabs"],
+  ["+", "      const ink = c.active ? sheetInk ?? t.foreground : t.muted;", "sheet-tabs"],
+  ["+", "      const tab = h_flex().id(`tab-${c.id}`).h(TAB_HEIGHT).px(13).gap(7).rounded_t(9).items_center().flex_none().text_size(12.5)"],
+  ["+", "        .when(c.active, el => el.bg(sheetColor ?? t.background).font_medium())"],
+  ["+", "        .when(!programSheet, el => el.hover(s => s.bg(t.hover)))", "sheet-tabs"],
+  ["+", "        .text_color(ink)", "sheet-tabs"],
   ["+", "        .on_mouse_down(\"left\", (e, cx) => { cx.stop_propagation(); press(this, { tab: i }, e, cx); if (e.click_count === 2) run(\"tab.rename\", { id: c.id }); })"],
   ["+", "        .on_mouse_up(\"left\", (e, cx) => {"],
   ["+", "          const from = released(this, cx);"],
   ["+", "          if (from && from.tab === undefined) return;"],
   ["+", "          if (from?.tab !== undefined && from.tab !== i && dragged(from, e)) run(\"tab.move\", { id: shown[from.tab].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });"],
   ["+", "        .map(el => tabTarget(this, el, t, c.id, i, shown.length))"],
+  ["-", "        .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))"],
+  ["-", "        .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))"],
+  ["+", "        .when(Boolean(program?.icon), el => el.child(div().flex_none().opacity(c.active ? 1 : 0.6)", "sheet-tabs"],
+  ["+", "          .child(program.tint ? svg(program.icon).size(14).text_color(ink) : image(program.icon).size(14))))", "sheet-tabs"],
+  ["+", "        .child(div().min_w(0).max_w(170).truncate().child(name))", "sheet-tabs"],
+  ["+", "        .when(Boolean(c.zoomed), el => el.child(svg(\"mods/pane/unzoom.svg\").size(12).flex_none().text_color(t.accent)))"],
   ["-", "        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down(\"left\", stop).on_click((_e, cx) => { cx.stop_propagation(); run(\"tab.close\", { id: c.id }); }).child(svg(\"mods/pane/close.svg\").size(12))));"],
-  ["+", "        .when(marked, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down(\"left\", stop).on_click((_e, cx) => { cx.stop_propagation(); run(\"tab.close\", { id: c.id }); }).child(svg(\"mods/pane/close.svg\").size(12))));"],
+  ["+", "        .when(c.active, el => el.child(div().id(`close-${c.id}`).flex_none().text_color(closeInk ?? t.dim).hover(s => s.text_color(ink))"],
+  ["+", "          .accessibility_label(\"Close tab\").tooltip(\"Close tab\")", "sheet-tabs"],
+  ["+", "          .on_mouse_down(\"left\", stop).on_click((_e, cx) => { cx.stop_propagation(); run(\"tab.close\", { id: c.id }); }).child(svg(\"mods/pane/close.svg\").size(12))));", "sheet-tabs"],
+  ["+", "      return h_flex().id(`tab-slot-${c.id}`).relative().h(TAB_HEIGHT).items_start().flex_none()", "sheet-tabs"],
+  ["+", "        .when(c.active, el => el.px(9))"],
+  ["+", "        // A rename or status dot on this or an earlier tab can push the active one out.", "sheet-tabs"],
+  ["+", "        .when(i <= active, el => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))", "sheet-tabs"],
+  ["+", "        .child(tab)", "sheet-tabs"],
+  ["+", "        .when(c.active, el => el.child(foot(\"left\").left(0)))"],
+  ["+", "        .when(c.active, el => el.child(foot(\"right\").right(0)));"],
+  ["-", "    const root = layout(), sidebar = find(root, \"sidebar\"), w = window();"],
+  ["-", "    // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons."],
+  ["-", "    const lightsPadding = w?.platform === \"macos\" && w.titlebar === \"none\" && !w.fullscreen && root?.traffic_lights"],
+  ["-", "      ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))"],
+  ["-", "      : 10;"],
   ["-", "    this.syncPanel(space, panel, body, enabled);"],
   ["-", "    const panelButton = (id, label, icon) => {"],
   ["-", "      const on = panel && !panel.hidden && body?.active === id;"],
@@ -549,26 +676,61 @@ const BAR_LINES = [
   ["-", "          else { run(\"layout.select\", { stack: \"panel-body\", child: id }); run(\"layout.show\", { id: \"panel\" }); }"],
   ["-", "        }).child(svg(icon).size(14)).child(label);"],
   ["-", "    };"],
-  ["+", "    const buttons = buttonGroup(this, { t, panel, body, enabled, reserved: lightsPadding + (w?.buttons ? 87 : 0) });"],
-  ["+", "    this.syncPanel(space, panel, body, [...enabled, ...buttons.panels]);"],
+  ["-", "    return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)"],
   ["-", "      .on_mouse_up(\"left\", () => { this.pressed = null; })"],
-  ["+", "      .id(\"tab-bar\").on_size_change((size, cx) => { if (trackWidth(this, size)) cx.notify(); })"],
+  ["+", "    const buttons = buttonGroup(this, { t, panel, body, enabled, reserved: left + 12 + captions });"],
+  ["+", "    this.syncPanel(space, panel, body, [...enabled, ...buttons.panels]);"],
+  ["+", "    const windowIcon = name => svg(`mods/tabs/win-${name}.svg`).size(windows ? 16 : 14);"],
+  ["+", "    const captionSize = windows ? 28 : 22;"],
+  ["+", "    return h_flex().id(\"tab-bar\").relative().size_full().min_w(0).pl(left).pr(12)"],
+  ["+", "      .on_size_change((size, cx) => { if (trackWidth(this, size)) cx.notify(); })"],
   ["+", "      .map(el => endPresses(this, el))"],
+  ["-", "      .child(h_flex().id(\"tab-scroll\").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().track_scroll(this.scroll)"],
+  ["-", "        .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })"],
+  ["-", "        .children(shown.map(item)))"],
+  ["-", "      .child(button(\"tab-new\", \"+\", () => openOverlay({ mod: \"new-menu\", kind: \"popup\", width: 250, height: 512 })))"],
   ["-", "      .when(enabled.includes(\"files\"), el => el.child(panelButton(\"files\", \"Files\", \"mods/files/file.svg\")))"],
   ["-", "      .when(enabled.includes(\"changes\"), el => el.child(panelButton(\"changes\", \"Changes\", \"mods/changes/changes.svg\")))"],
-  ["+", "      .child(buttons.element)"],
+  ["-", "      .when(w?.buttons, el => el.child(button(\"minimize\", w.platform === \"windows\" ? svg(\"mods/tabs/win-min.svg\").size(16) : \"−\", () => run(\"window.minimize\")))"],
+  ["-", "        .child(button(\"maximize\", w.platform === \"windows\" ? svg(`mods/tabs/${w.maximized ? \"win-restore\" : \"win-max\"}.svg`).size(16) : \"□\", () => run(\"window.maximize\")))"],
+  ["-", "        .child(button(\"close-window\", w.platform === \"windows\" ? svg(\"mods/tabs/win-close.svg\").size(16) : svg(\"mods/pane/close.svg\").size(13), () => run(\"window.close\"))));"],
+  ["+", "      .child(div().relative().flex_initial().min_w(0).h_full()", "sheet-tabs"],
+  ["+", "        .child(h_flex().id(\"tab-scroll\").h_full().items_end().overflow_x_scroll().track_scroll(this.scroll)", "sheet-tabs"],
+  ["+", "          .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })", "sheet-tabs"],
+  ["+", "          .children(tabs.map(item)))"],
+  ["+", "        .when(shown.length > 0, el => el.child(Scrollbar.horizontal(\"tab-scroll\").viewport_from_layout().absolute().top(6).left(0).right(0).h(9))))", "sheet-tabs"],
+  ["+", "      .child(div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center()", "sheet-tabs"],
+  ["+", "        .child(button(\"tab-new\", svg(\"mods/workspace-chrome/plus.svg\").size(15), \"New tab\", () => openOverlay({ mod: \"new-menu\", kind: \"popup\", width: 250, height: 512 }))))", "sheet-tabs"],
+  ["+", "      .child(div().flex_1())", "sheet-tabs"],
+  ["+", "      .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()", "sheet-tabs"],
+  ["+", "        .child(buttons.element)"],
+  ["+", "        .when(w?.buttons, el => el.child(h_flex().ml(16).gap(8).flex_none()"],
+  ["+", "          .child(button(\"minimize\", windowIcon(\"min\"), \"Minimize\", () => run(\"window.minimize\"), !windows, captionSize))", "sheet-tabs"],
+  ["+", "          .child(button(\"maximize\", windowIcon(w.maximized ? \"restore\" : \"max\"), w.maximized ? \"Restore\" : \"Maximize\", () => run(\"window.maximize\"), !windows, captionSize))", "sheet-tabs"],
+  ["+", "          .child(button(\"close-window\", windowIcon(\"close\"), \"Close window\", () => run(\"window.close\"), !windows, captionSize)))));", "sheet-tabs"],
 ];
 
-test("the tab bar is herdr's tabs mod as upstream/main.js holds it, with its lines and its four marked blocks alone, and its mod.json names herdr's tabs mod and a version as what it is cloned from", () => {
+test("the tab bar is herdr's tabs mod as upstream/main.js holds it, with its lines and its five marked blocks alone, and its mod.json names herdr's tabs mod and a version as what it is cloned from", () => {
   const copy = readFileSync(join(tabsDir, "main.js"), "utf8");
-  const blocks = ["compare", "layer", "board", "buttons"].map((name) => markedCopy(join(tabsDir, "main.js"), name));
-  assert.ok(blocks.every(Boolean), "the compare, layer, board and buttons blocks");
+  const blocks = ["compare", "layer", "board", "buttons", "sheet"].map((name) => markedCopy(join(tabsDir, "main.js"), name));
+  assert.ok(blocks.every(Boolean), "the compare, layer, board, buttons and sheet blocks");
   const rest = blocks.reduce((text, block) => text.replace(`${block}// ---- end ${block.match(/^\/\/ ---- ([^:]+):/)[1]} ----\n\n`, ""), copy);
   assert.equal(rest.match(/^\/\/ ---- /gm), null, "no other marked block");
-  assert.deepEqual(lineDiff(readFileSync(tabsBase, "utf8").split("\n"), rest.split("\n")), BAR_LINES);
+  assert.deepEqual(lineDiff(readFileSync(tabsBase, "utf8").split("\n"), rest.split("\n")), BAR_LINES.map(([sign, line]) => [sign, line]));
   const { name, version } = JSON.parse(readFileSync(join(tabsDir, "mod.json"), "utf8")).cloned_from;
   assert.equal(name, "tabs");
   assert.ok(typeof version === "string" && version.trim() !== "", `a version: ${version}`);
+});
+
+test("the tab bar's sheet block and the lines BAR_LINES marks as sheet-tabs' are herdr's sheet-tabs mod's, as its base in mods/upstream holds it", () => {
+  const source = readFileSync(sheetTabsMain, "utf8");
+  const block = markedCopy(join(tabsDir, "main.js"), "sheet");
+  for (const need of ["const TAB_HEIGHT = 35;", "function inkOn(hex) {", "function mix(background, foreground, weight) {"]) assert.ok(block?.includes(need), need);
+  assert.deepEqual(runsNotIn(block, source, []), []);
+  const lines = new Set(source.split("\n").map((l) => l.trim()));
+  const taken = BAR_LINES.filter(([, , from]) => from === "sheet-tabs");
+  assert.ok(taken.length > 0, "lines taken from sheet-tabs");
+  assert.deepEqual(taken.filter(([sign, line]) => sign !== "+" || !lines.has(line.trim())), []);
 });
 
 const UPSTREAM_NOTICE = [["herdr changed its tabs mod", 'Port the change to the copy (mods/tab-bar): README, "herdr app".', "warning"]];
@@ -1225,14 +1387,14 @@ test("UI: while a button is dragged a line shows where it would land, before or 
   assert.deepEqual(savedSettings(host).order, ["files", "changes", "lasso", "alpha", "beta"], "where the line showed");
 });
 
-test("UI: while a tab is dragged a line shows where it would land: after the tab under the pointer when it came from its left, before it from its right, inside the first and the last tab, where the tab row can clip; buttons take no tab", async () => {
+test("UI: while a tab is dragged a line shows where it would land, on the edge between two tabs, which have no gap: after the tab under the pointer when it came from its left, before it from its right, inside the first and the last tab, where the tab row can clip; buttons take no tab", async () => {
   const { host, render } = await buttonsBar();
   host.spaceList[0].tabs.push({ id: "t3", name: "three", named: true, active: false });
   assert.equal(follows(render, "tab-t1"), false, "no press, nothing follows the pointer");
   await heldDrag(render, "tab-t1", async ({ at, over, release }) => {
     at(500);
     over("tab-t2");
-    assert.deepEqual(dropLines(render()), [["tab-t2", "relative", ["after", -2.5], "absolute"]]);
+    assert.deepEqual(dropLines(render()), [["tab-t2", "relative", ["after", -1], "absolute"]], "on the edge between two tabs");
     over("tab-t3");
     assert.deepEqual(dropLines(render()), [["tab-t3", "relative", ["after", 0], "absolute"]], "the last tab");
     over("tab-t1");
@@ -1245,7 +1407,7 @@ test("UI: while a tab is dragged a line shows where it would land: after the tab
   await heldDrag(render, "tab-t3", async ({ at, over }) => {
     at(500);
     over("tab-t2");
-    assert.deepEqual(dropLines(render()), [["tab-t2", "relative", ["before", -2.5], "absolute"]]);
+    assert.deepEqual(dropLines(render()), [["tab-t2", "relative", ["before", -1], "absolute"]], "on the edge between two tabs");
     over("tab-t1");
     assert.deepEqual(dropLines(render()), [["tab-t1", "relative", ["before", 0], "absolute"]], "the first tab");
   });

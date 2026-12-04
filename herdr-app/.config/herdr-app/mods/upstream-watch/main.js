@@ -158,7 +158,7 @@ async function compareRelease(entry, before, failures, failed, lock) {
   if (latest !== tag) sayOnce(entry.name, latest, { title: `${entry.name} has ${latest} (we have ${tag})`, body: 'README, "herdr app", says how to take it over.', level: "info" });
 }
 
-async function compareWatched({ name, source, base }) {
+async function compareWatched({ name, source, base, files = [] }) {
   const read = async (path) => {
     try {
       return await readTextFile(`${appHome()}/${path}`);
@@ -181,9 +181,14 @@ async function compareWatched({ name, source, base }) {
   }
   const what = [changed.length && `changed: ${changed.join(", ")}`, gone.length && `gone: ${gone.join(", ")}`].filter(Boolean).join("; ");
   const version = digest(JSON.stringify([changed.map((f) => [f, herdrs[source.files.indexOf(f)]]), gone]));
-  sayOnce(`${name}/herdr`, version, {
+  const told = `${what[0].toUpperCase()}${what.slice(1)}.`;
+  sayOnce(`${name}/herdr`, version, files.length ? {
     title: `herdr changed its ${name}`,
-    body: `${what[0].toUpperCase()}${what.slice(1)}. Nothing here is copied from it: see whether the change fixes something our copies need (diff -r ${base} ${source.path}), then copy herdr's files over the base: README, "herdr app".`,
+    body: `${told} ${files.join(", ")} takes lines of it: port the change there (diff -r ${base} ${source.path}), then copy herdr's files over the base: README, "herdr app".`,
+    level: "warning",
+  } : {
+    title: `herdr changed its ${name}`,
+    body: `${told} Nothing here is copied from it: see whether the change fixes something our copies need (diff -r ${base} ${source.path}), then copy herdr's files over the base: README, "herdr app".`,
     level: "info",
   });
 }

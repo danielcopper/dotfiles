@@ -246,7 +246,7 @@ and the agents list below them, a copy of herdr's spaces mod, see below),
 workspace-status mod with git, context and limits, see below),
 `mods/upstream-watch/` (it says when an original we copied changes, and
 when herdr's sheet-side, sheet-tabs or sheet-pane mod, which we copy
-nothing from, changes, see below; the bases it keeps of those mods are in
+nothing from but the tab bar's lines of sheet-tabs, changes, see below; the bases it keeps of those mods are in
 `mods/upstream/`) and `mods/claude-resume/`
 (the release of
 [aolmosj/herdr-claude-resume](https://github.com/aolmosj/herdr-claude-resume)
@@ -359,9 +359,20 @@ by that run. Which files of the package git tracks is set in the root
   and end a press wherever it is released, plus its marked blocks:
   `compare` (the comparison with herdr's file, the same in the side bar,
   the status bar and upstream-watch),
-  `layer` and `board` (the board layer's) and `buttons`. Its tabs draw as
-  herdr's while the board does not show and no tab is dragged, in a layout
-  without a board layer too. The tabs' icons are herdr's own files in herdr's mod folders; the buttons'
+  `layer` and `board` (the board layer's), `buttons` and `sheet`. It draws
+  as herdr's sheet-tabs mod, which herdr's main layout shows, and not as
+  the tabs mod: no line under the row, and the shown tab merged into the
+  sheet below it, on two small feet that round the sheet's edge into it,
+  in the background of the program its pane paints where the tab has one
+  pane or a zoomed one, with black or white text, else in the theme's
+  background; while the board shows, no tab is filled. `+` follows the
+  tabs, then the buttons and the window buttons sit at the right, in
+  sheet-tabs' shapes, and like sheet-tabs it shows herdr's
+  `sheet-left-margin` while the sidebar is hidden, so the sheet keeps a
+  margin at the window's edge. Those lines are sheet-tabs' own (Apache-2.0
+  too): the `sheet` block and the lines of `render()` the test marks as
+  sheet-tabs'. The tabs' icons are herdr's own files in herdr's mod folders
+  (the feet's in sheet-tabs'); the buttons'
   own icons (`board.svg`, `mod.svg`, `pin.svg`) live in the copy's folder.
   `upstream/main.js` is the
   herdr file it is based on, `cloned_from` in its `mod.json` that file's
@@ -374,8 +385,14 @@ by that run. Which files of the package git tracks is set in the root
   change; copy herdr's file over `upstream/main.js`, set `cloned_from`'s
   version to herdr's, make the same change in `main.js` and run `mise run
   herdr-tab-bar-test`, whose test lists the lines in which `main.js` differs
-  from `upstream/main.js` beside its four marked blocks, so it fails where
+  from `upstream/main.js` beside its five marked blocks, so it fails where
   one of those lines no longer fits. The notice is gone at the next start.
+  A change of herdr's sheet-tabs mod is said by upstream-watch (below);
+  port it to the `sheet` block and the marked lines, copy herdr's files
+  over `mods/upstream/sheet-tabs` and run the test, which checks those
+  lines against that base and draws the bar beside the base's sheet-tabs,
+  so it fails where the tabs, `+`, Files and Changes or the window buttons
+  no longer draw as there.
 - **The tab bar's buttons follow its tabs.** Files and Changes (as far as
   herdr's shared `workspace.panels` lists them), Lasso (below), one button
   per installed mod whose `mod.json` declares one, and last `⋮`. Each shows
@@ -941,7 +958,9 @@ by that run. Which files of the package git tracks is set in the root
   outside the board, a focus elsewhere) is the board's own, in herdr-mods'
   README, "Showing the board". `mise run herdr-tab-bar-test` (without mise,
   `node --test tests/herdr-app/tab-bar.test.mjs` from the repo) tests the
-  tab bar with its buttons, settings and drags, the scroll height of every
+  tab bar with its buttons, settings and drags, that it draws its tabs,
+  `+`, Files, Changes and window buttons as the base of herdr's sheet-tabs
+  does and holds that mod's lines word for word, the scroll height of every
   tab bar it draws, its place in the personal layout, that the mods'
   copies of the layer's blocks and the tab bar's, side bar's, status bar's
   and upstream-watch's compare blocks match, and that each line the
@@ -961,12 +980,14 @@ by that run. Which files of the package git tracks is set in the root
   base is `layouts/upstream/main.json`, herdr's `layouts/main.json` as last
   compared with it; `cloned_from` in `personal.json` names the version it
   was cloned from. A `herdr-watched` entry is a mod herdr ships that
-  nothing here copies, watched for fixes the copies may need: its folder
-  (`source.path`, such as `mods/sheet-side`) with each of its files
-  (`source.files`), and the `base` that holds those files as they were
-  last compared, `mods/upstream/<mod>` (herdr's sheet-side, sheet-tabs and
+  nothing here copies whole, watched for fixes the copies may need: its
+  folder (`source.path`, such as `mods/sheet-side`) with each of its files
+  (`source.files`), the `base` that holds those files as they were last
+  compared, `mods/upstream/<mod>` (herdr's sheet-side, sheet-tabs and
   sheet-pane mods, which herdr's main layout shows since herdr's redesign
-  of it). A `github-release` entry is files taken unchanged from a GitHub
+  of it), and `files` where ours take lines of it (`mods/tab-bar/main.js`
+  of sheet-tabs). Such a file compares nothing itself, unlike a
+  `compared_by` copy: the daily check of the whole mod is upstream-watch's. A `github-release` entry is files taken unchanged from a GitHub
   release (`source.repo` and `source.tag`), each in `files` with its `path`
   here, its path `from` in the repo and the `sha256` of that file at the
   tag.
@@ -984,7 +1005,9 @@ by that run. Which files of the package git tracks is set in the root
   herdr's file is a new version whenever its text changes. Once herdr's file
   and the base are both there again, a later loss is said again. A watched
   mod's files changed or gone are one notice for the mod (`herdr changed its
-  sheet-side mod`), not a warning, as nothing here breaks: it names them and
+  sheet-side mod`), not a warning, as nothing here breaks, unless the
+  entry's `files` take lines of it: then it is a warning that names them to
+  port the change to. It names the changed files and
   the two folders to diff, and is said again when one of those texts
   changes, and for any change once the files were their bases in between;
   files missing from its base are one warning that names them, said again
@@ -1023,7 +1046,9 @@ by that run. Which files of the package git tracks is set in the root
   tab bar's (above). For a watched mod, `diff -r mods/upstream/<mod>
   ~/.config/herdr-app/mods/<mod>` shows herdr's change (herdr writes files
   there that it does not ship, such as `jsconfig.json`): make what the
-  copies need of it in them and copy herdr's files over the base. A file
+  copies need of it in them, port it to the lines its `files` take (for
+  sheet-tabs as the tab bar says, above), and copy herdr's files over the
+  base. A file
   new to herdr's folder is compared only once `source.files` lists it and
   the base holds it; one herdr dropped leaves the list and the base. `mise
   run herdr-upstream-watch-test` (without mise, `node --test

@@ -48,7 +48,7 @@ test("upstreams.json lists each original once, by name and kind, with its source
     const at = JSON.stringify(u.name);
     assert.ok(typeof u.name === "string" && u.name !== "", `${at}: a name`);
     assert.ok(KINDS.includes(u.kind), `${at}: kind ${u.kind}`);
-    const keys = { "herdr-shipped": ["name", "kind", "source", "base", "files", "compared_by"], "herdr-watched": ["name", "kind", "source", "base"] }[u.kind] ?? ["name", "kind", "source", "files"];
+    const keys = { "herdr-shipped": ["name", "kind", "source", "base", "files", "compared_by"], "herdr-watched": ["name", "kind", "source", "base", "files"] }[u.kind] ?? ["name", "kind", "source", "files"];
     assert.deepEqual(Object.keys(u).filter((k) => !keys.includes(k)), [], `${at}: no other keys`);
     if (u.kind === "herdr-watched") {
       assert.deepEqual(Object.keys(u.source), ["path", "files"], `${at}: source is herdr's mod folder and its files`);
@@ -56,6 +56,8 @@ test("upstreams.json lists each original once, by name and kind, with its source
       assert.equal(u.base, u.source.path.replace(/^mods\//, "mods/upstream/"), `${at}: base`);
       assert.ok(Array.isArray(u.source.files) && u.source.files.length > 0 && u.source.files.every((f) => /^[\w.-]+$/.test(f)), `${at}: source.files`);
       for (const f of u.source.files) assert.ok(existsSync(join(appDir, u.base, f)), `${at}: ${u.base}/${f}`);
+      for (const f of u.files ?? []) assert.ok(isPath(f) && existsSync(join(appDir, f)), `${at}: ${f}`);
+      assert.ok(u.files === undefined || u.files.length > 0, `${at}: files, when given, lists ours that take lines of it`);
       continue;
     }
     assert.ok(Array.isArray(u.files) && u.files.length > 0, `${at}: files`);
@@ -159,8 +161,8 @@ test("no node inside the personal layout's rounded sheet, the board layer's incl
   }
 });
 
-test("herdr's sheet-side, sheet-tabs and sheet-pane mods are watched, each with every file its base holds, and mods/upstream holds their bases alone", () => {
-  assert.deepEqual(watched.map((u) => [u.name, u.source.path]).sort(), [["sheet-pane mod", "mods/sheet-pane"], ["sheet-side mod", "mods/sheet-side"], ["sheet-tabs mod", "mods/sheet-tabs"]]);
+test("herdr's sheet-side, sheet-tabs and sheet-pane mods are watched, each with every file its base holds, the tab bar as what takes lines of sheet-tabs, and mods/upstream holds their bases alone", () => {
+  assert.deepEqual(watched.map((u) => [u.name, u.source.path, u.files]).sort(), [["sheet-pane mod", "mods/sheet-pane", undefined], ["sheet-side mod", "mods/sheet-side", undefined], ["sheet-tabs mod", "mods/sheet-tabs", ["mods/tab-bar/main.js"]]]);
   assert.deepEqual(readdirSync(join(modsDir, "upstream")).sort(), watched.map((u) => u.base.slice("mods/upstream/".length)).sort());
   for (const u of watched) assert.deepEqual(readdirSync(join(appDir, u.base)).sort(), [...u.source.files].sort(), u.name);
 });
@@ -412,6 +414,7 @@ test("UI: a read it cannot make, of herdr's main layout or of its base, is one l
 });
 
 const sheetSide = watched.find((u) => u.name === "sheet-side mod");
+const sheetTabs = watched.find((u) => u.name === "sheet-tabs mod");
 const sheetPane = watched.find((u) => u.name === "sheet-pane mod");
 const herdrsFile = (u, f) => `${APP}/${u.source.path}/${f}`;
 const baseFile = (u, f) => `${APP}/${u.base}/${f}`;
@@ -449,6 +452,19 @@ test("UI: files of a watched herdr mod other than their bases are one notice for
   change("main.js", "// next\n");
   change("spaces.js", "// later\n");
   assert.deepEqual(await day(), said, "the same change after the bases");
+});
+
+test("UI: a watched herdr mod whose lines a file of ours takes, as the tab bar takes sheet-tabs', is said changed in a warning that names that file to port the change to", async () => {
+  fresh();
+  const host = fakeHost();
+  host.files[herdrsFile(sheetTabs, "main.js")] = "// next\n";
+  delete host.files[herdrsFile(sheetTabs, "sidebar.js")];
+  await start(host);
+  assert.deepEqual(host.notes, [[
+    "herdr changed its sheet-tabs mod",
+    `Changed: main.js; gone: sidebar.js. mods/tab-bar/main.js takes lines of it: port the change there (diff -r ${sheetTabs.base} ${sheetTabs.source.path}), then copy herdr's files over the base: README, "herdr app".`,
+    "warning",
+  ]]);
 });
 
 test("UI: a file gone from a watched herdr mod is named in the same notice as those changed, and alone when none changed", async () => {
