@@ -1052,10 +1052,11 @@ by that run. Which files of the package git tracks is set in the root
   entry) is in the package, that each release's file has its `sha256`, that
   the layout's base is there and parses, that the personal layout is that
   base with our parts alone (`personalFrom()`), that every node its options
-  set is in it once, that nothing inside its rounded sheet has a radius,
-  border, shadow or corners of its own, which would turn herdr's corners
-  off, that each watched mod's base holds
-  the files its entry lists and `mods/upstream/` nothing else, that the
+  set is in it once, that no node inside its rounded sheet has a radius,
+  border, focus border, shadow or corners of its own, nor its panes a
+  radius or shadow; all but corners would turn the sheet's corners off, and
+  herdr ignores corners there, that each watched mod's base holds the files
+  its entry lists and `mods/upstream/` nothing else, that the
   copies compare the files the list gives them, that this README states no
   release's tag, the personal layout's block for upstream-watch, and the
   mod's checks with a stand-in for `gh`. It needs node.

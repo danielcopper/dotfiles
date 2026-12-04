@@ -152,12 +152,12 @@ test("every node an option of the personal layout sets is in it once, as herdr's
   }
 });
 
-test("no node inside the personal layout's rounded sheet, the board layer's included, has a radius, border, shadow or corners of its own, so herdr keeps the sheet's corners", () => {
+test("no node inside the personal layout's rounded sheet, the board layer's included, has a radius, border, focus border, shadow or corners of its own, nor its panes a radius or shadow: all but corners would turn the sheet's corners off, and herdr ignores corners there", () => {
   const sheet = nodeById(personal(), "sheet");
   assert.ok(sheet.corners, "the sheet is rounded");
   for (const n of nodesOf(sheet).slice(1)) {
-    assert.deepEqual(["radius", "border", "shadow", "corners"].filter((k) => n[k] !== undefined), [], n.id);
-    assert.equal(n.content?.pane?.radius, undefined, `${n.id}: a pane radius`);
+    assert.deepEqual(["radius", "border", "focus", "shadow", "corners"].filter((k) => n[k] !== undefined), [], n.id);
+    assert.deepEqual(["radius", "shadow"].filter((k) => n.content?.pane?.[k] !== undefined), [], `${n.id}: its panes`);
   }
 });
 
