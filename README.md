@@ -389,7 +389,9 @@ by that run. Which files of the package git tracks is set in the root
   the same in the tab bar, the side bar and the leader, holds herdr's
   `sidebar.js` of sheet-side word for word but its import and `export`s,
   in a scope of its own that gives what sheet-tabs imports of it (sheet-tabs
-  ships the same file). As the window narrows, the bar takes sheet-tabs' stages: the buttons
+  ships the same file); herdr's mods are Apache-2.0, so `LICENSE` in the
+  leader's folder, as in the tab bar's and the side bar's, is herdr's. As
+  the window narrows, the bar takes sheet-tabs' stages: the buttons
   (below) show their labels while the tabs keep 110 px beside them, else
   their icons alone, else none; the shown tab keeps its name as a tooltip;
   with fewer than 145 px its side padding narrows to 4 px and it drops its
