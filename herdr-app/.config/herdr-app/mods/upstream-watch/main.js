@@ -181,15 +181,13 @@ async function compareWatched({ name, source, base, files = [] }) {
   }
   const what = [changed.length && `changed: ${changed.join(", ")}`, gone.length && `gone: ${gone.join(", ")}`].filter(Boolean).join("; ");
   const version = digest(JSON.stringify([changed.map((f) => [f, herdrs[source.files.indexOf(f)]]), gone]));
-  const told = `${what[0].toUpperCase()}${what.slice(1)}.`;
-  sayOnce(`${name}/herdr`, version, files.length ? {
+  const todo = files.length
+    ? `${files.join(", ")} takes lines of it: port the change there`
+    : "Nothing here is copied from it: see whether the change fixes something our copies need";
+  sayOnce(`${name}/herdr`, version, {
     title: `herdr changed its ${name}`,
-    body: `${told} ${files.join(", ")} takes lines of it: port the change there (diff -r ${base} ${source.path}), then copy herdr's files over the base: README, "herdr app".`,
-    level: "warning",
-  } : {
-    title: `herdr changed its ${name}`,
-    body: `${told} Nothing here is copied from it: see whether the change fixes something our copies need (diff -r ${base} ${source.path}), then copy herdr's files over the base: README, "herdr app".`,
-    level: "info",
+    body: `${what[0].toUpperCase()}${what.slice(1)}. ${todo} (diff -r ${base} ${source.path}), then copy herdr's files over the base: README, "herdr app".`,
+    level: files.length ? "warning" : "info",
   });
 }
 
