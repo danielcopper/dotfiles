@@ -456,8 +456,6 @@ const drawn = (el) => (typeof el === "string" ? el : {
   kids: el.kids.map(drawn),
 });
 
-// A tab's fill, its text colour, whether it has a close button and how many
-// feet its slot has.
 const tabLook = (bar, id) => {
   const el = byId(bar, `tab-${id}`);
   const feet = byId(bar, `tab-slot-${id}`).kids.filter((k) => k.with.path?.[0]?.startsWith("mods/sheet-tabs/foot-")).length;
@@ -481,21 +479,16 @@ test("UI: the tab bar marks no tab as the shown one while the board layer shows 
 const sheetTabsMain = join(modsDir, "upstream/sheet-tabs/main.js");
 const sheetTabsModule = async () => (await import(`${pathToFileURL(sheetTabsMain).href}?start=${++tabsImports}`)).default;
 
-// What an element draws, without its handlers.
 const look = (el) => {
   const strip = (d) => (typeof d === "string" ? d : { ...d, calls: d.calls.filter(([name]) => !name.startsWith("on_")), kids: d.kids.map(strip) });
   return strip(drawn(el));
 };
-// A button as drawn, without its handlers, its id and its names.
 const buttonLook = (el) => {
   const shape = look(el);
   return { ...shape, calls: shape.calls.filter(([name]) => !["id", "tooltip", "accessibility_label"].includes(name)) };
 };
 
-// The tab bar and herdr's sheet-tabs drawn in one world: the tabs `tabs`,
-// the panes `panes`, the layout `tree` (with the board shown for `board`),
-// window buttons and a zoom of 1. sheet-tabs knows no board: it draws the
-// same tabs with none shown.
+// sheet-tabs knows no board: it draws the same tabs with none shown.
 async function besideSheetTabs({ panes = [], tree = () => personalLayout(), tabs, board = false } = {}) {
   const world = (host, shownTabs) => {
     host.panes = () => panes;
