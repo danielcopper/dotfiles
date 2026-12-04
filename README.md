@@ -220,8 +220,8 @@ see below), the mods `mods/leader/` (its `f`
 opens a second level for files: `f f` and `f g`, the keys of nvim's
 `<leader>ff` and `<leader>fg`, open the file popup, `f e` and `f G` show the
 right panel on Files or Changes; `Z` switches that panel between its normal
-width and about two thirds of the space beside the sidebar, at most the
-900 px the personal layout allows it; `z` zooms the
+width and about two thirds of the space beside the sidebar, at most what
+the personal layout allows it; `z` zooms the
 focused pane, also while the side bar has the keyboard (below); `H`, `J`, `K`
 and `L` move the focused pane's border, repeating like `h`, `j`, `k` and
 `l`, and do nothing while the board shows; `o` and `i` go back and
@@ -244,7 +244,8 @@ and the agents list below them, a copy of herdr's spaces mod, see below),
 workspace-status mod with git, context and limits, see below),
 `mods/upstream-watch/` (it says when an original we copied changes, and
 when herdr's sheet-side, sheet-tabs or sheet-pane mod, which we copy
-nothing from but the tab bar's lines of sheet-tabs, changes, see below; the bases it keeps of those mods are in
+nothing from but the tab bar's lines of sheet-tabs, changes, see below;
+the bases it keeps of those mods are in
 `mods/upstream/`) and `mods/claude-resume/`
 (the release of
 [aolmosj/herdr-claude-resume](https://github.com/aolmosj/herdr-claude-resume)
@@ -255,15 +256,15 @@ Claude session and sits idle at its shell; a Claude that never reports to
 herdr's Agents list gets a warning toast), the layout
 `layouts/personal.json` (herdr's `main`, cloned, with its rounded sheet,
 square panes inside it, the panel beside them and its `pane_gaps` option;
-in its sidebar, between workspace-chrome's top and bottom blocks, one
-block on `side-bar` in place of herdr's sheet-side; `tab-bar` in herdr's
-`tabs` block in place of sheet-tabs; in the sheet a stack of the shown
-tab and the board; below the work area's bottom margin the `status` block
-on `status-bar`, which herdr's main has none of; empty blocks that keep
-focus-history, claude-resume and upstream-watch running; and the option
-Pane corners after Pane gaps, under Settings > Look: its Square makes the
-sheet, the panes and the panel square at any Pane gaps, since herdr lets
-the later option win a field both set)
+in its sidebar, in place of herdr's sheet-side blocks, workspace-chrome's
+top and bottom blocks with one block on `side-bar` between them; `tab-bar`
+in herdr's `tabs` block in place of sheet-tabs; in the sheet a stack of the
+shown tab and the board; below the work area's bottom margin the `status`
+block on `status-bar`, which herdr's main has none of; empty blocks that
+keep focus-history, claude-resume and upstream-watch running; and the
+option Pane corners after Pane gaps, under Settings > Look: its Square
+makes the sheet, the panes and the panel square at any Pane gaps, since
+herdr lets the later option win a field both set)
 with its base `layouts/upstream/main.json` (herdr's `main` as last
 compared with it), `upstreams.json` (what the package took from elsewhere,
 below) and the themes: `themes/copper-light.json` and
@@ -515,7 +516,8 @@ by that run. Which files of the package git tracks is set in the root
   fold; in the agents list, the row itself. While the leader is open over it
   the side bar keeps the keyboard and its cursor; when a click or another
   key took the keyboard, it lets go at its next tick, and the cursor starts
-  on the focused pane again the next time. The git it asks for a space's branch and ahead/behind runs with
+  on the focused pane again the next time. The git it asks for a space's
+  branch and ahead/behind runs with
   the status bar's overrides (below). Where git refuses a space's folder (a
   git older than 2.44, a bare repo it was not pointed
   at, a folder of another owner), the space keeps what it showed, is asked
@@ -981,11 +983,12 @@ by that run. Which files of the package git tracks is set in the root
   compared, `mods/upstream/<mod>` (herdr's sheet-side, sheet-tabs and
   sheet-pane mods, which herdr's main layout shows since herdr's redesign
   of it), and `files` where ours take lines of it (`mods/tab-bar/main.js`
-  of sheet-tabs). Such a file compares nothing itself, unlike a
-  `compared_by` copy: the daily check of the whole mod is upstream-watch's. A `github-release` entry is files taken unchanged from a GitHub
-  release (`source.repo` and `source.tag`), each in `files` with its `path`
-  here, its path `from` in the repo and the `sha256` of that file at the
-  tag.
+  of sheet-tabs). Such a file does not compare the watched mod at its
+  start, as a `compared_by` copy compares its herdr file: upstream-watch
+  checks the whole mod daily. A `github-release` entry is files taken
+  unchanged from a GitHub release (`source.repo` and `source.tag`), each in
+  `files` with its `path` here, its path `from` in the repo and the
+  `sha256` of that file at the tag.
 - **upstream-watch says when an original changes.** At its start and then
   once a day while the window is seen (every 15 min it looks whether a day
   has passed since its last check; the mod's localStorage keeps that time,
