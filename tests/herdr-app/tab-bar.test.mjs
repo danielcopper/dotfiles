@@ -1138,6 +1138,7 @@ test("UI: the buttons' stages change where sheet-tabs' room math puts them: File
     ["a count on Files", { badges: { files: 3 } }, 583, 388],
     ["Files relabelled Dateien", { settings: { buttons: { files: { label: "Dateien" } } } }, 582, 364],
     ["Lasso hidden", { settings: { hidden: ["lasso"] } }, 483, 329],
+    ["Zeta relabelled constructor", { settings: { buttons: { alpha: { label: "constructor" } } } }, 608, 364],
   ];
   for (const [name, { window: win = null, tree = () => null, badges, settings }, labels, icons] of cases) {
     const host = buttonsHost();

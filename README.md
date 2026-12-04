@@ -379,10 +379,10 @@ by that run. Which files of the package git tracks is set in the root
   close button and its marks; with fewer than 90 px left for the tabs and
   the buttons beside the full margins, the window buttons, `+` and `⋮`,
   the row's margins shrink to 4 px, the window buttons to 20 and the shown
-  tab loses its feet. Files and Changes take sheet-tabs' widths, another
-  button 38 px and 7 a letter with its label, 32 as an icon, 24 more with
-  a count, each 3 more for its gap, and `⋮` 28 at every width. Those
-  lines are sheet-tabs' own (Apache-2.0
+  tab loses its feet. A button labelled Files or Changes takes
+  sheet-tabs' width for it, another button 38 px and 7 a letter with its
+  label, 32 as an icon, 24 more with a count, each 3 more for its gap, and
+  `⋮` 28 at every width. Those lines are sheet-tabs' own (Apache-2.0
   too): the `sheet` block and the lines of `render()` the test marks as
   sheet-tabs'. The tabs' icons are herdr's own files in herdr's mod folders
   (the feet's in sheet-tabs'); the buttons'

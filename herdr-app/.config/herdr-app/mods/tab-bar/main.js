@@ -172,7 +172,7 @@ const DRAG_STALE_MS = 15000;
 // ⋮ stays in the row at every width.
 const MORE_WIDTH = 28;
 // herdr's sheet-tabs gives Files and Changes these widths with their labels.
-const LABELLED = { Files: 64, Changes: 86 };
+const LABELLED = new Map([["Files", 64], ["Changes", 86]]);
 // The last folder may have no mod.json, so the script ends with exit 0.
 const LIST_MODS = `for d in "$1"/*/; do [ -f "$d/mod.json" ] && basename "$d"; done; exit 0`;
 const FILES_THERE = `for f; do [ -f "$f" ] && printf '%s\\n' "$f"; done; exit 0`;
@@ -538,7 +538,7 @@ function badgeElement(t, n) {
   return div().px(5).h(16).flex().items_center().rounded(8).bg(t.accent).text_color(t.accent_foreground).text_size(10).font_semibold().child(n > 99 ? "99+" : String(n));
 }
 
-const chipWidth = (b, labels) => (labels ? LABELLED[b.label] ?? 38 + 7 * b.label.length : 32) + (badgeOf(b.id) ? 24 : 0) + 3;
+const chipWidth = (b, labels) => (labels ? LABELLED.get(b.label) ?? 38 + 7 * b.label.length : 32) + (badgeOf(b.id) ? 24 : 0) + 3;
 
 function buttonChips(view, enabled) {
   const w = shared(SETTINGS_SHARED);
