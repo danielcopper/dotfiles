@@ -274,13 +274,13 @@
           "id": "sidebar-footer",
           "type": "block",
           "content": {
-            "mod": "workspace-chrome",
+            "mod": "sheet-side",
             "props": {
-              "footer": true
+              "part": "foot"
             }
           },
           "size": {
-            "px": 69
+            "px": 32
           }
         }
       ],

@@ -1329,12 +1329,13 @@ test("UI: a helper that needs you keeps the helpers shown, against the agent's k
   assert.equal(memory.get("helpers.folded"), undefined);
 });
 
-test("the personal layout shows the side bar in the sidebar below herdr's sheet-side top block, as herdr's main layout has it, and above workspace-chrome's footer, in place of herdr's spaces and agents", () => {
+test("the personal layout shows the side bar in the sidebar between herdr's sheet-side top and foot blocks, as herdr's main layout has them, in place of herdr's spaces and agents", () => {
   const layout = JSON.parse(readFileSync(join(appDir, "layouts/personal.json"), "utf8"));
   const sidebar = layout.children.find((c) => c.id === "sidebar");
-  assert.deepEqual(sidebar.children.map((c) => c.content), [{ mod: "sheet-side", props: { part: "top" } }, { mod: "side-bar" }, { mod: "workspace-chrome", props: { footer: true } }]);
+  assert.deepEqual(sidebar.children.map((c) => c.content), [{ mod: "sheet-side", props: { part: "top" } }, { mod: "side-bar" }, { mod: "sheet-side", props: { part: "foot" } }]);
   const main = JSON.parse(readFileSync(join(appDir, "layouts/upstream/main.json"), "utf8"));
-  assert.deepEqual(sidebar.children[0], main.children.find((c) => c.id === "sidebar").children[0]);
+  const theirs = main.children.find((c) => c.id === "sidebar").children;
+  assert.deepEqual([sidebar.children[0], sidebar.children[2]], [theirs[0], theirs.at(-1)]);
   assert.deepEqual(sidebar.children[1].size, { weight: 1 });
   const mods = [];
   const walk = (n) => {

@@ -261,7 +261,8 @@ Sidebar button, Space marks and Helpers under Settings > Look, with
 herdr's defaults: Off, Fold to rail, Color and Show; in its sidebar
 herdr's sheet-side top block (its "Search or run" field and its fold
 button), then one block on `side-bar` in place of sheet-side's spaces and
-agents, then workspace-chrome's bottom block; `tab-bar` in herdr's `tabs`
+agents, then sheet-side's foot block (its machines menu, with Add machine,
+and Settings); `tab-bar` in herdr's `tabs`
 block in place of sheet-tabs; in the sheet a stack of the shown tab and
 the board; below the work area's bottom margin the `status` block on
 `status-bar`, which herdr's main has none of; empty blocks that keep
@@ -483,9 +484,8 @@ by that run. Which files of the package git tracks is set in the root
   indented by two spaces; a hand edit shows, its icons looked up, at the
   bar's next start or write.
 - **The side bar (`mods/side-bar/`) is a copy of herdr's spaces mod.**
-  The personal layout shows it alone between herdr's sheet-side top block
-  and workspace-chrome's bottom block, in place of herdr's spaces and
-  agents. It keeps all the spaces mod does (order, drag, `+`, worktrees
+  The personal layout shows it alone between herdr's sheet-side top and
+  foot blocks, in place of herdr's spaces and agents. It keeps all the spaces mod does (order, drag, `+`, worktrees
   under their repo, machine headers, the narrow rail) and marks each space
   as herdr's sheet-side does, by the layout's Space marks: Color, a 9 px
   dot in the theme's colour of the space (the rail's 12 px, dimmed to 75 %
