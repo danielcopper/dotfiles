@@ -631,7 +631,7 @@ test("UI: while the sidebar is hidden the tab bar shows herdr's Show sidebar but
   clickOf(button)({}, fakeCx());
   assert.deepEqual(host.runs, [["layout.resize", { id: "sidebar", px: 268 }], ["layout.show", { id: "sidebar" }], ["layout.hide", { id: "sheet-left-margin" }]]);
   assert.equal(host.sharedValues['["sidebar.width","personal"]'], 268, "the width remembered for the layout");
-  assert.ok(readFileSync(join(modsDir, "leader/main.js"), "utf8").includes('["a", "sidebar", "View", toggleSidebar, {}],'), "the leader's a");
+  assert.ok(readFileSync(join(modsDir, "leader/main.js"), "utf8").includes('["a", "sidebar", "View", toggleSidebarHere, {}],'), "the leader's a");
   const shown = await tabBar({ tree: () => personalLayout() });
   assert.equal(byId(shown.render(), "restore-sidebar"), null);
 });

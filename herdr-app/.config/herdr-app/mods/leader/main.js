@@ -519,6 +519,11 @@ function togglePanelTab(child, label) {
 // Whether it is wide is read from the shown layout (a weight is wide, a px
 // width is not), so the toggle stays right after the panel is hidden and
 // shown again or dragged by hand. A hidden panel is shown wide.
+function toggleSidebarHere() {
+  if (findNode(layout(), (n) => n.id === "sidebar")) return toggleSidebar();
+  notify({ title: "This layout has no sidebar", level: "info" });
+}
+
 function togglePanelWidth() {
   const panel = findNode(layout(), (n) => n.id === PANEL);
   if (!panel) {
@@ -588,7 +593,7 @@ const ACTIONS = [
   ["s", "pick", "Spaces", "mod.open", { name: "picker" }],
   ["S", "pick", "Spaces", "mod.open", { name: "picker" }],
   ["w", "recent spaces", "Spaces", "mod.open", { name: "recent-spaces" }],
-  ["a", "sidebar", "View", toggleSidebar, {}],
+  ["a", "sidebar", "View", toggleSidebarHere, {}],
   ["Z", "wide panel", "View", togglePanelWidth, {}],
   ["b", "board", "View", toggleBoard, {}],
   ["f", "+files", "View", FILES, {}],

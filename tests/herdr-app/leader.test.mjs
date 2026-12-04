@@ -485,6 +485,13 @@ test("a runs herdr's sidebar toggle as its fold button does: an open sidebar fol
   }
 });
 
+test("a in a layout without a sidebar says so in an info notice and changes nothing", async () => {
+  const { leader, cx, host } = await openLeader();
+  host.layout = () => ({ id: "root", type: "column", children: [{ id: "tabs", type: "block", content: { mod: "tabs" } }, { id: "main", type: "block", content: { tab: "active" } }] });
+  await pressRaw(leader, cx, key("a"));
+  assert.deepEqual([host.runs, host.notes.map((n) => [n.title, n.body, n.level])], [[], [["This layout has no sidebar", undefined, "info"]]]);
+});
+
 // A shifted letter as GPUI hands it to on_key_down: key "h", key_char "H".
 const shifted = (k) => ({ key: k.toLowerCase(), keystroke: `shift-${k.toLowerCase()}`, key_char: k, modifiers: { ...PLAIN, shift: true } });
 const RESIZE = [["H", "left"], ["J", "down"], ["K", "up"], ["L", "right"]];

@@ -381,6 +381,7 @@ by that run. Which files of the package git tracks is set in the root
   do: an open sidebar folds to the 44 px rail (76 on macOS) or, with
   Sidebar button on Hide, hides and shows `sheet-left-margin`; its width is
   kept for the layout, and the rail or the hidden sidebar comes back at it.
+  In a layout without a sidebar the leader's `a` says so in a notice.
   Like sheet-tabs, the bar keeps the sidebar in step with Sidebar button at
   each render: chosen Hide, a sidebar on the rail hides and takes its kept
   width; chosen Fold to rail, a hidden one comes back on the rail; one
