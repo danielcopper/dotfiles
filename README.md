@@ -1031,11 +1031,11 @@ by that run. Which files of the package git tracks is set in the root
   each file's `sha256` (`sha256sum <path>`) in `upstreams.json` and run
   `mise run herdr-upstream-watch-test`. For herdr's main layout, `diff
   layouts/upstream/main.json ~/.config/herdr-app/layouts/main.json` shows
-  herdr's change: make it in `layouts/personal.json`, copy herdr's file over
-  `layouts/upstream/main.json`, set `cloned_from`'s version in
-  `personal.json` and in `personalFrom()` of the test to herdr's and run
-  the test, which fails until `personal.json` is the base with our parts
-  alone. A change the personal layout leaves out is copied over the base
+  herdr's change: make it in `layouts/personal.json`, copy herdr's file
+  over `layouts/upstream/main.json`, set `cloned_from`'s version in
+  `personal.json` to herdr's and run the test, which fails until
+  `personal.json` is the base with our parts alone. A change the personal
+  layout leaves out is copied over the base
   all the same, `cloned_from` stays, and `personalFrom()` learns to leave
   it out. A mod's copy is ported as the
   tab bar's (above). For a watched mod, `diff -r mods/upstream/<mod>

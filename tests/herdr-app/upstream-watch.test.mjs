@@ -116,7 +116,7 @@ function personalFrom(main) {
   const at = (id) => nodeById(tree, id);
   const { options, ...root } = tree;
   delete root.preview;
-  root.cloned_from = { name: "main", version: "0.1.20" };
+  root.cloned_from = personal().cloned_from;
   root.options = { pane_gaps: options.pane_gaps, pane_corners: PANE_CORNERS };
   at("sidebar").children = [
     { id: "brand", type: "block", content: { mod: "workspace-chrome" }, size: { px: 46 }, window_drag: true },
