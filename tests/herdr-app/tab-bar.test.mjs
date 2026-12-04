@@ -579,7 +579,7 @@ const sidebarHidden = () => {
   return tree;
 };
 
-test("UI: at every width the tab bar draws its shown tab, Files and Changes, its window buttons, its margins and Show sidebar as herdr's sheet-tabs does at the width that leaves the tabs the same room, ⋮ and the buttons' gaps aside", async () => {
+test("UI: in each of its stages (labels, icons, none, the shown tab squeezed, compact, the sidebar hidden) the tab bar draws its shown tab, Files and Changes, its window buttons, its margins and Show sidebar as herdr's sheet-tabs does, ours wider by ⋮ and the buttons' gaps", async () => {
   const withoutLasso = () => {
     const host = tabsHost();
     host.files["/fake-home/tab-bar/settings.json"] = JSON.stringify({ hidden: ["lasso"] });
@@ -594,6 +594,8 @@ test("UI: at every width the tab bar draws its shown tab, Files and Changes, its
     ["no buttons", 300, 328, personalLayout],
     ["no buttons, the shown tab squeezed", 290, 318, personalLayout],
     ["compact", 200, 228, personalLayout],
+    ["compact, 89 px left for the tabs beside + and ⋮", 238, 266, personalLayout],
+    ["compact, 62 px left for the tabs beside + and ⋮", 211, 239, personalLayout],
     ["the sidebar hidden", 448, 482, sidebarHidden],
     ["the sidebar hidden, compact", 228, 256, sidebarHidden],
   ];
@@ -684,7 +686,7 @@ const BAR_LINES = [
   ["+", "    const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;", "sheet-tabs"],
   ["+", "    const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;", "sheet-tabs"],
   ["+", "    const restore = sidebar?.hidden ? 28 : 0;", "sheet-tabs"],
-  ["+", "    const compact = rowWidth - Math.max(11, lightsPadding) - 12 - captions - restore - 28 < 90;", "sheet-tabs"],
+  ["+", "    const compact = rowWidth - Math.max(11, lightsPadding) - 12 - captions - restore - 28 - MORE_WIDTH < 90;"],
   ["+", "    const left = Math.max(compact ? 4 : 11, lightsPadding);", "sheet-tabs"],
   ["+", "    const right = compact ? 4 : 12;", "sheet-tabs"],
   ["+", "    const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;", "sheet-tabs"],
@@ -1151,7 +1153,7 @@ test("UI: the buttons' stages change where sheet-tabs' room math puts them: File
   }
 });
 
-test("UI: the shown tab gives up its padding, its close button, its zoom and status marks and takes the room left as its widest, with its name as a tooltip, once fewer than 145 px are left beside the buttons, as herdr's sheet-tabs' does", async () => {
+test("UI: the shown tab takes the room left beside the buttons as its widest and keeps its name as a tooltip; with fewer than 145 px its side padding narrows to 4 px and it drops its close button and its zoom and status marks, as herdr's sheet-tabs' does", async () => {
   const { host, render } = await buttonsBar();
   host.spaceList[0].tabs = [{ id: "t1", name: "one", named: true, active: false, status: "working" }, { id: "t2", name: "two", named: true, active: true, status: "done", zoomed: true }];
   const tabAt = (width) => {
@@ -1173,7 +1175,7 @@ test("UI: the shown tab gives up its padding, its close button, its zoom and sta
   assert.equal(byId(render(), "tab-t2").with.max_w, undefined, "no bound while the row's width is unknown");
 });
 
-test("UI: below 90 px of room for the tabs the row turns compact as herdr's sheet-tabs does: 4 px margins, window buttons of 20 px 4 apart and no gap before them, the shown tab without its feet and side padding", async () => {
+test("UI: with fewer than 90 px left for the tabs and the buttons beside the full margins, the window buttons, + and ⋮ the row turns compact as herdr's sheet-tabs does: 4 px margins, window buttons of 20 px 4 apart and no gap before them, the shown tab without its feet and side padding", async () => {
   const { host, render } = await buttonsBar({ tree: () => personalLayout() });
   host.window = () => ({ platform: "linux", buttons: true });
   const rowAt = (width) => {
@@ -1183,8 +1185,8 @@ test("UI: below 90 px of room for the tabs the row turns compact as herdr's shee
     const slot = byId(bar, "tab-slot-t2");
     return { pl: bar.with.pl[0], pr: bar.with.pr[0], caption: byId(bar, "minimize").with.size[0], ml: captions.with.ml[0], gap: captions.with.gap[0], feet: slot.kids.length - 1, px: slot.with.px?.[0] ?? null };
   };
-  // compact: width - 11 - 12 - captions 98 - + 28 < 90.
-  assert.deepEqual([rowAt(239), rowAt(238)], [
+  // compact: width - 11 - 12 - captions 98 - + 28 - ⋮ 28 < 90.
+  assert.deepEqual([rowAt(267), rowAt(266)], [
     { pl: 11, pr: 12, caption: 22, ml: 16, gap: 8, feet: 2, px: 9 },
     { pl: 4, pr: 4, caption: 20, ml: 0, gap: 4, feet: 0, px: null },
   ]);
