@@ -414,7 +414,7 @@ function paneRow(view, t, w, p, { label, pad, line, at, use }) {
     .when(tall, (el) => el.items_start())
     .when(on, (el) => el.bg(t.raised))
     .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
-    .map(keyRow(view, t, `pane-${p.pane}`, { area: "spaces", space: w.id, enter: () => handTo({ pane: p.pane }) }))
+    .map(keyRow(view, t, `pane-${p.pane}`, { area: "spaces", space: w.id, parent: `space-${w.id}`, enter: () => handTo({ pane: p.pane }) }))
     .on_click(() => run("pane.focus", { pane: p.pane }))
     .when(Boolean(line), (el) => el.child(div().w(9).mr(4).flex_none()))
     .when(!tall, (el) => el.child(cell).children(top))
@@ -435,7 +435,7 @@ function tabHead(view, t, w, tab, label, n) {
   };
   const row = h_flex().id(`tab-${tab.id}`).h(TREE_ROW).flex_none().pl(35).pr(8).gap(6).rounded(8).items_center().text_size(12.5)
     .hover((s) => s.bg(t.hover))
-    .map(keyRow(view, t, `tab-${tab.id}`, { area: "spaces", space: w.id, enter: () => enterTab(w, tab, show) }))
+    .map(keyRow(view, t, `tab-${tab.id}`, { area: "spaces", space: w.id, parent: `space-${w.id}`, enter: () => enterTab(w, tab, show) }))
     .on_click(show)
     .child(div().flex_initial().min_w(0).truncate().text_color(tab.active ? t.foreground : t.muted).when(tab.active, (el) => el.font_medium()).child(label))
     .child(div().flex_1())
@@ -1156,7 +1156,9 @@ async function readSettings() {
 // The side bar by keyboard: pane.go hands it the keyboard (mod.json's
 // focusable); README, "herdr app", says what each key does.
 
-const KEY_MOVES = { j: "down", down: "down", k: "up", up: "up", z: "fold", space: "fold", enter: "enter", escape: "back", l: "right", right: "right" };
+const KEY_MOVES = { j: "down", down: "down", k: "up", up: "up", g: "first", z: "fold", space: "fold", enter: "enter", escape: "back", l: "right", right: "right" };
+const SHIFTED_MOVES = { g: "last" };
+const GG_WINDOW = 500;
 const NAMED_KEYS = new Set(["down", "up", "space", "enter", "escape", "right"]);
 // Every row keeps it, so the cursor lighting it moves nothing.
 const CURSOR_BORDER = 1;
@@ -1168,6 +1170,7 @@ function startKeys(view, cx) {
   view.keys = false;
   view.keyFrom = null;
   view.cursor = null;
+  view.gAt = null;
   view.rows = [];
   view.rowsNow = [];
   view.keyAt = new Map();
@@ -1196,6 +1199,7 @@ function takeKeys(view, cx) {
 function leaveKeys(view, cx) {
   view.keys = false;
   view.keyFrom = null;
+  view.gAt = null;
   cx.notify();
 }
 
@@ -1217,10 +1221,11 @@ function nearest(before, rows, id) {
 
 const showsCursor = (view) => view.keys && (view.keyHandle.is_focused() || Boolean(shared("leader.state")));
 
-// at: the row's child index in its scroll area; space: the space whose child of the list holds it.
-function keyRow(view, t, id, { area = null, at = null, space = null, enter = null, fold = null } = {}) {
+// at: the row's child index in its scroll area; space: the space whose child of the list holds it;
+// parent: the row it is drawn under.
+function keyRow(view, t, id, { area = null, at = null, space = null, parent = null, enter = null, fold = null } = {}) {
   const index = area === "agents" ? view.rowsNow.filter((r) => r.area === "agents").length : at;
-  view.rowsNow.push({ id, area, at: index, space, enter, fold });
+  view.rowsNow.push({ id, area, at: index, space, parent, enter, fold });
   return (el) => el.border(CURSOR_BORDER).border_color(showsCursor(view) && view.cursor === id ? t.accent : NO_BORDER);
 }
 
@@ -1244,7 +1249,7 @@ function enterTab(w, tab, show) {
 }
 
 const spaceKey = (view, t, w) => keyRow(view, t, `space-${w.id}`, {
-  area: "spaces", space: w.id,
+  area: "spaces", space: w.id, parent: `machine-${w.machine ?? "local"}`,
   enter: () => enterTab(w, w.tabs.find((tab) => tab.active), () => run("space.select", { id: w.id })),
   fold: narrow() ? null : (cx) => toggleOpen(view, w, cx),
 });
@@ -1274,14 +1279,17 @@ function agentsHeadKey(agents, t) {
 
 const groupKey = (agents, t, id) => keyRow(agents.side, t, id, { area: "agents", enter: foldAgents(agents, id), fold: foldAgents(agents, id) });
 
+// The agents block draws a group's header before its agents and an agent before its helpers.
+const drawnLast = (agents, test) => agents.side.rowsNow.filter((r) => r.area === "agents" && test(r)).at(-1)?.id;
+
 const agentKey = (agents, t, a, fold) => keyRow(agents.side, t, `ag-${a.address}`, {
-  area: "agents",
+  area: "agents", parent: drawnLast(agents, (r) => !/^(ag|sub)-/.test(r.id)) ?? "agents-head",
   enter: () => handTo({ pane: a.pane }),
   fold,
 });
 
 const subKey = (agents, t, k) => keyRow(agents.side, t, `sub-${k.address}`, {
-  area: "agents",
+  area: "agents", parent: drawnLast(agents, (r) => r.id.startsWith("ag-")),
   enter: () => (agents.listed.has(k.address) ? handTo({ terminal: k.address }) : agents.peek(k.address)),
 });
 
@@ -1309,19 +1317,42 @@ function cameFrom(f) {
   return f?.terminal && terminals().some((k) => k.address === f.terminal) ? { terminal: f.terminal } : null;
 }
 
-function move(view, by, cx) {
-  const next = view.rows[view.rows.findIndex((r) => r.id === view.cursor) + by];
+function moveTo(view, next, cx) {
   if (!next) return;
   view.cursor = next.id;
   reveal(view, next);
   cx.notify();
 }
 
+const move = (view, by, cx) => moveTo(view, view.rows[view.rows.findIndex((r) => r.id === view.cursor) + by], cx);
+
+function foldingRow(view, row) {
+  let r = row;
+  while (r && !r.fold) r = view.rows.find((x) => x.id === r.parent);
+  return r ?? null;
+}
+
+function foldNearest(view, row, cx) {
+  const target = foldingRow(view, row);
+  if (!target) return false;
+  if (target !== row) moveTo(view, target, cx);
+  return target.fold(cx);
+}
+
+function firstRow(view, cx) {
+  const now = Date.now();
+  const second = view.gAt !== null && now - view.gAt <= GG_WINDOW;
+  view.gAt = second ? null : now;
+  if (second) moveTo(view, view.rows[0], cx);
+}
+
 // Each returns whether the side bar lets go of the keyboard.
 const KEY_ACTIONS = {
   down: (view, row, cx) => move(view, 1, cx),
   up: (view, row, cx) => move(view, -1, cx),
-  fold: (view, row, cx) => row?.fold?.(cx),
+  first: (view, row, cx) => firstRow(view, cx),
+  last: (view, row, cx) => moveTo(view, view.rows.at(-1), cx),
+  fold: foldNearest,
   enter: (view, row, cx) => row?.enter?.(cx) === true,
   back: (view) => {
     if (!handTo(cameFrom(view.keyFrom))) run("pane.go", { direction: "right" });
@@ -1337,7 +1368,8 @@ function pressKey(view, e, cx) {
   const m = e.modifiers ?? {};
   if (m.control || m.alt || m.platform || m.function) return;
   cx.stop_propagation();
-  const action = m.shift ? null : KEY_MOVES[NAMED_KEYS.has(e.key) ? e.key : (e.key_char ?? e.key)];
+  const action = m.shift ? SHIFTED_MOVES[e.key] : KEY_MOVES[NAMED_KEYS.has(e.key) ? e.key : (e.key_char ?? e.key)];
+  if (action !== "first") view.gAt = null;
   if (!action) return;
   try {
     if (KEY_ACTIONS[action](view, view.rows.find((r) => r.id === view.cursor), cx) === true) leaveKeys(view, cx);

@@ -551,10 +551,17 @@ by that run. Which files of the package git tracks is set in the root
   cursor, so nothing moves when it comes or goes. At first it stands on the
   focused pane's row, else its tab's, its space's or its machine's. `j` and
   `↓`, `k` and `↑` move it through those rows and stop at either end; rows
-  inside something folded are not shown, so they are passed. `z` and `Space`
-  fold or unfold the row under it where a click does (a space, a machine,
-  the agents, a group, an agent's sub-agents). `Enter` does what a click on
-  the row does and lets go of the keyboard: a pane's or an agent's row
+  inside something folded are not shown, so they are passed. `G` moves it
+  to the last row, and `g` twice within 500 ms to the first; a lone `g`
+  does nothing. `z` and `Space` fold or unfold the row under it where a
+  click does (a space, a machine, the agents, a group, an agent's
+  sub-agents). On any other row they fold the nearest row it is drawn
+  under that folds, and the cursor moves onto that row: a tab's or a
+  pane's row folds its space (a tab does not fold), a sub-agent its
+  agent's sub-agents, an agent without sub-agents to fold its group (in the
+  narrow rail the agents), and in the narrow rail, where a space does not
+  fold, a space its machine, if machine headers are shown. `Enter` does
+  what a click on the row does and lets go of the keyboard: a pane's or an agent's row
   hands it to that pane, the shown space or tab to the pane focused in it,
   and another space or tab is only shown, herdr then giving the keyboard to
   its focused pane; when the shown space has no pane to go to, it says so
@@ -562,15 +569,15 @@ by that run. Which files of the package git tracks is set in the root
   and the side bar keeps the keyboard. `Esc` gives the
   keyboard back to the pane or terminal block it came from (to the right
   when that is gone), `l` and `→` go right as `pane.go` does, and `h` and
-  any other key, shifted or not, do nothing; keys with `ctrl`, `alt` or the
-  platform key go on to the app. A key that fails in the side bar's own
-  code says so on the console and in an error toast naming the key, and the
+  any other key, shifted or not (but `G`), do nothing; keys with `ctrl`,
+  `alt` or the platform key go on to the app. A key that fails in the side
+  bar's own code says so on the console and in an error toast naming the key, and the
   side bar keeps the keyboard; a command herdr refuses gets herdr's own
   toast. The cursor stays on its row while rows come and go, and takes
   the nearest one when its row goes, shown at the side bar's next 250 ms
-  tick. A move brings its row into view: in the spaces, the list scrolls by
-  a space's whole block, so a pane deep in a long one may stay below the
-  fold; in the agents list, the row itself. While the leader is open over it
+  tick. A move, also by `G`, `gg` or a fold from a row below, brings its
+  row into view: in the spaces, the list scrolls by a space's whole block,
+  so a pane deep in a long one may stay below the fold; in the agents list, the row itself. While the leader is open over it
   the side bar keeps the keyboard and its cursor; when a click or another
   key took the keyboard, it lets go at its next tick, and the cursor starts
   on the focused pane again the next time. The git it asks for a space's

@@ -1331,7 +1331,7 @@ test("UI: a click on an agent's helper chevron or its logo keeps that agent's ch
   assert.deepEqual(JSON.parse(memory.get("helpers.folded")), { a1: true, aged: false });
 });
 
-test("UI: a helper that needs you keeps the helpers shown, against the agent's kept fold and the folded option; its chevron then takes no click, nor the agent's logo, nor z under the cursor", async () => {
+test("UI: a helper that needs you keeps the helpers shown, against the agent's kept fold and the folded option; its chevron then takes no click, nor the agent's logo, and z under the cursor folds the agent's group instead", async () => {
   memory.clear();
   memory.set("helpers.folded", JSON.stringify({ a1: true }));
   const { render } = await helpersBar("blocked", { helpers: "folded" }, { keep: true });
@@ -1345,6 +1345,9 @@ test("UI: a helper that needs you keeps the helpers shown, against the agent's k
   host.terminals = () => [{ address: "a1", state: "live" }, { address: "k1", parent: "a1", state: "live", status: "blocked", program: CLAUDE }];
   const keyedBar = await keyed(host, { keep: true });
   goTo(keyedBar, "ag-a1");
+  press(keyedBar, "z");
+  const group = cursor(keyedBar);
+  assert.ok(keyedBar.view.agentsView.folded.has(group), `z folds the agent's group, ${group}`);
   press(keyedBar, "z");
   assert.notEqual(byId(keyedBar.render(), "sub-k1"), null);
   assert.equal(memory.get("helpers.folded"), undefined);
@@ -2012,12 +2015,9 @@ test("UI: j and ↓ move the cursor down through every row the side bar shows, k
   assert.deepEqual(machine.scrolls.filter(([h]) => h === at).map(([, i]) => i), [1, 1, 2, 3, 3, 3, 3, 3], "pane-p2 … pane-p6: machine-local, s1, machine-vps, s2");
 });
 
-test("UI: z and Space fold and unfold the row under the cursor where a click folds it: a space, a machine, the agents, a group of them, an agent's sub-agents; j then goes past the folded rows; on a row that does not fold they do nothing", async () => {
+test("UI: z and Space fold and unfold the row under the cursor where a click folds it: a space, a machine, the agents, a group of them, an agent's sub-agents; j then goes past the folded rows", async () => {
   const host = agentsKeysHost();
   const bar = await keyed(host);
-  press(bar, "z");
-  assert.equal(cursor(bar), "pane-p1");
-  assert.deepEqual(opened(bar.render()), [true, true], "a pane row does not fold");
   press(bar, "k");
   press(bar, "k");
   press(bar, "z");
@@ -2052,6 +2052,76 @@ test("UI: z and Space fold and unfold the row under the cursor where a click fol
   machine.scrolls.length = 0;
   press(remote, "j");
   assert.deepEqual(machine.scrolls.map(([, i]) => i), [2], "s2 after the two machine heads, s1 folded away");
+});
+
+test("UI: z and Space on a row that does not fold fold the nearest row it is drawn under that does and move the cursor there, into view: a single-pane tab's row, a tab head and a pane under it their space; a sub-agent its agent's helpers, an agent without helpers its group; in the narrow rail a space its machine", async () => {
+  const host = agentsKeysHost();
+  const bar = await keyed(host);
+  goTo(bar, "pane-p3");
+  host.scrolls.length = 0;
+  press(bar, "z");
+  assert.deepEqual([opened(bar.render()), cursor(bar), host.scrolls.map(([, i]) => i)], [[false, true], "space-s1", [0]], "a single-pane tab's row");
+  press(bar, "space");
+  goTo(bar, "tab-t3");
+  press(bar, "z");
+  assert.deepEqual([opened(bar.render()), cursor(bar)], [[true, false], "space-s2"], "a tab head");
+  press(bar, "z");
+  goTo(bar, "pane-p5");
+  press(bar, "space");
+  assert.deepEqual([opened(bar.render()), cursor(bar)], [[true, false], "space-s2"], "a pane under a tab head: its space, as a tab does not fold");
+  press(bar, "z");
+  clickOf(byId(bar.render(), "agents-head"))({}, bar.cx);
+  goTo(bar, "sub-k1");
+  press(bar, "z");
+  assert.deepEqual([byId(bar.render(), "sub-k1"), cursor(bar), JSON.parse(memory.get("helpers.folded") ?? "{}")], [null, "ag-a1", { a1: true }], "a sub-agent");
+  goTo(bar, "ag-a6");
+  press(bar, "z");
+  assert.deepEqual([byId(bar.render(), "ag-a6"), cursor(bar)], [null, "sec-4"], "an agent without helpers");
+  assert.deepEqual(host.runs, []);
+  const machine = machineKeysHost();
+  machine.tree = { id: "sidebar", size: { px: 44 } };
+  const rail = await keyed(machine);
+  goTo(rail, "space-s2");
+  press(rail, "z");
+  assert.deepEqual([byId(rail.render(), "space-s2"), cursor(rail)], [null, "machine-vps"], "a space in the narrow rail");
+});
+
+test("UI: G moves the cursor to the last row and g then g within 500 ms to the first, each into view as j and k bring theirs; a lone g does nothing, a later g or one after another key starts a new gg", async () => {
+  const host = agentsKeysHost();
+  const bar = await keyed(host);
+  clickOf(byId(bar.render(), "agents-head"))({}, bar.cx);
+  const tree = bar.render();
+  const list = listScroll(tree), agentsList = byId(tree, "ag-list").calls.find((c) => c[0] === "track_scroll")[1];
+  const by = (handle) => host.scrolls.filter(([h]) => h === handle).map(([, i]) => i);
+  const now = Date.now;
+  let clock = 1000;
+  Date.now = () => clock;
+  try {
+    host.scrolls.length = 0;
+    press(bar, "G", { shift: true });
+    assert.deepEqual([cursor(bar), by(agentsList)], ["sub-k1", [4]], "G");
+    press(bar, "g");
+    assert.equal(cursor(bar), "sub-k1", "a lone g");
+    clock += 500;
+    press(bar, "g");
+    assert.deepEqual([cursor(bar), by(list)], ["space-s1", [0]], "gg within 500 ms");
+    press(bar, "G", { shift: true });
+    press(bar, "g");
+    clock += 501;
+    press(bar, "g");
+    assert.equal(cursor(bar), "sub-k1", "gg too slow");
+    clock += 100;
+    press(bar, "g");
+    assert.equal(cursor(bar), "space-s1", "the late g began a new gg");
+    press(bar, "G", { shift: true });
+    press(bar, "g");
+    press(bar, "k");
+    press(bar, "g");
+    assert.equal(cursor(bar), "ag-a1", "a key between the two");
+  } finally {
+    Date.now = now;
+  }
+  assert.deepEqual(host.runs, []);
 });
 
 test("UI: a key fold and a click fold on the same row leave the same state and localStorage: a machine, a group of agents, an agent's sub-agents", async () => {
@@ -2204,7 +2274,7 @@ test("UI: Enter on another space's row runs what a click on it runs and lets go 
   }
 });
 
-test("UI: Esc gives the keyboard back to the pane or terminal block it came from, wherever the cursor is, or goes right when that is gone or nothing was focused; l and → go right as pane.go does; h, ←, other keys and shifted keys do nothing; keys with ctrl, alt or the platform key go on to the app's bindings", async () => {
+test("UI: Esc gives the keyboard back to the pane or terminal block it came from, wherever the cursor is, or goes right when that is gone or nothing was focused; l and → go right as pane.go does; h, ←, other keys and shifted keys but G do nothing; keys with ctrl, alt or the platform key go on to the app's bindings", async () => {
   const back = await keyed();
   press(back, "j");
   press(back, "j");
