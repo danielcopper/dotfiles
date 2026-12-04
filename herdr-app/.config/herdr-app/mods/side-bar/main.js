@@ -80,7 +80,7 @@ export const DEFAULT_COLOR = PALETTE[0][0];
 // too pale under a letter, so color names map to one strong color per hue, light and dark alike.
 const STRONG = { ansi6: "#1b8a7e", ansi3: "#c8653a", ansi4: "#3f74d9", ansi5: "#7461e0", ansi2: "#2f8f55", ansi1: "#c24f84" };
 const lettersOn = () => layoutOptions().space_marks === "letter";
-// The color a space shows: the swatches in its menu use the same one.
+// The color a space shows.
 export const markFill = (t, color) => lettersOn() && STRONG[color ?? DEFAULT_COLOR] || colorFill(t, color);
 const luminance = hex => {
   const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)

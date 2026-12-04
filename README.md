@@ -365,7 +365,8 @@ by that run. Which files of the package git tracks is set in the root
   and end a press wherever it is released, plus its marked blocks:
   `compare` (the comparison with herdr's file, the same in the side bar,
   the status bar and upstream-watch),
-  `layer` and `board` (the board layer's), `buttons` and `sheet`. It draws
+  `layer` and `board` (the board layer's), `buttons`, `sheet` and
+  `sidebar` (herdr's sidebar toggle, below). It draws
   as herdr's sheet-tabs mod, which herdr's main layout shows, and not as
   the tabs mod: no line under the row, and the shown tab merged into the
   sheet below it, on two small feet that round the sheet's edge into it,
@@ -417,7 +418,7 @@ by that run. Which files of the package git tracks is set in the root
   change; copy herdr's file over `upstream/main.js`, set `cloned_from`'s
   version to herdr's, make the same change in `main.js` and run `mise run
   herdr-tab-bar-test`, whose test lists the lines in which `main.js` differs
-  from `upstream/main.js` beside its five marked blocks, so it fails where
+  from `upstream/main.js` beside its six marked blocks, so it fails where
   one of those lines no longer fits. The notice is gone at the next start.
   A change of herdr's sheet-tabs mod is said by upstream-watch (below);
   port it to the `sheet` block and the marked lines, copy herdr's files
@@ -507,9 +508,9 @@ by that run. Which files of the package git tracks is set in the root
   with one pane is one row, its program's icon and the tab's title; a tab
   with more is a row with its pane count and its panes beneath on tree
   lines, drawn over the rows' backgrounds. Tab and pane rows are 24 px
-  high, and an unfolded space's row keeps 2 px below its mark, so there
-  are 4 px between any two logos down the tree, the letter mark
-  included. A pane row names its folder only where it differs from the
+  high, and an unfolded space's row keeps 2 px below its 18 px letter
+  mark, so there are 4 px between any two logos down the tree, the letter
+  mark included. A pane row names its folder only where it differs from the
   space's: below it relative, else under the home folder with `~` (the
   home folder itself as `~`), and on another machine in full. The focused
   pane's row is raised. A space starts unfolded,
@@ -534,7 +535,7 @@ by that run. Which files of the package git tracks is set in the root
   their count, in the colour of the most urgent of them; a helper that
   needs you keeps them shown, and the chevron then takes no click. On the
   rail, `»` below the agents ("Expand sidebar") widens the sidebar again
-  with the tab bar's toggle (above). It publishes its order
+  with herdr's sidebar toggle (the tab bar, above). It publishes its order
   for `agent.next` and `agent.prev`, folded too. The palette's "Side bar:
   jump to the oldest waiting agent" gives the keyboard to the agent that
   has needed you longest; it works while the side bar is shown, and no key
@@ -545,7 +546,8 @@ by that run. Which files of the package git tracks is set in the root
   colour like the focused pane's, drawn over the row's own background: on a
   machine's header, a space, a tab, a pane, the agents header, a group of
   agents, an agent or a sub-agent, never on a login note, a loading row or
-  "New space there". Every such row keeps a clear 1 px frame without the
+  "New space there", nor on the fold button above the spaces, which
+  herdr's sheet-side top block draws, not the side bar. Every such row keeps a clear 1 px frame without the
   cursor, so nothing moves when it comes or goes. At first it stands on the
   focused pane's row, else its tab's, its space's or its machine's. `j` and
   `↓`, `k` and `↑` move it through those rows and stop at either end; rows
