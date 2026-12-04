@@ -182,7 +182,7 @@ async function compareWatched({ name, source, base, files = [] }) {
   const what = [changed.length && `changed: ${changed.join(", ")}`, gone.length && `gone: ${gone.join(", ")}`].filter(Boolean).join("; ");
   const version = digest(JSON.stringify([changed.map((f) => [f, herdrs[source.files.indexOf(f)]]), gone]));
   const todo = files.length
-    ? `${files.join(", ")} takes lines of it: port the change there`
+    ? `${files.join(", ")} ${files.length === 1 ? "takes" : "take"} lines of it: port the change there`
     : "Nothing here is copied from it: see whether the change fixes something our copies need";
   sayOnce(`${name}/herdr`, version, {
     title: `herdr changed its ${name}`,

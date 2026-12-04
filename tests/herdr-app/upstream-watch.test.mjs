@@ -419,7 +419,7 @@ const sheetPane = watched.find((u) => u.name === "sheet-pane mod");
 const herdrsFile = (u, f) => `${APP}/${u.source.path}/${f}`;
 const baseFile = (u, f) => `${APP}/${u.base}/${f}`;
 const watchChanged = (u, what) => [`herdr changed its ${u.name}`, u.files
-  ? `${what}. ${u.files.join(", ")} takes lines of it: port the change there (diff -r ${u.base} ${u.source.path}), then copy herdr's files over the base: README, "herdr app".`
+  ? `${what}. ${u.files.join(", ")} ${u.files.length === 1 ? "takes" : "take"} lines of it: port the change there (diff -r ${u.base} ${u.source.path}), then copy herdr's files over the base: README, "herdr app".`
   : `${what}. Nothing here is copied from it: see whether the change fixes something our copies need (diff -r ${u.base} ${u.source.path}), then copy herdr's files over the base: README, "herdr app".`, u.files ? "warning" : "info"];
 const watchNoBase = (u, files) => [`upstream-watch has lost its base of herdr's ${u.name}`, `Without ${files} in ${u.base} it cannot compare herdr's ${u.name} with it: README, "herdr app".`, "warning"];
 
