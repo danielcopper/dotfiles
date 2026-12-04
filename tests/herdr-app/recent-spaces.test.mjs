@@ -140,7 +140,7 @@ const PLAIN = { shift: false, control: false, alt: false, platform: false, funct
 const key = (k, modifiers = PLAIN) => ({ key: k, keystroke: k, key_char: k.length === 1 ? k : undefined, modifiers });
 const press = (root, event, cx) => root.calls.find((c) => c[0] === "on_key_down")[1](event, cx);
 
-test("the rows are the open spaces visited last first, then the others in herdr's space order, and the shown space last, dimmed, as current and without a digit", () => {
+test("the rows are the open spaces visited last first, then the others in herdr's space order, and the shown space last, as current, its mark dimmed and without a digit; as in the side bar, the shown space's name is in the foreground colour and the others are muted", () => {
   const { render } = openPopup();
   const rows = rowsOf(render());
   assert.deepEqual(rows.map((r) => r.with.id[0]), ["recent-s2", "recent-s4", "recent-s3", "recent-s5", "recent-s1"]);
@@ -148,8 +148,8 @@ test("the rows are the open spaces visited last first, then the others in herdr'
   const current = rows.at(-1);
   assert.ok(texts(current).includes("current"));
   assert.equal(current.kids[1].with.opacity?.[0], 0.5);
-  assert.equal(current.kids[2].with.text_color[0], "#dim");
-  assert.equal(rows[0].kids[2].with.text_color[0], "#foreground");
+  assert.equal(current.kids[2].with.text_color[0], "#foreground");
+  assert.equal(rows[0].kids[2].with.text_color[0], "#muted");
   assert.ok(!texts(rows[0]).includes("current"));
 });
 
@@ -270,7 +270,7 @@ test("the header says Recent spaces and its keys", () => {
   assert.deepEqual(texts(render()).slice(0, 2), ["Recent spaces", "↑↓ · Enter · 1-9 space · Esc"]);
 });
 
-// ---- The side bar's avatar and agent mark ----
+// ---- The side bar's space mark, name and agent mark ----
 
 // What a drawn element is, its builder calls in any order.
 const drawn = (el) => (typeof el === "string" ? el : { kind: el.kind, calls: el.calls.map((c) => JSON.stringify(c)).sort(), kids: el.kids.map(drawn) });
@@ -278,7 +278,7 @@ const drawn = (el) => (typeof el === "string" ? el : { kind: el.kind, calls: el.
 const NAMES = ["homelab", "❤️ deploy", "👩‍💻 dev", "🇩🇪 de", "1abc", "#️⃣ tag", "©x", "émile", "🖥 server", "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F} scot"];
 const STATUSES = ["working", "blocked", "done", "idle", null];
 
-test("each row draws its space's mark and name under each Space marks option, read at every render, and its agent mark as the side bar draws them", async () => {
+test("each row draws its space's mark, its name with its colour and its agent mark as the side bar draws them, under each Space marks option, read at every render", async () => {
   const host = fakeHost();
   host.spaceList = NAMES.map((name, i) => space(`s${i}`, i + 1, name, `/home/u/${i}`, STATUSES[i % STATUSES.length], [tab(`t${i}`, 1, "1", { active: true })], { active: i === 0 }));
   host.paneList = [];
@@ -326,13 +326,11 @@ test("each row draws its space's mark and name under each Space marks option, re
       const mark = drawn(row.kids[1]);
       if (s.active) mark.calls = mark.calls.filter((c) => c !== JSON.stringify(["opacity", 0.5]));
       assert.deepEqual(mark, drawn(sideMarkOf), `${JSON.stringify(options)}: ${s.name}`);
-      assert.deepEqual(row.kids[2].kids, sideName.kids, `${JSON.stringify(options)}: ${s.name}'s name`);
+      assert.deepEqual([row.kids[2].kids, row.kids[2].with.text_color], [sideName.kids, sideName.with.text_color], `${JSON.stringify(options)}: ${s.name}'s name`);
       assert.deepEqual(drawn(row.kids.at(-1)), drawn(sideMark[0]), `${s.name}: ${s.status}`);
     }
   }
 });
-
-
 
 // ---- The copy of the leader's recording block ----
 

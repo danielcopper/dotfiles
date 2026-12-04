@@ -964,9 +964,10 @@ by that run. Which files of the package git tracks is set in the root
 - **The leader's `w` opens the recent spaces popup (`mods/recent-spaces/`).**
   It lists the open spaces, the one visited last first and those never
   visited after them in herdr's space order, with the shown space last,
-  dimmed and marked `current`. Each row has its digit (1–9, none on the
-  shown space), the space's mark (by the layout's Space marks), its name
-  without a leading emoji and its agent mark as the side bar draws them,
+  marked `current` and its mark dimmed. Each row has its digit (1–9, none
+  on the shown space), the space's mark (by the layout's Space marks), its
+  name without a leading emoji, muted but on the shown space, and its
+  agent mark as the side bar draws them,
   its folder (under the home folder with `~`, on another
   machine in full) and the tab a pick lands on: the one visited last
   there, its name as the tab bar shows it and its number, or the tab the
@@ -982,9 +983,9 @@ by that run. Which files of the package git tracks is set in the root
   Apache-2.0 (`LICENSE` in the popup's folder is herdr's), and by the side
   bar's own `folder` block. `mise run herdr-recent-spaces-test` (without
   mise, `node --test tests/herdr-app/recent-spaces.test.mjs` from the
-  repo) tests the popup, that it draws each space's mark, name and agent
-  mark as the side bar does in either Space marks, that the leader holds the same recording block, and its
-  scroll height; the side bar's and tab bar's tests check that each line
+  repo) tests the popup, that it draws each space's mark, name (its
+  colour too) and agent mark as the side bar does in either Space marks,
+  that the leader holds the same recording block, and its scroll height; the side bar's and tab bar's tests check that each line
   it took from them is still there. It needs node.
 - **The board is the lasso mod, from its own repo.** lasso lives in
   [herdr-mods](https://github.com/danielcopper/herdr-mods), whose README
