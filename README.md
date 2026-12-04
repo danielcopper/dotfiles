@@ -220,7 +220,8 @@ see below), the mods `mods/leader/` (its `f`
 opens a second level for files: `f f` and `f g`, the keys of nvim's
 `<leader>ff` and `<leader>fg`, open the file popup, `f e` and `f G` show the
 right panel on Files or Changes; `Z` switches that panel between its normal
-width and about two thirds of the space beside the sidebar; `z` zooms the
+width and about two thirds of the space beside the sidebar, at most the
+900 px the personal layout allows it; `z` zooms the
 focused pane, and while the side bar has the keyboard (below) switches the
 sidebar between the `px` and `max` the personal layout gives it, from the
 narrow rail too; `H`, `J`, `K`
@@ -254,12 +255,17 @@ restart, herdr gives each terminal a bare shell, and this types `cd
 '<folder>' && claude --resume <id>` into each local terminal that lost a
 Claude session and sits idle at its shell; a Claude that never reports to
 herdr's Agents list gets a warning toast), the layout
-`layouts/personal.json` (herdr's `main`, cloned, plus empty blocks that
-keep focus-history, claude-resume and upstream-watch running, the tab
-bar's block on `tab-bar` in place of herdr's `tabs`, one block on
-`side-bar` in place of herdr's `spaces` and `agents`, the `status` block on
-`status-bar` in place of herdr's `workspace-status`, and the work area as a
-stack of the shown tab and the board; its right panel has no maximum width)
+`layouts/personal.json` (herdr's `main`, cloned, with its rounded sheet,
+square panes inside it, the panel beside them and its `pane_gaps` option;
+in its sidebar, between workspace-chrome's top and bottom blocks, one
+block on `side-bar` in place of herdr's sheet-side; `tab-bar` in herdr's
+`tabs` block in place of sheet-tabs; in the sheet a stack of the shown
+tab and the board; below the work area's bottom margin the `status` block
+on `status-bar`, which herdr's main has none of; empty blocks that keep
+focus-history, claude-resume and upstream-watch running; and the option
+Pane corners after Pane gaps, under Settings > Look: its Square makes the
+sheet, the panes and the panel square at any Pane gaps, since herdr lets
+the later option win a field both set)
 with its base `layouts/upstream/main.json` (herdr's `main` as last
 compared with it), `upstreams.json` (what the package took from elsewhere,
 below) and the themes: `themes/copper-light.json` and
@@ -1009,9 +1015,11 @@ by that run. Which files of the package git tracks is set in the root
   layouts/upstream/main.json ~/.config/herdr-app/layouts/main.json` shows
   herdr's change: make it in `layouts/personal.json`, copy herdr's file over
   `layouts/upstream/main.json`, set `cloned_from`'s version in
-  `personal.json` to herdr's and run the test. A change the personal
-  layout leaves out is copied over the base all the same, and
-  `cloned_from` stays. A mod's copy is ported as the
+  `personal.json` and in `personalFrom()` of the test to herdr's and run
+  the test, which fails until `personal.json` is the base with our parts
+  alone. A change the personal layout leaves out is copied over the base
+  all the same, `cloned_from` stays, and `personalFrom()` learns to leave
+  it out. A mod's copy is ported as the
   tab bar's (above). For a watched mod, `diff -r mods/upstream/<mod>
   ~/.config/herdr-app/mods/<mod>` shows herdr's change (herdr writes files
   there that it does not ship, such as `jsconfig.json`): make what the
@@ -1022,7 +1030,11 @@ by that run. Which files of the package git tracks is set in the root
   tests/herdr-app/upstream-watch.test.mjs` from the repo) tests
   that every file of ours `upstreams.json` names (each `base` and `files`
   entry) is in the package, that each release's file has its `sha256`, that
-  the layout's base is there and parses, that each watched mod's base holds
+  the layout's base is there and parses, that the personal layout is that
+  base with our parts alone (`personalFrom()`), that every node its options
+  set is in it once, that nothing inside its rounded sheet has a radius,
+  border, shadow or corners of its own, which would turn herdr's corners
+  off, that each watched mod's base holds
   the files its entry lists and `mods/upstream/` nothing else, that the
   copies compare the files the list gives them, that this README states no
   release's tag, the personal layout's block for upstream-watch, and the

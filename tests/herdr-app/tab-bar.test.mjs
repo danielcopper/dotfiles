@@ -382,26 +382,23 @@ test("UI: the board button shows its icon and Board beside it, named Board for t
   assert.match(readFileSync(join(tabsDir, "board.svg"), "utf8"), /^<svg [^>]*stroke="currentColor"/, "tinted with the text color");
 });
 
-test("the personal layout shows the tab bar alone in a row of its height, first in the work column", () => {
+test("the personal layout shows the tab bar in herdr's tabs block, 46 px high and moving the window, first in the work column", () => {
   const layout = personalLayout();
-  const row = findById(layout, "tab-row");
-  assert.ok(row, "a tab-row");
-  assert.deepEqual([row.type, row.size, row.resizable], ["row", { px: 42 }, false]);
-  assert.deepEqual(row.children.map((c) => [c.id, c.content?.mod, c.size, c.window_drag]), [
-    ["tabs", "tab-bar", { weight: 1 }, true],
-  ], "it moves the window, as herdr's tab bar does");
-  assert.equal(findById(layout, "work").children[0], row, "first in the work column");
+  const tabs = findById(layout, "tabs");
+  assert.deepEqual([tabs.type, tabs.content, tabs.size, tabs.window_drag], ["block", { mod: "tab-bar" }, { px: 46 }, true]);
+  assert.equal(findById(layout, "work").children[0], tabs, "first in the work column");
 });
 
-test("the personal layout's work area is the board layer: a stack of the shown tab's content, shown first, and the board as the layer's copy", () => {
+test("the personal layout's sheet holds the board layer: a stack of the shown tab's content, shown first, and the board as the layer's copy, beside the panel", () => {
   const layout = personalLayout();
-  const body = findById(layout, "work-body");
-  const stack = body.children[0];
-  assert.equal(stack.type, "stack", "where the tab's content was");
+  const sheet = findById(layout, "sheet");
+  const stack = sheet.children[0];
+  assert.equal(stack.type, "stack", "where herdr's main layout has the tab's content");
   const [tab, boardBlock] = stack.children;
   assert.equal(stack.active, tab.id, "the tab's content shows first");
   assert.deepEqual([tab.type, tab.content.tab, boardBlock.type, boardBlock.content], ["block", "active", "block", { mod: "lasso", props: { layer: true } }]);
   assert.equal(stack.children.length, 2);
+  assert.deepEqual(sheet.children.map((c) => c.id), [stack.id, "panel"]);
 });
 
 // ---- The tab bar (mods/tab-bar/) ----

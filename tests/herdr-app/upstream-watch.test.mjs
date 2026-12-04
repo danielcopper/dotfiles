@@ -93,6 +93,72 @@ test("the personal layout's base, herdr's main layout as last compared, is in th
   assert.equal(JSON.parse(readFileSync(join(appDir, "layouts/personal.json"), "utf8")).cloned_from?.name, "main");
 });
 
+// ---- The personal layout (layouts/personal.json) ----
+
+const personal = () => JSON.parse(readFileSync(join(appDir, "layouts/personal.json"), "utf8"));
+const nodeById = (node, id) => (node?.id === id ? node : (node?.children ?? []).map((c) => nodeById(c, id)).find(Boolean) ?? null);
+const nodesOf = (node) => [node, ...(node.children ?? []).flatMap(nodesOf)];
+const zeroBlock = (mod) => ({ id: mod, type: "block", content: { mod }, size: { px: 0 } });
+const PANE_CORNERS = {
+  kind: "choice",
+  label: "Pane corners",
+  description: "Round or square corners on the sheet, panes and panel.",
+  default: "round",
+  choices: [{ value: "round", label: "Round" }, { value: "square", label: "Square" }],
+  set: { square: { sheet: { corners: null }, main: { content: { pane: { corners: null } } }, panel: { corners: null } } },
+};
+
+// What the personal layout makes of herdr's main layout: README, "herdr app".
+function personalFrom(main) {
+  const tree = JSON.parse(JSON.stringify(main));
+  const at = (id) => nodeById(tree, id);
+  const { options, ...root } = tree;
+  delete root.preview;
+  root.cloned_from = { name: "main", version: "0.1.20" };
+  root.options = { pane_gaps: options.pane_gaps, pane_corners: PANE_CORNERS };
+  at("sidebar").children = [
+    { id: "brand", type: "block", content: { mod: "workspace-chrome" }, size: { px: 46 }, window_drag: true },
+    { id: "side-bar", type: "block", content: { mod: "side-bar" }, size: { weight: 1 }, min: 90 },
+    { id: "sidebar-footer", type: "block", content: { mod: "workspace-chrome", props: { footer: true } }, size: { px: 69 } },
+  ];
+  at("tabs").content = { mod: "tab-bar" };
+  at("sheet").children = [
+    { id: "work-stack", type: "stack", children: [at("main"), { id: "board", type: "block", content: { mod: "lasso", props: { layer: true } } }], active: "main" },
+    at("panel"),
+  ];
+  at("work").children.push(
+    { id: "status", type: "block", content: { mod: "status-bar" }, size: { px: 28 } },
+    zeroBlock("focus-history"), zeroBlock("claude-resume"), zeroBlock("upstream-watch"),
+  );
+  return root;
+}
+
+test("the personal layout is herdr's main layout as its base holds it, with our parts alone: the side bar, the tab bar in the tabs block, the board layer around the tab's content in the sheet, the status bar below work-bottom, the empty blocks and the pane_corners option after pane_gaps", () => {
+  const base = JSON.parse(readFileSync(join(appDir, "layouts/upstream/main.json"), "utf8"));
+  assert.deepEqual(personal(), personalFrom(base));
+  assert.deepEqual(Object.keys(personal().options), ["pane_gaps", "pane_corners"], "pane_corners after pane_gaps, so its square wins");
+});
+
+test("every node an option of the personal layout sets is in it once, as herdr's layout reader asks", () => {
+  const ids = nodesOf(personal()).map((n) => n.id);
+  assert.equal(new Set(ids).size, ids.length, "ids are unique");
+  for (const [name, option] of Object.entries(personal().options)) {
+    for (const [value, nodes] of Object.entries(option.set ?? {})) {
+      assert.ok(option.choices.some((c) => c.value === value), `${name}: ${value} is a choice`);
+      for (const id of Object.keys(nodes)) assert.equal(ids.filter((x) => x === id).length, 1, `${name}.${value}: ${id}`);
+    }
+  }
+});
+
+test("no node inside the personal layout's rounded sheet, the board layer's included, has a radius, border, shadow or corners of its own, so herdr keeps the sheet's corners", () => {
+  const sheet = nodeById(personal(), "sheet");
+  assert.ok(sheet.corners, "the sheet is rounded");
+  for (const n of nodesOf(sheet).slice(1)) {
+    assert.deepEqual(["radius", "border", "shadow", "corners"].filter((k) => n[k] !== undefined), [], n.id);
+    assert.equal(n.content?.pane?.radius, undefined, `${n.id}: a pane radius`);
+  }
+});
+
 test("herdr's sheet-side, sheet-tabs and sheet-pane mods are watched, each with every file its base holds, and mods/upstream holds their bases alone", () => {
   assert.deepEqual(watched.map((u) => [u.name, u.source.path]).sort(), [["sheet-pane mod", "mods/sheet-pane"], ["sheet-side mod", "mods/sheet-side"], ["sheet-tabs mod", "mods/sheet-tabs"]]);
   assert.deepEqual(readdirSync(join(modsDir, "upstream")).sort(), watched.map((u) => u.base.slice("mods/upstream/".length)).sort());
