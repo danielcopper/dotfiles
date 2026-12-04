@@ -411,7 +411,8 @@ by that run. Which files of the package git tracks is set in the root
 - **The tab bar's buttons follow its tabs.** Files and Changes (as far as
   herdr's shared `workspace.panels` lists them), Lasso (below), one button
   per installed mod whose `mod.json` declares one, and last `⋮`. Each shows
-  an icon and a label, and a count where shared `mod-badges` holds a number
+  an icon, its label while there is room (above), and a count where shared
+  `mod-badges` holds a number
   above 0 for its id (`{ "files": 3 }`; 99+ above 99). A mod declares its
   button as `"button": { "label": "PRs", "icon": "pr.svg", "order": 50,
   "action": … }`: `icon` a path relative to the mod's folder, `order` among

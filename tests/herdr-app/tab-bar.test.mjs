@@ -1122,6 +1122,9 @@ test("UI: the buttons show their labels while the tabs keep 110 px beside them, 
   assert.deepEqual(buttonIds((resizeBar(render(), 500), render())), ["button-files", "button-changes", "board-open", "button-alpha", "button-beta", "buttons-more"], "the icons in the buttons' order");
   const chip = byId(render(), "button-alpha");
   assert.deepEqual([shows(chip), chip.with.tooltip, chip.with.accessibility_label], [["mods/alpha/z.svg"], ["Zeta"], ["Zeta"]], "an icon alone, named for the pointer and screen readers");
+  host.sharedValues["mod-badges"] = { alpha: 3 };
+  assert.deepEqual(shows(byId(render(), "button-alpha")), ["mods/alpha/z.svg", "3"], "an icon keeps its count");
+  delete host.sharedValues["mod-badges"];
   await gesture(render, "button-alpha", "button-alpha");
   assert.deepEqual(host.runs.splice(0), [["mod.open", { name: "alpha" }]], "an icon runs its button");
   host.settings = () => ({ zoom: 2 });
