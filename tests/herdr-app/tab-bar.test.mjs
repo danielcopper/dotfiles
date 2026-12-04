@@ -1073,33 +1073,57 @@ test("UI: a button dragged onto another lands before or after it, by the half it
   assert.deepEqual(host.notes, []);
 });
 
-test("UI: a button dropped on ⋮ is hidden; a click on ⋮ opens the menu with the hidden buttons; a click there runs one, its pin brings it back to the front", async () => {
+const menuRows = (menu) => byId(menu, "buttons-menu").kids.map((k) => k.with.id?.[0] ?? k.kids[0]);
+
+test("UI: a button dropped on ⋮ is hidden; a click on ⋮ opens the menu with the hidden buttons; a click there runs one and closes the menu, a pin brings one back to the front and keeps the menu open without it", async () => {
   const { host, render } = await buttonsBar();
   await gesture(render, "button-changes", "buttons-more", DRAG);
   assert.deepEqual(savedSettings(host), { hidden: ["changes"] });
-  assert.deepEqual(buttonIds(render()), ["button-files", "board-open", "button-alpha", "button-beta", "buttons-more"]);
+  await gesture(render, "button-beta", "buttons-more", DRAG);
+  assert.deepEqual(buttonIds(render()), ["button-files", "board-open", "button-alpha", "buttons-more"]);
   await gesture(render, "buttons-more", "buttons-more");
   const spec = host.overlays.at(-1);
-  assert.deepEqual([spec.mod, spec.kind, spec.props.menu.buttons.map((b) => b.id)], ["tab-bar", "popup", ["changes"]]);
+  assert.deepEqual([spec.mod, spec.kind, spec.props.menu.buttons.map((b) => b.id)], ["tab-bar", "popup", ["changes", "beta"]]);
 
   host.propsValue = { ...spec.props, overlay: "overlay-1" };
   const menu = await tabBar({ host });
   const shown = menu.render();
+  assert.deepEqual(menuRows(shown), ["menu-beta", "menu-changes"]);
   assert.deepEqual(shows(byId(shown, "menu-changes")).slice(0, 1), ["mods/changes/changes.svg"]);
   clickOf(byId(shown, "menu-changes"))({}, fakeCx());
   assert.deepEqual([host.closed.splice(0), host.runs.splice(0)], [["overlay-1"], [["layout.select", { stack: "panel-body", child: "changes" }], ["layout.show", { id: "panel" }]]], "a click runs it and closes the menu");
-  // Closing a copy cancels its pending calls (AGENTS.md, "The herdr module").
-  const { readTextFile, writeTextFile } = host;
-  const unlessClosed = (call) => (...args) => (host.closed.length ? Promise.reject(new Error("cancelled")) : call(...args));
-  Object.assign(host, { readTextFile: unlessClosed(readTextFile), writeTextFile: unlessClosed(writeTextFile) });
-  clickOf(byId(shown, "pin-changes"))({}, fakeCx());
+  const drawnAt = [];
+  const pin = (id) => {
+    const cx = fakeCx();
+    cx.notify = () => drawnAt.push(menuRows(menu.render()));
+    clickOf(byId(menu.render(), `pin-${id}`))({}, cx);
+  };
+  pin("changes");
   await settle();
-  Object.assign(host, { readTextFile, writeTextFile });
-  assert.deepEqual(savedSettings(host), { hidden: [], order: ["changes", "files", "lasso", "alpha", "beta"] });
-  assert.deepEqual(host.closed, ["overlay-1"], "closed once written");
+  assert.deepEqual(savedSettings(host), { hidden: ["beta"], order: ["changes", "files", "lasso", "alpha", "beta"] });
+  assert.deepEqual([host.closed, drawnAt.at(-1)], [[], ["menu-beta"]], "the menu stays open, drawn again without the pinned one");
+  pin("beta");
+  await settle();
+  assert.deepEqual(savedSettings(host), { hidden: [], order: ["beta", "changes", "files", "lasso", "alpha"] });
+  assert.deepEqual([host.closed, drawnAt.at(-1)], [[], ["No hidden buttons"]], "none left");
   host.propsValue = {};
-  assert.deepEqual(buttonIds(render()), ["button-changes", "button-files", "board-open", "button-alpha", "button-beta", "buttons-more"], "the bar follows the menu's write");
+  assert.deepEqual(buttonIds(render()), ["button-beta", "button-changes", "button-files", "board-open", "button-alpha", "buttons-more"], "the bar follows the menu's writes");
   assert.deepEqual(host.notes, []);
+});
+
+test("UI: a pin the ⋮ menu cannot write keeps the menu open with the button and its pin", async () => {
+  const { host, render } = await buttonsBar();
+  await gesture(render, "button-changes", "buttons-more", DRAG);
+  await gesture(render, "buttons-more", "buttons-more");
+  host.propsValue = { ...host.overlays.at(-1).props, overlay: "overlay-1" };
+  const menu = await tabBar({ host });
+  host.files[SETTINGS_FILE] = "{";
+  clickOf(byId(menu.render(), "pin-changes"))({}, fakeCx());
+  await settle();
+  host.propsValue = {};
+  const shown = menu.render();
+  assert.deepEqual([host.closed, menuRows(shown), Boolean(byId(shown, "pin-changes"))], [[], ["menu-changes"], true]);
+  assert.deepEqual(notices(host).map((n) => n[0]), ["Tab bar: arrangement not saved"]);
 });
 
 function stageOf(bar) {
@@ -1387,17 +1411,17 @@ test("UI: the side panel a mod's button shows is remembered per space, as Files 
   assert.deepEqual(host.runs.splice(0), [["layout.select", { stack: "panel-body", child: "side-block" }], ["layout.show", { id: "panel" }]], "back where Side was open");
 });
 
-test("UI: ⋮ lists the hidden buttons while the others show, and hands every button, in the buttons' order, to its menu once the bar has no room for them; a pin there only for the hidden ones", async () => {
+test("UI: ⋮ lists the hidden buttons while the others show, and hands every button, in the buttons' order, to its menu once the bar has no room for them; a pin there only for the hidden ones, and a pinned one stays listed without it", async () => {
   const host = buttonsHost();
   host.files[SETTINGS_FILE] = JSON.stringify({ hidden: ["changes"] });
   const { render } = await buttonsBar({ host });
-  let menu;
+  let view, menu;
   const menuAt = async (width) => {
     resizeBar(render(), width);
     await gesture(render, "buttons-more", "buttons-more");
     host.propsValue = { ...host.overlays.at(-1).props, overlay: "overlay-1" };
-    menu = (await tabBar({ host })).render();
-    host.propsValue = {};
+    view = await tabBar({ host });
+    menu = view.render();
     return host.overlays.at(-1).props.menu.buttons.map((b) => [b.id, Boolean(byId(menu, `pin-${b.id}`))]);
   };
   assert.deepEqual(await menuAt(1000), [["changes", true]], "with their labels");
@@ -1406,6 +1430,13 @@ test("UI: ⋮ lists the hidden buttons while the others show, and hands every bu
   host.runs.splice(0);
   clickOf(byId(menu, "menu-alpha"))({}, fakeCx());
   assert.deepEqual(host.runs, [["mod.open", { name: "alpha" }]], "one without a pin runs its button");
+  host.closed.splice(0);
+  clickOf(byId(menu, "pin-changes"))({}, fakeCx());
+  await settle();
+  host.propsValue = {};
+  assert.deepEqual(savedSettings(host).hidden, [], "pinned");
+  const pinned = view.render();
+  assert.deepEqual([host.closed, menuRows(pinned).map((id) => [id, Boolean(byId(pinned, id.replace("menu-", "pin-")))])], [[], [["menu-beta", false], ["menu-changes", false], ["menu-files", false], ["menu-lasso", false], ["menu-alpha", false]]], "listed still, without its pin");
 });
 
 test("UI: buttons of the same order follow their labels, not their mods' folder names", async () => {

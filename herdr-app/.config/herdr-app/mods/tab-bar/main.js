@@ -378,7 +378,8 @@ function startButtons(view, cx) {
   view.drop = null;
   view.scanFailed = false;
   adoptSettings(view, null, { value: {}, problem: null }, 0);
-  view.menu = props()?.menu ?? null;
+  const menu = props()?.menu;
+  view.menu = menu ? { ...menu, buttons: [...menu.buttons], hidden: [...menu.hidden] } : null;
   if (view.menu) {
     view.buttons = view.menu.all;
     view.icons = new Map(Object.entries(view.menu.icons ?? {}));
@@ -592,8 +593,7 @@ function buttonGroup(view, { all, bar: fitting, hidden }, { t, panel, body, labe
     })
     .on_mouse_up("left", (e, cx) => {
       if (release(view, MORE, e, cx, all) || !view.pressed?.more) return;
-      const icons = Object.fromEntries(view.icons);
-      openOverlay({ mod: "tab-bar", kind: "popup", width: 240, height: Math.min(420, Math.max(1, menu.length) * 34 + 10), props: { menu: { buttons: menu, hidden: hidden.map((b) => b.id), all: view.buttons, icons, scanFailed: view.scanFailed } } });
+      openOverlay({ mod: "tab-bar", kind: "popup", width: 240, height: Math.min(420, Math.max(1, menu.length) * 34 + 10), props: { menu: { buttons: menu, hidden: hidden.map((b) => b.id), listsAll: !icons, all: view.buttons, icons: Object.fromEntries(view.icons), scanFailed: view.scanFailed } } });
     })
     .map((el) => dropTarget(view, el, "button", MORE, () => false, (el) => el.bg(t.selected).border(1).border_color(t.accent)))
     .child("⋮");
@@ -624,8 +624,10 @@ function renderMenu(view) {
         .on_click((_e, cx) => {
           cx.stop_propagation();
           cx.spawn(async (cx) => {
-            await saveSettings(view, moved(view.buttons, b.id, null, { keepUnknown: view.scanFailed }), cx);
-            close();
+            if (!(await saveSettings(view, moved(view.buttons, b.id, null, { keepUnknown: view.scanFailed }), cx))) return;
+            view.menu.hidden = view.menu.hidden.filter((id) => id !== b.id);
+            if (!view.menu.listsAll) view.menu.buttons = view.menu.buttons.filter((x) => x.id !== b.id);
+            cx.notify();
           });
         })
         .child(svg("mods/tab-bar/pin.svg").size(13))));
