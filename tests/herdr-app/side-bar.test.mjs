@@ -1023,7 +1023,7 @@ const markAndName = (row) => row.kids[0].kids.slice(0, 2);
 const asPair = (row) => ({ kind: "mark and name", calls: [], kids: markAndName(row) });
 const railMark = (cell) => ({ kind: "rail mark", calls: cell.calls.filter((c) => c[0] === "tooltip"), kids: cell.kids });
 
-test("UI: a space's mark and name draw as herdr's sheet-side draws them under each Space marks option, read at every render: color, the default, a 9 px dot in the theme's colour or the leading emoji, letter its first letter or emoji on herdr's strong colour; the name without its leading emoji, muted but on the shown space; in the rail the mark a size up, its tooltip and status glyph", async () => {
+test("UI: a space's mark and name draw as herdr's sheet-side draws them under each Space marks option, read at every render: color, the default, a 9 px dot in the theme's colour or the leading emoji, letter its first letter or emoji on herdr's strong colour; the name without its leading emoji, muted but on the shown space; in the rail the mark a size up, its tooltip and status glyph; a worktree under its repo has the branch icon in place of a mark and keeps its name in full", async () => {
   for (const options of [{}, { space_marks: "color" }, { space_marks: "letter" }]) {
     for (const [tree, collapsed] of [[null, false], [{ id: "sidebar", size: { px: 44 } }, true]]) {
       const host = marksHost(options);
@@ -1046,6 +1046,24 @@ test("UI: a space's mark and name draw as herdr's sheet-side draws them under ea
   host.optionsValue = { space_marks: "letter" };
   const letters = (id) => markAndName(byId(render(), `space-${id}`))[0];
   assert.deepEqual(["s1", "s2", "s3", "s4"].map((id) => [letters(id).with.bg[0], letters(id).with.text_color[0], letters(id).kids[0]]), [["#c8653a", "#ffffff", "H"], ["#3f74d9", "#ffffff", "🎮"], ["#f4c282", "#1b1b1b", "L"], ["#1b2b3b", "#ffffff", "D"]]);
+
+  const trees = marksHost({});
+  trees.spaceList = [...trees.spaceList, { ...trees.spaceList[2], id: "s5", index: 5, name: "🎮 feat", folder: "/home/u/s5" }];
+  trees.exec = async (_cmd, args, { cwd }) => {
+    if (cwd !== "/home/u/s3" && cwd !== "/home/u/s5") return { code: 128, stdout: "", stderr: "fatal: not a git repository" };
+    const answers = { "--show-toplevel": `${cwd}\n`, "--git-common-dir": "/home/u/s3/.git\n", HEAD: "refs/heads/feat\n", "HEAD...@{upstream}": "0\t0\n" };
+    return { code: 0, stdout: answers[args.at(-1)], stderr: "" };
+  };
+  const withTree = await sideBar({ host: trees });
+  withTree.view.checkNew(withTree.cx);
+  await settle();
+  for (const options of [{}, { space_marks: "letter" }]) {
+    trees.optionsValue = options;
+    const line = byId(withTree.render(), "space-s5").kids[0];
+    const [branch, name] = line.kids;
+    assert.deepEqual([line.with.pl, branch.kind, branch.with.path, name.kids], [[22], "svg", ["mods/workspace-chrome/branch.svg"], ["🎮 feat"]], JSON.stringify(options));
+    assert.deepEqual(all(line, (e) => e.with.size?.[0] === 18 || e.with.w?.[0] === 15 || e.with.size?.[0] === 9), [], `${JSON.stringify(options)}: no mark`);
+  }
 });
 
 // ---- The agents section ----
