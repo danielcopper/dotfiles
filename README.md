@@ -707,8 +707,10 @@ by that run. Which files of the package git tracks is set in the root
   where it is a guess), a 36 px bar filled to the context's percent in the
   colour of its level and the percent. On the right the limits of the
   focused pane's provider after its logo, the same as the context's, from
-  the terminal that read them last (they are the account's); with a shell or
-  nvim focused the provider shown last stays. Each limit but one kept for a
+  its terminal that read them last on the focused pane's machine, else on
+  the focused space's (they are the account's, and each machine logs in on
+  its own); with a shell or nvim focused the provider shown last on that
+  machine stays. Each limit but one kept for a
   single model (those are in the card) shows its name, a 36 px bar filled to
   its percent with a tick where the share of its window gone by is (the
   pace: a fill past the tick runs ahead of it; the tick's tooltip says how
@@ -717,7 +719,8 @@ by that run. Which files of the package git tracks is set in the root
   the window is seen; one whose reset time has passed shows `reset` and 0 %.
   Limits read longer ago than twice `limits_every` show their age after
   them, dim (`12 min ago`). `+N` follows when N other providers have usage
-  labels, in blocked's colour when one of them is at 80 % or more. The
+  labels on that machine, in blocked's colour when one of them is at 80 % or
+  more. The
   pointer over the context (logo to percent) or the limits (logo to the last
   time to reset), anywhere in the bar's height, or over `+N` opens a card
   right above them, a window that leaves the keyboard where it is. A card
@@ -727,10 +730,11 @@ by that run. Which files of the package git tracks is set in the root
   without it); it has no `×`, and a click on the zone does nothing.
   herdr-app starts its overlay ids again with each run and keeps shared
   values across runs, so the bar clears its card's shared values at its
-  start. Its tabs name every provider with usage labels and its highest
-  percent; the focused pane's provider's is open, from `+N` the first other
-  one's. Under them the provider's logo, name, account and how long ago its
-  limits were read, then each limit with a 150 px bar and its pace tick, the
+  start. Its tabs name every provider with usage labels on the bar's machine
+  and its highest percent; the focused pane's provider's is open, from `+N`
+  the first other one's. Under them the provider's logo, name, the machine
+  (`This computer` for this one), account and how long ago its limits were
+  read, then each limit with a 150 px bar and its pace tick, the
   percent and the time to its reset with the reset's clock time (the card is
   as wide as these rows, its reset column sized for the longest a week
   draws, `6d 23h · Wed 23:59`); under the 5-hour window and the week a line
@@ -743,7 +747,7 @@ by that run. Which files of the package git tracks is set in the root
   and after); the git card names the worktree. No plan and no cost: no
   source the bar reads gives them reliably. Claude's account is the `email`
   of `claude auth status`, else its `authMethod`; the card asks once when it
-  opens, the bar never, and neither reads a credential file. The card keeps
+  opens, on its machine, the bar never, and neither reads a credential file. The card keeps
   the answer in its own memory and saves it nowhere; where the ask fails it
   shows no account and says why once on the console: for an exit other than
   0 without output its exit code and the first line claude wrote to stderr,
@@ -769,7 +773,8 @@ by that run. Which files of the package git tracks is set in the root
   --test tests/herdr-app/status-bar.test.mjs
   tests/herdr-app/usage-check.test.mjs` from the repo) tests the status bar,
   its settings, its git, its card, its supply of the usage labels from
-  fixture transcripts, its comparison with herdr's mod and the scroll
+  fixture transcripts, here and on another machine (`POLL` under `sh` and,
+  where there is one, `dash`), its comparison with herdr's mod and the scroll
   height of every bar it draws, and herdr-usage-check's script. It needs
   node.
 - **Usage labels are the contract between the agents and the bars.** A
@@ -805,8 +810,8 @@ by that run. Which files of the package git tracks is set in the root
   - `usage.limits.at`: when the limits were read; `usage.extra`: extra
     usage beyond the limits, as text (`off`, `4.2 of 50 USD`).
   - `usage.at`: when the supplier last wrote them. A provider's limits
-    come from its terminal with the newest `usage.limits.at`, else the
-    newest `usage.at`.
+    come from its terminal on the same machine with the newest
+    `usage.limits.at`, else the newest `usage.at`.
 
   Nothing secret goes into a label: no token, key, session id or account.
   Claude Code's supplier is the status bar: every 5 s while the window is
@@ -833,18 +838,40 @@ by that run. Which files of the package git tracks is set in the root
   environment, and a guessed 200k for a model it does not know. The
   transcript names no window: a context past 200k on a 200k window counts as
   a guessed 1M. A transcript whose size has not changed is not read again.
+  A Claude terminal on another machine (`minisforum/t9`) gets its labels
+  the same way, read on that machine, while herdr has the machine connected
+  (`machines()` says `ready`): every 10 s one `sh -c` run there for all its
+  Claude terminals (`POLL` in `main.js`) prints each one's `hc get`, the
+  session file of the process read last, the size and inode of its
+  transcript and whether the worktree folder the session made is there; what
+  changed is then read there on its own (`exec` and `readTextFile` with
+  `on`, 10 s timeout). Paths start at the home `printenv HOME` names there,
+  asked once. The transcript is read once from its end as here, its
+  compactions and ready line with `grep` up to its last whole line read,
+  then only what was added after that line; it is read from its end again
+  when it shrank, another file took its place (another inode) or it grew by
+  more than 2 MiB. One poll runs at a time on each machine; one that fails
+  or cannot reach the machine writes no label, is said once on the console
+  for the machine and waits 30 s before the next, then 60, 120 and 300 s,
+  until one works. The labels go out with `hc label minisforum/t9`, which
+  herdr-core hands on to that machine. What is read there reaches the bar
+  over herdr's own connection, the transcript's added lines too, and stays
+  in the bar's memory.
   The limits come from `claude -p /usage --output-format stream-json
   --verbose --no-session-persistence --setting-sources user
   --strict-mcp-config` in the home folder with hooks off (your user settings
-  alone, no MCP server), a built-in command that runs no model turn: at the
-  start and then every 180 s (`limits_every`, below) while the window is
-  seen and a Claude terminal is there, never two at once (one still out 5 s
-  after its 60 s timeout counts as gone, its late answer dropped); every
-  Claude terminal gets them, a new one from the newest. Claude's limits are
+  alone, no MCP server), a built-in command that runs no model turn, on
+  each machine with a Claude terminal and in its home folder: at the start
+  (on another machine after a poll there that worked) and then every 180 s
+  (`limits_every`, below) while the window is seen, never two at once on
+  one machine (one still out 5 s after its 60 s timeout counts as gone, its
+  late answer dropped); each machine's Claude terminals get that machine's,
+  a new one the newest there. Claude's limits are
   the 5-hour window (`5h`, none where the report has none: the bar, the card
   and the labels then show no `5h`), the week (`wk`) and a model's week
   (`wk Fable`). A run that fails keeps the limits the terminals have, with
-  the time they were read, and is said once on the console. A Claude
+  the time they were read, and is said once on the console, with the
+  machine where it is another. A Claude
   terminal whose session cannot be read (`hc get` fails, no
   `sessions/<pid>.json` or one without a session id and folder, a `find`
   for a moved transcript that exits other than 0) gets the provider alone.

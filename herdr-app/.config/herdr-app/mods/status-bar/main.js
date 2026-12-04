@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { spaces, agents, theme, run, window, keys, focused, terminals, exec, hc, home, readTextFile, appHome, checking, notify, openOverlay, closeOverlay, props, settings, shared, setShared } from "herdr";
+import { spaces, agents, theme, run, window, keys, focused, terminals, machines, exec, hc, home, readTextFile, appHome, checking, notify, openOverlay, closeOverlay, props, settings, shared, setShared } from "herdr";
 
 // ---- compare: the same in tab-bar/main.js, side-bar/main.js, status-bar/main.js and upstream-watch/main.js ----
 // herdr's file as it was when copied (its base) beside what was made from
@@ -125,10 +125,14 @@ async function repoFilter(cwd, on) {
 
 // ---- supply: status-bar/main.js alone ----
 // The bar writes the usage labels of Claude Code's terminals on this
-// computer; README, "herdr app", says what it reads for them.
+// computer and on each connected machine; README, "herdr app", says what it
+// reads for them.
 // claude-resume's label is not read: it is not tied to the Claude Code that runs.
 
 const SUPPLY_EVERY = 5000;
+const REMOTE_EVERY = 10000, REMOTE_TIMEOUT = 10000;
+// Seconds a machine waits after a failed poll, one step further after each.
+const BACKOFF = [30, 60, 120, 300];
 const LIMITS_EVERY = 180, LIMITS_LEAST = 60;
 // readTextFile stops at 1 MiB; tail reads the end of a longer transcript.
 export const TAILS = [256 * 1024, 512 * 1024, 1024 * 1024, 2 * 1024 * 1024];
@@ -145,7 +149,32 @@ const MILLION = 1000000, WINDOW = 200000;
 const CONTEXT_KEYS = ["usage.model", "usage.context.percent", "usage.context.tokens", "usage.context.size", "usage.context.guessed", "usage.worktree", "usage.compactions", "usage.compaction.trigger", "usage.compaction.pre", "usage.compaction.post"];
 const isLimitKey = (key) => ["usage.limits", "usage.limits.at", "usage.extra"].includes(key) || key.startsWith("usage.limit.");
 
-export const suppliedBy = (t) => Boolean(t.program?.agent) && t.program.key === "claude" && !String(t.address).includes("/");
+// One run on another machine for all its Claude terminals, four lines each:
+// hc get's exit code and JSON, the session file of the pid read last, the
+// size and inode of the transcript read last, and whether the worktree
+// folder last made is there (1 or 0). Each JSON is put on one line.
+export const POLL = String.raw`while [ "$#" -ge 4 ]; do
+  g=$(hc get "$1" --json 2>/dev/null); c=$?
+  printf '%s %s\n' "$c" "$(printf '%s' "$g" | tr -d '\n')"
+  s=; [ -z "$2" ] || s=$(cat -- "$HOME/.claude/sessions/$2.json" 2>/dev/null)
+  printf '%s\n' "$(printf '%s' "$s" | tr -d '\n')"
+  z=; [ -z "$3" ] || z=$(stat -c '%s %i' -- "$3" 2>/dev/null)
+  printf '%s\n' "$z"
+  d=; [ -z "$4" ] || { [ -d "$4" ] && d=1 || d=0; }
+  printf '%s\n' "$d"
+  shift 4
+done`;
+// grep up to a byte, so a later read from that byte counts nothing twice.
+export const PINNED_GREP = 'head -c "$1" -- "$2" | grep -F -- "$3"';
+
+export const suppliedBy = (t) => Boolean(t.program?.agent) && t.program.key === "claude";
+
+export const machineOf = (address) => {
+  const at = String(address).indexOf("/");
+  return at < 0 ? null : String(address).slice(0, at);
+};
+
+const idOn = (address) => String(address).slice(String(address).indexOf("/") + 1);
 
 const parsed = (text) => {
   try {
@@ -196,8 +225,9 @@ export function lastRecords(text) {
   return { reply, place };
 }
 
-export function lastTurn(text) {
-  const { reply, place } = lastRecords(text);
+export const lastTurn = (text) => turnOf(lastRecords(text));
+
+function turnOf({ reply, place }) {
   if (!reply) return null;
   const u = reply.message.usage;
   return {
@@ -235,6 +265,26 @@ export function readyIn(output) {
 }
 
 export const madeWorktree = (text) => toolOutputs(text).map(readyIn).filter(Boolean).at(-1) ?? null;
+
+// The lines grep -F would print.
+const linesWith = (text, pattern) => text.split("\n").filter((l) => l.includes(pattern)).join("\n");
+
+export function utf8Bytes(text) {
+  let n = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    const pair = c >= 0xd800 && c < 0xdc00 && i + 1 < text.length && text.charCodeAt(i + 1) >= 0xdc00 && text.charCodeAt(i + 1) < 0xe000;
+    if (pair) i++;
+    n += c < 0x80 ? 1 : c < 0x800 ? 2 : pair ? 4 : 3;
+  }
+  return n;
+}
+
+// `text` read from byte `start` up to its last line end, and the byte after that end.
+export function wholeLines(text, start) {
+  const lines = text.slice(0, text.lastIndexOf("\n") + 1);
+  return { lines, at: start + utf8Bytes(lines) };
+}
 
 export const KINDS = { session: ["5h", 5 * 3600], weekly_all: ["wk", 7 * 86400], weekly_scoped: ["wk", 7 * 86400] };
 
@@ -308,6 +358,8 @@ function startSupply(view, cx) {
   view.noMillion = new Map();
   view.trees = new Map();
   view.supplySaid = new Set();
+  view.homes = new Map();
+  view.polls = new Map();
   cx.timer.every(SUPPLY_EVERY, (cx) => supply(view, cx));
 }
 
@@ -317,32 +369,121 @@ function sayOnce(view, key, text) {
   console.warn(`status-bar: ${text}`);
 }
 
+const HERE = { on: null, home: null, polled: null };
+
 function supply(view, cx) {
   if (!window()?.visible) return;
-  const mine = terminals().filter(suppliedBy);
-  for (const t of mine) {
+  const ready = new Set(machines().filter((m) => m.name && m.layout === "ready").map((m) => m.name));
+  const by = new Map();
+  for (const t of terminals().filter(suppliedBy)) {
+    const on = machineOf(t.address);
+    if (on === null || ready.has(on)) by.set(on, [...(by.get(on) ?? []), t]);
+  }
+  for (const t of by.get(null) ?? []) {
     if (view.reading.has(t.address)) continue;
     view.reading.add(t.address);
     cx.spawn(async () => {
       try {
-        let s = null;
-        try {
-          s = await readSession(view, t.address);
-          view.supplySaid.delete(`read ${t.address}`);
-        } catch (e) {
-          sayOnce(view, `read ${t.address}`, `cannot read Claude Code's session in ${t.address}: ${firstLine(e)}`);
-        }
-        if (s !== undefined) await writeLabels(view, t.address, { ...sessionLabels(s), ...newestLimits(t.address) });
+        await supplyOne(view, t.address, HERE);
       } finally {
         view.reading.delete(t.address);
       }
     });
   }
-  if (mine.length) askLimits(view, cx);
+  for (const [on, list] of by) {
+    if (on === null) askLimits(view, cx, null);
+    else pollMachine(view, cx, on, list);
+  }
 }
 
+async function supplyOne(view, address, site) {
+  let s = null;
+  try {
+    s = await readSession(view, address, site);
+    view.supplySaid.delete(`read ${address}`);
+  } catch (e) {
+    if (e?.unreached) throw e;
+    sayOnce(view, `read ${address}`, `cannot read Claude Code's session in ${address}: ${firstLine(e)}`);
+  }
+  if (s !== undefined) await writeLabels(view, address, { ...sessionLabels(s), ...newestLimits(address) });
+}
+
+function pollMachine(view, cx, on, list) {
+  if (!view.polls.has(on)) view.polls.set(on, { at: -Infinity, busy: false, failures: 0, until: 0 });
+  const p = view.polls.get(on);
+  const now = Date.now();
+  // Half a tick of slack: the 5 s timer polls every other tick.
+  if (p.busy || now < p.until || now - p.at < REMOTE_EVERY - SUPPLY_EVERY / 2) return;
+  p.busy = true;
+  p.at = now;
+  cx.spawn(async () => {
+    try {
+      const home = await homeOn(view, on);
+      const known = list.map((t) => view.sessions.get(t.address));
+      const asked = known.map((k) => [k?.pid ?? "", k?.file ?? "", k?.read?.made?.path ?? ""]);
+      const r = await execOn(on, "sh", ["-c", POLL, "sh", ...list.flatMap((t, i) => [idOn(t.address), String(asked[i][0]), asked[i][1], asked[i][2]])]);
+      const polled = polledFrom(r, list.length);
+      for (const [i, t] of list.entries()) await supplyOne(view, t.address, { on, home, polled: { ...polled[i], dirPath: asked[i][2] } });
+      p.failures = 0;
+      p.until = 0;
+      view.supplySaid.delete(`machine ${on}`);
+      // Only after a poll that worked: a machine that cannot be reached is said once, by its poll.
+      askLimits(view, cx, on);
+    } catch (e) {
+      p.until = Date.now() + BACKOFF[Math.min(p.failures, BACKOFF.length - 1)] * 1000;
+      p.failures++;
+      sayOnce(view, `machine ${on}`, `cannot read Claude Code's sessions on ${on}: ${firstLine(e)}`);
+    } finally {
+      p.busy = false;
+    }
+  });
+}
+
+export function polledFrom(r, n) {
+  if (r.code !== 0) throw new Error(`the poll exited with ${r.code}${r.stderr.trim() ? `: ${firstLine(r.stderr.trim())}` : ""}`);
+  const lines = r.stdout.split("\n");
+  if (lines.length !== 4 * n + 1 || lines[4 * n] !== "") throw new Error(`the poll gave ${lines.length - 1} lines for ${n} terminals`);
+  return Array.from({ length: n }, (_, i) => {
+    const [got, session, stat, dir] = lines.slice(4 * i, 4 * i + 4);
+    const cut = got.indexOf(" ");
+    return { got: { code: Number(got.slice(0, cut)), stdout: got.slice(cut + 1), stderr: "" }, session: session || null, stat: stat || null, dir: dir === "" ? null : dir === "1" };
+  });
+}
+
+async function homeOn(view, on) {
+  if (!view.homes.has(on)) {
+    const r = await execOn(on, "printenv", ["HOME"]);
+    const home = r.code === 0 ? r.stdout.trim() : "";
+    if (!home.startsWith("/")) throw new Error(`printenv HOME gave no folder (exit ${r.code})`);
+    view.homes.set(on, home);
+  }
+  return view.homes.get(on);
+}
+
+// exec rejects when the machine cannot be reached: that fails the machine's poll, not one session.
+async function execOn(on, command, args) {
+  try {
+    return await exec(command, args, { on, timeout: REMOTE_TIMEOUT });
+  } catch (e) {
+    throw Object.assign(new Error(firstLine(e)), { unreached: true });
+  }
+}
+
+const execAt = (site, command, args) => (site.on === null ? exec(command, args) : execOn(site.on, command, args));
+
+async function readTextAt(site, path) {
+  if (site.on === null) return readTextFile(path);
+  try {
+    return await readTextFile(path, { on: site.on });
+  } catch (e) {
+    throw Object.assign(new Error(firstLine(e)), { unreached: true });
+  }
+}
+
+const homeOf = (site) => (site.on === null ? home() : site.home);
+
 function newestLimits(address) {
-  const all = terminals().filter(suppliedBy);
+  const all = terminals().filter((t) => suppliedBy(t) && machineOf(t.address) === machineOf(address));
   const readAt = (t) => whole(t?.labels?.["usage.limits.at"]);
   const newest = all.reduce((a, t) => ((readAt(t) ?? -1) > (readAt(a) ?? -1) ? t : a), null);
   const own = all.find((t) => t.address === address);
@@ -367,8 +508,10 @@ async function writeLabels(view, address, want) {
   else view.supplySaid.delete(`label ${address}`);
 }
 
-async function readSession(view, address) {
-  const got = await hc(["get", address, "--json"]);
+// On another machine site.polled holds what POLL printed for the terminal.
+async function readSession(view, address, site) {
+  const polled = site.polled;
+  const got = polled?.got ?? (await hc(["get", address, "--json"]));
   const g = got.code === 0 ? parsed(got.stdout) : null;
   if (!g || typeof g !== "object") throw new Error(`hc get ${address} ${got.code === 0 ? "gave no JSON" : `failed with ${got.code}`}`);
   const fg = g.foreground;
@@ -376,47 +519,102 @@ async function readSession(view, address) {
   if (!(fg?.name === "claude" || /(^|\/)claude$/.test(fg?.argv?.[0] ?? ""))) return undefined;
   if (!Number.isInteger(fg.pid)) throw new Error(`hc get ${address} names no pid for Claude Code`);
   const pid = fg.pid;
-  const session = await sessionOf(pid);
-  const file = await transcriptOf(session);
+  const known = view.sessions.get(address);
+  const same = Boolean(polled) && known?.pid === pid;
+  const session = same ? sessionIn(polled.session, pid) : await sessionOf(pid, site);
+  const kept = same && polled.stat !== null && known.session === session.sessionId && known.cwd === session.cwd;
+  const file = kept ? known.file : await transcriptOf(session, site);
   if (!file) return null;
-  const stat = await exec("stat", ["-c", "%s", "--", file]);
+  const stat = file === known?.file && polled?.stat ? { code: 0, stdout: polled.stat } : await execAt(site, "stat", ["-c", site.on === null ? "%s" : "%s %i", "--", file]);
   if (stat.code !== 0) throw new Error(`stat failed with ${stat.code}`);
-  const size = Number(stat.stdout.trim());
-  let known = view.sessions.get(address);
-  if (!known || known.file !== file || known.size !== size) {
-    known = { file, size, read: await readTranscript(view, pid, file, size) };
-    view.sessions.set(address, known);
-  }
-  if (!known.read) return null;
+  const [size, inode] = stat.stdout.trim().split(" ").map(Number);
+  const fresh = !known || known.file !== file || known.inode !== inode;
+  let now;
+  if (site.on !== null) now = await followTranscript(view, site, pid, file, size, inode, fresh ? null : known);
+  else now = !fresh && known.size === size ? known : { file, size, read: await readTranscript(view, site, pid, file, size) };
+  view.sessions.set(address, { ...now, pid, session: session.sessionId, cwd: session.cwd });
+  if (!now.read) return null;
   let worktree = null;
   try {
-    worktree = (await linkedWorktree(view, known.read.cwd)) ? known.read.branch : null;
+    worktree = (await linkedWorktree(view, site, now.read.cwd)) ? now.read.branch : null;
     view.supplySaid.delete(`worktree ${address}`);
   } catch (e) {
     sayOnce(view, `worktree ${address}`, `cannot tell whether Claude Code's session in ${address} works in a linked worktree: ${firstLine(e)}`);
   }
-  const made = known.read.made;
-  if (worktree === null && made && (await exec("test", ["-d", made.path])).code === 0) worktree = made.branch;
-  return { ...known.read, worktree };
+  const made = now.read.made;
+  if (worktree === null && made && (await dirThere(site, made.path))) worktree = made.branch;
+  return { ...now.read, worktree };
 }
 
-async function readTranscript(view, pid, file, size) {
-  let turn = null;
+async function dirThere(site, path) {
+  if (site.polled?.dirPath === path && site.polled.dir !== null) return site.polled.dir;
+  return (await execAt(site, "test", ["-d", path])).code === 0;
+}
+
+async function readTranscript(view, site, pid, file, size) {
+  let records = null;
   for (const bytes of TAILS) {
-    const r = await exec("tail", ["-c", String(bytes), "--", file]);
+    const r = await execAt(site, "tail", ["-c", String(bytes), "--", file]);
     if (r.code !== 0) throw new Error(`tail failed with ${r.code}`);
-    turn = lastTurn(r.stdout);
-    if (turn || size <= bytes) break;
+    records = lastRecords(r.stdout);
+    if (records.reply || size <= bytes) break;
   }
-  if (!turn) return null;
-  const marks = await exec("grep", ["-F", "--", COMPACTION, file]);
-  const ready = await exec("grep", ["-F", "--", READY, file]);
-  if (!view.noMillion.has(pid)) view.noMillion.set(pid, (await exec("grep", ["-qzx", "CLAUDE_CODE_DISABLE_1M_CONTEXT=1", `/proc/${pid}/environ`])).code === 0);
-  return { ...turn, ...contextWindow(turn.model, view.noMillion.get(pid), turn.tokens), compactions: marks.code === 0 ? compactionsIn(marks.stdout) : null, made: ready.code === 0 ? madeWorktree(ready.stdout) : null };
+  if (!records.reply) return null;
+  const marks = await execAt(site, "grep", ["-F", "--", COMPACTION, file]);
+  const ready = await execAt(site, "grep", ["-F", "--", READY, file]);
+  return summary(view, site, pid, { ...records, compactions: marks.code === 0 ? compactionsIn(marks.stdout) : null, made: ready.code === 0 ? madeWorktree(ready.stdout) : null });
 }
 
-async function sessionOf(pid) {
-  const text = await readTextFile(`${home()}/.claude/sessions/${pid}.json`);
+// On another machine the transcript is read once from its end, then only
+// what was added; it starts again when it shrank, was replaced, or grew by
+// more than the longest tail.
+async function followTranscript(view, site, pid, file, size, inode, known) {
+  if (known && size === known.size) return known;
+  if (!known || size < known.at || size - known.at > TAILS.at(-1)) return { file, inode, size, ...(await tailOn(view, site, pid, file, size)) };
+  const r = await execAt(site, "tail", ["-c", `+${known.at + 1}`, "--", file]);
+  if (r.code !== 0) throw new Error(`tail failed with ${r.code}`);
+  const { lines, at } = wholeLines(r.stdout, known.at);
+  const found = lastRecords(lines);
+  const marks = compactionsIn(linesWith(lines, COMPACTION));
+  const state = {
+    reply: found.reply ?? known.reply, place: found.place ?? known.place,
+    compactions: marks ? { ...marks, count: marks.count + (known.compactions?.count ?? 0) } : known.compactions,
+    made: madeWorktree(linesWith(lines, READY)) ?? known.made,
+  };
+  return { ...known, size, at, ...state, read: await summary(view, site, pid, state) };
+}
+
+async function tailOn(view, site, pid, file, size) {
+  let read = null, records = null;
+  for (const bytes of TAILS) {
+    const start = Math.max(0, size - bytes);
+    const r = await execAt(site, "tail", ["-c", `+${start + 1}`, "--", file]);
+    if (r.code !== 0) throw new Error(`tail failed with ${r.code}`);
+    read = wholeLines(r.stdout, start);
+    records = lastRecords(read.lines);
+    if (records.reply || start === 0) break;
+  }
+  const at = read.at;
+  const pinned = (pattern) => execAt(site, "sh", ["-c", PINNED_GREP, "sh", String(at), file, pattern]);
+  const marks = await pinned(COMPACTION);
+  const ready = await pinned(READY);
+  const state = { ...records, compactions: marks.code === 0 ? compactionsIn(marks.stdout) : null, made: ready.code === 0 ? madeWorktree(ready.stdout) : null };
+  return { at, ...state, read: await summary(view, site, pid, state) };
+}
+
+async function summary(view, site, pid, state) {
+  const turn = turnOf(state);
+  if (!turn) return null;
+  const key = JSON.stringify([site.on, pid]);
+  if (!view.noMillion.has(key)) view.noMillion.set(key, (await execAt(site, "grep", ["-qzx", "CLAUDE_CODE_DISABLE_1M_CONTEXT=1", `/proc/${pid}/environ`])).code === 0);
+  return { ...turn, ...contextWindow(turn.model, view.noMillion.get(key), turn.tokens), compactions: state.compactions, made: state.made };
+}
+
+async function sessionOf(pid, site) {
+  return sessionIn(await readTextAt(site, `${homeOf(site)}/.claude/sessions/${pid}.json`), pid);
+}
+
+function sessionIn(text, pid) {
   if (text === null) throw new Error(`no ~/.claude/sessions/${pid}.json`);
   const s = parsed(text);
   if (!SESSION_ID.test(s?.sessionId ?? "") || typeof s.cwd !== "string") throw new Error(`~/.claude/sessions/${pid}.json holds no session id and folder`);
@@ -433,48 +631,54 @@ export function transcriptFound(code, stdout, stderr) {
   return found.length === 1 ? found[0] : null;
 }
 
-async function transcriptOf(session) {
-  const projects = `${home()}/.claude/projects`;
+async function transcriptOf(session, site) {
+  const projects = `${homeOf(site)}/.claude/projects`;
   const file = transcriptPath(projects, session);
-  if ((await exec("test", ["-f", file])).code === 0) return file;
-  const r = await exec("find", transcriptSearch(projects, session));
+  if ((await execAt(site, "test", ["-f", file])).code === 0) return file;
+  const r = await execAt(site, "find", transcriptSearch(projects, session));
   return transcriptFound(r.code, r.stdout, r.stderr);
 }
 
-async function linkedWorktree(view, cwd) {
+async function linkedWorktree(view, site, cwd) {
   if (!cwd) return false;
-  if (!view.trees.has(cwd)) {
-    const dir = await revParse(cwd, null, ["--absolute-git-dir"], null);
-    view.trees.set(cwd, dir !== null && (await readTextFile(`${dir}/commondir`)) !== null);
+  const key = JSON.stringify([site.on, cwd]);
+  if (!view.trees.has(key)) {
+    const dir = await revParse(cwd, site.on, ["--absolute-git-dir"], null);
+    view.trees.set(key, dir !== null && (await readTextAt(site, `${dir}/commondir`)) !== null);
   }
-  return view.trees.get(cwd);
+  return view.trees.get(key);
 }
 
-// One run of `claude -p /usage` at a time for every copy of the bar.
-let limitsStarted = null, limitsTried = 0;
+// One run of `claude -p /usage` at a time on each machine for every copy of the bar.
+const limitsStarted = new Map(), limitsTried = new Map();
 
-function askLimits(view, cx) {
+function askLimits(view, cx, on) {
   const now = Date.now();
-  if ((limitsStarted !== null && now - limitsStarted < USAGE_TIMEOUT + 5000) || now - limitsTried < view.limitsEvery * 1000) return;
-  const started = (limitsStarted = limitsTried = now);
+  const running = limitsStarted.get(on) ?? null;
+  if ((running !== null && now - running < USAGE_TIMEOUT + 5000) || now - (limitsTried.get(on) ?? 0) < view.limitsEvery * 1000) return;
+  const started = now;
+  limitsStarted.set(on, now);
+  limitsTried.set(on, now);
+  const where = on === null ? "" : ` on ${on}`;
   cx.spawn(async () => {
     let read = null, failure = null;
     try {
-      const r = await exec("claude", USAGE_ARGS, { cwd: home(), timeout: USAGE_TIMEOUT });
+      const r = await exec("claude", USAGE_ARGS, on === null ? { cwd: home(), timeout: USAGE_TIMEOUT } : { on, timeout: USAGE_TIMEOUT });
       read = limitsIn(r.stdout);
       if (!read) throw new Error(`exit ${r.code}${r.stderr.trim() ? `: ${r.stderr.trim()}` : ", no usage report"}`);
     } catch (e) {
       failure = e;
     }
-    if (limitsStarted !== started) return;
-    limitsStarted = null;
+    if (limitsStarted.get(on) !== started) return;
+    limitsStarted.set(on, null);
+    const key = on === null ? "limits" : `limits ${on}`;
     if (!read) {
-      sayOnce(view, "limits", `claude -p /usage failed: ${firstLine(failure)}`);
+      sayOnce(view, key, `claude -p /usage${where} failed: ${firstLine(failure)}`);
       return;
     }
-    view.supplySaid.delete("limits");
+    view.supplySaid.delete(key);
     const want = limitLabels(read, Math.floor(Date.now() / 1000));
-    for (const t of terminals().filter(suppliedBy)) await writeLabels(view, t.address, want);
+    for (const t of terminals().filter((t) => suppliedBy(t) && machineOf(t.address) === on)) await writeLabels(view, t.address, want);
   });
 }
 // ---- end supply ----
@@ -535,20 +739,21 @@ function startBar(view, cx) {
   startSupply(view, cx);
 }
 
-let accountSaid = false;
+const accountSaid = new Set();
 
 // Claude Code's documented `claude auth status` JSON; never its credential files.
 function askAccounts(view, cx) {
+  const on = props().machine ?? null;
   cx.spawn(async (cx) => {
     let account = null;
     try {
-      const r = await exec("claude", ["auth", "status"], { cwd: home(), timeout: 10000 });
+      const r = await exec("claude", ["auth", "status"], on === null ? { cwd: home(), timeout: 10000 } : { on, timeout: 10000 });
       if (r.code !== 0 && !r.stdout.trim()) throw new Error(`exit ${r.code}${r.stderr.trim() ? `: ${r.stderr.trim()}` : ""}`);
       const status = JSON.parse(r.stdout);
       account = status?.email || status?.authMethod || null;
     } catch (e) {
-      if (!accountSaid) console.warn(`status-bar: claude auth status failed: ${firstLine(e)}`);
-      accountSaid = true;
+      if (!accountSaid.has(on)) console.warn(`status-bar: claude auth status${on === null ? "" : ` on ${on}`} failed: ${firstLine(e)}`);
+      accountSaid.add(on);
     }
     view.accounts = { ...view.accounts, claude: account };
     cx.notify();
@@ -743,7 +948,7 @@ function paneParts(view, t, use) {
   const ctx = use.context;
   return [
     div().w(1).h(14).flex_none().bg(t.border),
-    cardZone(view, "pane-usage", h_flex().h_full().gap(6).items_center(), usageCard(view, use.provider), "left")
+    cardZone(view, "pane-usage", h_flex().h_full().gap(6).items_center(), usageCard(view, use.provider, shownMachine()), "left")
       .child(providerGlyph(t, use.provider, LOGO))
       .when(Boolean(use.model), (el) => el.child(div().text_color(t.foreground).child(use.model)))
       .when(Boolean(sizeText(ctx)), (el) => el.child(monoText(div().text_color(t.dim)).child(sizeText(ctx))))
@@ -751,10 +956,12 @@ function paneParts(view, t, use) {
   ];
 }
 
-// Limits are the account's: any of the provider's terminals may say them.
-function providersNow(usage) {
+// Limits are the account's, and each machine has its own: any of the
+// provider's terminals on that machine may say them.
+function providersNow(usage, machine) {
   const by = new Map();
-  for (const use of usage.values()) {
+  for (const [address, use] of usage) {
+    if (machineOf(address) !== machine) continue;
     const p = by.get(use.provider) ?? { key: use.provider, at: -1, limits: [] };
     if (use.at > p.at) p.at = use.at;
     if (use.limits.length && (p.limitsFrom === undefined || (use.limitsAt ?? use.at) > p.limitsFrom)) {
@@ -808,8 +1015,15 @@ function limitView(t, raw, now) {
     .when(Boolean(lim.left), (el) => el.child(monoText(div().text_color(t.dim)).child(lim.left)));
 }
 
+// The focused terminal's machine, else the focused space's.
+function shownMachine() {
+  const f = focused();
+  return f?.terminal ? machineOf(f.terminal) : spaces().find((s) => s.id === f?.space)?.machine ?? null;
+}
+
 function limitParts(view, t, use) {
-  const providers = providersNow(view.usageNow);
+  const machine = shownMachine();
+  const providers = providersNow(view.usageNow, machine);
   if (use) view.provider = use.provider;
   if (!providers.has(view.provider)) view.provider = [...providers.values()].reduce((a, p) => (!a || p.at > a.at ? p : a), null)?.key ?? null;
   const shown = providers.get(view.provider);
@@ -820,12 +1034,12 @@ function limitParts(view, t, use) {
   const limits = (shown?.limits ?? []).filter((lim) => !lim.scope).map((lim) => limitView(t, lim, now));
   const stale = shown?.limitsAt != null && now - shown.limitsAt > 2 * view.limitsEvery;
   return [
-    ...(limits.length ? [cardZone(view, "limits", h_flex().flex_none().h_full().gap(12).items_center(), usageCard(view, view.provider), "right")
+    ...(limits.length ? [cardZone(view, "limits", h_flex().flex_none().h_full().gap(12).items_center(), usageCard(view, view.provider, machine), "right")
       .child(providerGlyph(t, view.provider, LOGO))
       .children(limits)
       .when(stale, (el) => el.child(monoText(div().id("limits-age").text_color(t.dim)).tooltip("When the limits were read last").child(ago(now - shown.limitsAt))))] : []),
     ...(others.length ? [cardZone(view, "providers-more", monoText(div().flex_none().h(16).px(6).rounded(4).bg(t.raised).border(1)
-      .border_color(heat ? t.blocked : t.border).text_color(heat ? t.blocked : t.muted).flex().items_center()), usageCard(view, others.sort((a, b) => providerOrder(a.key, b.key))[0].key), "right")
+      .border_color(heat ? t.blocked : t.border).text_color(heat ? t.blocked : t.muted).flex().items_center()), usageCard(view, others.sort((a, b) => providerOrder(a.key, b.key))[0].key, machine), "right")
       .child(`+${others.length}`)] : []),
   ];
 }
@@ -861,9 +1075,9 @@ function closeLater(view, cx) {
   });
 }
 
-const usageCard = (view, provider) => () => ({
-  props: { card: true, provider }, width: CARD.w,
-  height: cardHeight(providersNow(view.usageNow ?? usageByTerminal()).get(provider), view.usageNow?.get(focused()?.terminal) ?? null),
+const usageCard = (view, provider, machine) => () => ({
+  props: { card: true, provider, ...(machine === null ? {} : { machine }) }, width: CARD.w,
+  height: cardHeight(providersNow(view.usageNow ?? usageByTerminal(), machine).get(provider), view.usageNow?.get(focused()?.terminal) ?? null),
 });
 
 function openCard(view, spec, zone) {
@@ -957,12 +1171,13 @@ function card(view, t) {
   if (props().git) return gitCard(t, props().git);
   const now = Math.floor(Date.now() / 1000);
   const usage = usageByTerminal();
-  const providers = providersNow(usage);
+  const machine = props().machine ?? null;
+  const providers = providersNow(usage, machine);
   const list = [...providers.values()].sort((a, b) => providerOrder(a.key, b.key));
   const p = providers.get(view.tab) ?? list[0] ?? null;
   const use = usage.get(focused()?.terminal) ?? null;
   const space = spaces().find((s) => s.id === focused()?.space);
-  const meta = p && [view.accounts[p.key], p.limitsAt != null ? ago(now - p.limitsAt) : null].filter(Boolean).join(" · ");
+  const meta = p && [machine ?? "This computer", view.accounts[p.key], p.limitsAt != null ? ago(now - p.limitsAt) : null].filter(Boolean).join(" · ");
   return cardFrame(t)
     .child(h_flex().id("card-tabs").h(CARD.tabs).gap(4).items_center()
       .children(list.map((q) => h_flex().id(`card-tab-${q.key}`).h(CARD.tabs).px(8).gap(6).rounded(5).items_center()
