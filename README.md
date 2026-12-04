@@ -244,7 +244,8 @@ and the agents list below them, a copy of herdr's spaces mod, see below),
 workspace-status mod with git, context and limits, see below),
 `mods/upstream-watch/` (it says when an original we copied changes, and
 when herdr's sheet-side, sheet-tabs or sheet-pane mod, which we copy
-nothing from but the tab bar's lines of sheet-tabs, changes, see below;
+nothing from but lines of sheet-side (side bar, recent spaces popup, tab
+bar, leader) and of sheet-tabs (tab bar), changes, see below;
 the bases it keeps of those mods are in
 `mods/upstream/`) and `mods/claude-resume/`
 (the release of
@@ -255,16 +256,19 @@ restart, herdr gives each terminal a bare shell, and this types `cd
 Claude session and sits idle at its shell; a Claude that never reports to
 herdr's Agents list gets a warning toast), the layout
 `layouts/personal.json` (herdr's `main`, cloned, with its rounded sheet,
-square panes inside it, the panel beside them and its `pane_gaps` option;
-in its sidebar, in place of herdr's sheet-side blocks, workspace-chrome's
-top and bottom blocks with one block on `side-bar` between them; `tab-bar`
-in herdr's `tabs` block in place of sheet-tabs; in the sheet a stack of the
-shown tab and the board; below the work area's bottom margin the `status`
-block on `status-bar`, which herdr's main has none of; empty blocks that
-keep focus-history, claude-resume and upstream-watch running; and the
-option Pane corners after Pane gaps, under Settings > Look: its Square
-makes the sheet, the panes and the panel square at any Pane gaps, since
-herdr lets the later option win a field both set)
+square panes inside it, the panel beside them and its options Pane gaps,
+Sidebar button, Space marks and Helpers under Settings > Look, with
+herdr's defaults: Off, Fold to rail, Color and Show; in its sidebar
+herdr's sheet-side top block (its "Search or run" field and its fold
+button), then one block on `side-bar` in place of sheet-side's spaces and
+agents, then workspace-chrome's bottom block; `tab-bar` in herdr's `tabs`
+block in place of sheet-tabs; in the sheet a stack of the shown tab and
+the board; below the work area's bottom margin the `status` block on
+`status-bar`, which herdr's main has none of; empty blocks that keep
+focus-history, claude-resume and upstream-watch running; and the option
+Pane corners last: its Square makes the sheet, the panes and the panel
+square at any Pane gaps, since herdr lets the later option win a field
+both set)
 with its base `layouts/upstream/main.json` (herdr's `main` as last
 compared with it), `upstreams.json` (what the package took from elsewhere,
 below) and the themes: `themes/copper-light.json` and
@@ -331,7 +335,9 @@ by that run. Which files of the package git tracks is set in the root
   `mods/recent-spaces/` one of the leader's recording block (whether the
   layout runs focus-history), of the side bar's folder block (a folder
   under the home folder with `~`) and of lines of the side bar and tab bar
-  (below). An icon is no module: `mods/tab-bar/board.svg` draws through
+  (below); the tab bar and the leader each hold a copy of the side bar's
+  `sidebar` block, the sidebar toggle of herdr's sheet-side (below). An
+  icon is no module: `mods/tab-bar/board.svg` draws through
   its link.
 - **A scroll area needs a definite height.** Without one it lays out at
   0 px and draws nothing, as the side bar's agents list once did:
@@ -369,9 +375,14 @@ by that run. Which files of the package git tracks is set in the root
   sheet-tabs' shapes, and like sheet-tabs it shows herdr's
   `sheet-left-margin` while the sidebar is hidden, so the sheet keeps a
   margin at the window's edge, and sheet-tabs' "Show sidebar" button left
-  of the tabs. That button runs `layout.toggle` on the sidebar, as the
-  leader's `a` does: sheet-tabs' own toggle comes from its `sidebar.js`,
-  which steers herdr's own sidebar (its rail and remembered widths). As
+  of the tabs. That button runs herdr's sidebar toggle, as the fold button
+  of herdr's sheet-side top block, the side bar's `»` and the leader's `a`
+  do: an open sidebar folds to the 44 px rail (76 on macOS) or, with
+  Sidebar button on Hide, hides and shows `sheet-left-margin`; its width is
+  kept for the layout, and the rail or the hidden sidebar comes back at it.
+  The marked block `sidebar`, the same in the tab bar, the side bar and the
+  leader, holds herdr's `sidebar.js` of sheet-side word for word but its
+  `export`s, in a scope of its own (sheet-tabs ships the same file). As
   the window narrows, the bar takes sheet-tabs' stages: the buttons
   (below) show their labels while the tabs keep 110 px beside them, else
   their icons alone, else none; the shown tab keeps its name as a tooltip;
@@ -472,17 +483,25 @@ by that run. Which files of the package git tracks is set in the root
   indented by two spaces; a hand edit shows, its icons looked up, at the
   bar's next start or write.
 - **The side bar (`mods/side-bar/`) is a copy of herdr's spaces mod.**
-  The personal layout shows it alone between workspace-chrome's top and
-  bottom blocks, in place of herdr's spaces and agents. It keeps all the
-  spaces mod does (order, drag, `+`, worktrees under their repo, machine
-  headers, the narrow rail) and adds, on each space's row, how many tabs
+  The personal layout shows it alone between herdr's sheet-side top block
+  and workspace-chrome's bottom block, in place of herdr's spaces and
+  agents. It keeps all the spaces mod does (order, drag, `+`, worktrees
+  under their repo, machine headers, the narrow rail) and marks each space
+  as herdr's sheet-side does, by the layout's Space marks: Color, a 9 px
+  dot in the theme's colour of the space (the rail's 12 px, dimmed to 75 %
+  but on the shown space), or its leading emoji; Letter, its first letter
+  or leading emoji on an 18 px square in herdr's strong colour of the space,
+  in white, or in near-black on a light colour of your own. The name drops
+  its leading emoji either way, muted but on the shown space; the rail
+  shows the mark with the name as its tooltip. It adds, on each space's
+  row, how many tabs
   and panes it has, its most urgent agent (blocked, done, working, idle)
   and a chevron that folds and unfolds it. Unfolded, its tabs follow: a tab
   with one pane is one row, its program's icon and the tab's title; a tab
   with more is a row with its pane count and its panes beneath on tree
   lines, drawn over the rows' backgrounds. Tab and pane rows are 24 px
-  high, and an unfolded space's row keeps 2 px below its avatar, so there
-  are 4 px between any two logos down the tree, the space's avatar
+  high, and an unfolded space's row keeps 2 px below its mark, so there
+  are 4 px between any two logos down the tree, the letter mark
   included. A pane row names its folder only where it differs from the
   space's: below it relative, else under the home folder with `~` (the
   home folder itself as `~`), and on another machine in full. The focused
@@ -499,7 +518,16 @@ by that run. Which files of the package git tracks is set in the root
   need you (`!`), are done and work, dim at zero; a click (or `z`, `Space`
   or `Enter` under the keyboard cursor) unfolds the
   list, at most 240 px high with its own scroll, and nothing unfolds it by
-  itself. It stays as you left it across starts. It publishes its order
+  itself. It stays as you left it across starts. An agent's helpers
+  (sub-agents) start shown or folded as the layout's Helpers says; a
+  click on their chevron or the agent's logo, or `z` or `Space` on the
+  agent's row, folds or unfolds them, and that choice is kept for the
+  agent in the mod's localStorage, over the option, until the agent is
+  gone and its age record with it. Folded, the chevron points right beside
+  their count, in the colour of the most urgent of them; a helper that
+  needs you keeps them shown, and the chevron then takes no click. On the
+  rail, `»` below the agents ("Expand sidebar") widens the sidebar again
+  with the tab bar's toggle (above). It publishes its order
   for `agent.next` and `agent.prev`, folded too. The palette's "Side bar:
   jump to the oldest waiting agent" gives the keyboard to the agent that
   has needed you longest; it works while the side bar is shown, and no key
@@ -544,6 +572,10 @@ by that run. Which files of the package git tracks is set in the root
   again later and is said once on the console. Both mods are herdr's,
   Apache-2.0; `LICENSE` in the copy's folder is herdr's. The `agents` block
   holds herdr's agents mod nearly as it is, its class drawn by the side bar.
+  The marks, the names and the helpers' folds are herdr's sheet-side mod's
+  (Apache-2.0 too): the `sheet` block holds its lines word for word, and
+  the lines of the spaces and agents the test marks as sheet-side's, and
+  the `sidebar` block its toggle (the tab bar above).
   Like the tab bar, the copy compares herdr's
   `~/.config/herdr-app/mods/spaces/main.js` with its `upstream/main.js`,
   and herdr's `mods/agents/main.js` with its `upstream/agents.js`, at
@@ -551,8 +583,13 @@ by that run. Which files of the package git tracks is set in the root
   port, do as for the tab bar, with `mise run herdr-side-bar-test`, whose
   tests list the lines in which `main.js` differs from `upstream/main.js`
   beside its marked blocks (`compare`, `usage`, `read`, `tree`, `agents`,
-  `figures`, `settings`, `keys`), and
-  those in which the `agents` block differs from `upstream/agents.js`.
+  `figures`, `settings`, `keys`, `sheet`, `sidebar`), and
+  those in which the `agents` block differs from `upstream/agents.js`. A
+  change of herdr's sheet-side mod is said by upstream-watch (below); port
+  it to the `sheet` and `sidebar` blocks and the marked lines, copy
+  herdr's files over `mods/upstream/sheet-side` and run the side bar's
+  test, which checks those lines against that base and draws each space's
+  mark and name beside its `spaces.js` in either Space marks.
 - **A working agent's row shows a moving figure in place of its logo.**
   Claude Code, Codex, Pi and OpenCode have 21 figures between them, drawn
   after the agents' own looks; any other agent, and an agent that does not
@@ -596,7 +633,9 @@ by that run. Which files of the package git tracks is set in the root
   defaults hold; a value it cannot use is named the same way and only that
   setting's default holds. The side bar reads it at its start and never
   writes it. `mise run herdr-side-bar-test` tests the side bar, its
-  settings, its keys, the rings, its comparisons with herdr's mods, that each line
+  settings, its keys, the rings, its comparisons with herdr's mods, its
+  marks and helpers beside herdr's sheet-side, that the tab bar and the
+  leader hold its `sidebar` block, that each line
   the recent spaces popup took from it is still there and the popup holds
   the same folder block, and the scroll height of every side bar it draws
   ("A scroll area needs a definite height" above), checks its figures
@@ -861,7 +900,7 @@ by that run. Which files of the package git tracks is set in the root
   repo) tests what the leader binds and what Tab, shift-Tab and Esc then
   do, in the leader and on their way to tmux, what focus-history
   records for Tab, its jumplist with the leader's `o` and `i` and the
-  mouse's buttons, the leader's `w` (below) and `z`, and that neither
+  mouse's buttons, the leader's `w` (below), `z` and `a`, and that neither
   names a scroll area. It needs node.
   `mise run herdr-file-popup-test` (without mise, `node --test
   tests/herdr-app/file-popup.test.mjs` from the repo) tests the git the
@@ -926,8 +965,9 @@ by that run. Which files of the package git tracks is set in the root
   It lists the open spaces, the one visited last first and those never
   visited after them in herdr's space order, with the shown space last,
   dimmed and marked `current`. Each row has its digit (1–9, none on the
-  shown space), the space's avatar and agent mark as the side bar draws
-  them, its name, its folder (under the home folder with `~`, on another
+  shown space), the space's mark (by the layout's Space marks), its name
+  without a leading emoji and its agent mark as the side bar draws them,
+  its folder (under the home folder with `~`, on another
   machine in full) and the tab a pick lands on: the one visited last
   there, its name as the tab bar shows it and its number, or the tab the
   space shows when that one is closed. It opens with the space visited
@@ -935,14 +975,15 @@ by that run. Which files of the package git tracks is set in the root
   digit or a click picks its row (the shown space's takes none), `Esc`
   closes. A pick goes through focus-history (shared `focus.go`, then
   `focus-history.go`), lands on the pane last focused on that tab and
-  counts as a visit. More than 12 rows scroll. The avatar, the folder and
+  counts as a visit. More than 12 rows scroll. The mark, the folder and
   the tab's name are drawn by lines taken word for word from the side bar
-  (the marked block `spaces`) and the tab bar (`tabs`), which are herdr's,
+  (the marked block `spaces`, there of herdr's spaces and sheet-side mods)
+  and the tab bar (`tabs`), which are herdr's,
   Apache-2.0 (`LICENSE` in the popup's folder is herdr's), and by the side
   bar's own `folder` block. `mise run herdr-recent-spaces-test` (without
   mise, `node --test tests/herdr-app/recent-spaces.test.mjs` from the
-  repo) tests the popup, that it draws each space's avatar and mark as the
-  side bar does, that the leader holds the same recording block, and its
+  repo) tests the popup, that it draws each space's mark, name and agent
+  mark as the side bar does in either Space marks, that the leader holds the same recording block, and its
   scroll height; the side bar's and tab bar's tests check that each line
   it took from them is still there. It needs node.
 - **The board is the lasso mod, from its own repo.** lasso lives in
@@ -1003,7 +1044,8 @@ by that run. Which files of the package git tracks is set in the root
   compared, `mods/upstream/<mod>` (herdr's sheet-side, sheet-tabs and
   sheet-pane mods, which herdr's main layout shows since herdr's redesign
   of it), and `files` where ours take lines of it (`mods/tab-bar/main.js`
-  of sheet-tabs). Such a file does not compare the watched mod at its
+  of sheet-tabs; the side bar, the recent spaces popup, the tab bar and
+  the leader of sheet-side). Such a file does not compare the watched mod at its
   start, as a `compared_by` copy compares its herdr file: upstream-watch
   checks the whole mod daily. A `github-release` entry is files taken
   unchanged from a GitHub release (`source.repo` and `source.tag`), each in

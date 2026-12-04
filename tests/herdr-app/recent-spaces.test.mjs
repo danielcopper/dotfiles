@@ -88,6 +88,8 @@ function fakeHost({ layout = HISTORY_LAYOUT, checking = false } = {}) {
     layout: () => layout,
     home: () => "/home/u",
     checking: () => checking,
+    optionsValue: {},
+    layoutOptions: () => host.optionsValue,
     "ScrollHandle.new": () => ({ scrolled: [], scroll_to_item(i) {
       this.scrolled.push(i);
     } }),
@@ -154,11 +156,11 @@ test("the rows are the open spaces visited last first, then the others in herdr'
 test("a row names the space, its folder under ~ (in full on another machine) and the tab a pick lands on: the one visited last, else the tab its space shows, an unnamed tab by its pane's program", () => {
   const { render } = openPopup();
   const byRow = Object.fromEntries(rowsOf(render()).map((r) => [r.with.id[0], texts(r)]));
-  assert.deepEqual(byRow["recent-s2"], ["1", "D", "dotfiles", "~", "tests", "2"]);
-  assert.deepEqual(byRow["recent-s4"], ["2", "E", "emu-atlas", "~/Repos/emu-atlas", "Claude Code", "2", "!"]);
-  assert.deepEqual(byRow["recent-s3"], ["3", "R", "romm-tender", "~/Repos/romm-tender", "Claude Code", "1"]);
-  assert.deepEqual(byRow["recent-s5"], ["4", "A", "api", "/srv/api/src", "Neovim", "1"]);
-  assert.deepEqual(byRow["recent-s1"], ["", "H", "homelab", "~/Repos/homelab", "current"]);
+  assert.deepEqual(byRow["recent-s2"], ["1", "dotfiles", "~", "tests", "2"]);
+  assert.deepEqual(byRow["recent-s4"], ["2", "emu-atlas", "~/Repos/emu-atlas", "Claude Code", "2", "!"]);
+  assert.deepEqual(byRow["recent-s3"], ["3", "romm-tender", "~/Repos/romm-tender", "Claude Code", "1"]);
+  assert.deepEqual(byRow["recent-s5"], ["4", "api", "/srv/api/src", "Neovim", "1"]);
+  assert.deepEqual(byRow["recent-s1"], ["", "homelab", "~/Repos/homelab", "current"]);
   const layers = all(rowsOf(render())[0], (e) => e.kind === "svg" && e.with.path[0] === "mods/workspace-chrome/layers.svg");
   assert.equal(layers.length, 1);
 });
@@ -178,7 +180,7 @@ test("a row names an unnamed agent tab by its agent's title, as the tab bar does
   const { host, render } = openPopup();
   host.paneList = host.paneList.map((p) => (p.pane === "p6" ? { ...p, title: "✳ Fix the build" } : p));
   const row = rowsOf(render()).find((r) => r.with.id[0] === "recent-s4");
-  assert.deepEqual(texts(row), ["2", "E", "emu-atlas", "~/Repos/emu-atlas", "Fix the build", "2", "!"]);
+  assert.deepEqual(texts(row), ["2", "emu-atlas", "~/Repos/emu-atlas", "Fix the build", "2", "!"]);
 });
 
 test("the digits go from 1 to 9: the tenth row and those after it have none", () => {
@@ -276,7 +278,7 @@ const drawn = (el) => (typeof el === "string" ? el : { kind: el.kind, calls: el.
 const NAMES = ["homelab", "❤️ deploy", "👩‍💻 dev", "🇩🇪 de", "1abc", "#️⃣ tag", "©x", "émile", "🖥 server", "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F} scot"];
 const STATUSES = ["working", "blocked", "done", "idle", null];
 
-test("each row draws its space's avatar (colour and initial) and agent mark as the side bar draws them", async () => {
+test("each row draws its space's mark and name under each Space marks option, read at every render, and its agent mark as the side bar draws them", async () => {
   const host = fakeHost();
   host.spaceList = NAMES.map((name, i) => space(`s${i}`, i + 1, name, `/home/u/${i}`, STATUSES[i % STATUSES.length], [tab(`t${i}`, 1, "1", { active: true })], { active: i === 0 }));
   host.paneList = [];
@@ -307,24 +309,30 @@ test("each row draws its space's avatar (colour and initial) and agent mark as t
   sideCx.spawn = (fn) => Promise.resolve().then(() => fn(sideCx));
   side.init({}, sideCx);
   for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
-  const sideRoot = side.render(sideCx);
   host.props = () => ({ overlay: "popup-1" });
   const popup = new popupModule.default();
   popup.init({}, fakeCx());
-  const rows = rowsOf(sized(popup.render(fakeCx())));
-  for (const s of host.spaceList) {
-    const sideRow = byId(sideRoot, `space-${s.id}`);
-    const sideAvatar = all(sideRow, (e) => e.with.size?.[0] === 18 && e.with.rounded?.[0] === 5);
-    const sideMark = all(sideRow, (e) => e.with.w?.[0] === 14 && e.with.justify_center);
-    assert.equal(sideAvatar.length, 1, s.name);
-    assert.equal(sideMark.length, 1, s.name);
-    const row = rows.find((r) => r.with.id[0] === `recent-${s.id}`);
-    const avatar = drawn(row.kids[1]);
-    if (s.active) avatar.calls = avatar.calls.filter((c) => c !== JSON.stringify(["opacity", 0.5]));
-    assert.deepEqual(avatar, drawn(sideAvatar[0]), s.name);
-    assert.deepEqual(drawn(row.kids.at(-1)), drawn(sideMark[0]), `${s.name}: ${s.status}`);
+  for (const options of [{}, { space_marks: "color" }, { space_marks: "letter" }]) {
+    host.optionsValue = options;
+    host.props = () => ({});
+    const sideRoot = side.render(sideCx);
+    host.props = () => ({ overlay: "popup-1" });
+    const rows = rowsOf(sized(popup.render(fakeCx())));
+    for (const s of host.spaceList) {
+      const [sideMarkOf, sideName] = byId(sideRoot, `space-${s.id}`).kids[0].kids;
+      const sideMark = all(byId(sideRoot, `space-${s.id}`), (e) => e.with.w?.[0] === 14 && e.with.justify_center);
+      assert.equal(sideMark.length, 1, s.name);
+      const row = rows.find((r) => r.with.id[0] === `recent-${s.id}`);
+      const mark = drawn(row.kids[1]);
+      if (s.active) mark.calls = mark.calls.filter((c) => c !== JSON.stringify(["opacity", 0.5]));
+      assert.deepEqual(mark, drawn(sideMarkOf), `${JSON.stringify(options)}: ${s.name}`);
+      assert.deepEqual(row.kids[2].kids, sideName.kids, `${JSON.stringify(options)}: ${s.name}'s name`);
+      assert.deepEqual(drawn(row.kids.at(-1)), drawn(sideMark[0]), `${s.name}: ${s.status}`);
+    }
   }
 });
+
+
 
 // ---- The copy of the leader's recording block ----
 

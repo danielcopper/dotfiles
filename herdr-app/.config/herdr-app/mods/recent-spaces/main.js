@@ -3,7 +3,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, shared, setShared, run, props, closeOverlay, theme, layout, notify, home, checking } from "herdr";
+import { spaces, panes, shared, setShared, run, props, closeOverlay, theme, layout, notify, home, checking, layoutOptions } from "herdr";
 
 const ROW = 30;
 const ROWS_SHOWN = 12;
@@ -22,27 +22,54 @@ function recording(root) {
 }
 // ---- end recording ----
 
-// ---- spaces: lines of side-bar/main.js, herdr's spaces mod, where they are explained ----
-// avatar() is this mod's own; side-bar.test.mjs checks the rest against
-// side-bar/main.js.
+// ---- spaces: lines of side-bar/main.js, herdr's spaces and sheet-side mods, where they are explained ----
+// side-bar.test.mjs checks them against side-bar/main.js.
 function place(s, ps) {
   const tabs = new Set((s.tabs ?? []).map((c) => c.id));
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
 
-const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
 const EMOJI = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=\uFE0F)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))\uFE0F?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}\u200D])/u;
-function spaceAvatar(name) {
-  return EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?");
+
+export const PALETTE = [
+  ["ansi6", "Cyan"], ["ansi3", "Yellow"], ["ansi4", "Blue"],
+  ["ansi5", "Magenta"], ["ansi2", "Green"], ["ansi1", "Red"],
+];
+export const DEFAULT_COLOR = PALETTE[0][0];
+// A colored square with the space's first letter, or its leading emoji. Theme colors can be
+// too pale under a letter, so color names map to one strong color per hue, light and dark alike.
+const STRONG = { ansi6: "#1b8a7e", ansi3: "#c8653a", ansi4: "#3f74d9", ansi5: "#7461e0", ansi2: "#2f8f55", ansi1: "#c24f84" };
+const lettersOn = () => layoutOptions().space_marks === "letter";
+// The color a space shows: the swatches in its menu use the same one.
+export const markFill = (t, color) => lettersOn() && STRONG[color ?? DEFAULT_COLOR] || colorFill(t, color);
+const luminance = hex => {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const letterMark = (name, fill, size, text) => h_flex().size(size).flex_none().rounded(5).bg(fill)
+  .items_center().justify_center().text_size(text).font_bold()
+  // White on the strong colors; on a custom color, whichever of white or near-black reads better.
+  .text_color(/^#[0-9a-f]{6}$/i.test(fill) && !Object.values(STRONG).includes(fill) && luminance(fill) > 0.18 ? "#1b1b1b" : "#ffffff")
+  .child(EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?"));
+
+const colorFill = (t, color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)
+  ? color : t[color ?? DEFAULT_COLOR] ?? t[DEFAULT_COLOR];
+// ---- end spaces ----
+
+// A space's mark and name as the side bar's row draws them.
+function avatar(w, t) {
+  const fill = markFill(t, (shared("space.colors") ?? {})[w.id]);
+  if (lettersOn()) return letterMark(w.name, fill, 18, 10.5);
+  const emoji = EMOJI.exec(w.name)?.[0];
+  return h_flex().w(15).flex_none().items_center().justify_center()
+    .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill));
 }
 
-function avatar(w, t) {
-  const colors = shared("space.colors") ?? {};
-  const color = colors[w.id] ?? "ansi6";
-  const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
-  return h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name));
+function nameOf(w) {
+  const emoji = EMOJI.exec(w.name)?.[0];
+  return emoji ? w.name.slice(emoji.length).trimStart() : w.name;
 }
-// ---- end spaces ----
 
 // ---- tabs: lines of tab-bar/main.js, herdr's tabs mod, where they are explained ----
 // tabLabel() is this mod's own; tab-bar.test.mjs checks the rest against
@@ -165,7 +192,7 @@ export default class RecentSpaces extends View {
       .when(!current && !selected, (el) => el.hover((s) => s.bg(t.hover)))
       .child(div().w(14).flex_none().text_size(12).font_semibold().text_color(t.accent).text_right().child(current || i > 8 ? "" : String(i + 1)))
       .child(current ? avatar(space, t).opacity(0.5) : avatar(space, t))
-      .child(div().flex_initial().min_w(0).truncate().text_color(current ? t.dim : t.foreground).child(space.name))
+      .child(div().flex_initial().min_w(0).truncate().text_color(current ? t.dim : t.foreground).child(nameOf(space)))
       .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(folderOf(space, allPanes)))
       .when(current, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child("current")))
       .when(!current && Boolean(tab), (el) =>

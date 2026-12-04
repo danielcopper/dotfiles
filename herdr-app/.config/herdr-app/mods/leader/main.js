@@ -13,7 +13,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, exec, hc, props, closeOverlay, openOverlay, nextCommand, checking, theme, shared, setShared, panes, focused, notify, layout } from "herdr";
+import { run, exec, hc, props, closeOverlay, openOverlay, nextCommand, checking, theme, shared, setShared, panes, focused, notify, layout, layoutOptions, window } from "herdr";
 
 const HINT_MS = 500;
 const REPEAT_MS = 700;
@@ -431,6 +431,65 @@ function openBoard() {
 }
 // ---- end board ----
 
+// ---- sidebar: the same in side-bar/main.js, tab-bar/main.js and leader/main.js, herdr's sheet-side sidebar.js (mods/upstream/sheet-side) ----
+// Its lines without `export`, in a scope of their own: tab-bar and leader
+// have a findNode of their own.
+const toggleSidebar = (() => {
+  const SIDEBAR = { id: "sidebar" };
+  const DEFAULT_SIDEBAR_WIDTH = 268;
+  const expanded = width => typeof width === "number" && width >= 160;
+  const railWidth = () => window()?.platform === "macos" ? 76 : 44;
+  const sidebarMode = () => layoutOptions().sidebar_button === "hide" ? "hide" : "rail";
+  const sidebarWidthKey = (name = shared("layout")) => JSON.stringify(["sidebar.width", name]);
+  const resizeSidebar = px => run("layout.resize", { ...SIDEBAR, px });
+  // A hidden sidebar leaves the sheet at the window's edge, so a margin takes its place.
+  // Both changes go out together: one resize for the terminals, not two.
+  const MARGIN = { id: "sheet-left-margin" };
+  const hideSidebar = () => { run("layout.hide", SIDEBAR); run("layout.show", MARGIN); };
+  const showSidebar = () => { run("layout.show", SIDEBAR); run("layout.hide", MARGIN); };
+
+  function rememberWidth(root, sidebar) {
+    if (!sidebar || (!sidebar.hidden && expanded(sidebar.size?.px))) return;
+    const key = sidebarWidthKey();
+    if (expanded(shared(key))) return;
+    const source = root?.cloned_from?.name;
+    const inherited = [
+      sidebar.size?.px,
+      source ? shared(sidebarWidthKey(source)) : null,
+      shared("sidebar.width"),
+    ].find(expanded);
+    if (inherited !== undefined) setShared(key, inherited);
+  }
+
+  function findNode(node, id) {
+    if (node?.id === id) return node;
+    for (const child of node?.children ?? []) {
+      const found = findNode(child, id);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function toggleSidebar() {
+    const root = layout();
+    const sidebar = findNode(root, SIDEBAR.id);
+    if (!sidebar) return;
+    const width = sidebar.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
+    if (sidebar.hidden || !expanded(width)) {
+      rememberWidth(root, sidebar);
+      const remembered = shared(sidebarWidthKey());
+      resizeSidebar(expanded(width) ? width : expanded(remembered) ? remembered : DEFAULT_SIDEBAR_WIDTH);
+      if (sidebar.hidden) showSidebar();
+      return;
+    }
+    setShared(sidebarWidthKey(), width);
+    if (sidebarMode() === "hide") hideSidebar();
+    else resizeSidebar(railWidth());
+  }
+  return toggleSidebar;
+})();
+// ---- end sidebar ----
+
 // Shows the right panel on one of its tabs ("files" or "changes"), or hides
 // it when it already shows that tab, as the tab bar's Files and Changes
 // buttons do; the shown tab is the stack's `active` in the layout. A tab the
@@ -529,7 +588,7 @@ const ACTIONS = [
   ["s", "pick", "Spaces", "mod.open", { name: "picker" }],
   ["S", "pick", "Spaces", "mod.open", { name: "picker" }],
   ["w", "recent spaces", "Spaces", "mod.open", { name: "recent-spaces" }],
-  ["a", "sidebar", "View", "layout.toggle", { id: "sidebar" }],
+  ["a", "sidebar", "View", toggleSidebar, {}],
   ["Z", "wide panel", "View", togglePanelWidth, {}],
   ["b", "board", "View", toggleBoard, {}],
   ["f", "+files", "View", FILES, {}],

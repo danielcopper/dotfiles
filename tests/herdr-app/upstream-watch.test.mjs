@@ -117,9 +117,9 @@ function personalFrom(main) {
   const { options, ...root } = tree;
   delete root.preview;
   root.cloned_from = personal().cloned_from;
-  root.options = { pane_gaps: options.pane_gaps, pane_corners: PANE_CORNERS };
+  root.options = { ...options, pane_corners: PANE_CORNERS };
   at("sidebar").children = [
-    { id: "brand", type: "block", content: { mod: "workspace-chrome" }, size: { px: 46 }, window_drag: true },
+    at("sidebar-top"),
     { id: "side-bar", type: "block", content: { mod: "side-bar" }, size: { weight: 1 }, min: 90 },
     { id: "sidebar-footer", type: "block", content: { mod: "workspace-chrome", props: { footer: true } }, size: { px: 69 } },
   ];
@@ -135,10 +135,10 @@ function personalFrom(main) {
   return root;
 }
 
-test("the personal layout is herdr's main layout as its base holds it, with our parts alone: the side bar, the tab bar in the tabs block, the board layer around the tab's content in the sheet, the status bar below work-bottom, the empty blocks and the pane_corners option after pane_gaps", () => {
+test("the personal layout is herdr's main layout as its base holds it, with our parts alone: the side bar below herdr's sheet-side top block, the tab bar in the tabs block, the board layer around the tab's content in the sheet, the status bar below work-bottom, the empty blocks and the pane_corners option last, after herdr's options", () => {
   const base = JSON.parse(readFileSync(join(appDir, "layouts/upstream/main.json"), "utf8"));
   assert.deepEqual(personal(), personalFrom(base));
-  assert.deepEqual(Object.keys(personal().options), ["pane_gaps", "pane_corners"], "pane_corners after pane_gaps, so its square wins");
+  assert.deepEqual(Object.keys(personal().options), ["pane_gaps", "sidebar_button", "space_marks", "helpers", "pane_corners"], "herdr's options in herdr's order, pane_corners last, so its square wins");
 });
 
 test("every node an option of the personal layout sets is in it once, as herdr's layout reader asks", () => {
@@ -161,8 +161,8 @@ test("no node inside the personal layout's rounded sheet, the board layer's incl
   }
 });
 
-test("herdr's sheet-side, sheet-tabs and sheet-pane mods are watched, each with every file its base holds, the tab bar as what takes lines of sheet-tabs, and mods/upstream holds their bases alone", () => {
-  assert.deepEqual(watched.map((u) => [u.name, u.source.path, u.files]).sort(), [["sheet-pane mod", "mods/sheet-pane", undefined], ["sheet-side mod", "mods/sheet-side", undefined], ["sheet-tabs mod", "mods/sheet-tabs", ["mods/tab-bar/main.js"]]]);
+test("herdr's sheet-side, sheet-tabs and sheet-pane mods are watched, each with every file its base holds, the side bar, the recent-spaces popup, the tab bar and the leader as what takes lines of sheet-side, the tab bar as what takes lines of sheet-tabs, and mods/upstream holds their bases alone", () => {
+  assert.deepEqual(watched.map((u) => [u.name, u.source.path, u.files]).sort(), [["sheet-pane mod", "mods/sheet-pane", undefined], ["sheet-side mod", "mods/sheet-side", ["mods/side-bar/main.js", "mods/recent-spaces/main.js", "mods/tab-bar/main.js", "mods/leader/main.js"]], ["sheet-tabs mod", "mods/sheet-tabs", ["mods/tab-bar/main.js"]]]);
   assert.deepEqual(readdirSync(join(modsDir, "upstream")).sort(), watched.map((u) => u.base.slice("mods/upstream/".length)).sort());
   for (const u of watched) assert.deepEqual(readdirSync(join(appDir, u.base)).sort(), [...u.source.files].sort(), u.name);
 });
@@ -418,7 +418,9 @@ const sheetTabs = watched.find((u) => u.name === "sheet-tabs mod");
 const sheetPane = watched.find((u) => u.name === "sheet-pane mod");
 const herdrsFile = (u, f) => `${APP}/${u.source.path}/${f}`;
 const baseFile = (u, f) => `${APP}/${u.base}/${f}`;
-const watchChanged = (u, what) => [`herdr changed its ${u.name}`, `${what}. Nothing here is copied from it: see whether the change fixes something our copies need (diff -r ${u.base} ${u.source.path}), then copy herdr's files over the base: README, "herdr app".`, "info"];
+const watchChanged = (u, what) => [`herdr changed its ${u.name}`, u.files
+  ? `${what}. ${u.files.join(", ")} takes lines of it: port the change there (diff -r ${u.base} ${u.source.path}), then copy herdr's files over the base: README, "herdr app".`
+  : `${what}. Nothing here is copied from it: see whether the change fixes something our copies need (diff -r ${u.base} ${u.source.path}), then copy herdr's files over the base: README, "herdr app".`, u.files ? "warning" : "info"];
 const watchNoBase = (u, files) => [`upstream-watch has lost its base of herdr's ${u.name}`, `Without ${files} in ${u.base} it cannot compare herdr's ${u.name} with it: README, "herdr app".`, "warning"];
 
 test("UI: it compares each file of herdr's sheet-side, sheet-tabs and sheet-pane mods with its base and says nothing while they are the same", async () => {

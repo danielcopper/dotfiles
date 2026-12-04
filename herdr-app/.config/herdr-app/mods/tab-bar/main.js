@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { Button, h_flex, v_flex, Scrollbar, ScrollHandle } from "gpui-base";
-import { appHome, checking, closeOverlay, exec, focused, notify, props, readTextFile, setShared, writeTextFile, spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
+import { appHome, checking, closeOverlay, exec, focused, notify, props, readTextFile, setShared, writeTextFile, spaces, panes, run, openOverlay, theme, window, shared, layout, settings, layoutOptions } from "herdr";
 
 // ---- compare: the same in tab-bar/main.js, side-bar/main.js, status-bar/main.js and upstream-watch/main.js ----
 // herdr's file as it was when copied (its base) beside what was made from
@@ -660,6 +660,65 @@ function mix(background, foreground, weight) {
 }
 // ---- end sheet ----
 
+// ---- sidebar: the same in side-bar/main.js, tab-bar/main.js and leader/main.js, herdr's sheet-side sidebar.js (mods/upstream/sheet-side) ----
+// Its lines without `export`, in a scope of their own: tab-bar and leader
+// have a findNode of their own.
+const toggleSidebar = (() => {
+  const SIDEBAR = { id: "sidebar" };
+  const DEFAULT_SIDEBAR_WIDTH = 268;
+  const expanded = width => typeof width === "number" && width >= 160;
+  const railWidth = () => window()?.platform === "macos" ? 76 : 44;
+  const sidebarMode = () => layoutOptions().sidebar_button === "hide" ? "hide" : "rail";
+  const sidebarWidthKey = (name = shared("layout")) => JSON.stringify(["sidebar.width", name]);
+  const resizeSidebar = px => run("layout.resize", { ...SIDEBAR, px });
+  // A hidden sidebar leaves the sheet at the window's edge, so a margin takes its place.
+  // Both changes go out together: one resize for the terminals, not two.
+  const MARGIN = { id: "sheet-left-margin" };
+  const hideSidebar = () => { run("layout.hide", SIDEBAR); run("layout.show", MARGIN); };
+  const showSidebar = () => { run("layout.show", SIDEBAR); run("layout.hide", MARGIN); };
+
+  function rememberWidth(root, sidebar) {
+    if (!sidebar || (!sidebar.hidden && expanded(sidebar.size?.px))) return;
+    const key = sidebarWidthKey();
+    if (expanded(shared(key))) return;
+    const source = root?.cloned_from?.name;
+    const inherited = [
+      sidebar.size?.px,
+      source ? shared(sidebarWidthKey(source)) : null,
+      shared("sidebar.width"),
+    ].find(expanded);
+    if (inherited !== undefined) setShared(key, inherited);
+  }
+
+  function findNode(node, id) {
+    if (node?.id === id) return node;
+    for (const child of node?.children ?? []) {
+      const found = findNode(child, id);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function toggleSidebar() {
+    const root = layout();
+    const sidebar = findNode(root, SIDEBAR.id);
+    if (!sidebar) return;
+    const width = sidebar.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
+    if (sidebar.hidden || !expanded(width)) {
+      rememberWidth(root, sidebar);
+      const remembered = shared(sidebarWidthKey());
+      resizeSidebar(expanded(width) ? width : expanded(remembered) ? remembered : DEFAULT_SIDEBAR_WIDTH);
+      if (sidebar.hidden) showSidebar();
+      return;
+    }
+    setShared(sidebarWidthKey(), width);
+    if (sidebarMode() === "hide") hideSidebar();
+    else resizeSidebar(railWidth());
+  }
+  return toggleSidebar;
+})();
+// ---- end sidebar ----
+
 function find(node, id) {
   if (node?.id === id) return node;
   for (const child of node?.children ?? []) {
@@ -854,7 +913,7 @@ export default class Tabs extends View {
         .child(Button.new("restore-sidebar").size(28).flex_none().flex().items_center().justify_center().rounded(6)
           .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).focus(s => s.bg(t.selected))
           .accessibility_label("Show sidebar").tooltip("Show sidebar").on_mouse_down("left", stop)
-          .on_click(() => run("layout.toggle", { id: "sidebar" })).child(svg("mods/workspace-chrome/sidebar.svg").size(15)))))
+          .on_click(toggleSidebar).child(svg("mods/workspace-chrome/sidebar.svg").size(15)))))
       .child(div().relative().flex_initial().min_w(0).h_full()
         .child(h_flex().id("tab-scroll").h_full().items_end().overflow_x_scroll().track_scroll(this.scroll)
           .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })

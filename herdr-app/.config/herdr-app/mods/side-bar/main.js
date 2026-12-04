@@ -5,7 +5,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, notify, readTextFile, appHome, checking, settings, home, agents, terminals, focused, setAgentOrder, closeOverlay, props, nextCommand } from "herdr";
+import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, notify, readTextFile, appHome, checking, settings, home, agents, terminals, focused, setAgentOrder, closeOverlay, props, nextCommand, layoutOptions } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -56,17 +56,10 @@ async function both(a, b) {
   return done.map((d) => d.value);
 }
 
-// What a stored color name looks like on an avatar (the same in every mod
-// that draws space avatars): one strong color per hue, light and dark alike.
-const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
-
 // Keep the whole leading emoji in the avatar (same rule in spaces and picker).
 // Newer pictographs such as 🖥 may be drawn as emoji without VS16. A trailing
 // selector, modifier or joiner can signal that we matched only part of a glyph.
 const EMOJI = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=\uFE0F)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))\uFE0F?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}\u200D])/u;
-function spaceAvatar(name) {
-  return EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?");
-}
 
 // A space speaks up only when something in it needs you.
 export function glyph(status) {
@@ -76,6 +69,102 @@ export function glyph(status) {
 export function tone(t, status) {
   return t[status] ?? t.unknown;
 }
+
+// ---- sheet: side-bar/main.js alone, lines of herdr's sheet-side mod (mods/upstream/sheet-side/spaces.js and agents.js) ----
+export const PALETTE = [
+  ["ansi6", "Cyan"], ["ansi3", "Yellow"], ["ansi4", "Blue"],
+  ["ansi5", "Magenta"], ["ansi2", "Green"], ["ansi1", "Red"],
+];
+export const DEFAULT_COLOR = PALETTE[0][0];
+// A colored square with the space's first letter, or its leading emoji. Theme colors can be
+// too pale under a letter, so color names map to one strong color per hue, light and dark alike.
+const STRONG = { ansi6: "#1b8a7e", ansi3: "#c8653a", ansi4: "#3f74d9", ansi5: "#7461e0", ansi2: "#2f8f55", ansi1: "#c24f84" };
+const lettersOn = () => layoutOptions().space_marks === "letter";
+// The color a space shows: the swatches in its menu use the same one.
+export const markFill = (t, color) => lettersOn() && STRONG[color ?? DEFAULT_COLOR] || colorFill(t, color);
+const luminance = hex => {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const letterMark = (name, fill, size, text) => h_flex().size(size).flex_none().rounded(5).bg(fill)
+  .items_center().justify_center().text_size(text).font_bold()
+  // White on the strong colors; on a custom color, whichever of white or near-black reads better.
+  .text_color(/^#[0-9a-f]{6}$/i.test(fill) && !Object.values(STRONG).includes(fill) && luminance(fill) > 0.18 ? "#1b1b1b" : "#ffffff")
+  .child(EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?"));
+
+const colorFill = (t, color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)
+  ? color : t[color ?? DEFAULT_COLOR] ?? t[DEFAULT_COLOR];
+
+// Agent address -> helpers folded (true) or shown (false), as the person last chose. Read fresh
+// each time: several copies of this mod share the store, and none may write over another's click.
+function helperChoices() {
+  try {
+    const value = JSON.parse(localStorage.getItem("helpers.folded") ?? "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch { return {}; }
+}
+const saveHelperChoices = choices => localStorage.setItem("helpers.folded", JSON.stringify(choices));
+// ---- end sheet ----
+
+// ---- sidebar: the same in side-bar/main.js, tab-bar/main.js and leader/main.js, herdr's sheet-side sidebar.js (mods/upstream/sheet-side) ----
+// Its lines without `export`, in a scope of their own: tab-bar and leader
+// have a findNode of their own.
+const toggleSidebar = (() => {
+  const SIDEBAR = { id: "sidebar" };
+  const DEFAULT_SIDEBAR_WIDTH = 268;
+  const expanded = width => typeof width === "number" && width >= 160;
+  const railWidth = () => window()?.platform === "macos" ? 76 : 44;
+  const sidebarMode = () => layoutOptions().sidebar_button === "hide" ? "hide" : "rail";
+  const sidebarWidthKey = (name = shared("layout")) => JSON.stringify(["sidebar.width", name]);
+  const resizeSidebar = px => run("layout.resize", { ...SIDEBAR, px });
+  // A hidden sidebar leaves the sheet at the window's edge, so a margin takes its place.
+  // Both changes go out together: one resize for the terminals, not two.
+  const MARGIN = { id: "sheet-left-margin" };
+  const hideSidebar = () => { run("layout.hide", SIDEBAR); run("layout.show", MARGIN); };
+  const showSidebar = () => { run("layout.show", SIDEBAR); run("layout.hide", MARGIN); };
+
+  function rememberWidth(root, sidebar) {
+    if (!sidebar || (!sidebar.hidden && expanded(sidebar.size?.px))) return;
+    const key = sidebarWidthKey();
+    if (expanded(shared(key))) return;
+    const source = root?.cloned_from?.name;
+    const inherited = [
+      sidebar.size?.px,
+      source ? shared(sidebarWidthKey(source)) : null,
+      shared("sidebar.width"),
+    ].find(expanded);
+    if (inherited !== undefined) setShared(key, inherited);
+  }
+
+  function findNode(node, id) {
+    if (node?.id === id) return node;
+    for (const child of node?.children ?? []) {
+      const found = findNode(child, id);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function toggleSidebar() {
+    const root = layout();
+    const sidebar = findNode(root, SIDEBAR.id);
+    if (!sidebar) return;
+    const width = sidebar.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
+    if (sidebar.hidden || !expanded(width)) {
+      rememberWidth(root, sidebar);
+      const remembered = shared(sidebarWidthKey());
+      resizeSidebar(expanded(width) ? width : expanded(remembered) ? remembered : DEFAULT_SIDEBAR_WIDTH);
+      if (sidebar.hidden) showSidebar();
+      return;
+    }
+    setShared(sidebarWidthKey(), width);
+    if (sidebarMode() === "hide") hideSidebar();
+    else resizeSidebar(railWidth());
+  }
+  return toggleSidebar;
+})();
+// ---- end sidebar ----
 
 // ---- compare: the same in tab-bar/main.js, side-bar/main.js, status-bar/main.js and upstream-watch/main.js ----
 // herdr's file as it was when copied (its base) beside what was made from
@@ -392,15 +481,6 @@ function withTabs(view, r, t, row) {
 // side-bar.test.mjs lists as AGENTS_LINES. Like the spaces mod, herdr's,
 // Apache-2.0 (LICENSE).
 
-// To the rail (on macOS wide enough for the traffic lights), or back to the width it had.
-function toggleSidebar() {
-  const width = find(layout(), "sidebar")?.size?.px;
-  if (!narrow()) setShared("sidebar.width", width);
-  // Mods edited before the rail went by width still read the flag.
-  setShared("sidebar.collapsed", !narrow());
-  run("layout.resize", { id: "sidebar", px: narrow() ? (shared("sidebar.width") ?? 268) : window()?.platform === "macos" ? 76 : 44 });
-}
-
 // Drops what an agent puts before its title: a status glyph or spinner and the separator
 // after it ("✦  Working", "⠋ - Thinking"), and Codex's blinking "[ ! ] " / "[ . ] " mark.
 // Stops at an opening bracket or quote, so a title that starts with one ("[web] login") keeps it,
@@ -514,6 +594,10 @@ class Agents {
     // Gone and old: the list alone is empty right after a start.
     const listed = new Set(list.map((a) => a.address));
     for (const [k, c] of Object.entries(this.changed)) if (!listed.has(k) && now - c.at > 30 * 86400000) delete this.changed[k];
+    // A fold outlives its agent only as long as the agent's age record does.
+    const choices = helperChoices();
+    const stale = Object.keys(choices).filter(a => !listed.has(a) && !(a in this.changed));
+    if (stale.length) { for (const a of stale) delete choices[a]; saveHelperChoices(choices); }
     localStorage.setItem("changed", JSON.stringify(this.changed));
   }
 
@@ -658,18 +742,30 @@ class Agents {
     for (const a of list) if (SECTION_STATUS[rankOf(a)]) counts[SECTION_STATUS[rankOf(a)]]++;
     if (!this.open) return this.section(t, collapsed, list, [], counts);
 
+    const choices = helperChoices();
     const withKids = (a, i) => {
       const subs = collapsed ? [] : this.tree(all, a.address);
-      const r = [row(a, i, subs), collapsed ? RAIL_H : ROW_H];
-      if (this.folded.has(a.address)) return [r];
+      const forced = subs.some((s) => kidStatus(s.t, this.listed) === "blocked");
+      // Until the person chooses, the layout's option decides; a helper that needs you always shows.
+      const folded = (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced;
+      const r = [row(a, i, subs, folded, forced), collapsed ? RAIL_H : ROW_H];
+      if (folded) return [r];
       return [r, ...subs.map((s) => [this.subRow(t, s, shown, byPriority), SUB_H])];
     };
 
+    const toggleHelpers = (a, folded) => (cx) => {
+      saveHelperChoices({ ...helperChoices(), [a.address]: !folded });
+      cx.notify();
+    };
+    const clickHelpers = (a, folded) => (_e, cx) => {
+      cx.stop_propagation();
+      toggleHelpers(a, folded)(cx);
+    };
     // The fold chevron; folded, the count too, colored by the most urgent one.
-    const fold = (a, subs) => {
+    const fold = (a, subs, folded, forced) => {
       const sts = subs.map((s) => kidStatus(s.t, this.listed));
       const top = sts.reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
-      const open = !this.folded.has(a.address);
+      const open = !folded;
       return div()
         .id(`fold-${a.address}`)
         .h(18)
@@ -680,13 +776,10 @@ class Agents {
         .rounded(4)
         .text_size(11)
         .text_color(open ? t.dim : (t[top] ?? t.dim))
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          open ? this.folded.add(a.address) : this.folded.delete(a.address);
-          cx.notify();
-        })
+        .when(!forced, (el) => el.cursor_pointer()
+          .hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .on_click(clickHelpers(a, folded))
+          .tooltip(folded ? "Show helpers" : "Hide helpers"))
         .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none())
         .when(!open, (el) => el.child(String(subs.length)));
     };
@@ -710,7 +803,7 @@ class Agents {
       if (detail.get(a.address) == null && seen[`${a.space_name}\u0000`] > 1) detail.set(a.address, label(a));
     }
 
-    const row = (a, i, subs = []) => {
+    const row = (a, i, subs = [], folded = false, forced = false) => {
       const pic = icon(a.program, LOGO, t.foreground);
       const more = detail.get(a.address);
       // An agent on another machine (`vps/t7`) says which.
@@ -727,7 +820,7 @@ class Agents {
           .gap(4)
           .when(a.focused, (el) => el.bg(t.selected))
           .hover((s) => s.bg(t.hover))
-          .map(agentKey(this, t, a, false))
+          .map(agentKey(this, t, a, null))
           .on_click(() => run("pane.focus", { pane: a.pane }))
           .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1)))
           .child(h_flex().w(14).flex_none().items_center().justify_center().child(this.status(t, a, true)));
@@ -767,7 +860,7 @@ class Agents {
         .when(a.focused, (el) => el.bg(t.selected))
         .cursor_pointer()
         .hover((s) => s.bg(t.hover))
-        .map(agentKey(this, t, a, subs.length > 0))
+        .map(agentKey(this, t, a, subs.length > 0 && !forced ? toggleHelpers(a, folded) : null))
         .on_hover((on, cx) => {
           if (on) this.hovered = a.address;
           else if (this.hovered === a.address) this.hovered = null;
@@ -775,16 +868,12 @@ class Agents {
         })
         .on_click(() => run("pane.focus", { pane: a.pane }))
         .child(programCell(this.side, a.address, a.program, a.status, t, pic).id(`agent-fold-${a.address}`)
-          .when(subs.length > 0, el => el.on_click((_e, cx) => {
-            cx.stop_propagation();
-            this.folded.has(a.address) ? this.folded.delete(a.address) : this.folded.add(a.address);
-            cx.notify();
-          })))
+          .when(subs.length > 0 && !forced, el => el.on_click(clickHelpers(a, folded))))
         .child(h_flex().flex_1().min_w(0).gap(5).items_center()
           .child(div().min_w(0).max_w(full && more ? 120 : 200).truncate().text_color(idle ? t.muted : t.foreground).child(name))
           .when(full && Boolean(more), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`\u00b7 ${more}`))))
         .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
-        .when(subs.length > 0, el => el.child(fold(a, subs)))
+        .when(subs.length > 0, el => el.child(fold(a, subs, folded, forced)))
         .when(this.hovered === a.address, el => el.child(pin))
         .when(this.hovered !== a.address && Boolean(when), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - when))))
         .child(this.status(t, a, byPriority && !isPinned));
@@ -851,7 +940,7 @@ class Agents {
           .when(this.open, (el) => el.child(svg("mods/workspace-chrome/chevron-down.svg").size(11))))
         .when(this.open, (el) => el.child(v_flex().id("ag-list").flex_none().h(listH(0)).overflow_y_scrollbar().mode("always").track_scroll(this.side.agentsScroll).children(rows.map(([el]) => el))))
         .child(h_flex().h(28).items_center().justify_center()
-          .child(div().id("collapse").text_size(13).text_color(t.dim).hover((s) => s.text_color(t.foreground)).on_click(toggleSidebar).child("»")));
+          .child(div().id("collapse").text_size(13).text_color(t.dim).hover((s) => s.text_color(t.foreground)).tooltip("Expand sidebar").on_click(toggleSidebar).child("»")));
     }
     const sort = sortOf();
     return v_flex().flex_none().border_t(1).border_color(t.border)
@@ -1185,10 +1274,10 @@ function agentsHeadKey(agents, t) {
 
 const groupKey = (agents, t, id) => keyRow(agents.side, t, id, { area: "agents", enter: foldAgents(agents, id), fold: foldAgents(agents, id) });
 
-const agentKey = (agents, t, a, folds) => keyRow(agents.side, t, `ag-${a.address}`, {
+const agentKey = (agents, t, a, fold) => keyRow(agents.side, t, `ag-${a.address}`, {
   area: "agents",
   enter: () => handTo({ pane: a.pane }),
-  fold: folds ? foldAgents(agents, a.address) : null,
+  fold,
 });
 
 const subKey = (agents, t, k) => keyRow(agents.side, t, `sub-${k.address}`, {
@@ -1551,7 +1640,10 @@ export default class Spaces extends View {
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed) {
     const rows = this.ordered();
-    const draw = (r) => (collapsed ? this.compact(r, t) : withTabs(this, r, t, this.row(r, t)));
+    const draw = (r) => {
+      const fill = markFill(t, (shared("space.colors") ?? {})[r.w.id]);
+      return collapsed ? this.compact(r, t, fill) : withTabs(this, r, t, this.row(r, t, fill));
+    };
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
     this.activeAt = -1;
@@ -1664,12 +1756,11 @@ export default class Spaces extends View {
       .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)));
   }
 
-  row({ w, i, g, tree }, t) {
+  row({ w, i, g, tree }, t, fill) {
     const on = w.active;
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
-    const colors = shared("space.colors") ?? {};
-    const color = colors[w.id] ?? "ansi6";
-    const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
+    const emoji = EMOJI.exec(w.name)?.[0];
+    const letters = lettersOn();
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -1716,14 +1807,17 @@ export default class Spaces extends View {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name))))
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
+          .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
+          .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
+            .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
+          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
           .children(spaceExtras(this, w, t)),
       );
   }
 
-  compact({ w, i }, t) {
+  compact({ w }, t, fill) {
+    const emoji = EMOJI.exec(w.name)?.[0];
     return railCell(h_flex()
       .id(`space-${w.id}`)
       .relative()
@@ -1736,8 +1830,12 @@ export default class Spaces extends View {
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
       .map(spaceKey(this, t, w))
       .on_click(() => run("space.select", { id: w.id }))
-      .child(div().text_color(w.active ? t.foreground : t.muted).child(String(i + 1)))
-      .child(div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
+      .tooltip(w.name)
+      // The same mark as the open list (the color dot a size up), so a folded space is still recognised.
+      .child(lettersOn() ? letterMark(w.name, fill, 18, 10.5)
+        : emoji ? div().text_size(14).child(emoji)
+        : div().size(12).rounded(4).bg(fill).opacity(w.active ? 1 : 0.75))
+      .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
   render() {

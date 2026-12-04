@@ -94,6 +94,8 @@ function fakeHost() {
     closed: [],
     closeOverlay: (id) => host.closed.push(id),
     settings: () => ({ zoom: 1 }),
+    optionsValue: {},
+    layoutOptions: () => host.optionsValue,
     theme: () => ({}),
     "ScrollHandle.new": () => ({ scroll_to_item() {} }),
     "Button.new": (id) => element("button").id(id),
@@ -615,7 +617,7 @@ test("UI: in each of its stages (labels, icons, none, the shown tab squeezed, co
   }
 });
 
-test("UI: while the sidebar is hidden the tab bar shows herdr's Show sidebar button left of the tabs, whose click toggles the sidebar as the leader's a does and starts no window drag; while the sidebar shows it has none", async () => {
+test("UI: while the sidebar is hidden the tab bar shows herdr's Show sidebar button left of the tabs, whose click runs herdr's sidebar toggle as the leader's a does (the width remembered for the layout, the sidebar shown, sheet-left-margin hidden) and starts no window drag; while the sidebar shows it has none", async () => {
   const { host, render } = await tabBar({ tree: sidebarHidden });
   const bar = render();
   const button = byId(bar, "restore-sidebar");
@@ -625,9 +627,11 @@ test("UI: while the sidebar is hidden the tab bar shows herdr's Show sidebar but
   handlerOf(button, "on_mouse_down")({}, cx);
   assert.equal(cx.stopped, 1);
   host.runs.splice(0);
+  host.sharedValues.layout = "personal";
   clickOf(button)({}, fakeCx());
-  assert.deepEqual(host.runs, [["layout.toggle", { id: "sidebar" }]]);
-  assert.ok(readFileSync(join(modsDir, "leader/main.js"), "utf8").includes('["a", "sidebar", "View", "layout.toggle", { id: "sidebar" }],'), "the leader's a");
+  assert.deepEqual(host.runs, [["layout.resize", { id: "sidebar", px: 268 }], ["layout.show", { id: "sidebar" }], ["layout.hide", { id: "sheet-left-margin" }]]);
+  assert.equal(host.sharedValues['["sidebar.width","personal"]'], 268, "the width remembered for the layout");
+  assert.ok(readFileSync(join(modsDir, "leader/main.js"), "utf8").includes('["a", "sidebar", "View", toggleSidebar, {}],'), "the leader's a");
   const shown = await tabBar({ tree: () => personalLayout() });
   assert.equal(byId(shown.render(), "restore-sidebar"), null);
 });
@@ -653,14 +657,14 @@ test("UI: the tab bar shows herdr's sheet-left-margin while the sidebar is hidde
 });
 
 // What the tab bar changes in herdr's tabs mod besides its marked blocks
-// (compare, layer, board, buttons, sheet): a port applies these to herdr's
+// (compare, layer, board, buttons, sheet, sidebar): a port applies these to herdr's
 // new main.js. A line marked "sheet-tabs" is one of herdr's sheet-tabs mod
 // (mods/upstream/sheet-tabs/main.js), word for word.
 const BAR_LINES = [
   ["-", "import { h_flex, ScrollHandle } from \"gpui-base\";"],
   ["-", "import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from \"herdr\";"],
   ["+", "import { Button, h_flex, v_flex, Scrollbar, ScrollHandle } from \"gpui-base\";"],
-  ["+", "import { appHome, checking, closeOverlay, exec, focused, notify, props, readTextFile, setShared, writeTextFile, spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from \"herdr\";"],
+  ["+", "import { appHome, checking, closeOverlay, exec, focused, notify, props, readTextFile, setShared, writeTextFile, spaces, panes, run, openOverlay, theme, window, shared, layout, settings, layoutOptions } from \"herdr\";"],
   ["-", "  init() {"],
   ["+", "  init(_props, cx) {"],
   ["+", "    compareAtStart(cx, { by: \"tab-bar\", name: \"tabs mod\", shipped: \"mods/tabs/main.js\", base: \"mods/tab-bar/upstream/main.js\", ours: \"mods/tab-bar\" });"],
@@ -796,7 +800,7 @@ const BAR_LINES = [
   ["+", "        .child(Button.new(\"restore-sidebar\").size(28).flex_none().flex().items_center().justify_center().rounded(6)", "sheet-tabs"],
   ["+", "          .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).focus(s => s.bg(t.selected))", "sheet-tabs"],
   ["+", "          .accessibility_label(\"Show sidebar\").tooltip(\"Show sidebar\").on_mouse_down(\"left\", stop)", "sheet-tabs"],
-  ["+", "          .on_click(() => run(\"layout.toggle\", { id: \"sidebar\" })).child(svg(\"mods/workspace-chrome/sidebar.svg\").size(15)))))"],
+  ["+", "          .on_click(toggleSidebar).child(svg(\"mods/workspace-chrome/sidebar.svg\").size(15)))))", "sheet-tabs"],
   ["+", "      .child(div().relative().flex_initial().min_w(0).h_full()", "sheet-tabs"],
   ["+", "        .child(h_flex().id(\"tab-scroll\").h_full().items_end().overflow_x_scroll().track_scroll(this.scroll)", "sheet-tabs"],
   ["+", "          .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })", "sheet-tabs"],
@@ -815,7 +819,7 @@ const BAR_LINES = [
 
 test("the tab bar is herdr's tabs mod as upstream/main.js holds it, with its lines and its five marked blocks alone, and its mod.json names herdr's tabs mod and a version as what it is cloned from", () => {
   const copy = readFileSync(join(tabsDir, "main.js"), "utf8");
-  const blocks = ["compare", "layer", "board", "buttons", "sheet"].map((name) => markedCopy(join(tabsDir, "main.js"), name));
+  const blocks = ["compare", "layer", "board", "buttons", "sheet", "sidebar"].map((name) => markedCopy(join(tabsDir, "main.js"), name));
   assert.ok(blocks.every(Boolean), "the compare, layer, board, buttons and sheet blocks");
   const rest = blocks.reduce((text, block) => text.replace(`${block}// ---- end ${block.match(/^\/\/ ---- ([^:]+):/)[1]} ----\n\n`, ""), copy);
   assert.equal(rest.match(/^\/\/ ---- /gm), null, "no other marked block");

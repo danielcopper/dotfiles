@@ -125,6 +125,8 @@ function fakeHost() {
     nextCommand: () => new Promise((r) => host.commands.push(r)),
     settingsValue: {},
     settings: () => host.settingsValue,
+    optionsValue: {},
+    layoutOptions: () => host.optionsValue,
     theme: () => THEME,
     scrolls: [],
     "ScrollHandle.new": () => {
@@ -212,17 +214,25 @@ async function sideBar({ Side, host = fakeHost(), keep = false } = {}) {
 
 const sideBase = join(sideDir, "upstream/main.js");
 
-const BLOCKS = ["compare", "usage", "read", "tree", "agents", "figures", "settings", "keys"];
+const BLOCKS = ["compare", "usage", "read", "tree", "agents", "figures", "settings", "keys", "sheet", "sidebar"];
 
 // What the side bar changes in herdr's spaces mod besides its marked blocks:
-// a port applies these to herdr's new main.js.
+// a port applies these to herdr's new main.js. A line marked "sheet-side" is
+// one of herdr's sheet-side mod (mods/upstream/sheet-side), word for word.
 const SIDE_LINES = [
   ["-", "// its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to"],
   ["+", "// its first terminal is in now, only where unusual: branch, ahead/behind. Under it its tabs and panes, the agents list at the bottom. Click to"],
   ["-", "import { View, div, svg } from \"gpui-kit\";"],
   ["+", "import { View, div, svg, image } from \"gpui-kit\";"],
   ["-", "import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from \"herdr\";"],
-  ["+", "import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, notify, readTextFile, appHome, checking, settings, home, agents, terminals, focused, setAgentOrder, closeOverlay, props, nextCommand } from \"herdr\";"],
+  ["+", "import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, notify, readTextFile, appHome, checking, settings, home, agents, terminals, focused, setAgentOrder, closeOverlay, props, nextCommand, layoutOptions } from \"herdr\";"],
+  ["-", "// What a stored color name looks like on an avatar (the same in every mod"],
+  ["-", "// that draws space avatars): one strong color per hue, light and dark alike."],
+  ["-", "const MARK = { ansi6: \"#22a99a\", ansi3: \"#e3814f\", ansi4: \"#5b8def\", ansi5: \"#8b7cf6\", ansi2: \"#3fae6a\", ansi1: \"#d9649a\" };"],
+  ["-", ""],
+  ["-", "function spaceAvatar(name) {"],
+  ["-", "  return EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? \"?\");"],
+  ["-", "}"],
   ["+", "    this.agentsView = new Agents(this);"],
   ["+", "    this.agentsView.init(_props, cx);"],
   ["+", "    if (props()?.sortMenu) return;"],
@@ -248,18 +258,45 @@ const SIDE_LINES = [
   ["+", "        exec(\"git\", [...READ, \"symbolic-ref\", \"-q\", \"HEAD\"], { cwd, on }),"],
   ["+", "        exec(\"git\", [...READ, \"rev-list\", \"--left-right\", \"--count\", \"HEAD...@{upstream}\"], { cwd, on }),"],
   ["-", "    const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));"],
-  ["+", "    const draw = (r) => (collapsed ? this.compact(r, t) : withTabs(this, r, t, this.row(r, t)));"],
+  ["+", "    const draw = (r) => {"],
+  ["+", "      const fill = markFill(t, (shared(\"space.colors\") ?? {})[r.w.id]);"],
+  ["+", "      return collapsed ? this.compact(r, t, fill) : withTabs(this, r, t, this.row(r, t, fill));"],
+  ["+", "    };"],
   ["+", "    this.keyAt = new Map();"],
   ["+", "      rows.forEach((r, i) => this.keyAt.set(r.w.id, i));"],
   ["+", "        .map(machineKey(this, t, m, before, collapsed && login))"],
   ["+", "      mine.forEach((r, i) => this.keyAt.set(r.w.id, before + 1 + guidance.length + i));"],
+  ["-", "  row({ w, i, g, tree }, t) {"],
+  ["+", "  row({ w, i, g, tree }, t, fill) {"],
+  ["-", "    const colors = shared(\"space.colors\") ?? {};"],
+  ["-", "    const color = colors[w.id] ?? \"ansi6\";"],
+  ["-", "    const fill = color.startsWith(\"#\") ? color : (MARK[color] ?? t[color]);"],
+  ["+", "    const emoji = EMOJI.exec(w.name)?.[0];", "sheet-side"],
+  ["+", "    const letters = lettersOn();", "sheet-side"],
   ["-", "      .h(rowHeight({ tree }))"],
   ["+", "      .h(spaceRowH(this, w, tree)).pt(openGap(this, w))"],
   ["+", "      .map(spaceKey(this, t, w))"],
+  ["-", "          .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color(\"#ffffff\").child(spaceAvatar(w.name))))"],
+  ["-", "          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))"],
   ["-", "          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),"],
+  ["+", "          .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))", "sheet-side"],
+  ["+", "          .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()", "sheet-side"],
+  ["+", "            .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))", "sheet-side"],
+  ["+", "          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))", "sheet-side"],
   ["+", "          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())"],
   ["+", "          .children(spaceExtras(this, w, t)),"],
+  ["-", "  compact({ w, i }, t) {"],
+  ["+", "  compact({ w }, t, fill) {", "sheet-side"],
+  ["+", "    const emoji = EMOJI.exec(w.name)?.[0];", "sheet-side"],
   ["+", "      .map(spaceKey(this, t, w))"],
+  ["-", "      .child(div().text_color(w.active ? t.foreground : t.muted).child(String(i + 1)))"],
+  ["-", "      .child(div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));"],
+  ["+", "      .tooltip(w.name)", "sheet-side"],
+  ["+", "      // The same mark as the open list (the color dot a size up), so a folded space is still recognised.", "sheet-side"],
+  ["+", "      .child(lettersOn() ? letterMark(w.name, fill, 18, 10.5)", "sheet-side"],
+  ["+", "        : emoji ? div().text_size(14).child(emoji)", "sheet-side"],
+  ["+", "        : div().size(12).rounded(4).bg(fill).opacity(w.active ? 1 : 0.75))", "sheet-side"],
+  ["+", "      .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));", "sheet-side"],
   ["+", "    if (props()?.sortMenu) return this.agentsView.render();"],
   ["+", "    this.panesNow = panes();"],
   ["+", "    this.usageNow = usageByTerminal();"],
@@ -277,7 +314,7 @@ test("the side bar is herdr's spaces mod as upstream/main.js holds it, with its 
   assert.ok(blocks.every(Boolean), BLOCKS.join(", "));
   const rest = blocks.reduce((text, block) => text.replace(`${block}// ---- end ${block.match(/^\/\/ ---- ([^:]+):/)[1]} ----\n\n`, ""), copy);
   assert.equal(rest.match(/^\/\/ ---- /gm), null, "no other marked block");
-  assert.deepEqual(lineDiff(readFileSync(sideBase, "utf8").split("\n"), rest.split("\n")), SIDE_LINES);
+  assert.deepEqual(lineDiff(readFileSync(sideBase, "utf8").split("\n"), rest.split("\n")), SIDE_LINES.map(([sign, line]) => [sign, line]));
   const { name, version } = JSON.parse(readFileSync(join(sideDir, "mod.json"), "utf8")).cloned_from;
   assert.equal(name, "spaces");
   assert.ok(typeof version === "string" && version.trim() !== "", `a version: ${version}`);
@@ -286,15 +323,16 @@ test("the side bar is herdr's spaces mod as upstream/main.js holds it, with its 
 test("the recent-spaces popup's spaces block holds lines of the side bar word for word, and the two hold the same folder block", () => {
   const popup = join(modsDir, "recent-spaces/main.js");
   const copy = markedCopy(popup, "spaces");
-  for (const need of ["function place(s, ps) {", "const MARK = {", "const EMOJI = ", "function spaceAvatar(name) {", "const fill = ", "h_flex().size(18)"]) assert.ok(copy?.includes(need), need);
-  assert.deepEqual(runsNotIn(copy, readFileSync(join(sideDir, "main.js"), "utf8"), ["function avatar(w, t) {"]), []);
+  for (const need of ["function place(s, ps) {", "const EMOJI = ", "const STRONG = {", "const lettersOn = () =>", "export const markFill = ", "const letterMark = ", "const colorFill = "]) assert.ok(copy?.includes(need), need);
+  assert.deepEqual(runsNotIn(copy, readFileSync(join(sideDir, "main.js"), "utf8"), []), []);
   const folder = markedCopy(join(sideDir, "main.js"), "folder");
   assert.ok(folder?.includes("function relPlace(w, cwd, at) {"), "the side bar has the folder block");
   assert.equal(markedCopy(popup, "folder"), folder);
 });
 
 // What the agents block, after its opening comment, changes in herdr's
-// agents mod: a port applies these to herdr's new main.js.
+// agents mod: a port applies these to herdr's new main.js. A line marked
+// "sheet-side" is one of herdr's sheet-side mod, word for word.
 const AGENTS_LINES = [
   ["-", "// Agents in grouped or priority views; parents take their most urgent sub-agent's place."],
   ["-", ""],
@@ -313,6 +351,15 @@ const AGENTS_LINES = [
   ["-", ""],
   ["-", "// The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too."],
   ["-", "const narrow = () => (find(layout(), \"sidebar\")?.size?.px ?? Infinity) < 160;"],
+  ["-", ""],
+  ["-", "// To the rail (on macOS wide enough for the traffic lights), or back to the width it had."],
+  ["-", "function toggleSidebar() {"],
+  ["-", "  const width = find(layout(), \"sidebar\")?.size?.px;"],
+  ["-", "  if (!narrow()) setShared(\"sidebar.width\", width);"],
+  ["-", "  // Mods edited before the rail went by width still read the flag."],
+  ["-", "  setShared(\"sidebar.collapsed\", !narrow());"],
+  ["-", "  run(\"layout.resize\", { id: \"sidebar\", px: narrow() ? (shared(\"sidebar.width\") ?? 268) : window()?.platform === \"macos\" ? 76 : 44 });"],
+  ["-", "}"],
   ["-", ""],
   ["+", "const AGENTS_OPEN = \"agents-open\";"],
   ["+", "const AGENTS_MAX = 240;"],
@@ -347,6 +394,10 @@ const AGENTS_LINES = [
   ["+", "    cx.notify();"],
   ["+", "  }"],
   ["+", ""],
+  ["+", "    // A fold outlives its agent only as long as the agent's age record does.", "sheet-side"],
+  ["+", "    const choices = helperChoices();", "sheet-side"],
+  ["+", "    const stale = Object.keys(choices).filter(a => !listed.has(a) && !(a in this.changed));"],
+  ["+", "    if (stale.length) { for (const a of stale) delete choices[a]; saveHelperChoices(choices); }", "sheet-side"],
   ["-", "    const pic = icon(k.program, 14, t.foreground);"],
   ["+", "    const pic = icon(k.program, LOGO, t.foreground);"],
   ["-", "      .h(26)"],
@@ -360,24 +411,61 @@ const AGENTS_LINES = [
   ["+", "    const counts = { blocked: 0, done: 0, working: 0 };"],
   ["+", "    for (const a of list) if (SECTION_STATUS[rankOf(a)]) counts[SECTION_STATUS[rankOf(a)]]++;"],
   ["+", "    if (!this.open) return this.section(t, collapsed, list, [], counts);"],
+  ["+", "    const choices = helperChoices();", "sheet-side"],
   ["-", "      const r = row(a, i, subs);"],
-  ["+", "      const r = [row(a, i, subs), collapsed ? RAIL_H : ROW_H];"],
+  ["-", "      if (this.folded.has(a.address)) return [r];"],
   ["-", "      return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];"],
+  ["+", "      const forced = subs.some((s) => kidStatus(s.t, this.listed) === \"blocked\");"],
+  ["+", "      // Until the person chooses, the layout's option decides; a helper that needs you always shows.", "sheet-side"],
+  ["+", "      const folded = (choices[a.address] ?? layoutOptions().helpers === \"folded\") && !forced;", "sheet-side"],
+  ["+", "      const r = [row(a, i, subs, folded, forced), collapsed ? RAIL_H : ROW_H];"],
+  ["+", "      if (folded) return [r];"],
   ["+", "      return [r, ...subs.map((s) => [this.subRow(t, s, shown, byPriority), SUB_H])];"],
+  ["+", "    const toggleHelpers = (a, folded) => (cx) => {"],
+  ["+", "      saveHelperChoices({ ...helperChoices(), [a.address]: !folded });", "sheet-side"],
+  ["+", "      cx.notify();"],
+  ["+", "    };"],
+  ["+", "    const clickHelpers = (a, folded) => (_e, cx) => {"],
+  ["+", "      cx.stop_propagation();"],
+  ["+", "      toggleHelpers(a, folded)(cx);"],
+  ["+", "    };"],
+  ["-", "    const fold = (a, subs) => {"],
+  ["+", "    const fold = (a, subs, folded, forced) => {"],
+  ["-", "      const open = !this.folded.has(a.address);"],
+  ["+", "      const open = !folded;"],
+  ["-", "        .cursor_pointer()"],
+  ["-", "        .hover((s) => s.bg(t.hover).text_color(t.foreground))"],
+  ["-", "        .on_click((_e, cx) => {"],
+  ["-", "          cx.stop_propagation();"],
+  ["-", "          open ? this.folded.add(a.address) : this.folded.delete(a.address);"],
+  ["-", "          cx.notify();"],
+  ["-", "        })"],
+  ["+", "        .when(!forced, (el) => el.cursor_pointer()"],
+  ["+", "          .hover((s) => s.bg(t.hover).text_color(t.foreground))"],
+  ["+", "          .on_click(clickHelpers(a, folded))"],
+  ["+", "          .tooltip(folded ? \"Show helpers\" : \"Hide helpers\"))"],
   ["-", "    const leads = leadPanes(panes());"],
   ["+", "    const leads = leadPanes(this.side.panesNow);"],
+  ["-", "    const row = (a, i, subs = []) => {"],
   ["-", "      const pic = icon(a.program, 16, t.foreground);"],
+  ["+", "    const row = (a, i, subs = [], folded = false, forced = false) => {"],
   ["+", "      const pic = icon(a.program, LOGO, t.foreground);"],
   ["-", "          .h(26)"],
   ["+", "          .h(RAIL_H)"],
-  ["+", "          .map(agentKey(this, t, a, false))"],
+  ["+", "          .map(agentKey(this, t, a, null))"],
   ["-", "        .h(30)"],
   ["+", "        .h(ROW_H)"],
-  ["+", "        .map(agentKey(this, t, a, subs.length > 0))"],
+  ["+", "        .map(agentKey(this, t, a, subs.length > 0 && !forced ? toggleHelpers(a, folded) : null))"],
   ["-", "        .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)"],
-  ["+", "        .child(programCell(this.side, a.address, a.program, a.status, t, pic).id(`agent-fold-${a.address}`)"],
+  ["-", "          .when(subs.length > 0, el => el.on_click((_e, cx) => {"],
+  ["-", "            cx.stop_propagation();"],
+  ["-", "            this.folded.has(a.address) ? this.folded.delete(a.address) : this.folded.add(a.address);"],
+  ["-", "            cx.notify();"],
   ["-", "          })).child(pic)))"],
-  ["+", "          })))"],
+  ["+", "        .child(programCell(this.side, a.address, a.program, a.status, t, pic).id(`agent-fold-${a.address}`)"],
+  ["+", "          .when(subs.length > 0 && !forced, el => el.on_click(clickHelpers(a, folded))))"],
+  ["-", "        .when(subs.length > 0, el => el.child(fold(a, subs)))"],
+  ["+", "        .when(subs.length > 0, el => el.child(fold(a, subs, folded, forced)))"],
   ["-", "        .h(30)"],
   ["+", "        .h(ROW_H)"],
   ["+", "        .map(groupKey(this, t, g.id))"],
@@ -452,7 +540,7 @@ const AGENTS_LINES = [
   ["+", "          .when(this.open, (el) => el.child(svg(\"mods/workspace-chrome/chevron-down.svg\").size(11))))"],
   ["+", "        .when(this.open, (el) => el.child(v_flex().id(\"ag-list\").flex_none().h(listH(0)).overflow_y_scrollbar().mode(\"always\").track_scroll(this.side.agentsScroll).children(rows.map(([el]) => el))))"],
   ["+", "        .child(h_flex().h(28).items_center().justify_center()"],
-  ["+", "          .child(div().id(\"collapse\").text_size(13).text_color(t.dim).hover((s) => s.text_color(t.foreground)).on_click(toggleSidebar).child(\"»\")));"],
+  ["+", "          .child(div().id(\"collapse\").text_size(13).text_color(t.dim).hover((s) => s.text_color(t.foreground)).tooltip(\"Expand sidebar\").on_click(toggleSidebar).child(\"»\")));"],
   ["+", "    }"],
   ["+", "    const sort = sortOf();"],
   ["+", "    return v_flex().flex_none().border_t(1).border_color(t.border)"],
@@ -500,7 +588,33 @@ test("the side bar's agents block is herdr's agents mod as upstream/agents.js ho
   const block = markedCopy(join(sideDir, "main.js"), "agents");
   assert.ok(block, "the agents block");
   const body = block.slice(block.indexOf("\n\n") + 2);
-  assert.deepEqual(lineDiff(COMPARED.agents.text.split("\n"), body.split("\n")), AGENTS_LINES);
+  assert.deepEqual(lineDiff(COMPARED.agents.text.split("\n"), body.split("\n")), AGENTS_LINES.map(([sign, line]) => [sign, line]));
+});
+
+const sheetSideDir = join(modsDir, "upstream/sheet-side");
+const sheetSide = ["spaces.js", "agents.js"].map((f) => readFileSync(join(sheetSideDir, f), "utf8")).join("\n");
+
+test("the side bar's sheet block and the lines SIDE_LINES and AGENTS_LINES mark as sheet-side's are herdr's sheet-side mod's, as its base in mods/upstream holds it", () => {
+  const block = markedCopy(join(sideDir, "main.js"), "sheet");
+  for (const need of ["const STRONG = {", "const lettersOn = () =>", "export const markFill = ", "const letterMark = ", "const colorFill = ", "function helperChoices() {", "const saveHelperChoices = "]) assert.ok(block?.includes(need), need);
+  assert.deepEqual(runsNotIn(block, sheetSide, []), []);
+  const lines = new Set(sheetSide.split("\n").map((l) => l.trim()));
+  const taken = [...SIDE_LINES, ...AGENTS_LINES].filter(([, , from]) => from === "sheet-side");
+  assert.ok(taken.length > 0, "lines taken from sheet-side");
+  assert.deepEqual(taken.filter(([sign, line]) => sign !== "+" || !lines.has(line.trim())), []);
+});
+
+test("the side bar, the tab bar and the leader hold the same sidebar block: herdr's sheet-side sidebar.js word for word but its import and export, in a scope that gives toggleSidebar; sheet-tabs ships the same file", () => {
+  const source = readFileSync(join(sheetSideDir, "sidebar.js"), "utf8");
+  assert.equal(readFileSync(join(modsDir, "upstream/sheet-tabs/sidebar.js"), "utf8"), source, "sheet-tabs' sidebar.js");
+  const block = markedCopy(join(sideDir, "main.js"), "sidebar");
+  for (const mod of ["tab-bar", "leader"]) assert.equal(markedCopy(join(modsDir, mod, "main.js"), "sidebar"), block, mod);
+  const lines = block.split("\n");
+  const open = lines.indexOf("const toggleSidebar = (() => {");
+  const close = lines.indexOf("  return toggleSidebar;");
+  assert.ok(open > 0 && close > open && lines[close + 1] === "})();", "a scope that gives toggleSidebar");
+  const want = source.replace(/\n+$/, "").split("\n").slice(2).map((l) => l.replace(/^export /, ""));
+  assert.deepEqual(lines.slice(open + 1, close).map((l) => l.replace(/^ {2}/, "")), want);
 });
 
 const SAID = {
@@ -853,15 +967,82 @@ async function bothDrawn(tree) {
   return [withoutCursor({ ...drawnMine, kids: drawnMine.kids.slice(0, -1) }), theirs.render()];
 }
 
-test("UI: in the narrow rail the spaces draw as herdr's spaces mod draws them, but for the keyboard cursor's border, the agents section below", async () => {
+// Without what sheet-side draws in their place (tested below): a space's
+// mark and name in a row, its mark, tooltip and status glyph in the rail.
+function withoutMarks(el) {
+  if (typeof el === "string") return el;
+  if (idOf(el)?.startsWith("space-") && el.with.w?.[0] === 32) return { ...el, calls: el.calls.filter((c) => c[0] !== "tooltip"), kids: [] };
+  if (idOf(el)?.startsWith("space-") && el.kind === "v_flex" && !idOf(el).startsWith("space-tree-")) {
+    const [line, ...rest] = el.kids;
+    const kept = line.kids.filter((k) => typeof k === "string" || !((k.kind === "h_flex" && (k.with.size?.[0] === 18 || k.with.w?.[0] === 15)) || k.with.min_w?.[0] === 48));
+    return { ...el, kids: [{ ...line, kids: kept.map(withoutMarks) }, ...rest.map(withoutMarks)] };
+  }
+  return { ...el, kids: el.kids.map(withoutMarks) };
+}
+
+test("UI: in the narrow rail the spaces draw as herdr's spaces mod draws them, but for the keyboard cursor's border, each space's mark, tooltip and status glyph and the agents section below", async () => {
   const [mine, theirs] = await bothDrawn({ id: "sidebar", size: { px: 44 } });
-  assert.deepEqual(drawn(mine), drawn(theirs));
+  assert.deepEqual(drawn(withoutMarks(mine)), drawn(withoutMarks(theirs)));
+  assert.notDeepEqual(drawn(mine), drawn(theirs));
 });
 
-test("UI: wide, a space's row and the list draw as herdr's spaces mod draws them, but for the keyboard cursor's border, the counts, badge, chevron, an unfolded space's row's room below, the tabs and panes, the mode button and the agents section below", async () => {
+test("UI: wide, a space's row and the list draw as herdr's spaces mod draws them, but for the keyboard cursor's border, the space's mark and name, the counts, badge, chevron, an unfolded space's row's room below, the tabs and panes, the mode button and the agents section below", async () => {
   const [mine, theirs] = await bothDrawn(null);
-  assert.deepEqual(drawn(asHerdrs(mine)), drawn(theirs));
+  assert.deepEqual(drawn(withoutMarks(asHerdrs(mine))), drawn(withoutMarks(theirs)));
   assert.notDeepEqual(drawn(mine), drawn(theirs));
+});
+
+// herdr's sheet-side SpaceList (mods/upstream/sheet-side/spaces.js), fresh.
+const sheetSpaceList = async () => (await import(`${pathToFileURL(join(sheetSideDir, "spaces.js")).href}?start=${++imports}`)).SpaceList;
+
+// homelab (shown) and an emoji-named space in theme colours, two more in
+// custom colours, one light and one dark.
+function marksHost(options) {
+  const host = fakeHost();
+  const bare = (id, index, name) => ({ id, index, name, named: true, folder: `/home/u/${id}`, machine: null, branch: "main", active: false, status: "done", tabs: [] });
+  host.spaceList = [host.spaceList[0], { ...host.spaceList[1], name: "🎮 dotfiles" }, bare("s3", 3, "light"), bare("s4", 4, "dark")];
+  host.sharedValues["space.colors"] = { s1: "ansi3", s2: "ansi4", s3: "#f4c282", s4: "#1b2b3b" };
+  host.optionsValue = options;
+  return host;
+}
+
+async function sheetSideRows(host, collapsed) {
+  const SpaceList = await sheetSpaceList();
+  globalThis.__sideHost = host;
+  const checking = host.checking;
+  host.checking = () => true;
+  const list = new SpaceList(fakeCx(), false);
+  host.checking = checking;
+  return { kind: "rows", with: {}, calls: [], kids: list.rows(THEME, collapsed, host.spaces()) };
+}
+
+const markAndName = (row) => row.kids[0].kids.slice(0, 2);
+const asPair = (row) => ({ kind: "mark and name", calls: [], kids: markAndName(row) });
+const railMark = (cell) => ({ kind: "rail mark", calls: cell.calls.filter((c) => c[0] === "tooltip"), kids: cell.kids });
+
+test("UI: a space's mark and name draw as herdr's sheet-side draws them under each Space marks option, read at every render: color, the default, a 9 px dot in the theme's colour or the leading emoji, letter its first letter or emoji on herdr's strong colour; the name without its leading emoji, muted but on the shown space; in the rail the mark a size up, its tooltip and status glyph", async () => {
+  for (const options of [{}, { space_marks: "color" }, { space_marks: "letter" }]) {
+    for (const [tree, collapsed] of [[null, false], [{ id: "sidebar", size: { px: 44 } }, true]]) {
+      const host = marksHost(options);
+      host.tree = tree;
+      const { render } = await sideBar({ host });
+      const mine = render();
+      const theirs = await sheetSideRows(marksHost(options), collapsed);
+      for (const s of host.spaceList) {
+        const pick = collapsed ? railMark : asPair;
+        assert.deepEqual(drawn(pick(withoutCursor(byId(mine, `space-${s.id}`)))), drawn(pick(byId(theirs, `space-${s.id}`))), `${JSON.stringify(options)} ${collapsed ? "rail" : "wide"}: ${s.name}`);
+      }
+    }
+  }
+  const host = marksHost({});
+  const { render } = await sideBar({ host });
+  const [dot, name] = markAndName(byId(render(), "space-s1"));
+  assert.deepEqual([dot.with.w, dot.kids[0].with.size, dot.kids[0].with.bg, name.with.text_color, name.kids], [[15], [9], ["#ansi3"], ["#foreground"], ["homelab"]]);
+  const [emoji, plain] = markAndName(byId(render(), "space-s2"));
+  assert.deepEqual([emoji.kids[0].kids, plain.with.text_color, plain.kids], [["🎮"], ["#muted"], ["dotfiles"]]);
+  host.optionsValue = { space_marks: "letter" };
+  const letters = (id) => markAndName(byId(render(), `space-${id}`))[0];
+  assert.deepEqual(["s1", "s2", "s3", "s4"].map((id) => [letters(id).with.bg[0], letters(id).with.text_color[0], letters(id).kids[0]]), [["#c8653a", "#ffffff", "H"], ["#3f74d9", "#ffffff", "🎮"], ["#f4c282", "#1b1b1b", "L"], ["#1b2b3b", "#ffffff", "D"]]);
 });
 
 // ---- The agents section ----
@@ -1076,10 +1257,84 @@ test("UI: in the narrow rail the agents fold to one cell with their most urgent 
   assert.deepEqual(host.runs.at(-1), ["layout.resize", { id: "sidebar", px: 268 }]);
 });
 
-test("the personal layout shows the side bar in the sidebar between workspace-chrome's blocks, in place of herdr's spaces and agents", () => {
+test("UI: the rail's » says Expand sidebar and runs herdr's sidebar toggle: back to the width remembered for the layout, else herdr's 268; from a hidden sidebar it shows it and hides sheet-left-margin", async () => {
+  const { host, render, cx } = await sideBar({ host: agentsHost() });
+  host.sharedValues.layout = "personal";
+  host.sharedValues['["sidebar.width","personal"]'] = 300;
+  host.tree = { id: "root", children: [{ id: "sidebar", size: { px: 44 } }] };
+  const expand = byId(render(), "collapse");
+  assert.deepEqual([expand.with.tooltip, expand.kids], [["Expand sidebar"], ["»"]]);
+  clickOf(expand)({}, cx);
+  assert.deepEqual(host.runs, [["layout.resize", { id: "sidebar", px: 300 }]]);
+  host.runs.length = 0;
+  host.tree = { id: "root", children: [{ id: "sidebar", size: { px: 44 }, hidden: true }] };
+  clickOf(byId(render(), "collapse"))({}, cx);
+  assert.deepEqual(host.runs, [["layout.resize", { id: "sidebar", px: 300 }], ["layout.show", { id: "sidebar" }], ["layout.hide", { id: "sheet-left-margin" }]]);
+});
+
+// ---- An agent's helpers ----
+
+// a1 (working) with two helpers, k1 working and k2 as given; the agents list unfolded.
+async function helpersBar(k2 = "idle", options = {}, { keep = false } = {}) {
+  if (!keep) memory.clear();
+  memory.set("agents-open", "true");
+  const host = agentsHost();
+  host.terminals = () => [{ address: "a1", state: "live" }, { address: "k1", parent: "a1", state: "live", status: "working", program: CLAUDE }, { address: "k2", parent: "a1", state: "live", status: k2, program: CLAUDE }];
+  host.optionsValue = options;
+  return sideBar({ host, keep: true });
+}
+
+test("UI: an agent's helpers start as the layout's Helpers option says: shown without it and with show; with folded only the chevron right and their count, in the most urgent helper's colour", async () => {
+  for (const [options, shown] of [[{}, true], [{ helpers: "show" }, true], [{ helpers: "folded" }, false]]) {
+    const bar = (await helpersBar("idle", options)).render();
+    assert.deepEqual([byId(bar, "sub-k1") !== null, byId(bar, "sub-k2") !== null], [shown, shown], JSON.stringify(options));
+    const fold = byId(bar, "fold-a1");
+    const want = shown ? ["mods/workspace-chrome/chevron-down.svg", [], "#dim", "Hide helpers"] : ["mods/workspace-chrome/chevron-right.svg", ["2"], "#working", "Show helpers"];
+    assert.deepEqual([fold.kids[0].with.path[0], texts(fold), fold.with.text_color[0], fold.with.tooltip[0]], want, JSON.stringify(options));
+  }
+});
+
+test("UI: a click on an agent's helper chevron or its logo keeps that agent's choice in localStorage (helpers.folded) over the option and across starts; a choice whose agent is gone and has no age record left is dropped", async () => {
+  const first = await helpersBar("idle", { helpers: "folded" });
+  clickOf(byId(first.render(), "fold-a1"))({}, first.cx);
+  assert.equal(memory.get("helpers.folded"), JSON.stringify({ a1: false }));
+  assert.notEqual(byId(first.render(), "sub-k1"), null, "shown against the option");
+  const again = await helpersBar("idle", { helpers: "folded" }, { keep: true });
+  assert.notEqual(byId(again.render(), "sub-k1"), null, "kept for the next start");
+  clickOf(byId(again.render(), "agent-fold-a1"))({}, again.cx);
+  assert.equal(memory.get("helpers.folded"), JSON.stringify({ a1: true }));
+  assert.equal(byId(again.render(), "sub-k1"), null, "the logo folds them too");
+  memory.set("helpers.folded", JSON.stringify({ a1: true, gone: true, aged: false }));
+  memory.set("changed", JSON.stringify({ aged: { s: "idle", at: Date.now() } }));
+  (await helpersBar("idle", {}, { keep: true })).render();
+  assert.deepEqual(JSON.parse(memory.get("helpers.folded")), { a1: true, aged: false });
+});
+
+test("UI: a helper that needs you keeps the helpers shown, against the agent's kept fold and the folded option; its chevron then takes no click, nor the agent's logo, nor z under the cursor", async () => {
+  memory.clear();
+  memory.set("helpers.folded", JSON.stringify({ a1: true }));
+  const { render } = await helpersBar("blocked", { helpers: "folded" }, { keep: true });
+  const bar = render();
+  assert.notEqual(byId(bar, "sub-k2"), null);
+  const fold = byId(bar, "fold-a1");
+  assert.deepEqual([fold.kids[0].with.path[0], texts(fold), clickOf(fold), fold.with.cursor_pointer, fold.with.tooltip, clickOf(byId(bar, "agent-fold-a1"))], ["mods/workspace-chrome/chevron-down.svg", [], undefined, undefined, undefined, undefined]);
+  memory.clear();
+  memory.set("agents-open", "true");
+  const host = agentsKeysHost();
+  host.terminals = () => [{ address: "a1", state: "live" }, { address: "k1", parent: "a1", state: "live", status: "blocked", program: CLAUDE }];
+  const keyedBar = await keyed(host, { keep: true });
+  goTo(keyedBar, "ag-a1");
+  press(keyedBar, "z");
+  assert.notEqual(byId(keyedBar.render(), "sub-k1"), null);
+  assert.equal(memory.get("helpers.folded"), undefined);
+});
+
+test("the personal layout shows the side bar in the sidebar below herdr's sheet-side top block, as herdr's main layout has it, and above workspace-chrome's footer, in place of herdr's spaces and agents", () => {
   const layout = JSON.parse(readFileSync(join(appDir, "layouts/personal.json"), "utf8"));
   const sidebar = layout.children.find((c) => c.id === "sidebar");
-  assert.deepEqual(sidebar.children.map((c) => c.content), [{ mod: "workspace-chrome" }, { mod: "side-bar" }, { mod: "workspace-chrome", props: { footer: true } }]);
+  assert.deepEqual(sidebar.children.map((c) => c.content), [{ mod: "sheet-side", props: { part: "top" } }, { mod: "side-bar" }, { mod: "workspace-chrome", props: { footer: true } }]);
+  const main = JSON.parse(readFileSync(join(appDir, "layouts/upstream/main.json"), "utf8"));
+  assert.deepEqual(sidebar.children[0], main.children.find((c) => c.id === "sidebar").children[0]);
   assert.deepEqual(sidebar.children[1].size, { weight: 1 });
   const mods = [];
   const walk = (n) => {
@@ -1799,7 +2054,7 @@ test("UI: a key fold and a click fold on the same row leave the same state and l
   const group = await both(agentsKeysHost, "sec-4", (tree, cx) => clickOf(byId(tree, "sec-4"))({}, cx));
   assert.deepEqual(group[1], ["sec-4"]);
   const subs = await both(agentsKeysHost, "ag-a1", (tree, cx) => clickOf(byId(tree, "agent-fold-a1"))({}, cx));
-  assert.deepEqual(subs[1], ["a1"]);
+  assert.deepEqual([subs[1], subs[2]["helpers.folded"]], [[], JSON.stringify({ a1: true })]);
 });
 
 test("UI: Enter does what a click on the row does and lets go of the keyboard: a pane row's or an agent's pane gets it, a shown tab or space its focused pane, another tab or space is only shown (herdr gives its focused pane the keyboard); then the side bar draws no cursor and takes no keys", async () => {

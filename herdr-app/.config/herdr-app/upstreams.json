@@ -43,7 +43,8 @@
       "name": "sheet-side mod",
       "kind": "herdr-watched",
       "source": { "path": "mods/sheet-side", "files": ["agents.js", "main.js", "menus.js", "mod.json", "sidebar.js", "spaces.js"] },
-      "base": "mods/upstream/sheet-side"
+      "base": "mods/upstream/sheet-side",
+      "files": ["mods/side-bar/main.js", "mods/recent-spaces/main.js", "mods/tab-bar/main.js", "mods/leader/main.js"]
     },
     {
       "name": "sheet-tabs mod",

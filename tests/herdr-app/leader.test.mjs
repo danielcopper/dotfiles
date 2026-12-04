@@ -147,6 +147,9 @@ function fakeHost({ history = { current: "p1", previous: "p2" }, focusedPane = "
     focused: () => ({ pane: focusedPane, terminal: "t1", shown: null }),
     theme: () => ({}),
     layout: () => layout,
+    options: {},
+    layoutOptions: () => host.options,
+    window: () => ({ platform: "linux" }),
     hc: async () => ({ code: 0, stdout: JSON.stringify({ pid: 4242, foreground: { argv: ["bash"], pid: 4242 } }), stderr: "" }),
     exec: async (tool, args) => {
       if (tool === "sh") return { code: 0, stdout: `${SOCKET}\n${TTY}\nC-Space\n500\n0\n\n`, stderr: "" };
@@ -457,6 +460,28 @@ test("Z switches the right panel between its normal width and wide, and shows a 
     host.layout = () => layout;
     await pressRaw(leader, cx, { ...key("Z"), key: "z", modifiers: { ...PLAIN, shift: true } });
     assert.deepEqual(host.runs, runs, what);
+  }
+});
+
+const sidebarLayout = (size, hidden = false) => ({ id: "root", cloned_from: { name: "main" }, type: "row", children: [
+  { id: "sidebar", type: "column", size, hidden }, { id: "sheet-left-margin", type: "row", size: { px: 8 }, hidden: !hidden },
+] });
+
+test("a runs herdr's sidebar toggle as its fold button does: an open sidebar folds to the 44 px rail, or under Sidebar button hide hides with sheet-left-margin shown, its width remembered for the layout; from the rail or hidden it comes back at that width", async () => {
+  for (const [what, options, layout, remembered, runs] of [
+    ["open, rail", {}, sidebarLayout({ px: 300 }), null, [["layout.resize", { id: "sidebar", px: 44 }]]],
+    ["open, hide", { sidebar_button: "hide" }, sidebarLayout({ px: 300 }), null, [["layout.hide", { id: "sidebar" }], ["layout.show", { id: "sheet-left-margin" }]]],
+    ["rail", {}, sidebarLayout({ px: 44 }), 300, [["layout.resize", { id: "sidebar", px: 300 }]]],
+    ["hidden", { sidebar_button: "hide" }, sidebarLayout({ px: 300 }, true), 300, [["layout.resize", { id: "sidebar", px: 300 }], ["layout.show", { id: "sidebar" }], ["layout.hide", { id: "sheet-left-margin" }]]],
+  ]) {
+    const { leader, cx, host } = await openLeader();
+    host.layout = () => layout;
+    host.options = options;
+    host.setShared("layout", "personal");
+    if (remembered) host.setShared('["sidebar.width","personal"]', remembered);
+    await pressRaw(leader, cx, key("a"));
+    assert.deepEqual(host.runs, runs, what);
+    assert.equal(host.shared('["sidebar.width","personal"]'), 300, `${what}: the width remembered for the layout`);
   }
 });
 

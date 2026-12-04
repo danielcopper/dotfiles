@@ -56,7 +56,7 @@ NOT_COMMANDS = {"focus.history", "focus.jumps", "focus.go", "focus.current", "fo
                 "workspace.panels", "leader.send_prefix", "lasso.focus",
                 "focus-history.back", "focus-history.forward", "focus-history.go",
                 "kern.bootsessionuuid", "space.colors", "machines.folded", "machines.reconnecting",
-                "agents.sort", "sidebar.width", "sidebar.collapsed",
+                "agents.sort", "sidebar.width", "sidebar.collapsed", "helpers.folded",
                 "usage.provider", "usage.model", "usage.worktree", "usage.compactions", "usage.limits",
                 "usage.extra", "usage.at"}
 # File names in the prose (keys.json, mod.json) are no commands.
