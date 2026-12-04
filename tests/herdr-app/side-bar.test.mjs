@@ -1642,11 +1642,17 @@ test("UI: \"focus\" gives the side bar the keyboard: it focuses its own handle, 
   const bar = await sideBar({ host: keysHost() });
   const before = bar.render();
   assert.deepEqual([cursorRows(before), before.calls.filter((c) => ["track_focus", "on_key_down"].includes(c[0]))], [[], []]);
+  const written = [];
+  const setShared = bar.host.setShared;
+  bar.host.setShared = (key, value) => {
+    written.push(key);
+    setShared(key, value);
+  };
   await command(bar.host, "focus");
   const root = bar.render();
   const handle = root.calls.find((c) => c[0] === "track_focus")?.[1];
   assert.ok(handle?.is_focused(), "its handle has the keyboard");
-  assert.deepEqual([cursorRows(root), Object.keys(bar.host.sharedValues).filter((k) => k.startsWith("side-bar."))], [["pane-p1"], []]);
+  assert.deepEqual([cursorRows(root), written], [["pane-p1"], []]);
 });
 
 test("UI: the cursor is a 1 px border in the theme's accent on every row kind it reaches, over the row's own background, which it leaves as it was; each of those rows keeps a 1 px border, clear, while the cursor is elsewhere or the side bar has no keyboard, so nothing moves", async () => {
