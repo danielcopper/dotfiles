@@ -438,8 +438,8 @@ by that run. Which files of the package git tracks is set in the root
   onto another lands before or after it, by the half it is dropped on;
   dropped on `⋮` it is hidden. A click on `⋮` lists the hidden buttons,
   and every button while the bar is too narrow for their icons (above); a
-  click there runs one, its pin brings it
-  back to the front.
+  click there runs one, and a hidden one's pin brings it back to the
+  front.
 - **The tab bar's settings are this machine's alone.** They live in
   `~/.config/herdr-app/tab-bar/settings.json`, outside the dotfiles, and
   may be edited by hand: `{ "order": ["changes", "files"], "hidden":

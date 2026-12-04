@@ -594,7 +594,7 @@ function buttonGroup(view, { all, bar: fitting, hidden }, { t, panel, body, labe
     .on_mouse_up("left", (e, cx) => {
       if (release(view, MORE, e, cx, all) || !view.pressed?.more) return;
       const icons = Object.fromEntries(view.icons);
-      openOverlay({ mod: "tab-bar", kind: "popup", width: 240, height: Math.min(420, Math.max(1, menu.length) * 34 + 10), props: { menu: { buttons: menu, all: view.buttons, icons, scanFailed: view.scanFailed } } });
+      openOverlay({ mod: "tab-bar", kind: "popup", width: 240, height: Math.min(420, Math.max(1, menu.length) * 34 + 10), props: { menu: { buttons: menu, hidden: hidden.map((b) => b.id), all: view.buttons, icons, scanFailed: view.scanFailed } } });
     })
     .map((el) => dropTarget(view, el, "button", MORE, () => false, (el) => el.bg(t.selected).border(1).border_color(t.accent)))
     .child("⋮");
@@ -606,6 +606,7 @@ function renderMenu(view) {
   const t = theme();
   const close = () => closeOverlay(props()?.overlay);
   const rows = view.menu.buttons.slice().sort((a, b) => a.label.localeCompare(b.label));
+  const hidden = new Set(view.menu.hidden);
   const row = (b) => {
     const n = badgeOf(b.id);
     return h_flex().id(`menu-${b.id}`).h(32).flex_none().px(8).gap(8).items_center().rounded(6).text_color(t.foreground)
@@ -617,7 +618,7 @@ function renderMenu(view) {
       .child(iconElement(b.icon).flex_none())
       .child(div().flex_1().min_w(0).truncate().child(b.label))
       .when(n > 0, (el) => el.child(badgeElement(t, n)))
-      .child(div().id(`pin-${b.id}`).size(22).flex_none().flex().items_center().justify_center().rounded(5).text_color(t.dim)
+      .when(hidden.has(b.id), (el) => el.child(div().id(`pin-${b.id}`).size(22).flex_none().flex().items_center().justify_center().rounded(5).text_color(t.dim)
         .hover((s) => s.bg(t.selected).text_color(t.foreground))
         .tooltip("Show in the bar")
         .accessibility_label(`Show ${b.label} in the bar`)
@@ -628,7 +629,7 @@ function renderMenu(view) {
             close();
           });
         })
-        .child(svg("mods/tab-bar/pin.svg").size(13)));
+        .child(svg("mods/tab-bar/pin.svg").size(13))));
   };
   return v_flex().id("buttons-menu").size_full().p(5).gap(2).bg(t.popover).text_size(12.5)
     .when(rows.length === 0, (el) => el.child(h_flex().h(32).px(8).items_center().text_color(t.dim).child("No hidden buttons")))

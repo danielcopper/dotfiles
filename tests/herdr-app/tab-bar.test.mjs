@@ -1384,18 +1384,25 @@ test("UI: the side panel a mod's button shows is remembered per space, as Files 
   assert.deepEqual(host.runs.splice(0), [["layout.select", { stack: "panel-body", child: "side-block" }], ["layout.show", { id: "panel" }]], "back where Side was open");
 });
 
-test("UI: ⋮ lists the hidden buttons while the others show, and every button, in its order, once the bar has no room for them", async () => {
+test("UI: ⋮ lists the hidden buttons while the others show, and hands every button, in the buttons' order, to its menu once the bar has no room for them; a pin there only for the hidden ones", async () => {
   const host = buttonsHost();
   host.files[SETTINGS_FILE] = JSON.stringify({ hidden: ["changes"] });
   const { render } = await buttonsBar({ host });
+  let menu;
   const menuAt = async (width) => {
     resizeBar(render(), width);
     await gesture(render, "buttons-more", "buttons-more");
-    return host.overlays.at(-1).props.menu.buttons.map((b) => b.id);
+    host.propsValue = { ...host.overlays.at(-1).props, overlay: "overlay-1" };
+    menu = (await tabBar({ host })).render();
+    host.propsValue = {};
+    return host.overlays.at(-1).props.menu.buttons.map((b) => [b.id, Boolean(byId(menu, `pin-${b.id}`))]);
   };
-  assert.deepEqual(await menuAt(1000), ["changes"], "with their labels");
-  assert.deepEqual(await menuAt(400), ["changes"], "as icons");
-  assert.deepEqual(await menuAt(300), ["files", "changes", "lasso", "alpha", "beta"], "none in the bar");
+  assert.deepEqual(await menuAt(1000), [["changes", true]], "with their labels");
+  assert.deepEqual(await menuAt(400), [["changes", true]], "as icons");
+  assert.deepEqual(await menuAt(300), [["files", false], ["changes", true], ["lasso", false], ["alpha", false], ["beta", false]], "none in the bar");
+  host.runs.splice(0);
+  clickOf(byId(menu, "menu-alpha"))({}, fakeCx());
+  assert.deepEqual(host.runs, [["mod.open", { name: "alpha" }]], "one without a pin runs its button");
 });
 
 test("UI: buttons of the same order follow their labels, not their mods' folder names", async () => {
