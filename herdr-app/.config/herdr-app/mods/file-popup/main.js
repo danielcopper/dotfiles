@@ -23,11 +23,11 @@ const READ = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=fa
 // ---- git: the same in status-bar/main.js and file-popup/main.js ----
 const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filter\\..*\\.(clean|smudge|process)$"];
 
-const gitFailed = (name, r) => new Error(r.stderr.trim().split("\n")[0] || `git ${name} failed with ${r.code}`);
+const gitFailed = (name, r) => Object.assign(new Error(r.stderr.trim().split("\n")[0] || `git ${name} failed with ${r.code}`), { exit: r.code });
 
-async function revParse(cwd, on, args, noGit) {
+async function revParse(cwd, on, args, noGit, timeout) {
   // git's messages follow the locale; LC_ALL=C keeps "not a git repository" English.
-  const r = await exec("env", ["LC_ALL=C", "git", ...READ, "rev-parse", ...args], { cwd, on });
+  const r = await exec("env", ["LC_ALL=C", "git", ...READ, "rev-parse", ...args], timeout === undefined ? { cwd, on } : { cwd, on, timeout });
   if (r.code === 0) return r.stdout.trim();
   if (r.code === 128 && r.stderr.includes("not a git repository")) return null;
   // env's 127: no git on that machine.

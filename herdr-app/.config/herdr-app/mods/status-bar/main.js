@@ -103,11 +103,11 @@ const READ = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=fa
 // ---- git: the same in status-bar/main.js and file-popup/main.js ----
 const FILTERS = ["config", "--show-scope", "--includes", "--get-regexp", "^filter\\..*\\.(clean|smudge|process)$"];
 
-const gitFailed = (name, r) => new Error(r.stderr.trim().split("\n")[0] || `git ${name} failed with ${r.code}`);
+const gitFailed = (name, r) => Object.assign(new Error(r.stderr.trim().split("\n")[0] || `git ${name} failed with ${r.code}`), { exit: r.code });
 
-async function revParse(cwd, on, args, noGit) {
+async function revParse(cwd, on, args, noGit, timeout) {
   // git's messages follow the locale; LC_ALL=C keeps "not a git repository" English.
-  const r = await exec("env", ["LC_ALL=C", "git", ...READ, "rev-parse", ...args], { cwd, on });
+  const r = await exec("env", ["LC_ALL=C", "git", ...READ, "rev-parse", ...args], timeout === undefined ? { cwd, on } : { cwd, on, timeout });
   if (r.code === 0) return r.stdout.trim();
   if (r.code === 128 && r.stderr.includes("not a git repository")) return null;
   // env's 127: no git on that machine.
@@ -131,7 +131,6 @@ async function repoFilter(cwd, on) {
 
 const SUPPLY_EVERY = 5000;
 const REMOTE_EVERY = 10000, REMOTE_TIMEOUT = 10000;
-// Seconds a machine waits after a failed poll, one step further after each.
 const BACKOFF = [30, 60, 120, 300];
 const LIMITS_EVERY = 180, LIMITS_LEAST = 60;
 // readTextFile stops at 1 MiB; tail reads the end of a longer transcript.
@@ -149,15 +148,15 @@ const MILLION = 1000000, WINDOW = 200000;
 const CONTEXT_KEYS = ["usage.model", "usage.context.percent", "usage.context.tokens", "usage.context.size", "usage.context.guessed", "usage.worktree", "usage.compactions", "usage.compaction.trigger", "usage.compaction.pre", "usage.compaction.post"];
 const isLimitKey = (key) => ["usage.limits", "usage.limits.at", "usage.extra"].includes(key) || key.startsWith("usage.limit.");
 
-// One run on another machine for all its Claude terminals, four lines each:
-// hc get's exit code and JSON, the session file of the pid read last, the
-// size and inode of the transcript read last, and whether the worktree
-// folder last made is there (1 or 0). Each JSON is put on one line.
-export const POLL = String.raw`while [ "$#" -ge 4 ]; do
-  g=$(hc get "$1" --json 2>/dev/null); c=$?
-  printf '%s %s\n' "$c" "$(printf '%s' "$g" | tr -d '\n')"
-  s=; [ -z "$2" ] || s=$(cat -- "$HOME/.claude/sessions/$2.json" 2>/dev/null)
-  printf '%s\n' "$(printf '%s' "$s" | tr -d '\n')"
+const POLL_LINES = 6;
+export const POLL = String.raw`command -v hc >/dev/null || { echo "hc: not found on PATH" >&2; exit 127; }
+one() {
+  { e=$({ o=$("$@"); c=$?; printf '%s %s\n' "$c" "$(printf '%s' "$o" | tr -d '\n')" >&3; } 2>&1 | sed -n 1p); } 3>&1
+  printf '%s\n' "$e"
+}
+while [ "$#" -ge 4 ]; do
+  one hc get "$1" --json
+  if [ -n "$2" ]; then one cat -- "$HOME/.claude/sessions/$2.json"; else printf '\n\n'; fi
   z=; [ -z "$3" ] || z=$(stat -c '%s %i' -- "$3" 2>/dev/null)
   printf '%s\n' "$z"
   d=; [ -z "$4" ] || { [ -d "$4" ] && d=1 || d=0; }
@@ -280,11 +279,7 @@ export function utf8Bytes(text) {
   return n;
 }
 
-// `text` read from byte `start` up to its last line end, and the byte after that end.
-export function wholeLines(text, start) {
-  const lines = text.slice(0, text.lastIndexOf("\n") + 1);
-  return { lines, at: start + utf8Bytes(lines) };
-}
+export const wholeLines = (text) => text.slice(0, text.lastIndexOf("\n") + 1);
 
 export const KINDS = { session: ["5h", 5 * 3600], weekly_all: ["wk", 7 * 86400], weekly_scoped: ["wk", 7 * 86400] };
 
@@ -442,11 +437,14 @@ function pollMachine(view, cx, on, list) {
 export function polledFrom(r, n) {
   if (r.code !== 0) throw new Error(`the poll exited with ${r.code}${r.stderr.trim() ? `: ${firstLine(r.stderr.trim())}` : ""}`);
   const lines = r.stdout.split("\n");
-  if (lines.length !== 4 * n + 1 || lines[4 * n] !== "") throw new Error(`the poll gave ${lines.length - 1} lines for ${n} terminals`);
+  if (lines.length !== POLL_LINES * n + 1 || lines[POLL_LINES * n] !== "") throw new Error(`the poll gave ${lines.length - 1} lines for ${n} terminals`);
+  const ran = (out, stderr) => {
+    const cut = out.indexOf(" ");
+    return { code: Number(out.slice(0, cut)), stdout: out.slice(cut + 1), stderr };
+  };
   return Array.from({ length: n }, (_, i) => {
-    const [got, session, stat, dir] = lines.slice(4 * i, 4 * i + 4);
-    const cut = got.indexOf(" ");
-    return { got: { code: Number(got.slice(0, cut)), stdout: got.slice(cut + 1), stderr: "" }, session: session || null, stat: stat || null, dir: dir === "" ? null : dir === "1" };
+    const [got, gotErr, session, sessionErr, stat, dir] = lines.slice(POLL_LINES * i, POLL_LINES * i + POLL_LINES);
+    return { got: ran(got, gotErr), session: session === "" ? null : ran(session, sessionErr), stat: stat || null, dir: dir === "" ? null : dir === "1" };
   });
 }
 
@@ -461,22 +459,26 @@ async function homeOn(view, on) {
 }
 
 // exec rejects when the machine cannot be reached: that fails the machine's poll, not one session.
+const unreached = (e) => Object.assign(new Error(firstLine(e)), { unreached: true });
+
 async function execOn(on, command, args) {
   try {
     return await exec(command, args, { on, timeout: REMOTE_TIMEOUT });
   } catch (e) {
-    throw Object.assign(new Error(firstLine(e)), { unreached: true });
+    throw unreached(e);
   }
 }
 
 const execAt = (site, command, args) => (site.on === null ? exec(command, args) : execOn(site.on, command, args));
 
-async function readTextAt(site, path) {
-  if (site.on === null) return readTextFile(path);
+const readableAt = async (site, path) => (site.on === null ? (await readTextFile(path)) !== null : (await execOn(site.on, "cat", ["--", path])).code === 0);
+
+async function gitDirAt(site, cwd) {
+  if (site.on === null) return revParse(cwd, null, ["--absolute-git-dir"], null);
   try {
-    return await readTextFile(path, { on: site.on });
+    return await revParse(cwd, site.on, ["--absolute-git-dir"], null, REMOTE_TIMEOUT);
   } catch (e) {
-    throw Object.assign(new Error(firstLine(e)), { unreached: true });
+    throw e.exit === undefined ? unreached(e) : e;
   }
 }
 
@@ -513,7 +515,7 @@ async function readSession(view, address, site) {
   const polled = site.polled;
   const got = polled?.got ?? (await hc(["get", address, "--json"]));
   const g = got.code === 0 ? parsed(got.stdout) : null;
-  if (!g || typeof g !== "object") throw new Error(`hc get ${address} ${got.code === 0 ? "gave no JSON" : `failed with ${got.code}`}`);
+  if (!g || typeof g !== "object") throw new Error(`hc get ${address} ${got.code === 0 ? "gave no JSON" : `failed with ${got.code}${got.stderr.trim() ? `: ${firstLine(got.stderr.trim())}` : ""}`}`);
   const fg = g.foreground;
   // On macOS the foreground's name is Claude's version; argv[0] is still "claude".
   if (!(fg?.name === "claude" || /(^|\/)claude$/.test(fg?.argv?.[0] ?? ""))) return undefined;
@@ -539,6 +541,7 @@ async function readSession(view, address, site) {
     worktree = (await linkedWorktree(view, site, now.read.cwd)) ? now.read.branch : null;
     view.supplySaid.delete(`worktree ${address}`);
   } catch (e) {
+    if (e?.unreached) throw e;
     sayOnce(view, `worktree ${address}`, `cannot tell whether Claude Code's session in ${address} works in a linked worktree: ${firstLine(e)}`);
   }
   const made = now.read.made;
@@ -565,15 +568,13 @@ async function readTranscript(view, site, pid, file, size) {
   return summary(view, site, pid, { ...records, compactions: marks.code === 0 ? compactionsIn(marks.stdout) : null, made: ready.code === 0 ? madeWorktree(ready.stdout) : null });
 }
 
-// On another machine the transcript is read once from its end, then only
-// what was added; it starts again when it shrank, was replaced, or grew by
-// more than the longest tail.
 async function followTranscript(view, site, pid, file, size, inode, known) {
   if (known && size === known.size) return known;
   if (!known || size < known.at || size - known.at > TAILS.at(-1)) return { file, inode, size, ...(await tailOn(view, site, pid, file, size)) };
   const r = await execAt(site, "tail", ["-c", `+${known.at + 1}`, "--", file]);
   if (r.code !== 0) throw new Error(`tail failed with ${r.code}`);
-  const { lines, at } = wholeLines(r.stdout, known.at);
+  const lines = wholeLines(r.stdout);
+  const at = known.at + utf8Bytes(lines);
   const found = lastRecords(lines);
   const marks = compactionsIn(linesWith(lines, COMPACTION));
   const state = {
@@ -585,16 +586,17 @@ async function followTranscript(view, site, pid, file, size, inode, known) {
 }
 
 async function tailOn(view, site, pid, file, size) {
-  let read = null, records = null;
+  let at = 0, records = null;
   for (const bytes of TAILS) {
     const start = Math.max(0, size - bytes);
-    const r = await execAt(site, "tail", ["-c", `+${start + 1}`, "--", file]);
-    if (r.code !== 0) throw new Error(`tail failed with ${r.code}`);
-    read = wholeLines(r.stdout, start);
-    records = lastRecords(read.lines);
+    const r = await execAt(site, "dd", [`if=${file}`, "iflag=skip_bytes,count_bytes", `skip=${start}`, `count=${size - start}`, "bs=1M", "status=none"]);
+    if (r.code !== 0) throw new Error(`dd failed with ${r.code}`);
+    const lines = wholeLines(r.stdout);
+    // Counted back from the end: a start inside a character decodes to other bytes.
+    at = size - utf8Bytes(r.stdout.slice(lines.length));
+    records = lastRecords(lines);
     if (records.reply || start === 0) break;
   }
-  const at = read.at;
   const pinned = (pattern) => execAt(site, "sh", ["-c", PINNED_GREP, "sh", String(at), file, pattern]);
   const marks = await pinned(COMPACTION);
   const ready = await pinned(READY);
@@ -611,12 +613,13 @@ async function summary(view, site, pid, state) {
 }
 
 async function sessionOf(pid, site) {
-  return sessionIn(await readTextAt(site, `${homeOf(site)}/.claude/sessions/${pid}.json`), pid);
+  const path = `${homeOf(site)}/.claude/sessions/${pid}.json`;
+  return sessionIn(site.on === null ? { code: 0, stdout: await readTextFile(path), stderr: "" } : await execOn(site.on, "cat", ["--", path]), pid);
 }
 
-function sessionIn(text, pid) {
-  if (text === null) throw new Error(`no ~/.claude/sessions/${pid}.json`);
-  const s = parsed(text);
+function sessionIn(read, pid) {
+  if (read.code !== 0 || read.stdout === null) throw new Error(`no ~/.claude/sessions/${pid}.json${read.stderr.trim() ? `: ${firstLine(read.stderr.trim())}` : ""}`);
+  const s = parsed(read.stdout);
   if (!SESSION_ID.test(s?.sessionId ?? "") || typeof s.cwd !== "string") throw new Error(`~/.claude/sessions/${pid}.json holds no session id and folder`);
   return s;
 }
@@ -643,8 +646,8 @@ async function linkedWorktree(view, site, cwd) {
   if (!cwd) return false;
   const key = JSON.stringify([site.on, cwd]);
   if (!view.trees.has(key)) {
-    const dir = await revParse(cwd, site.on, ["--absolute-git-dir"], null);
-    view.trees.set(key, dir !== null && (await readTextAt(site, `${dir}/commondir`)) !== null);
+    const dir = await gitDirAt(site, cwd);
+    view.trees.set(key, dir !== null && (await readableAt(site, `${dir}/commondir`)));
   }
   return view.trees.get(key);
 }
@@ -1015,7 +1018,6 @@ function limitView(t, raw, now) {
     .when(Boolean(lim.left), (el) => el.child(monoText(div().text_color(t.dim)).child(lim.left)));
 }
 
-// The focused terminal's machine, else the focused space's.
 function shownMachine() {
   const f = focused();
   return f?.terminal ? machineOf(f.terminal) : spaces().find((s) => s.id === f?.space)?.machine ?? null;

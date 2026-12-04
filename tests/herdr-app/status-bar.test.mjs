@@ -117,24 +117,30 @@ function onDisk(host, cmd, args) {
 const ok = (stdout) => ({ code: 0, stdout, stderr: "" });
 
 // The commands run with `on`, over `host.remotes[on]`: its home, files
-// (readTextFile, cat), disk (the commands above), inodes, hc get answers,
-// git and claude; POLL as its script prints. A machine that is `down`
-// rejects, as exec does when it cannot reach one; one not in `remotes`
-// answers from the host's own stand-ins.
+// (cat), disk (dd and the commands above), inodes, hc get answers, git and
+// claude; POLL as its script prints. A machine that is `down` rejects, as
+// exec does when it cannot reach one; one not in `remotes` answers from the
+// host's own stand-ins.
 async function onMachine(host, on, cmd, args) {
   const m = host.remotes[on];
   if (m.down) throw new Error(m.down);
   if (m.hold && cmd === "sh" && args[1] === supplier.POLL) await m.hold;
   const bytes = (file) => Buffer.from(m.disk[file] ?? "");
+  const cat = (path) => (m.files[path] === undefined ? { code: 1, stdout: "", stderr: `cat: ${path}: No such file or directory\n` } : ok(m.files[path]));
   if (cmd === "printenv") return ok(`${m.home}\n`);
+  if (cmd === "cat") return cat(args.at(-1));
   if (cmd === "sh" && args[1] === supplier.POLL) {
     const out = [];
+    const ran = (r) => [`${r.code} ${r.stdout.replace(/\n/g, "")}`, r.stderr.split("\n")[0]];
     for (let i = 3; i + 4 <= args.length; i += 4) {
       const [id, pid, file, dir] = args.slice(i, i + 4);
-      const got = m.hcGot[id] ?? { code: 1, stdout: "" };
-      out.push(`${got.code} ${got.stdout.replace(/\n/g, "")}`, pid ? (m.files[`${m.home}/.claude/sessions/${pid}.json`] ?? "").replace(/\n/g, "") : "", file && m.disk[file] !== undefined ? `${bytes(file).length} ${m.inodes[file] ?? 1}` : "", dir ? (m.disk[dir] === undefined ? "0" : "1") : "");
+      out.push(...ran(m.hcGot[id] ?? { code: 1, stdout: "", stderr: "no such terminal\n" }), ...(pid ? ran(cat(`${m.home}/.claude/sessions/${pid}.json`)) : ["", ""]), file && m.disk[file] !== undefined ? `${bytes(file).length} ${m.inodes[file] ?? 1}` : "", dir ? (m.disk[dir] === undefined ? "0" : "1") : "");
     }
     return ok(out.map((l) => `${l}\n`).join(""));
+  }
+  if (cmd === "dd") {
+    const [file, , skip, count] = args.map((a) => a.slice(a.indexOf("=") + 1));
+    return m.disk[file] === undefined ? { code: 1, stdout: "", stderr: "dd: failed to open" } : ok(bytes(file).subarray(Number(skip), Number(skip) + Number(count)).toString());
   }
   if (cmd === "sh" && args[1] === supplier.PINNED_GREP) {
     const [upTo, file, pattern] = args.slice(3);
@@ -981,7 +987,7 @@ test("UI: status-bar/settings.json knows limits_every alone; \"limits\", the dra
   assert.equal(second.notes.length, 0, "once a start: not for a second copy");
 });
 
-test("UI: a shell or nvim focused keeps the provider shown last on its machine; with nothing shown yet, the provider whose usage labels came last", async () => {
+test("UI: a shell or nvim focused keeps the provider shown last where that machine has usage labels for it, else that machine's newest; with nothing shown yet, the provider whose usage labels came last", async () => {
   const { host, render } = await statusBar();
   host.focusedValue = { space: "s2", tab: "tab2", pane: "p4", terminal: "vps/t4", cwd: "/srv" };
   assert.deepEqual(limitIds(await render()), ["limit-five_hour"], "Codex focused: its one limit");
@@ -990,6 +996,8 @@ test("UI: a shell or nvim focused keeps the provider shown last on its machine; 
   host.focusedValue = { space: "s2", tab: "tab2", pane: "p6", terminal: "vps/t6", cwd: "/srv" };
   assert.deepEqual(limitOf(await render(), "limit-five_hour")[0], ["5h", "12%", "4h 2m"], "a shell: still Codex");
   assert.deepEqual(limitsLogo(await render()).with.path, ["icons/codex.svg"], "and its logo");
+  host.focusedValue = { space: "s1", tab: "tab1", pane: "p3", terminal: "t3", cwd: "/home/u" };
+  assert.deepEqual(limitOf(await render(), "limit-session")[0], ["5h", "42%", "2h 10m"], "a shell here, where Codex has no labels: this computer's newest, Claude");
   const fresh = oneMachine(fakeHost());
   fresh.focusedValue = { space: "s1", tab: "tab1", pane: "p3", terminal: "t3", cwd: "/home/u" };
   const first = await (await statusBar({ host: fresh })).render();
@@ -1209,7 +1217,7 @@ test("UI: the bar starts without the card and the pointer mark shared values kep
   }
 });
 
-test("UI: +N after the limits counts the other providers with usage labels on the bar's machine and opens the card on the first one's tab; it turns blocked, text and border, when one of them is at 80 % or more, not for the shown provider's own; with no other provider there is none", async () => {
+test("UI: +N after the limits counts the other providers with usage labels on the machine whose limits the bar shows and opens the card on the first one's tab; it turns blocked, text and border, when one of them is at 80 % or more, not for the shown provider's own; with no other provider there is none", async () => {
   const { host, render } = await statusBar({ host: cardHost() });
   let more = byId(await render(), "providers-more");
   assert.deepEqual([texts(more), more.with.text_color[0], more.with.border_color[0]], [["+2"], "#muted", "#border"]);
@@ -1821,7 +1829,7 @@ test("supplier: the session is the one sessions/<pid>.json names for the Claude 
 test("supplier: a Claude terminal whose hc get fails, or whose session file is missing or holds no session id and folder, has the provider alone, said once on the console; a session id that is no id goes into no path", async () => {
   const noSession = "~/.claude/sessions/4242.json holds no session id and folder";
   for (const [name, change, said] of [
-    ["hc get fails", (host) => (host.hcGot.t1 = { code: 1, stdout: "", stderr: "no such terminal" }), "hc get t1 failed with 1"],
+    ["hc get fails", (host) => (host.hcGot.t1 = { code: 1, stdout: "", stderr: "no such terminal" }), "hc get t1 failed with 1: no such terminal"],
     ["hc get gives no JSON", (host) => (host.hcGot.t1 = { code: 0, stdout: "nope", stderr: "" }), "hc get t1 gave no JSON"],
     ["no pid", (host) => (host.hcGot.t1 = { code: 0, stdout: JSON.stringify({ pid: 100, foreground: { name: "claude" } }), stderr: "" }), "hc get t1 names no pid for Claude Code"],
     ["no session file", (host) => delete host.files[SESSION_FILE], "no ~/.claude/sessions/4242.json"],
@@ -1994,17 +2002,19 @@ test("supplier: a Claude terminal on a connected machine gets its session's labe
   assert.deepEqual(there(host).filter(([cmd]) => cmd !== "claude").map(shown), [
     ["printenv", "HOME"],
     ["POLL", "t9", "", "", ""],
+    ["cat", "--", R_SESSION],
     ["test", "-f", R_TRANSCRIPT],
     ["stat", "-c", "%s %i", "--", R_TRANSCRIPT],
-    ["tail", "-c", "+1", "--", R_TRANSCRIPT],
+    ["dd", `if=${R_TRANSCRIPT}`, "iflag=skip_bytes,count_bytes", "skip=0", `count=${size}`, "bs=1M", "status=none"],
     ["grep up to", size, R_TRANSCRIPT, '"subtype":"compact_boundary"'],
     ["grep up to", size, R_TRANSCRIPT, "✓ worktree ready: "],
     ["grep", "-qzx", "CLAUDE_CODE_DISABLE_1M_CONTEXT=1", "/proc/777/environ"],
     ["env", "LC_ALL=C", "git", ...HARDENED, "rev-parse", "--absolute-git-dir"],
+    ["cat", "--", `${R_TREE}/commondir`],
   ]);
-  assert.ok(there(host).filter(([cmd]) => !["env", "claude"].includes(cmd)).every(([, , o]) => o.timeout === 10000), "a 10 s timeout");
-  assert.deepEqual(host.reads.filter(([, on]) => on === "minisforum").map(([path]) => path), [R_SESSION, `${R_TREE}/commondir`]);
-  assert.ok(!JSON.stringify([there(host), host.reads.filter(([, on]) => on)]).includes("/home/u"), "no path from this computer's home");
+  assert.ok(there(host).filter(([cmd]) => cmd !== "claude").every(([, , o]) => o.timeout === 10000), "a 10 s timeout");
+  assert.deepEqual(host.reads.filter(([, on]) => on), [], "no readTextFile there, which has no timeout");
+  assert.ok(!JSON.stringify(there(host)).includes("/home/u"), "no path from this computer's home");
   assert.deepEqual(host.hcCalls.filter((a) => a[0] === "get").map((a) => a[1]), ["t1"], "minisforum's hc get runs there, in POLL");
   assert.deepEqual(labelCalls(host).map((a) => a[1]).sort(), ["minisforum/t9", "t1"]);
   const asked = there(host).length, written = labelCalls(host).length;
@@ -2023,7 +2033,7 @@ test("supplier: on another machine a transcript that grew is read from the byte 
   const m = host.remotes.minisforum;
   const { cx } = await statusBar({ host });
   await supplyTick(cx);
-  const reads = () => there(host).filter(([cmd, args]) => cmd === "tail" || (cmd === "sh" && args[1] === supplier.PINNED_GREP)).map(shown);
+  const reads = () => there(host).filter(([cmd, args]) => ["tail", "dd"].includes(cmd) || (cmd === "sh" && args[1] === supplier.PINNED_GREP)).map(shown);
   const of = (...keys) => keys.map((k) => contextOf(host, "minisforum/t9")[k]);
   let size = Buffer.byteLength(m.disk[R_TRANSCRIPT]);
   let seen = reads().length;
@@ -2042,7 +2052,7 @@ test("supplier: on another machine a transcript that grew is read from the byte 
   assert.deepEqual(of("usage.context.percent", "usage.compactions"), ["70", "3"]);
   const again = (text) => {
     const n = String(Buffer.byteLength(text));
-    return [["tail", "-c", "+1", "--", R_TRANSCRIPT], ["grep up to", n, R_TRANSCRIPT, '"subtype":"compact_boundary"'], ["grep up to", n, R_TRANSCRIPT, "✓ worktree ready: "]];
+    return [["dd", `if=${R_TRANSCRIPT}`, "iflag=skip_bytes,count_bytes", "skip=0", `count=${n}`, "bs=1M", "status=none"], ["grep up to", n, R_TRANSCRIPT, '"subtype":"compact_boundary"'], ["grep up to", n, R_TRANSCRIPT, "✓ worktree ready: "]];
   };
   m.disk[R_TRANSCRIPT] = transcript([reply("n1", "claude-opus-5-5", [1000, 2000, 97000])]);
   seen = reads().length;
@@ -2058,11 +2068,11 @@ test("supplier: on another machine a transcript that grew is read from the byte 
   size = Buffer.byteLength(m.disk[R_TRANSCRIPT]);
   seen = reads().length;
   await supplyTick(cx, NOW + 60);
-  assert.deepEqual(reads().slice(seen).map((r) => r.slice(0, 3)), [["tail", "-c", `+${size - 262144 + 1}`], ["grep up to", String(size), R_TRANSCRIPT], ["grep up to", String(size), R_TRANSCRIPT]], "grown by more than 2 MiB: its last 256 KiB");
+  assert.deepEqual(reads().slice(seen).map((r) => r.slice(0, 5)), [["dd", `if=${R_TRANSCRIPT}`, "iflag=skip_bytes,count_bytes", `skip=${size - 262144}`, "count=262144"], ["grep up to", String(size), R_TRANSCRIPT, '"subtype":"compact_boundary"'], ["grep up to", String(size), R_TRANSCRIPT, "✓ worktree ready: "]], "grown by more than 2 MiB: its last 256 KiB");
   assert.deepEqual(of("usage.context.percent", "usage.compactions"), ["30", "1"]);
 });
 
-test("supplier: on another machine the worktree the session made is looked for there with test -d once, then in POLL", async () => {
+test("supplier: on another machine the worktree the session made is looked for there with test -d once, then in POLL; one it made later with test -d again, not by the answer POLL gave for the one before", async () => {
   const host = remoteHost();
   const m = host.remotes.minisforum;
   const made1 = `${R_HOME}/dotfiles/.worktrees/fix/a`;
@@ -2078,6 +2088,13 @@ test("supplier: on another machine the worktree the session made is looked for t
   delete m.disk[made1];
   await supplyTick(cx, NOW + 20);
   assert.deepEqual([tests().length, contextOf(host, "minisforum/t9")["usage.worktree"]], [1, undefined], "its folder gone, said by POLL");
+  m.disk[made1] = "";
+  await supplyTick(cx, NOW + 30);
+  assert.equal(contextOf(host, "minisforum/t9")["usage.worktree"], "fix/a");
+  const made2 = `${R_HOME}/dotfiles/.worktrees/fix/b`;
+  m.disk[R_TRANSCRIPT] += `${made(made2, "fix/b")}\n`;
+  await supplyTick(cx, NOW + 40);
+  assert.deepEqual([polls(host).at(-1)[1].at(-1), tests().at(-1), contextOf(host, "minisforum/t9")["usage.worktree"]], [made1, ["-d", made2], undefined], "fix/b's folder is not there, though fix/a's is");
 });
 
 test("supplier: each machine's limits come from claude -p /usage run there after a poll there that worked, at most one at a time on each machine, and go to that machine's Claude terminals alone; a new one there gets that machine's newest; one that fails there is said once with the machine", async () => {
@@ -2111,7 +2128,7 @@ test("supplier: each machine's limits come from claude -p /usage run there after
   assert.equal(usageOf(host, "minisforum/t9")["usage.limit.weekly_all.percent"], "77", "kept");
 });
 
-test("supplier: a machine not connected is not asked and keeps its labels; one that cannot be reached keeps them too, is said once on the console and polled again after 30 s, then 60 s, with no /usage meanwhile; said again when it fails after a poll that worked", async () => {
+test("supplier: a machine not connected is not asked and keeps its labels; one that cannot be reached keeps them too, is said once on the console and polled again after 30 s, then 60 s, with no /usage meanwhile; said again when it fails after a poll that worked, and polled again after 30 s once more", async () => {
   const host = remoteHost();
   const m = host.remotes.minisforum;
   const kept = { "herdr.space": "s3", "usage.provider": "claude", "usage.context.percent": "40", ...limits(5, 6, NOW - 600) };
@@ -2136,12 +2153,17 @@ test("supplier: a machine not connected is not asked and keeps its labels; one t
   assert.deepEqual([contextOf(host, "minisforum/t9")["usage.context.percent"], usageRuns(host).filter(([, , o]) => o.on).length], ["49", 1], "back, and its limits asked");
   m.down = "gone";
   assert.deepEqual(await consoleWarnings(() => supplyTick(cx, NOW + 225)), ["status-bar: cannot read Claude Code's sessions on minisforum: gone"]);
+  const tried = polls(host).length;
+  await supplyTick(cx, NOW + 250);
+  assert.equal(polls(host).length, tried, "25 s after");
+  await supplyTick(cx, NOW + 255);
+  assert.equal(polls(host).length, tried + 1, "30 s after: the poll that worked started the steps again");
 });
 
 test("supplier: a POLL that fails or prints other than four lines a terminal fails the machine's poll, said once with its exit code and first line", async () => {
   assert.throws(() => supplier.polledFrom({ code: 2, stdout: "", stderr: "sh: 1: hc: not found\nmore" }, 1), { message: "the poll exited with 2: sh: 1: hc: not found" });
-  assert.throws(() => supplier.polledFrom({ code: 0, stdout: "0 {}\n\n\n", stderr: "" }, 1), { message: "the poll gave 3 lines for 1 terminals" });
-  assert.throws(() => supplier.polledFrom({ code: 0, stdout: "0 {}\n\n\n\nx", stderr: "" }, 1), { message: "the poll gave 4 lines for 1 terminals" });
+  assert.throws(() => supplier.polledFrom({ code: 0, stdout: "0 {}\n\n\n\n\n", stderr: "" }, 1), { message: "the poll gave 5 lines for 1 terminals" });
+  assert.throws(() => supplier.polledFrom({ code: 0, stdout: "0 {}\n\n\n\n\n\nx", stderr: "" }, 1), { message: "the poll gave 6 lines for 1 terminals" });
   const host = remoteHost();
   const exec = host.exec;
   host.exec = async (cmd, args, opts) => (cmd === "sh" && args[1] === supplier.POLL ? (host.execs.push([cmd, args, opts]), { code: 127, stdout: "", stderr: "sh: 2: hc: not found\nmore" }) : exec(cmd, args, opts));
@@ -2169,9 +2191,111 @@ test("supplier: one poll at a time on each machine: one still out holds the next
   assert.equal(polls(host).length, 3);
 });
 
-test("supplier: POLL, run by sh and by dash, prints four lines a terminal: hc get's exit code and its JSON on one line, the session file of the pid asked on one line, the transcript's size and inode, whether the folder is there; empty where there is nothing to read", () => {
-  const stubs = String.raw`hc() { case "$2" in t9) printf '{"address":"t9",\n "foreground":{"pid":777}}\n' ;; *) return 3 ;; esac; }
-cat() { if [ "$2" = "$HOME/.claude/sessions/777.json" ]; then printf '{\n  "sessionId": "x",\n  "cwd": "/w"\n}\n'; else return 1; fi; }
+test("supplier: on another machine lines added without a reply keep the reply read before, with its context and compactions", async () => {
+  const host = remoteHost();
+  const m = host.remotes.minisforum;
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  m.disk[R_TRANSCRIPT] += `${line({ type: "user", isSidechain: false, message: { role: "user", content: "more" } })}\n`;
+  await supplyTick(cx, NOW + 10);
+  assert.ok(there(host).some(([cmd]) => cmd === "tail"), "the added line read");
+  assert.deepEqual(contextOf(host, "minisforum/t9"), { ...SESSION_LABELS, "usage.at": String(NOW) });
+});
+
+test("supplier: on another machine a new session in the terminal is read from its own transcript: one the same Claude Code names in its session file, and one of a new process", async () => {
+  const host = remoteHost();
+  const m = host.remotes.minisforum;
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  const sid2 = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", sid3 = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
+  const at = (sid) => `${R_HOME}/.claude/projects/-home-d-dotfiles/${sid}.jsonl`;
+  m.files[R_SESSION] = JSON.stringify({ pid: 777, sessionId: sid2, cwd: `${R_HOME}/dotfiles` });
+  m.disk[at(sid2)] = transcript([reply("s2", "claude-opus-5-5", [1000, 2000, 97000])]);
+  await supplyTick(cx, NOW + 10);
+  assert.deepEqual([contextOf(host, "minisforum/t9")["usage.context.percent"], polls(host).at(-1)[1].slice(3)], ["10", ["t9", "777", R_TRANSCRIPT, ""]], "the same pid, another session");
+  m.hcGot.t9 = ok(JSON.stringify({ address: "t9", pid: 700, foreground: { pid: 778, name: "claude" } }));
+  m.files[`${R_HOME}/.claude/sessions/778.json`] = JSON.stringify({ pid: 778, sessionId: sid3, cwd: `${R_HOME}/dotfiles` });
+  m.disk[at(sid3)] = transcript([reply("s3", "claude-opus-5-5", [1000, 2000, 197000])]);
+  await supplyTick(cx, NOW + 20);
+  assert.deepEqual([contextOf(host, "minisforum/t9")["usage.context.percent"], there(host).filter(([cmd, args]) => cmd === "cat" && args[1].includes("/sessions/")).at(-1)[1]], ["20", ["--", `${R_HOME}/.claude/sessions/778.json`]], "a new pid");
+});
+
+test("supplier: a read on another machine that rejects after its POLL worked fails the machine's poll, said once for the machine and none for the terminal, with no /usage there; a git there that answers with an error is the terminal's", async () => {
+  for (const [name, rejects] of [
+    ["the session file", (cmd, args) => cmd === "cat" && args[1] === R_SESSION],
+    ["the transcript", (cmd) => cmd === "dd"],
+    ["git", (cmd) => cmd === "env"],
+    ["commondir", (cmd, args) => cmd === "cat" && args[1].endsWith("/commondir")],
+  ]) {
+    const host = remoteHost();
+    const exec = host.exec;
+    host.exec = async (cmd, args, opts) => (opts?.on === "minisforum" && rejects(cmd, args) ? (host.execs.push([cmd, args, opts]), Promise.reject(new Error("minisforum: connection lost\nmore"))) : exec(cmd, args, opts));
+    const { cx } = await statusBar({ host });
+    const warned = await consoleWarnings(() => supplyTick(cx));
+    assert.deepEqual(warned, ["status-bar: cannot read Claude Code's sessions on minisforum: minisforum: connection lost"], name);
+    assert.deepEqual([usageRuns(host).filter(([, , o]) => o.on), polls(host).length], [[], 1], name);
+    await supplyTick(cx, NOW + 25);
+    assert.equal(polls(host).length, 1, `${name}: the machine waits 30 s`);
+  }
+  const host = remoteHost();
+  host.remotes.minisforum.git["rev-parse"] = { code: 128, stdout: "", stderr: "fatal: detected dubious ownership in repository\n" };
+  const { cx } = await statusBar({ host });
+  const warned = await consoleWarnings(() => supplyTick(cx));
+  assert.deepEqual(warned, ["status-bar: cannot tell whether Claude Code's session in minisforum/t9 works in a linked worktree: fatal: detected dubious ownership in repository"]);
+  assert.equal(usageRuns(host).filter(([, , o]) => o.on).length, 1, "the poll worked");
+});
+
+test("supplier: what the bar keeps of a process or a folder is kept for its machine: the 1M switch of the same pid and the linked worktree of the same folder here and there, and a failed /usage here and there is said for each", async () => {
+  const host = remoteHost();
+  const m = host.remotes.minisforum;
+  const small = transcript([reply("m1", "claude-opus-5-5", [1000, 2000, 97000])]);
+  host.disk[TRANSCRIPT] = small;
+  m.hcGot.t9 = ok(JSON.stringify({ address: "t9", pid: 700, foreground: { pid: 4242, name: "claude" } }));
+  m.home = "/home/u";
+  m.files[SESSION_FILE] = JSON.stringify({ pid: 4242, sessionId: SID, cwd: "/home/u/dotfiles" });
+  m.disk = { [TRANSCRIPT]: small };
+  m.environ = { "/proc/4242/environ": ["CLAUDE_CODE_DISABLE_1M_CONTEXT=1"] };
+  m.git = { ...m.git, "rev-parse": { code: 128, stdout: "", stderr: "fatal: not a git repository\n" } };
+  host.usageRun = { code: 1, stdout: "", stderr: "here\n" };
+  m.usageRun = { code: 1, stdout: "", stderr: "there\n" };
+  const { cx } = await statusBar({ host });
+  const warned = await consoleWarnings(() => supplyTick(cx));
+  assert.deepEqual(["t1", "minisforum/t9"].map((a) => [contextOf(host, a)["usage.context.size"], contextOf(host, a)["usage.worktree"]]), [["1000000", "feat/x"], ["200000", undefined]]);
+  assert.deepEqual(warned.filter((w) => w.includes("/usage")), ["status-bar: claude -p /usage failed: exit 1: here", "status-bar: claude -p /usage on minisforum failed: exit 1: there"]);
+});
+
+test("supplier: on another machine a transcript not under the folder's name is looked for with find there", async () => {
+  const host = remoteHost();
+  const m = host.remotes.minisforum;
+  const moved = `${R_HOME}/.claude/projects/-elsewhere/${R_SID}.jsonl`;
+  m.disk = { [moved]: m.disk[R_TRANSCRIPT] };
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  assert.deepEqual(there(host).filter(([cmd]) => cmd === "find").map(([, args]) => args[0]), [`${R_HOME}/.claude/projects`]);
+  assert.deepEqual(contextOf(host, "minisforum/t9"), { ...SESSION_LABELS, "usage.at": String(NOW) });
+});
+
+test("supplier: on another machine a transcript read from its end at a byte inside a character goes on after its last whole line", async () => {
+  const host = remoteHost();
+  const m = host.remotes.minisforum;
+  const filler = (pad) => line({ type: "user", isSidechain: false, message: { role: "user", content: `${"ü".repeat(200 * 1024)}${"a".repeat(pad)}` } });
+  const of = (pad) => `${filler(pad)}\n${reply("m1", "claude-opus-5-5", [1000, 2000, 97000])}\n`;
+  const inside = (text) => (Buffer.from(text)[Buffer.byteLength(text) - 262144] & 0xc0) === 0x80;
+  m.disk[R_TRANSCRIPT] = inside(of(0)) ? of(0) : of(1);
+  assert.ok(inside(m.disk[R_TRANSCRIPT]), "the tail starts inside ü");
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  assert.equal(contextOf(host, "minisforum/t9")["usage.context.percent"], "10");
+  const size = Buffer.byteLength(m.disk[R_TRANSCRIPT]);
+  m.disk[R_TRANSCRIPT] += `${reply("m2", "claude-opus-5-5", [1000, 2000, 197000])}\n`;
+  await supplyTick(cx, NOW + 10);
+  assert.deepEqual(there(host).filter(([cmd]) => cmd === "tail").map(([, args]) => args[1]), [`+${size + 1}`]);
+  assert.equal(contextOf(host, "minisforum/t9")["usage.context.percent"], "20");
+});
+
+test("supplier: POLL, run by sh and, where there is one, dash, prints six lines a terminal: hc get's exit code and its JSON on one line, then the first line it wrote to stderr, the same two for the session file of the pid asked, the transcript's size and inode, whether the folder is there; empty where there is nothing to read; without hc it exits with 127", () => {
+  const stubs = String.raw`hc() { case "$2" in t9) echo "a warning" >&2; echo "and more" >&2; printf '{"address":"t9",\n "foreground":{"pid":777}}\n' ;; *) echo "no such terminal" >&2; return 3 ;; esac; }
+cat() { if [ "$2" = "$HOME/.claude/sessions/777.json" ]; then printf '{\n  "sessionId": "x",\n  "cwd": "/w"\n}\n'; else echo "cat: $2: Permission denied" >&2; return 1; fi; }
 stat() { if [ "$4" = /t/x.jsonl ]; then echo "1234 56"; else return 1; fi; }
 eval "$POLL"`;
   const shells = ["sh", "dash"].filter((shell) => {
@@ -2184,18 +2308,21 @@ eval "$POLL"`;
   assert.ok(shells.includes("sh"), "sh runs");
   for (const shell of shells) {
     const out = execFileSync(shell, ["-c", stubs, "sh", "t9", "777", "/t/x.jsonl", "/", "t5", "", "", "/no/such/folder", "t9", "778", "/t/y.jsonl", ""], { env: { PATH: process.env.PATH, HOME: R_HOME, POLL: supplier.POLL }, encoding: "utf8" });
+    const t9 = { code: 0, stdout: '{"address":"t9", "foreground":{"pid":777}}', stderr: "a warning" };
     assert.deepEqual(supplier.polledFrom({ code: 0, stdout: out, stderr: "" }, 3), [
-      { got: { code: 0, stdout: '{"address":"t9", "foreground":{"pid":777}}', stderr: "" }, session: '{  "sessionId": "x",  "cwd": "/w"}', stat: "1234 56", dir: true },
-      { got: { code: 3, stdout: "", stderr: "" }, session: null, stat: null, dir: false },
-      { got: { code: 0, stdout: '{"address":"t9", "foreground":{"pid":777}}', stderr: "" }, session: null, stat: null, dir: null },
+      { got: t9, session: { code: 0, stdout: '{  "sessionId": "x",  "cwd": "/w"}', stderr: "" }, stat: "1234 56", dir: true },
+      { got: { code: 3, stdout: "", stderr: "no such terminal" }, session: null, stat: null, dir: false },
+      { got: t9, session: { code: 1, stdout: "", stderr: `cat: ${R_HOME}/.claude/sessions/778.json: Permission denied` }, stat: null, dir: null },
     ], shell);
+    const path = execFileSync("sh", ["-c", `command -v ${shell}`], { encoding: "utf8" }).trim();
+    assert.throws(() => execFileSync(path, ["-c", supplier.POLL, "sh", "t9", "", "", ""], { env: { PATH: "/nowhere" }, stdio: "pipe" }), (e) => e.status === 127 && e.stderr.toString() === "hc: not found on PATH\n", shell);
   }
 });
 
 test("supplier: a read ends at its last line break, counted in UTF-8 bytes", () => {
   assert.deepEqual(["", "a", "ä", "€", "😀", "a\uD800b"].map(supplier.utf8Bytes), [0, 1, 2, 3, 4, 5]);
-  assert.deepEqual(supplier.wholeLines('{"a":"grün"}\n{"b":', 100), { lines: '{"a":"grün"}\n', at: 114 });
-  assert.deepEqual(supplier.wholeLines("no end yet", 7), { lines: "", at: 7 });
+  assert.equal(supplier.wholeLines('{"a":"grün"}\n{"b":'), '{"a":"grün"}\n');
+  assert.equal(supplier.wholeLines("no end yet"), "");
 });
 
 test("UI: the limits, +N and the card are the focused terminal's machine's, else the focused space's: the card's head names that machine, This computer here, and its account, asked there", async () => {
