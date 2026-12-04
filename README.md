@@ -368,7 +368,20 @@ by that run. Which files of the package git tracks is set in the root
   tabs, then the buttons and the window buttons sit at the right, in
   sheet-tabs' shapes, and like sheet-tabs it shows herdr's
   `sheet-left-margin` while the sidebar is hidden, so the sheet keeps a
-  margin at the window's edge. Those lines are sheet-tabs' own (Apache-2.0
+  margin at the window's edge, and sheet-tabs' "Show sidebar" button left
+  of the tabs. That button runs `layout.toggle` on the sidebar, as the
+  leader's `a` does: sheet-tabs' own toggle comes from its `sidebar.js`,
+  which steers herdr's own sidebar (its rail and remembered widths). As
+  the window narrows, the bar takes sheet-tabs' stages: the buttons
+  (below) show their labels while the tabs keep 110 px beside them, else
+  their icons alone, else none; the shown tab with fewer than 145 px gives
+  up its side padding, its close button and its marks and shows its name
+  as a tooltip; with fewer than 90 px for the tabs the row's margins
+  shrink to 4 px, the window buttons to 20 and the shown tab loses its
+  feet. Files and Changes take
+  sheet-tabs' widths, another button 38 px and 7 a letter with its label,
+  32 as an icon, 24 more with a count, each 3 more for its gap, and `⋮`
+  28 at every width. Those lines are sheet-tabs' own (Apache-2.0
   too): the `sheet` block and the lines of `render()` the test marks as
   sheet-tabs'. The tabs' icons are herdr's own files in herdr's mod folders
   (the feet's in sheet-tabs'); the buttons'
@@ -390,8 +403,8 @@ by that run. Which files of the package git tracks is set in the root
   port it to the `sheet` block and the marked lines, copy herdr's files
   over `mods/upstream/sheet-tabs` and run the test, which checks those
   lines against that base and draws the bar beside the base's sheet-tabs,
-  so it fails where the tabs, `+`, Files and Changes or the window buttons
-  no longer draw as there.
+  so it fails where the tabs, `+`, Files and Changes, the window buttons
+  or "Show sidebar" no longer draw as there, at any width.
 - **The tab bar's buttons follow its tabs.** Files and Changes (as far as
   herdr's shared `workspace.panels` lists them), Lasso (below), one button
   per installed mod whose `mod.json` declares one, and last `⋮`. Each shows
@@ -420,8 +433,9 @@ by that run. Which files of the package git tracks is set in the root
   shows where it would land, and `⋮` is marked while a button is over it.
   A tab lands at the place of the tab it is dropped on; a button dragged
   onto another lands before or after it, by the half it is dropped on;
-  dropped on `⋮` it is hidden. A click on `⋮` lists the hidden buttons and
-  those the bar has no room for; a click there runs one, its pin brings it
+  dropped on `⋮` it is hidden. A click on `⋮` lists the hidden buttons,
+  and every button while the bar is too narrow for their icons (above); a
+  click there runs one, its pin brings it
   back to the front.
 - **The tab bar's settings are this machine's alone.** They live in
   `~/.config/herdr-app/tab-bar/settings.json`, outside the dotfiles, and

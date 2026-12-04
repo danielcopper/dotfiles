@@ -93,9 +93,10 @@ function fakeHost() {
     openOverlay: (spec) => (host.overlays.push(spec), `overlay-${host.overlays.length}`),
     closed: [],
     closeOverlay: (id) => host.closed.push(id),
-    settings: () => ({}),
+    settings: () => ({ zoom: 1 }),
     theme: () => ({}),
     "ScrollHandle.new": () => ({ scroll_to_item() {} }),
+    "Button.new": (id) => element("button").id(id),
     "Scrollbar.horizontal": (id) => element("scrollbar").of(id),
     div: () => element("div"),
     h_flex: () => element("h_flex"),
@@ -489,7 +490,7 @@ const buttonLook = (el) => {
 };
 
 // sheet-tabs knows no board: it draws the same tabs with none shown.
-async function besideSheetTabs({ panes = [], tree = () => personalLayout(), tabs, board = false } = {}) {
+async function besideSheetTabs({ panes = [], tree = () => personalLayout(), tabs, board = false, host = tabsHost() } = {}) {
   const world = (host, shownTabs) => {
     host.panes = () => panes;
     host.window = () => ({ platform: "linux", buttons: true, maximized: false });
@@ -497,7 +498,7 @@ async function besideSheetTabs({ panes = [], tree = () => personalLayout(), tabs
     host.layoutOptions = () => ({});
     if (shownTabs) host.spaceList[0].tabs = shownTabs;
   };
-  const ours = await tabBar({ tree: () => {
+  const ours = await tabBar({ host, tree: () => {
     const t = tree();
     if (t && board) findById(t, "work-stack").active = "board";
     return t;
@@ -571,6 +572,64 @@ test("UI: while the board layer shows the board, the tab bar fills no tab and dr
   assert.deepEqual(tabLook(a, "t2"), PLAIN);
 });
 
+const resizeBar = (bar, width) => bar.calls.find((c) => c[0] === "on_size_change")[1]({ width, height: 46 }, fakeCx());
+const sidebarHidden = () => {
+  const tree = personalLayout();
+  findById(tree, "sidebar").hidden = true;
+  return tree;
+};
+
+test("UI: at every width the tab bar draws its shown tab, Files and Changes, its window buttons, its margins and Show sidebar as herdr's sheet-tabs does at the width that leaves the tabs the same room, ⋮ and the buttons' gaps aside", async () => {
+  const withoutLasso = () => {
+    const host = tabsHost();
+    host.files["/fake-home/tab-bar/settings.json"] = JSON.stringify({ hidden: ["lasso"] });
+    return host;
+  };
+  // ⋮ 28 and a gap of 3 for each of Files and Changes: 34 px more with buttons, 28 without.
+  const cases = [
+    ["labels", 700, 734, personalLayout],
+    ["labels, the shown tab squeezed", 420, 454, personalLayout],
+    ["icons", 400, 434, personalLayout],
+    ["icons, the shown tab squeezed", 350, 384, personalLayout],
+    ["no buttons", 300, 328, personalLayout],
+    ["no buttons, the shown tab squeezed", 290, 318, personalLayout],
+    ["compact", 200, 228, personalLayout],
+    ["the sidebar hidden", 448, 482, sidebarHidden],
+    ["the sidebar hidden, compact", 228, 256, sidebarHidden],
+  ];
+  const tabs = [{ id: "t1", name: "one", named: true, active: false, status: "working" }, { id: "t2", name: "a tab with a long name", named: true, active: true, status: "done", zoomed: true }];
+  for (const [name, theirWidth, ourWidth, tree] of cases) {
+    const { ours, theirs } = await besideSheetTabs({ panes: ONE_PANE, tree, tabs, host: withoutLasso() });
+    resizeBar(ours(), ourWidth);
+    resizeBar(theirs(), theirWidth);
+    const [a, b] = [ours(), theirs()];
+    for (const id of ["tab-slot-t1", "tab-slot-t2", "tab-new"]) assert.deepEqual(look(byId(a, id)), look(byId(b, id)), `${name}: ${id}`);
+    for (const id of ["files", "changes"]) assert.deepEqual(byId(a, `button-${id}`) && buttonLook(byId(a, `button-${id}`)), byId(b, `panel-${id}`) && buttonLook(byId(b, `panel-${id}`)), `${name}: ${id}`);
+    const captions = (bar) => look(chainTo(bar, (e) => e.with.id?.[0] === "minimize").at(-2));
+    assert.deepEqual(captions(a), captions(b), `${name}: the window buttons`);
+    assert.deepEqual([a.with.pl, a.with.pr], [b.with.pl, b.with.pr], `${name}: the row's margins`);
+    const restore = (bar) => (byId(bar, "restore-sidebar") ? look(bar.kids[0]) : null);
+    assert.deepEqual(restore(a), restore(b), `${name}: Show sidebar, first in the row`);
+  }
+});
+
+test("UI: while the sidebar is hidden the tab bar shows herdr's Show sidebar button left of the tabs, whose click toggles the sidebar as the leader's a does and starts no window drag; while the sidebar shows it has none", async () => {
+  const { host, render } = await tabBar({ tree: sidebarHidden });
+  const bar = render();
+  const button = byId(bar, "restore-sidebar");
+  assert.equal(bar.kids[0], chainTo(bar, (e) => e.with.id?.[0] === "restore-sidebar").at(-2), "first in the row");
+  assert.deepEqual([button.kind, button.with.tooltip, button.with.accessibility_label, button.kids[0].with.path], ["button", ["Show sidebar"], ["Show sidebar"], ["mods/workspace-chrome/sidebar.svg"]]);
+  const cx = fakeCx();
+  handlerOf(button, "on_mouse_down")({}, cx);
+  assert.equal(cx.stopped, 1);
+  host.runs.splice(0);
+  clickOf(button)({}, fakeCx());
+  assert.deepEqual(host.runs, [["layout.toggle", { id: "sidebar" }]]);
+  assert.ok(readFileSync(join(modsDir, "leader/main.js"), "utf8").includes('["a", "sidebar", "View", "layout.toggle", { id: "sidebar" }],'), "the leader's a");
+  const shown = await tabBar({ tree: () => personalLayout() });
+  assert.equal(byId(shown.render(), "restore-sidebar"), null);
+});
+
 test("UI: the tab bar shows herdr's sheet-left-margin while the sidebar is hidden and hides it while the sidebar shows, as herdr's sheet-tabs does, and leaves it alone while it already follows", async () => {
   const tree = (sidebarHidden, marginHidden) => () => {
     const t = personalLayout();
@@ -598,7 +657,7 @@ test("UI: the tab bar shows herdr's sheet-left-margin while the sidebar is hidde
 const BAR_LINES = [
   ["-", "import { h_flex, ScrollHandle } from \"gpui-base\";"],
   ["-", "import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from \"herdr\";"],
-  ["+", "import { h_flex, v_flex, Scrollbar, ScrollHandle } from \"gpui-base\";"],
+  ["+", "import { Button, h_flex, v_flex, Scrollbar, ScrollHandle } from \"gpui-base\";"],
   ["+", "import { appHome, checking, closeOverlay, exec, focused, notify, props, readTextFile, setShared, writeTextFile, spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from \"herdr\";"],
   ["-", "  init() {"],
   ["+", "  init(_props, cx) {"],
@@ -619,9 +678,24 @@ const BAR_LINES = [
   ["-", "      .on_mouse_down(\"left\", stop).on_click(action).child(label);"],
   ["+", "    const boardShown = Boolean(boardLayer(layout())?.shown);"],
   ["+", "    const tabs = boardShown ? shown.map(tab => ({ ...tab, active: false })) : shown;"],
+  ["+", "    const panel = find(root, \"panel\"), body = find(root, \"panel-body\");"],
+  ["+", "    const enabled = shared(\"workspace.panels\") ?? [\"files\", \"changes\"];", "sheet-tabs"],
   ["+", "    const windows = w?.platform === \"windows\";", "sheet-tabs"],
+  ["+", "    const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;", "sheet-tabs"],
   ["+", "    const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;", "sheet-tabs"],
-  ["+", "    const left = Math.max(11, lightsPadding);"],
+  ["+", "    const restore = sidebar?.hidden ? 28 : 0;", "sheet-tabs"],
+  ["+", "    const compact = rowWidth - Math.max(11, lightsPadding) - 12 - captions - restore - 28 < 90;", "sheet-tabs"],
+  ["+", "    const left = Math.max(compact ? 4 : 11, lightsPadding);", "sheet-tabs"],
+  ["+", "    const right = compact ? 4 : 12;", "sheet-tabs"],
+  ["+", "    const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;", "sheet-tabs"],
+  ["+", "    const tabRoom = rowWidth - left - right - restore - captionWidth - 28 - MORE_WIDTH;"],
+  ["+", "    const chips = buttonChips(this, enabled);"],
+  ["+", "    const { panelWidths, iconWidths } = chips;"],
+  ["+", "    // Keep room for the active tab before giving any of it to the panels.", "sheet-tabs"],
+  ["+", "    const panelLabels = tabRoom >= 110 + panelWidths;", "sheet-tabs"],
+  ["+", "    const panelIcons = panelLabels || tabRoom >= 110 + iconWidths;", "sheet-tabs"],
+  ["+", "    const tabWidth = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths : 0);", "sheet-tabs"],
+  ["+", "    const narrowTab = tabWidth < 145;", "sheet-tabs"],
   ["+", "    const button = (id, icon, label, action, round = false, size = round ? 22 : 28) => div().id(id).size(size).flex_none().flex().items_center().justify_center()", "sheet-tabs"],
   ["+", "      .rounded(round ? size / 2 : 6).when(round, el => el.bg(t.raised)).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))", "sheet-tabs"],
   ["+", "      .accessibility_label(label).tooltip(label).on_mouse_down(\"left\", stop).on_click(action).child(icon);", "sheet-tabs"],
@@ -643,8 +717,10 @@ const BAR_LINES = [
   ["-", "          if (from !== null && from !== i) run(\"tab.move\", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });"],
   ["+", "      const programSheet = c.active && sheetColor;", "sheet-tabs"],
   ["+", "      const ink = c.active ? sheetInk ?? t.foreground : t.muted;", "sheet-tabs"],
-  ["+", "      const tab = h_flex().id(`tab-${c.id}`).h(TAB_HEIGHT).px(13).gap(7).rounded_t(9).items_center().flex_none().text_size(12.5)"],
-  ["+", "        .when(c.active, el => el.bg(sheetColor ?? t.background).font_medium())"],
+  ["+", "      const squeeze = c.active && narrowTab;", "sheet-tabs"],
+  ["+", "      const tab = h_flex().id(`tab-${c.id}`).h(TAB_HEIGHT).px(squeeze ? 4 : 13).gap(squeeze ? 4 : 7).rounded_t(9).items_center().flex_none().text_size(12.5)", "sheet-tabs"],
+  ["+", "        .when(c.active, el => el.bg(sheetColor ?? t.background).font_medium()", "sheet-tabs"],
+  ["+", "          .when(Number.isFinite(tabWidth), tab => tab.max_w(Math.max(0, tabWidth - (compact ? 0 : 18))).tooltip(name)))", "sheet-tabs"],
   ["+", "        .when(!programSheet, el => el.hover(s => s.bg(t.hover)))", "sheet-tabs"],
   ["+", "        .text_color(ink)", "sheet-tabs"],
   ["+", "        .on_mouse_down(\"left\", (e, cx) => { cx.stop_propagation(); press(this, { tab: i }, e, cx); if (e.click_count === 2) run(\"tab.rename\", { id: c.id }); })"],
@@ -655,26 +731,17 @@ const BAR_LINES = [
   ["+", "        .map(el => tabTarget(this, el, t, c.id, i, shown.length))"],
   ["-", "        .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))"],
   ["-", "        .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))"],
-  ["+", "        .when(Boolean(program?.icon), el => el.child(div().flex_none().opacity(c.active ? 1 : 0.6)", "sheet-tabs"],
-  ["+", "          .child(program.tint ? svg(program.icon).size(14).text_color(ink) : image(program.icon).size(14))))", "sheet-tabs"],
-  ["+", "        .child(div().min_w(0).max_w(170).truncate().child(name))", "sheet-tabs"],
-  ["+", "        .when(Boolean(c.zoomed), el => el.child(svg(\"mods/pane/unzoom.svg\").size(12).flex_none().text_color(t.accent)))"],
+  ["-", "        .when(c.status === \"working\", el => el.child(svg(\"mods/workspace-chrome/spinner.svg\").size(12).flex_none().text_color(t.working).spin(900)))"],
+  ["-", "        .when(c.status === \"blocked\" || c.status === \"done\", el => el.child(div().size(6).rounded(3).bg(t[c.status])))"],
   ["-", "        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down(\"left\", stop).on_click((_e, cx) => { cx.stop_propagation(); run(\"tab.close\", { id: c.id }); }).child(svg(\"mods/pane/close.svg\").size(12))));"],
-  ["+", "        .when(c.active, el => el.child(div().id(`close-${c.id}`).flex_none().text_color(closeInk ?? t.dim).hover(s => s.text_color(ink))"],
-  ["+", "          .accessibility_label(\"Close tab\").tooltip(\"Close tab\")", "sheet-tabs"],
-  ["+", "          .on_mouse_down(\"left\", stop).on_click((_e, cx) => { cx.stop_propagation(); run(\"tab.close\", { id: c.id }); }).child(svg(\"mods/pane/close.svg\").size(12))));", "sheet-tabs"],
-  ["+", "      return h_flex().id(`tab-slot-${c.id}`).relative().h(TAB_HEIGHT).items_start().flex_none()", "sheet-tabs"],
-  ["+", "        .when(c.active, el => el.px(9))"],
-  ["+", "        // A rename or status dot on this or an earlier tab can push the active one out.", "sheet-tabs"],
-  ["+", "        .when(i <= active, el => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))", "sheet-tabs"],
-  ["+", "        .child(tab)", "sheet-tabs"],
-  ["+", "        .when(c.active, el => el.child(foot(\"left\").left(0)))"],
-  ["+", "        .when(c.active, el => el.child(foot(\"right\").right(0)));"],
+  ["-", "    };"],
   ["-", "    const root = layout(), sidebar = find(root, \"sidebar\"), w = window();"],
   ["-", "    // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons."],
   ["-", "    const lightsPadding = w?.platform === \"macos\" && w.titlebar === \"none\" && !w.fullscreen && root?.traffic_lights"],
   ["-", "      ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))"],
   ["-", "      : 10;"],
+  ["-", "    const panel = find(root, \"panel\"), body = find(root, \"panel-body\");"],
+  ["-", "    const enabled = shared(\"workspace.panels\") ?? [\"files\", \"changes\"];"],
   ["-", "    this.syncPanel(space, panel, body, enabled);"],
   ["-", "    const panelButton = (id, label, icon) => {"],
   ["-", "      const on = panel && !panel.hidden && body?.active === id;"],
@@ -685,15 +752,34 @@ const BAR_LINES = [
   ["-", "          if (on) run(\"layout.hide\", { id: \"panel\" });"],
   ["-", "          else { run(\"layout.select\", { stack: \"panel-body\", child: id }); run(\"layout.show\", { id: \"panel\" }); }"],
   ["-", "        }).child(svg(icon).size(14)).child(label);"],
-  ["-", "    };"],
+  ["+", "        .when(Boolean(program?.icon), el => el.child(div().flex_none().opacity(c.active ? 1 : 0.6)", "sheet-tabs"],
+  ["+", "          .child(program.tint ? svg(program.icon).size(14).text_color(ink) : image(program.icon).size(14))))", "sheet-tabs"],
+  ["+", "        .child(div().min_w(0).max_w(170).truncate().child(name))", "sheet-tabs"],
+  ["+", "        .when(!squeeze && Boolean(c.zoomed), el => el.child(svg(\"mods/pane/unzoom.svg\").size(12).flex_none().text_color(t.accent)))", "sheet-tabs"],
+  ["+", "        .when(!squeeze && c.status === \"working\", el => el.child(svg(\"mods/workspace-chrome/spinner.svg\").size(12).flex_none().text_color(t.working).spin(900)))", "sheet-tabs"],
+  ["+", "        .when(!squeeze && (c.status === \"blocked\" || c.status === \"done\"), el => el.child(div().size(6).rounded(3).bg(t[c.status])))", "sheet-tabs"],
+  ["+", "        .when(c.active && !squeeze, el => el.child(div().id(`close-${c.id}`).flex_none().text_color(closeInk ?? t.dim).hover(s => s.text_color(ink))", "sheet-tabs"],
+  ["+", "          .accessibility_label(\"Close tab\").tooltip(\"Close tab\")", "sheet-tabs"],
+  ["+", "          .on_mouse_down(\"left\", stop).on_click((_e, cx) => { cx.stop_propagation(); run(\"tab.close\", { id: c.id }); }).child(svg(\"mods/pane/close.svg\").size(12))));", "sheet-tabs"],
+  ["+", "      return h_flex().id(`tab-slot-${c.id}`).relative().h(TAB_HEIGHT).items_start().flex_none()", "sheet-tabs"],
+  ["+", "        .when(c.active && !compact, el => el.px(9))", "sheet-tabs"],
+  ["+", "        // A rename or status dot on this or an earlier tab can push the active one out.", "sheet-tabs"],
+  ["+", "        .when(i <= active, el => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))", "sheet-tabs"],
+  ["+", "        .child(tab)", "sheet-tabs"],
+  ["+", "        .when(c.active && !compact, el => el.child(foot(\"left\").left(0)))", "sheet-tabs"],
+  ["+", "        .when(c.active && !compact, el => el.child(foot(\"right\").right(0)));", "sheet-tabs"],
   ["-", "    return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)"],
   ["-", "      .on_mouse_up(\"left\", () => { this.pressed = null; })"],
-  ["+", "    const buttons = buttonGroup(this, { t, panel, body, enabled, reserved: left + 12 + captions });"],
+  ["+", "    const buttons = buttonGroup(this, chips, { t, panel, body, labels: panelLabels, icons: panelIcons });"],
   ["+", "    this.syncPanel(space, panel, body, [...enabled, ...buttons.panels]);"],
-  ["+", "    const windowIcon = name => svg(`mods/tabs/win-${name}.svg`).size(windows ? 16 : 14);"],
-  ["+", "    const captionSize = windows ? 28 : 22;"],
-  ["+", "    return h_flex().id(\"tab-bar\").relative().size_full().min_w(0).pl(left).pr(12)"],
-  ["+", "      .on_size_change((size, cx) => { if (trackWidth(this, size)) cx.notify(); })"],
+  ["+", "    const windowIcon = name => svg(`mods/tabs/win-${name}.svg`).size(windows && !compact ? 16 : 14);", "sheet-tabs"],
+  ["+", "    const captionSize = compact ? 20 : windows ? 28 : 22;", "sheet-tabs"],
+  ["+", "    return h_flex().id(\"tab-bar\").relative().size_full().min_w(0).pl(left).pr(right)"],
+  ["+", "      .on_size_change(({ width }, cx) => {", "sheet-tabs"],
+  ["+", "        if (width === this.rowWidth) return;", "sheet-tabs"],
+  ["+", "        this.rowWidth = width;", "sheet-tabs"],
+  ["+", "        cx.notify();", "sheet-tabs"],
+  ["+", "      })", "sheet-tabs"],
   ["+", "      .map(el => endPresses(this, el))"],
   ["-", "      .child(h_flex().id(\"tab-scroll\").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().track_scroll(this.scroll)"],
   ["-", "        .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })"],
@@ -704,6 +790,11 @@ const BAR_LINES = [
   ["-", "      .when(w?.buttons, el => el.child(button(\"minimize\", w.platform === \"windows\" ? svg(\"mods/tabs/win-min.svg\").size(16) : \"−\", () => run(\"window.minimize\")))"],
   ["-", "        .child(button(\"maximize\", w.platform === \"windows\" ? svg(`mods/tabs/${w.maximized ? \"win-restore\" : \"win-max\"}.svg`).size(16) : \"□\", () => run(\"window.maximize\")))"],
   ["-", "        .child(button(\"close-window\", w.platform === \"windows\" ? svg(\"mods/tabs/win-close.svg\").size(16) : svg(\"mods/pane/close.svg\").size(13), () => run(\"window.close\"))));"],
+  ["+", "      .when(Boolean(sidebar?.hidden), el => el.child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()", "sheet-tabs"],
+  ["+", "        .child(Button.new(\"restore-sidebar\").size(28).flex_none().flex().items_center().justify_center().rounded(6)", "sheet-tabs"],
+  ["+", "          .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).focus(s => s.bg(t.selected))", "sheet-tabs"],
+  ["+", "          .accessibility_label(\"Show sidebar\").tooltip(\"Show sidebar\").on_mouse_down(\"left\", stop)", "sheet-tabs"],
+  ["+", "          .on_click(() => run(\"layout.toggle\", { id: \"sidebar\" })).child(svg(\"mods/workspace-chrome/sidebar.svg\").size(15)))))"],
   ["+", "      .child(div().relative().flex_initial().min_w(0).h_full()", "sheet-tabs"],
   ["+", "        .child(h_flex().id(\"tab-scroll\").h_full().items_end().overflow_x_scroll().track_scroll(this.scroll)", "sheet-tabs"],
   ["+", "          .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })", "sheet-tabs"],
@@ -714,7 +805,7 @@ const BAR_LINES = [
   ["+", "      .child(div().flex_1())", "sheet-tabs"],
   ["+", "      .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()", "sheet-tabs"],
   ["+", "        .child(buttons.element)"],
-  ["+", "        .when(w?.buttons, el => el.child(h_flex().ml(16).gap(8).flex_none()"],
+  ["+", "        .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 16).gap(compact ? 4 : 8).flex_none()", "sheet-tabs"],
   ["+", "          .child(button(\"minimize\", windowIcon(\"min\"), \"Minimize\", () => run(\"window.minimize\"), !windows, captionSize))", "sheet-tabs"],
   ["+", "          .child(button(\"maximize\", windowIcon(w.maximized ? \"restore\" : \"max\"), w.maximized ? \"Restore\" : \"Maximize\", () => run(\"window.maximize\"), !windows, captionSize))", "sheet-tabs"],
   ["+", "          .child(button(\"close-window\", windowIcon(\"close\"), \"Close window\", () => run(\"window.close\"), !windows, captionSize)))));", "sheet-tabs"],
@@ -1009,32 +1100,97 @@ test("UI: a button dropped on ⋮ is hidden; a click on ⋮ opens the menu with 
   assert.deepEqual(host.notes, []);
 });
 
-test("UI: buttons that do not fit beside the tabs go into the ⋮ menu, in px at the window's zoom", async () => {
+// "labels", "icons" or "none": what the bar shows of its buttons, all in the same stage.
+function stageOf(bar) {
+  const chips = byId(bar, "tab-buttons").kids.filter((k) => k.with.id[0] !== "buttons-more");
+  if (!chips.length) return "none";
+  const labelled = chips.map((k) => k.kids.some((kid) => typeof kid === "string"));
+  assert.ok(labelled.every((l) => l === labelled[0]), "every button in one stage");
+  return labelled[0] ? "labels" : "icons";
+}
+
+test("UI: the buttons show their labels while the tabs keep 110 px beside them, as herdr's sheet-tabs does with Files and Changes, else their icons alone, else none; in px at the window's zoom", async () => {
   const { host, render } = await buttonsBar();
-  const resize = (width) => render().calls.find((c) => c[0] === "on_size_change")[1]({ width, height: 42 }, fakeCx());
-  resize(1000);
-  assert.deepEqual(buttonIds(render()), ["button-files", "button-changes", "board-open", "button-alpha", "button-beta", "buttons-more"]);
-  resize(600);
-  assert.deepEqual(buttonIds(render()), ["button-files", "button-changes", "board-open", "button-alpha", "buttons-more"]);
+  const at = (width) => {
+    resizeBar(render(), width);
+    return stageOf(render());
+  };
+  assert.deepEqual([at(1000), at(500), at(300)], ["labels", "icons", "none"]);
+  assert.deepEqual(buttonIds(render()), ["buttons-more"], "⋮ stays");
+  assert.deepEqual(buttonIds((resizeBar(render(), 500), render())), ["button-files", "button-changes", "board-open", "button-alpha", "button-beta", "buttons-more"], "the icons in the buttons' order");
+  const chip = byId(render(), "button-alpha");
+  assert.deepEqual([shows(chip), chip.with.tooltip, chip.with.accessibility_label], [["mods/alpha/z.svg"], ["Zeta"], ["Zeta"]], "an icon alone, named for the pointer and screen readers");
+  await gesture(render, "button-alpha", "button-alpha");
+  assert.deepEqual(host.runs.splice(0), [["mod.open", { name: "alpha" }]], "an icon runs its button");
   host.settings = () => ({ zoom: 2 });
-  resize(1000);
-  assert.deepEqual(buttonIds(render()), ["button-files", "button-changes", "buttons-more"]);
-  await gesture(render, "buttons-more", "buttons-more");
-  assert.deepEqual(host.overlays.at(-1).props.menu.buttons.map((b) => b.id), ["lasso", "alpha", "beta"]);
+  assert.deepEqual([at(1118), at(1117)], ["labels", "icons"]);
 });
 
-test("UI: a button fits beside the tabs while the bar keeps its margins, the window buttons, 200 px of tabs, + and ⋮ beside it, each button 41 px and 7 a letter; a px less puts it into the ⋮ menu", async () => {
-  const { host, render } = await buttonsBar();
-  const resize = (width) => render().calls.find((c) => c[0] === "on_size_change")[1]({ width, height: 42 }, fakeCx());
-  const fit = ["button-files", "button-changes", "board-open", "button-alpha", "buttons-more"];
-  const short = ["button-files", "button-changes", "board-open", "buttons-more"];
-  for (const [name, win, width] of [["no window buttons", null, 593], ["linux's", { platform: "linux", buttons: true }, 691], ["windows'", { platform: "windows", buttons: true }, 709]]) {
+test("UI: the buttons' stages change where sheet-tabs' room math puts them: Files 64 px and Changes 86 with their labels as in sheet-tabs, another label 38 and 7 a letter, an icon 32, a count 24, each with 3 of gap, beside + and ⋮ of 28, the margins, the window buttons and Show sidebar; a px less is the next stage", async () => {
+  // Files 67, Changes 89, Lasso 76, Zeta 69, Beta 69 with their labels; 35 each as icons.
+  const cases = [
+    ["no window buttons", {}, 559, 364],
+    ["linux's window buttons", { window: { platform: "linux", buttons: true } }, 657, 462],
+    ["windows' window buttons", { window: { platform: "windows", buttons: true } }, 675, 480],
+    ["the sidebar hidden", { tree: sidebarHidden }, 587, 392],
+    ["a count on Files", { badges: { files: 3 } }, 583, 388],
+    ["Files relabelled Dateien", { settings: { buttons: { files: { label: "Dateien" } } } }, 582, 364],
+    ["Lasso hidden", { settings: { hidden: ["lasso"] } }, 483, 329],
+  ];
+  for (const [name, { window: win = null, tree = () => null, badges, settings }, labels, icons] of cases) {
+    const host = buttonsHost();
+    if (settings) host.files[SETTINGS_FILE] = JSON.stringify(settings);
+    const { render } = await buttonsBar({ host, tree });
     host.window = () => win;
-    resize(width);
-    assert.deepEqual(buttonIds(render()), fit, `${name}: Zeta just fits at ${width}`);
-    resize(width - 1);
-    assert.deepEqual(buttonIds(render()), short, `${name}: Zeta goes at ${width - 1}`);
+    if (badges) host.sharedValues["mod-badges"] = badges;
+    const at = (width) => {
+      resizeBar(render(), width);
+      return stageOf(render());
+    };
+    assert.deepEqual([at(labels), at(labels - 1), at(icons), at(icons - 1)], ["labels", "icons", "icons", "none"], name);
   }
+});
+
+test("UI: the shown tab gives up its padding, its close button, its zoom and status marks and takes the room left as its widest, with its name as a tooltip, once fewer than 145 px are left beside the buttons, as herdr's sheet-tabs' does", async () => {
+  const { host, render } = await buttonsBar();
+  host.spaceList[0].tabs = [{ id: "t1", name: "one", named: true, active: false, status: "working" }, { id: "t2", name: "two", named: true, active: true, status: "done", zoomed: true }];
+  const tabAt = (width) => {
+    resizeBar(render(), width);
+    const tab = byId(render(), "tab-t2");
+    return { px: tab.with.px[0], gap: tab.with.gap[0], max_w: tab.with.max_w?.[0] ?? null, tooltip: tab.with.tooltip?.[0] ?? null, close: Boolean(byId(tab, "close-t2")), marks: tab.kids.length };
+  };
+  const full = { px: 13, gap: 7, tooltip: "two", close: true, marks: 4 };
+  const squeezed = { px: 4, gap: 4, tooltip: "two", close: false, marks: 1 };
+  // tabWidth: 449 px less with the labels, 254 less with the icons, 79 less without buttons.
+  assert.deepEqual([tabAt(594), tabAt(593)], [{ ...full, max_w: 127 }, { ...squeezed, max_w: 126 }], "with the labels");
+  assert.deepEqual([tabAt(399), tabAt(398)], [{ ...full, max_w: 127 }, { ...squeezed, max_w: 126 }], "with the icons");
+  assert.deepEqual([tabAt(224), tabAt(223)], [{ ...full, max_w: 127 }, { ...squeezed, max_w: 126 }], "without buttons");
+  assert.deepEqual(tabAt(140), { ...squeezed, max_w: 76 }, "compact: its 4 px margins, no 18 off the room");
+  const t1 = byId(render(), "tab-t1");
+  assert.equal(t1.kids.length, 2, "a tab not shown keeps its status mark");
+  assert.equal(t1.with.max_w, undefined);
+  resizeBar(render(), Infinity);
+  assert.equal(byId(render(), "tab-t2").with.max_w, undefined, "no bound while the row's width is unknown");
+});
+
+test("UI: below 90 px of room for the tabs the row turns compact as herdr's sheet-tabs does: 4 px margins, window buttons of 20 px 4 apart and no gap before them, the shown tab without its feet and side padding", async () => {
+  const { host, render } = await buttonsBar({ tree: () => personalLayout() });
+  host.window = () => ({ platform: "linux", buttons: true });
+  const rowAt = (width) => {
+    resizeBar(render(), width);
+    const bar = render();
+    const captions = chainTo(bar, (e) => e.with.id?.[0] === "minimize").at(-2);
+    const slot = byId(bar, "tab-slot-t2");
+    return { pl: bar.with.pl[0], pr: bar.with.pr[0], caption: byId(bar, "minimize").with.size[0], ml: captions.with.ml[0], gap: captions.with.gap[0], feet: slot.kids.length - 1, px: slot.with.px?.[0] ?? null };
+  };
+  // compact: width - 11 - 12 - captions 98 - + 28 < 90.
+  assert.deepEqual([rowAt(239), rowAt(238)], [
+    { pl: 11, pr: 12, caption: 22, ml: 16, gap: 8, feet: 2, px: 9 },
+    { pl: 4, pr: 4, caption: 20, ml: 0, gap: 4, feet: 0, px: null },
+  ]);
+  host.window = () => ({ platform: "windows", buttons: true });
+  resizeBar(render(), 200);
+  assert.deepEqual(["minimize", "maximize", "close-window"].map((id) => [byId(render(), id).with.size[0], byId(render(), id).kids[0].with.size[0]]), [[20, 14], [20, 14], [20, 14]], "windows' too, its icons at 14");
 });
 
 test("UI: without a settings file the buttons keep their default order and nothing is said; a broken one is said, its defaults hold, even for what it would change, and it is never written", async () => {
@@ -1226,14 +1382,18 @@ test("UI: the side panel a mod's button shows is remembered per space, as Files 
   assert.deepEqual(host.runs.splice(0), [["layout.select", { stack: "panel-body", child: "side-block" }], ["layout.show", { id: "panel" }]], "back where Side was open");
 });
 
-test("UI: buttons that do not fit go into the ⋮ menu in their order, a shorter one after one that did not fit too", async () => {
+test("UI: ⋮ lists the hidden buttons while the others show, and every button, in its order, once the bar has no room for them", async () => {
   const host = buttonsHost();
-  host.files[SETTINGS_FILE] = JSON.stringify({ buttons: { alpha: { label: "A very long label" } } });
+  host.files[SETTINGS_FILE] = JSON.stringify({ hidden: ["changes"] });
   const { render } = await buttonsBar({ host });
-  render().calls.find((c) => c[0] === "on_size_change")[1]({ width: 611, height: 42 }, fakeCx());
-  assert.deepEqual(buttonIds(render()), ["button-files", "button-changes", "board-open", "buttons-more"]);
-  await gesture(render, "buttons-more", "buttons-more");
-  assert.deepEqual(host.overlays.at(-1).props.menu.buttons.map((b) => b.id), ["alpha", "beta"]);
+  const menuAt = async (width) => {
+    resizeBar(render(), width);
+    await gesture(render, "buttons-more", "buttons-more");
+    return host.overlays.at(-1).props.menu.buttons.map((b) => b.id);
+  };
+  assert.deepEqual(await menuAt(1000), ["changes"], "with their labels");
+  assert.deepEqual(await menuAt(400), ["changes"], "as icons");
+  assert.deepEqual(await menuAt(300), ["files", "changes", "lasso", "alpha", "beta"], "none in the bar");
 });
 
 test("UI: buttons of the same order follow their labels, not their mods' folder names", async () => {
