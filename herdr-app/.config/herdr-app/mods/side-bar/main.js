@@ -108,9 +108,9 @@ const saveHelperChoices = choices => localStorage.setItem("helpers.folded", JSON
 // ---- end sheet ----
 
 // ---- sidebar: the same in side-bar/main.js, tab-bar/main.js and leader/main.js, herdr's sheet-side sidebar.js (mods/upstream/sheet-side) ----
-// Its lines without `export`, in a scope of their own: tab-bar and leader
-// have a findNode of their own.
-const toggleSidebar = (() => {
+// Its lines without its import and `export`, in a scope of their own:
+// tab-bar and leader have a findNode of their own.
+const { DEFAULT_SIDEBAR_WIDTH, expanded, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } = (() => {
   const SIDEBAR = { id: "sidebar" };
   const DEFAULT_SIDEBAR_WIDTH = 268;
   const expanded = width => typeof width === "number" && width >= 160;
@@ -162,7 +162,7 @@ const toggleSidebar = (() => {
     if (sidebarMode() === "hide") hideSidebar();
     else resizeSidebar(railWidth());
   }
-  return toggleSidebar;
+  return { DEFAULT_SIDEBAR_WIDTH, expanded, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar };
 })();
 // ---- end sidebar ----
 

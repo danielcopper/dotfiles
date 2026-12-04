@@ -381,10 +381,14 @@ by that run. Which files of the package git tracks is set in the root
   do: an open sidebar folds to the 44 px rail (76 on macOS) or, with
   Sidebar button on Hide, hides and shows `sheet-left-margin`; its width is
   kept for the layout, and the rail or the hidden sidebar comes back at it.
-  The marked block `sidebar`, the same in the tab bar, the side bar and the
-  leader, holds herdr's `sidebar.js` of sheet-side word for word but its
-  `export`s, in a scope of its own (sheet-tabs ships the same file). As
-  the window narrows, the bar takes sheet-tabs' stages: the buttons
+  Like sheet-tabs, the bar keeps the sidebar in step with Sidebar button at
+  each render: chosen Hide, a sidebar on the rail hides and takes its kept
+  width; chosen Fold to rail, a hidden one comes back on the rail; one
+  dragged narrow under Hide stays as it is. The marked block `sidebar`,
+  the same in the tab bar, the side bar and the leader, holds herdr's
+  `sidebar.js` of sheet-side word for word but its import and `export`s,
+  in a scope of its own that gives what sheet-tabs imports of it (sheet-tabs
+  ships the same file). As the window narrows, the bar takes sheet-tabs' stages: the buttons
   (below) show their labels while the tabs keep 110 px beside them, else
   their icons alone, else none; the shown tab keeps its name as a tooltip;
   with fewer than 145 px its side padding narrows to 4 px and it drops its
@@ -395,8 +399,8 @@ by that run. Which files of the package git tracks is set in the root
   sheet-tabs' width for it, another button 38 px and 7 a letter with its
   label, 32 as an icon, 24 more with a count, each 3 more for its gap, and
   `⋮` 28 at every width. Those lines are sheet-tabs' own (Apache-2.0
-  too): the `sheet` block and the lines of `render()` the test marks as
-  sheet-tabs'. The tabs' icons are herdr's own files in herdr's mod folders
+  too): the `sheet` block and the lines of `syncSidebar()` and `render()`
+  the test marks as sheet-tabs'. The tabs' icons are herdr's own files in herdr's mod folders
   (the feet's in sheet-tabs'); the buttons'
   own icons (`board.svg`, `mod.svg`, `pin.svg`) live in the copy's folder.
   `upstream/main.js` is the

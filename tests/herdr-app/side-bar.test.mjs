@@ -604,15 +604,18 @@ test("the side bar's sheet block and the lines SIDE_LINES and AGENTS_LINES mark 
   assert.deepEqual(taken.filter(([sign, line]) => sign !== "+" || !lines.has(line.trim())), []);
 });
 
-test("the side bar, the tab bar and the leader hold the same sidebar block: herdr's sheet-side sidebar.js word for word but its import and export, in a scope that gives toggleSidebar; sheet-tabs ships the same file", () => {
+test("the side bar, the tab bar and the leader hold the same sidebar block: herdr's sheet-side sidebar.js word for word but its import and export, in a scope that gives what herdr's sheet-tabs imports of it but SIDEBAR and findNode, toggleSidebar among them; sheet-tabs ships the same file", () => {
   const source = readFileSync(join(sheetSideDir, "sidebar.js"), "utf8");
   assert.equal(readFileSync(join(modsDir, "upstream/sheet-tabs/sidebar.js"), "utf8"), source, "sheet-tabs' sidebar.js");
   const block = markedCopy(join(sideDir, "main.js"), "sidebar");
   for (const mod of ["tab-bar", "leader"]) assert.equal(markedCopy(join(modsDir, mod, "main.js"), "sidebar"), block, mod);
+  const imported = readFileSync(join(modsDir, "upstream/sheet-tabs/main.js"), "utf8").match(/^import \{ (.*) \} from "\.\/sidebar\.js";$/m)[1];
+  const names = imported.split(", ").filter((n) => n !== "SIDEBAR" && n !== "findNode").join(", ");
+  assert.ok(names.includes("toggleSidebar"), names);
   const lines = block.split("\n");
-  const open = lines.indexOf("const toggleSidebar = (() => {");
-  const close = lines.indexOf("  return toggleSidebar;");
-  assert.ok(open > 0 && close > open && lines[close + 1] === "})();", "a scope that gives toggleSidebar");
+  const open = lines.indexOf(`const { ${names} } = (() => {`);
+  const close = lines.indexOf(`  return { ${names} };`);
+  assert.ok(open > 0 && close > open && lines[close + 1] === "})();", `a scope that gives ${names}`);
   const want = source.replace(/\n+$/, "").split("\n").slice(2).map((l) => l.replace(/^export /, ""));
   assert.deepEqual(lines.slice(open + 1, close).map((l) => l.replace(/^ {2}/, "")), want);
 });

@@ -661,9 +661,9 @@ function mix(background, foreground, weight) {
 // ---- end sheet ----
 
 // ---- sidebar: the same in side-bar/main.js, tab-bar/main.js and leader/main.js, herdr's sheet-side sidebar.js (mods/upstream/sheet-side) ----
-// Its lines without `export`, in a scope of their own: tab-bar and leader
-// have a findNode of their own.
-const toggleSidebar = (() => {
+// Its lines without its import and `export`, in a scope of their own:
+// tab-bar and leader have a findNode of their own.
+const { DEFAULT_SIDEBAR_WIDTH, expanded, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } = (() => {
   const SIDEBAR = { id: "sidebar" };
   const DEFAULT_SIDEBAR_WIDTH = 268;
   const expanded = width => typeof width === "number" && width >= 160;
@@ -715,7 +715,7 @@ const toggleSidebar = (() => {
     if (sidebarMode() === "hide") hideSidebar();
     else resizeSidebar(railWidth());
   }
-  return toggleSidebar;
+  return { DEFAULT_SIDEBAR_WIDTH, expanded, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar };
 })();
 // ---- end sidebar ----
 
@@ -753,6 +753,24 @@ export default class Tabs extends View {
     try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
     if (!this.panels || typeof this.panels !== "object" || Array.isArray(this.panels)) this.panels = {};
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
+  }
+
+  syncSidebar(sidebar) {
+    const previous = this.sidebarMode;
+    const mode = this.sidebarMode = sidebarMode();
+    if (!sidebar) return;
+
+    const width = sidebar.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
+    // Only on a switch from rail, or while hidden: a visible sidebar being dragged narrow is the user's.
+    if (mode === "hide" && !expanded(width) && (previous === "rail" || sidebar.hidden)) {
+      if (previous === "rail" && !sidebar.hidden) hideSidebar();
+      const remembered = shared(sidebarWidthKey());
+      resizeSidebar(expanded(remembered) ? remembered : DEFAULT_SIDEBAR_WIDTH);
+    } else if (mode === "rail" && previous === "hide" && sidebar.hidden) {
+      if (expanded(width)) setShared(sidebarWidthKey(), width);
+      resizeSidebar(railWidth());
+      showSidebar();
+    }
   }
 
   // One tab per wheel notch. A touchpad or smooth-scrolling mouse sends many
@@ -815,6 +833,8 @@ export default class Tabs extends View {
     const selected = shown[active]?.id;
     const allPanes = panes();
     const root = layout(), sidebar = find(root, "sidebar"), w = window();
+    rememberWidth(root, sidebar);
+    this.syncSidebar(sidebar);
     // With the sidebar gone the sheet would touch the window's edge: give it the same margin as on the right.
     const leftMargin = find(root, "sheet-left-margin");
     if (leftMargin && Boolean(leftMargin.hidden) === Boolean(sidebar?.hidden))

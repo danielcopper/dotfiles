@@ -656,6 +656,42 @@ test("UI: the tab bar shows herdr's sheet-left-margin while the sidebar is hidde
   }
 });
 
+test("UI: at each render the tab bar keeps the sidebar in step with Sidebar button as herdr's sheet-tabs does: a sidebar on the rail is hidden at the width remembered for the layout (else herdr's 268) when Hide is chosen, a hidden one comes back on the rail with its width remembered when Fold to rail is, one dragged narrow under Hide stays, and a width only the old key holds is remembered for the layout", async () => {
+  const sidebarAt = (px, hidden) => () => {
+    const t = personalLayout();
+    Object.assign(findById(t, "sidebar"), { size: { px }, hidden });
+    findById(t, "sheet-left-margin").hidden = !hidden;
+    return t;
+  };
+  const KEY = '["sidebar.width","personal"]';
+  const renders = async (Tabs, tree, modes, shared) => {
+    const { host, render } = await tabBar({ Tabs, tree });
+    host.settings = () => ({ zoom: 1 });
+    Object.assign(host.sharedValues, { layout: "personal", ...shared });
+    const runs = [];
+    for (const mode of modes) {
+      host.optionsValue = { sidebar_button: mode };
+      host.runs.splice(0);
+      render();
+      runs.push(host.runs.filter(([name]) => name.startsWith("layout.")));
+    }
+    return { runs, width: host.sharedValues[KEY] };
+  };
+  const HIDE = [["layout.hide", { id: "sidebar" }], ["layout.show", { id: "sheet-left-margin" }]];
+  const cases = [
+    ["on the rail, then Hide", sidebarAt(44, false), ["rail", "hide"], { [KEY]: 300 }, { runs: [[], [...HIDE, ["layout.resize", { id: "sidebar", px: 300 }]]], width: 300 }],
+    ["on the rail with no width remembered, then Hide", sidebarAt(44, false), ["rail", "hide"], {}, { runs: [[], [...HIDE, ["layout.resize", { id: "sidebar", px: 268 }]]], width: undefined }],
+    ["hidden, then Fold to rail", sidebarAt(300, true), ["hide", "rail"], {}, { runs: [[], [["layout.resize", { id: "sidebar", px: 44 }], ["layout.show", { id: "sidebar" }], ["layout.hide", { id: "sheet-left-margin" }]]], width: 300 }],
+    ["dragged narrow under Hide", sidebarAt(100, false), ["hide", "hide"], {}, { runs: [[], []], width: undefined }],
+    ["on the rail, the old key holding a width", sidebarAt(44, false), ["rail"], { "sidebar.width": 320 }, { runs: [[]], width: 320 }],
+  ];
+  for (const [name, tree, modes, shared, want] of cases) {
+    const ours = await renders(undefined, tree, modes, shared);
+    assert.deepEqual(ours, want, name);
+    assert.deepEqual(ours, await renders(await sheetTabsModule(), tree, modes, shared), `${name}: as sheet-tabs`);
+  }
+});
+
 // What the tab bar changes in herdr's tabs mod besides its marked blocks
 // (compare, layer, board, buttons, sheet, sidebar): a port applies these to herdr's
 // new main.js. A line marked "sheet-tabs" is one of herdr's sheet-tabs mod
@@ -669,9 +705,29 @@ const BAR_LINES = [
   ["+", "  init(_props, cx) {"],
   ["+", "    compareAtStart(cx, { by: \"tab-bar\", name: \"tabs mod\", shipped: \"mods/tabs/main.js\", base: \"mods/tab-bar/upstream/main.js\", ours: \"mods/tab-bar\" });"],
   ["+", "    startButtons(this, cx);"],
+  ["+", "  syncSidebar(sidebar) {", "sheet-tabs"],
+  ["+", "    const previous = this.sidebarMode;", "sheet-tabs"],
+  ["+", "    const mode = this.sidebarMode = sidebarMode();", "sheet-tabs"],
+  ["+", "    if (!sidebar) return;", "sheet-tabs"],
+  ["+", "", "sheet-tabs"],
+  ["+", "    const width = sidebar.size?.px ?? DEFAULT_SIDEBAR_WIDTH;", "sheet-tabs"],
+  ["+", "    // Only on a switch from rail, or while hidden: a visible sidebar being dragged narrow is the user's.", "sheet-tabs"],
+  ["+", "    if (mode === \"hide\" && !expanded(width) && (previous === \"rail\" || sidebar.hidden)) {", "sheet-tabs"],
+  ["+", "      if (previous === \"rail\" && !sidebar.hidden) hideSidebar();", "sheet-tabs"],
+  ["+", "      const remembered = shared(sidebarWidthKey());", "sheet-tabs"],
+  ["+", "      resizeSidebar(expanded(remembered) ? remembered : DEFAULT_SIDEBAR_WIDTH);", "sheet-tabs"],
+  ["+", "    } else if (mode === \"rail\" && previous === \"hide\" && sidebar.hidden) {", "sheet-tabs"],
+  ["+", "      if (expanded(width)) setShared(sidebarWidthKey(), width);", "sheet-tabs"],
+  ["+", "      resizeSidebar(railWidth());", "sheet-tabs"],
+  ["+", "      showSidebar();", "sheet-tabs"],
+  ["+", "    }", "sheet-tabs"],
+  ["+", "  }", "sheet-tabs"],
+  ["+", "", "sheet-tabs"],
   ["+", "    if (this.menu) return renderMenu(this);"],
   ["+", "    const allPanes = panes();", "sheet-tabs"],
   ["+", "    const root = layout(), sidebar = find(root, \"sidebar\"), w = window();"],
+  ["+", "    rememberWidth(root, sidebar);", "sheet-tabs"],
+  ["+", "    this.syncSidebar(sidebar);", "sheet-tabs"],
   ["+", "    // With the sidebar gone the sheet would touch the window's edge: give it the same margin as on the right.", "sheet-tabs"],
   ["+", "    const leftMargin = find(root, \"sheet-left-margin\");"],
   ["+", "    if (leftMargin && Boolean(leftMargin.hidden) === Boolean(sidebar?.hidden))", "sheet-tabs"],
@@ -817,10 +873,10 @@ const BAR_LINES = [
   ["+", "          .child(button(\"close-window\", windowIcon(\"close\"), \"Close window\", () => run(\"window.close\"), !windows, captionSize)))));", "sheet-tabs"],
 ];
 
-test("the tab bar is herdr's tabs mod as upstream/main.js holds it, with its lines and its five marked blocks alone, and its mod.json names herdr's tabs mod and a version as what it is cloned from", () => {
+test("the tab bar is herdr's tabs mod as upstream/main.js holds it, with its lines and its six marked blocks alone, and its mod.json names herdr's tabs mod and a version as what it is cloned from", () => {
   const copy = readFileSync(join(tabsDir, "main.js"), "utf8");
   const blocks = ["compare", "layer", "board", "buttons", "sheet", "sidebar"].map((name) => markedCopy(join(tabsDir, "main.js"), name));
-  assert.ok(blocks.every(Boolean), "the compare, layer, board, buttons and sheet blocks");
+  assert.ok(blocks.every(Boolean), "the compare, layer, board, buttons, sheet and sidebar blocks");
   const rest = blocks.reduce((text, block) => text.replace(`${block}// ---- end ${block.match(/^\/\/ ---- ([^:]+):/)[1]} ----\n\n`, ""), copy);
   assert.equal(rest.match(/^\/\/ ---- /gm), null, "no other marked block");
   assert.deepEqual(lineDiff(readFileSync(tabsBase, "utf8").split("\n"), rest.split("\n")), BAR_LINES.map(([sign, line]) => [sign, line]));
