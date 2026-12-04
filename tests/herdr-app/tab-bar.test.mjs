@@ -524,6 +524,7 @@ const NVIM = { name: "Neovim", key: "nvim", icon: "icons/nvim.svg", tint: false 
 const SHELL = { name: "bash", key: "bash", icon: "icons/terminal.svg", tint: true, shell: true };
 const ONE_PANE = [{ pane: "p1", tab: "t2", program: NVIM, program_background: "#1e1e2e" }];
 const SPLIT = [{ pane: "p1", tab: "t2", program: SHELL }, { pane: "p2", tab: "t2", program: NVIM, program_background: "#1e1e2e", focused: true }];
+const SPLIT_FIRST = [{ pane: "p1", tab: "t2", program: NVIM, program_background: "#1e1e2e" }, { pane: "p2", tab: "t2", program: SHELL, focused: true }];
 
 test("UI: the tab bar draws its tabs, its +, Files and Changes, its window buttons and its row's margins as herdr's sheet-tabs mod does (mods/upstream/sheet-tabs): the shown tab merged into the sheet, in the program's background where the tab has one pane or a zoomed one, else in the theme's", async () => {
   const panelOn = () => {
@@ -536,6 +537,7 @@ test("UI: the tab bar draws its tabs, its +, Files and Changes, its window butto
     ["one pane with a program background", ONE_PANE],
     ["one light program background", [{ pane: "p1", tab: "t2", program: NVIM, program_background: "#f0f0f0" }]],
     ["two panes, the focused one with a background", SPLIT],
+    ["two panes, the first with a background", SPLIT_FIRST],
     ["two panes, one zoomed", [{ pane: "p1", tab: "t2", program: SHELL }, { pane: "p2", tab: "t2", program: NVIM, program_background: "#1e1e2e", zoomed: true }]],
     ["no program background", [{ pane: "p1", tab: "t2", program: SHELL }, { pane: "p3", tab: "t1", program: NVIM }]],
     ["Changes shown", [], panelOn],
@@ -552,6 +554,21 @@ test("UI: the tab bar draws its tabs, its +, Files and Changes, its window butto
   }
   assert.deepEqual(tabLook((await besideSheetTabs({ panes: ONE_PANE })).ours(), "t2"), ["#1e1e2e", "#ffffff", true, 2], "one pane: the program's background, its ink");
   assert.deepEqual(tabLook((await besideSheetTabs({ panes: SPLIT })).ours(), "t2"), MARKED, "split: the theme's background");
+  assert.deepEqual(tabLook((await besideSheetTabs({ panes: SPLIT_FIRST })).ours(), "t2"), MARKED, "split, the first pane with a background: the theme's");
+});
+
+test("UI: ⋮ has the form of herdr's sheet-tabs' +: 28 px square, rounded 6, muted, on hover the hover fill and the foreground", async () => {
+  const { ours, theirs } = await besideSheetTabs();
+  const [a, b] = [byId(ours(), "buttons-more"), byId(theirs(), "tab-new")];
+  assert.deepEqual(buttonLook(a).calls, buttonLook(b).calls);
+  assert.deepEqual(buttonLook(a).calls.filter(([name]) => ["size", "rounded", "text_color"].includes(name)), [["size", 28], ["rounded", 6], ["text_color", "#muted"]]);
+  const hovered = (el) => {
+    const style = element("style");
+    el.with.hover[0](style);
+    return style.calls;
+  };
+  assert.deepEqual(hovered(a), hovered(b));
+  assert.deepEqual(hovered(a), [["bg", "#hover"], ["text_color", "#fg"]]);
 });
 
 test("UI: while the board layer shows the board, the tab bar fills no tab and draws its tabs as herdr's sheet-tabs draws them with none shown", async () => {
@@ -1011,6 +1028,20 @@ test("UI: buttons that do not fit beside the tabs go into the ⋮ menu, in px at
   assert.deepEqual(buttonIds(render()), ["button-files", "button-changes", "buttons-more"]);
   await gesture(render, "buttons-more", "buttons-more");
   assert.deepEqual(host.overlays.at(-1).props.menu.buttons.map((b) => b.id), ["lasso", "alpha", "beta"]);
+});
+
+test("UI: a button fits beside the tabs while the bar keeps its margins, the window buttons, 200 px of tabs, + and ⋮ beside it, each button 41 px and 7 a letter; a px less puts it into the ⋮ menu", async () => {
+  const { host, render } = await buttonsBar();
+  const resize = (width) => render().calls.find((c) => c[0] === "on_size_change")[1]({ width, height: 42 }, fakeCx());
+  const fit = ["button-files", "button-changes", "board-open", "button-alpha", "buttons-more"];
+  const short = ["button-files", "button-changes", "board-open", "buttons-more"];
+  for (const [name, win, width] of [["no window buttons", null, 593], ["linux's", { platform: "linux", buttons: true }, 691], ["windows'", { platform: "windows", buttons: true }, 709]]) {
+    host.window = () => win;
+    resize(width);
+    assert.deepEqual(buttonIds(render()), fit, `${name}: Zeta just fits at ${width}`);
+    resize(width - 1);
+    assert.deepEqual(buttonIds(render()), short, `${name}: Zeta goes at ${width - 1}`);
+  }
 });
 
 test("UI: without a settings file the buttons keep their default order and nothing is said; a broken one is said, its defaults hold, even for what it would change, and it is never written", async () => {
