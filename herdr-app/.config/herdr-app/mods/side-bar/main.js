@@ -269,11 +269,17 @@ const READ = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=fa
 // the rows show.
 
 const OPEN_KEY = "spaces-open";
+const MACHINES_FOLDED = "machines.folded";
 
 function startTree(view) {
   view.gitSaid = new Set();
+  loadFolds(view);
+}
+
+function loadFolds(view) {
   try { view.open = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}"); } catch { view.open = {}; }
   if (!view.open || typeof view.open !== "object" || Array.isArray(view.open)) view.open = {};
+  try { view.folded = new Set(JSON.parse(localStorage.getItem(MACHINES_FOLDED) ?? "[]")); } catch { view.folded = new Set(); }
 }
 
 function sayRefused(view, key, r) {
@@ -545,6 +551,8 @@ const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
 const AGENTS_OPEN = "agents-open";
+const HELPERS_FOLDED = "helpers.folded";
+const PINS = "pins";
 const AGENTS_MAX = 240;
 const ROW_H = 30, SUB_H = 26, RAIL_H = 26;
 const JUMP = "jump_oldest_waiting";
@@ -575,17 +583,21 @@ class Agents {
   init(_props, cx) {
     if (props()?.sortMenu) return;
     compareAtStart(cx, { by: "side-bar", name: "agents mod", shipped: "mods/agents/main.js", base: "mods/side-bar/upstream/agents.js", ours: "mods/side-bar" });
-    this.open = localStorage.getItem(AGENTS_OPEN) === "true";
+    this.load();
     this.folded = new Set();
     // Each agent's last state and when it changed (ms), kept across restarts.
     this.changed = readAges();
-    try { this.pendingPins = JSON.parse(localStorage.getItem("pins") ?? "[]"); } catch { this.pendingPins = []; }
-    if (!Array.isArray(this.pendingPins)) this.pendingPins = [];
-    if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
     cx.timer.every(30000, (cx) => {
       if ((shows(this.side, "agents") && this.open) || (shows(this.side, "spaces") && spaces().some((w) => isOpen(this.side, w)))) cx.notify();
     });
+  }
+
+  load() {
+    this.open = localStorage.getItem(AGENTS_OPEN) === "true";
+    try { this.pendingPins = JSON.parse(localStorage.getItem(PINS) ?? "[]"); } catch { this.pendingPins = []; }
+    if (!Array.isArray(this.pendingPins)) this.pendingPins = [];
+    if (!this.pendingPins.length) localStorage.removeItem(PINS);
   }
 
   jumpOldestWaiting() {
@@ -1231,8 +1243,7 @@ function keysTick(view, cx) {
 function takeKeys(view, cx) {
   if (!view.keys) {
     view.keyFrom = focused();
-    // The cursor starts in the spaces part, on the focused pane's row.
-    if (view.part === "agents" && handOff(view, "start")) {
+    if (passes(view, "focus")) {
       view.keyFrom = null;
       return;
     }
@@ -1373,11 +1384,9 @@ function moveTo(view, next, cx) {
 
 const move = (view, by, cx) => moveTo(view, view.rows[view.rows.findIndex((r) => r.id === view.cursor) + by], cx);
 
-// Past the spaces' last row the cursor goes on in the agents part, before the agents' first back.
 function step(view, by, cx) {
   const next = view.rows.findIndex((r) => r.id === view.cursor) + by;
-  if (next >= view.rows.length && view.part === "spaces") return handOff(view, "first");
-  if (next < 0 && view.part === "agents") return handOff(view, "last");
+  if (next < 0 || next >= view.rows.length) return passes(view, by > 0 ? "down" : "up");
   return move(view, by, cx);
 }
 
@@ -1398,7 +1407,7 @@ function firstRow(view, cx) {
   const now = Date.now();
   const second = view.gAt !== null && now - view.gAt <= GG_WINDOW;
   view.gAt = second ? null : now;
-  if (second) return (view.part === "agents" && handOff(view, "first")) || moveTo(view, view.rows[0], cx);
+  if (second) return passes(view, "first") || moveTo(view, view.rows[0], cx);
 }
 
 // Each returns whether the side bar lets go of the keyboard.
@@ -1406,7 +1415,7 @@ const KEY_ACTIONS = {
   down: (view, row, cx) => step(view, 1, cx),
   up: (view, row, cx) => step(view, -1, cx),
   first: (view, row, cx) => firstRow(view, cx),
-  last: (view, row, cx) => (view.part === "spaces" && handOff(view, "last")) || moveTo(view, view.rows.at(-1), cx),
+  last: (view, row, cx) => passes(view, "last") || moveTo(view, view.rows.at(-1), cx),
   fold: foldNearest,
   enter: (view, row, cx) => row?.enter?.(cx) === true,
   back: (view) => {
@@ -1443,6 +1452,13 @@ function pressKey(view, e, cx) {
 
 const shows = (view, part) => view.part === null || view.part === part;
 
+// Per part: the other part, its own localStorage keys and their loader, and
+// where the other part's cursor lands when a key or "focus" goes past this one.
+const PARTS = {
+  spaces: { other: "agents", keys: [OPEN_KEY, MACHINES_FOLDED], load: loadFolds, hands: { down: "first", last: "last" } },
+  agents: { other: "spaces", keys: [AGENTS_OPEN, HELPERS_FOLDED, PINS], load: (view) => view.agentsView.load(), hands: { up: "last", first: "first", focus: "start" } },
+};
+
 // Module code is shared by copies, so the other part's key handle is found here.
 const COPIES = new Map();
 const HAND = "side-bar.keys";
@@ -1459,7 +1475,7 @@ function startPart(view, cx) {
   view.part = props()?.part ?? null;
   view.handSeen = shared(HAND)?.n ?? 0;
   view.fitAsked = null;
-  if (!view.part || props()?.sortMenu) return;
+  if (!PARTS[view.part] || props()?.sortMenu) return;
   COPIES.set(view.part, view);
   takeOver(view, cx);
 }
@@ -1468,14 +1484,16 @@ function leavePart(view) {
   if (COPIES.get(view.part) === view) COPIES.delete(view.part);
 }
 
-// `at`: "first", "last" or "start" (where a "focus" puts the cursor) in the other part. Whether it went there.
+// `at`: "first", "last" or "start" (where a "focus" puts the cursor) in the other part.
 function handOff(view, at) {
-  const other = COPIES.get({ spaces: "agents", agents: "spaces" }[view.part]);
+  const other = COPIES.get(PARTS[view.part].other);
   if (!other) return false;
   setShared(HAND, { to: other.part, at, from: view.keyFrom, n: (shared(HAND)?.n ?? 0) + 1 });
   other.keyHandle.focus();
   return true;
 }
+
+const passes = (view, action) => Boolean(PARTS[view.part]?.hands[action]) && handOff(view, PARTS[view.part].hands[action]);
 
 function takeHand(view) {
   const hand = shared(HAND);
@@ -1520,7 +1538,6 @@ function fitAgents(view, collapsed) {
 
 // herdr's localStorage file of a side bar copy without props, the one that drew both lists.
 const OLD_STORE = "data/side-bar/store.json";
-const PART_KEYS = { spaces: ["spaces-open", "machines.folded"], agents: ["agents-open", "helpers.folded", "pins"] };
 const TAKEN = "store-taken";
 let oldStoreSaid = false;
 
@@ -1531,8 +1548,8 @@ function sayOldStore(path, what) {
 }
 
 function takeOver(view, cx) {
-  const keys = PART_KEYS[view.part];
-  if (!keys || checking()) return;
+  const { keys, load } = PARTS[view.part];
+  if (checking()) return;
   const fresh = ![...keys, AGENTS_SIZE, TAKEN].some((k) => localStorage.getItem(k) !== null);
   const ages = shared(AGES) === null || shared(AGES) === undefined;
   if (!fresh && !ages) return;
@@ -1554,22 +1571,11 @@ function takeOver(view, cx) {
     }
     if (fresh) {
       for (const k of keys) if (typeof old[k] === "string" && localStorage.getItem(k) === null) localStorage.setItem(k, old[k]);
-      reloadPart(view);
+      load(view);
     }
     if (ages) mergeAges(old.changed);
     cx.notify();
   });
-}
-
-function reloadPart(view) {
-  if (view.part === "spaces") {
-    startTree(view);
-    try { view.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { view.folded = new Set(); }
-    return;
-  }
-  view.agentsView.open = localStorage.getItem(AGENTS_OPEN) === "true";
-  try { view.agentsView.pendingPins = JSON.parse(localStorage.getItem("pins") ?? "[]"); } catch { view.agentsView.pendingPins = []; }
-  if (!Array.isArray(view.agentsView.pendingPins)) view.agentsView.pendingPins = [];
 }
 
 // The first render may have stamped an agent already: of the same state the older stamp wins.
@@ -1627,7 +1633,6 @@ export default class Spaces extends View {
       if (!this.reconnecting || typeof this.reconnecting !== "object" || Array.isArray(this.reconnecting)) this.reconnecting = {};
       for (const state of Object.values(this.reconnecting)) state.busy = false;
     } catch { this.reconnecting = {}; }
-    try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
     if (!shows(this, "spaces")) return;
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => this.refreshMachines(cx));
