@@ -584,7 +584,9 @@ by that run. Which files of the package git tracks is set in the root
   so a pane deep in a long one may stay below the fold; in the agents list, the row itself. While the leader is open over it
   the side bar keeps the keyboard and its cursor; when a click or another
   key took the keyboard, it lets go at its next tick, and the cursor starts
-  on the focused pane again the next time. The git it asks for a space's
+  on the focused pane again the next time. While the window is not seen
+  the tick does nothing; the first tick after it is seen again does what
+  waited. The git it asks for a space's
   branch and ahead/behind runs with
   the status bar's overrides (below). Where git refuses a space's folder (a
   git older than 2.44, a bare repo it was not pointed

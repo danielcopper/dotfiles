@@ -1181,6 +1181,7 @@ function startKeys(view, cx) {
 
 // herdr tells no mod it lost the keyboard; a popup over it closing sends "focus" again.
 function keysTick(view, cx) {
+  if (!window()?.visible) return;
   if (view.keys && !view.keyHandle.is_focused() && !shared("leader.state")) return leaveKeys(view, cx);
   if (!view.redraw) return;
   view.redraw = false;

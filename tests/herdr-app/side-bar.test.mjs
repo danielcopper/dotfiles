@@ -2440,6 +2440,25 @@ test("UI: without the keyboard the side bar's tick neither draws again nor write
   assert.deepEqual([tick(bar).notified, writes], [0, []]);
 });
 
+test("UI: while the window is not seen the side bar's tick does nothing: neither the cursor's new row nor letting go of the keyboard is drawn until the window is seen again", async () => {
+  const bar = await keyed();
+  press(bar, "j");
+  bar.host.paneList = bar.host.paneList.filter((p) => p.pane !== "p2");
+  assert.equal(cursor(bar), null, "its row went");
+  bar.host.windowValue = { ...bar.host.windowValue, visible: false };
+  assert.equal(tick(bar).notified, 0, "not seen");
+  bar.host.windowValue = { ...bar.host.windowValue, visible: true };
+  assert.deepEqual([tick(bar).notified, cursor(bar)], [1, "pane-p3"], "seen again");
+  const handle = bar.render().calls.find((c) => c[0] === "track_focus")[1];
+  handle.focused = false;
+  bar.host.windowValue = { ...bar.host.windowValue, visible: false };
+  assert.equal(tick(bar).notified, 0, "not seen: it keeps the keyboard");
+  assert.equal(bar.render().calls.some((c) => c[0] === "track_focus"), true);
+  bar.host.windowValue = { ...bar.host.windowValue, visible: true };
+  assert.equal(tick(bar).notified, 1, "seen again: it lets go");
+  assert.equal(bar.render().calls.some((c) => c[0] === "track_focus"), false);
+});
+
 test("UI: the side bar keeps the keyboard while the leader is open over it and draws its cursor there; when something else took the keyboard it lets go at the next tick; a \"focus\" after the leader keeps the cursor, a new one starts on the focused pane again", async () => {
   const bar = await keyed();
   const handle = bar.render().calls.find((c) => c[0] === "track_focus")[1];
