@@ -329,11 +329,11 @@ function spaceExtras(view, w, t) {
   const count = w.tabs.reduce((n, tab) => n + (tab.panes ?? 0), 0);
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   return [
-    h_flex().id(`counts-${w.id}`).flex_none().gap(3).items_center().text_size(11).text_color(t.dim)
+    ...(open ? [] : [h_flex().id(`counts-${w.id}`).flex_none().gap(3).items_center().text_size(11).text_color(t.dim)
       .tooltip(`${plural(w.tabs.length, "tab")}, ${plural(count, "pane")}`)
       .child(svg("mods/workspace-chrome/layers.svg").size(11)).child(String(w.tabs.length))
       .child(div().w(4))
-      .child(svg("mods/workspace-chrome/terminal.svg").size(11)).child(String(count)),
+      .child(svg("mods/workspace-chrome/terminal.svg").size(11)).child(String(count))]),
     markCell(t, badge(w, open, ps)),
     div().id(`fold-${w.id}`).flex_none().text_color(t.dim).hover((s) => s.text_color(t.foreground))
       .tooltip(open ? "Fold" : "Unfold")

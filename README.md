@@ -502,9 +502,9 @@ by that run. Which files of the package git tracks is set in the root
   in white, or in near-black on a light colour of your own. The name drops
   its leading emoji either way, muted but on the shown space; the rail
   shows the mark with the name as its tooltip. It adds, on each space's
-  row, how many tabs
-  and panes it has, its most urgent agent (blocked, done, working, idle)
-  and a chevron that folds and unfolds it. Unfolded, its tabs follow: a tab
+  row, while the space is folded, how many tabs and panes it has (unfolded,
+  nothing in their place), and always its most urgent agent (blocked,
+  done, working, idle) and a chevron that folds and unfolds it. Unfolded, its tabs follow: a tab
   with one pane is one row, its program's icon and the tab's title; a tab
   with more is a row with its pane count and its panes beneath on tree
   lines, drawn over the rows' backgrounds. Tab and pane rows are 24 px
