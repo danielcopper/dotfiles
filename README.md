@@ -263,7 +263,7 @@ herdr's sheet-side top block (its "Search or run" field and its fold
 button), then herdr's `sidebar-lists` column with its resizable divider
 and its `spaces` and `agents` blocks, each on `side-bar` with its part
 (`props.part` `"spaces"` or `"agents"`) in place of sheet-side's, the
-agents block's `min` its folded header's 36 px instead of herdr's 90,
+agents block's `min` its folded header's height instead of herdr's 90,
 then sheet-side's foot block (its machines menu, with Add machine,
 and Settings); `tab-bar` in herdr's `tabs`
 block in place of sheet-tabs; in the sheet a stack of the shown tab and
@@ -556,9 +556,9 @@ by that run. Which files of the package git tracks is set in the root
   itself. It stays as you left it across starts. Folded, the agents part
   shrinks its block to its header with `layout.resize` (36 px, in the rail
   its header and `»`, 58 px), which is why the block's `min` is 36 px;
-  unfolded, the block gets back the weight it had before, kept in the
-  agents part's localStorage; a size dragged while it is folded goes back
-  to the header. Unfolded, the list fills its block; in a copy without a
+  unfolded, the block gets back the weight it had before, kept for the
+  layout in the shared value `side-bar.agents-size`; a size dragged while
+  it is folded goes back to the header. Unfolded, the list fills its block; in a copy without a
   part it is as tall as its rows, at most 240 px. An agent's helpers
   (sub-agents) start shown or folded as the layout's Helpers says; a
   click on their chevron or the agent's logo, or `z` or `Space` on the
@@ -590,11 +590,12 @@ by that run. Which files of the package git tracks is set in the root
   `~/.config/herdr-app/data/side-bar/store.json`, the store of the copy
   without props that drew both lists before, read only: the spaces part
   the space and machine folds, the agents part the open list, helper
-  folds and pins, and the age record goes into `side-bar.changed` while
-  that is unset, of a state seen since the older stamp kept. A part whose
-  store has its own keys takes none; a missing store leaves the defaults
-  and is said once on the console, one it cannot read too, and that one
-  is looked for again at the next start. The side bar also takes the keyboard: its `mod.json` says
+  folds and pins, and both merge the age record into `side-bar.changed`,
+  of a state seen since the older stamp kept. A part whose store has its own
+  keys takes nothing, not the age record either. A missing store leaves
+  the defaults, is said once on the console and is not looked for again;
+  one it cannot read is said once too and looked for again at the next
+  start. The side bar also takes the keyboard: its `mod.json` says
   `"focusable": true`, so the leader's `h` (or `alt-h`) from the leftmost
   pane goes into it, and the leader's `l` leaves it; whichever part herdr
   gives the keyboard, the cursor starts in the spaces part. The cursor
@@ -603,7 +604,9 @@ by that run. Which files of the package git tracks is set in the root
   the agents' last row, `gg` to the spaces' first. The part that lets go
   writes the shared value `side-bar.keys` (where the cursor goes and where
   the keyboard came from, for `Esc`) and focuses the other part's key
-  handle, which it finds in the module both copies share. While it has the
+  handle, which it finds in the module both copies share; the part that
+  takes the keyboard clears the value, and the spaces part clears one left
+  from an earlier run at its start. While it has the
   keyboard, a cursor stands on one row, a 1 px frame in the theme's accent
   colour like the focused pane's, drawn over the row's own background: on a
   machine's header, a space, a tab, a pane, the agents header, a group of
