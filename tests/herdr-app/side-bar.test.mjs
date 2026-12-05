@@ -398,6 +398,9 @@ const AGENTS_LINES = [
   ["+", "    const choices = helperChoices();", "sheet-side"],
   ["+", "    const stale = Object.keys(choices).filter(a => !listed.has(a) && !(a in this.changed));"],
   ["+", "    if (stale.length) { for (const a of stale) delete choices[a]; saveHelperChoices(choices); }", "sheet-side"],
+  ["+", "  // Older cores send no since for remote agents."],
+  ["-", "    return this.changed[a.address]?.at ?? 0;"],
+  ["+", "    return a.since ?? this.changed[a.address]?.at ?? 0;"],
   ["-", "    const pic = icon(k.program, 14, t.foreground);"],
   ["+", "    const pic = icon(k.program, LOGO, t.foreground);"],
   ["-", "      .h(26)"],
@@ -1070,7 +1073,7 @@ test("UI: a space's mark and name draw as herdr's sheet-side draws them under ea
 
 const agent = (address, pane, space, tab, status, extra = {}) => ({
   address, pane, space, space_name: space === "s1" ? "homelab" : "dotfiles", tab, tab_index: 1, tab_name: "1",
-  status, app: "claude", program: CLAUDE, title: "Claude Code", pane_name: null, seq: 1, pinned: false, focused: false, ...extra,
+  status, since: null, app: "claude", program: CLAUDE, title: "Claude Code", pane_name: null, seq: 1, pinned: false, focused: false, ...extra,
 });
 
 // Working in homelab, needing you and done in dotfiles.
@@ -1239,6 +1242,72 @@ test("UI: of agents that have waited since the same moment the jump takes the fi
     host.agentList = [host.agentList[2], host.agentList[1], host.agentList[0]];
     await command(host, "jump_oldest_waiting");
     assert.deepEqual(host.runs.at(-1), ["pane.focus", { pane: "p7" }], "a7 first");
+  } finally {
+    Date.now = now;
+  }
+});
+
+// a6 seen waiting at 1000, a7 at 5000, a1 working since 1000, each by the side bar's own record.
+async function agedAgents() {
+  let clock = 1000;
+  Date.now = () => clock;
+  const bar = await sideBar({ host: agentsHost() });
+  bar.render();
+  clock = 5000;
+  bar.host.agentList[2].status = "blocked";
+  bar.render();
+  return { ...bar, at: (ms) => (clock = ms) };
+}
+
+test("UI: the jump goes by herdr's since where an agent has one, and by the side bar's own record of when it saw the state change where since is null", async () => {
+  const now = Date.now;
+  try {
+    const { host } = await agedAgents();
+    const [, a6, a7] = host.agentList;
+    a7.since = 500;
+    await command(host, "jump_oldest_waiting");
+    assert.deepEqual(host.runs.at(-1), ["pane.focus", { pane: "p7" }], "a7 waits since 500 by herdr, a6 since 1000 by the record");
+    a6.since = 200;
+    await command(host, "jump_oldest_waiting");
+    assert.deepEqual(host.runs.at(-1), ["pane.focus", { pane: "p6" }], "a6 since 200, a7 since 500, both by herdr");
+    a6.since = 9000;
+    await command(host, "jump_oldest_waiting");
+    assert.deepEqual(host.runs.at(-1), ["pane.focus", { pane: "p7" }], "herdr's since over the record's 1000");
+  } finally {
+    Date.now = now;
+  }
+});
+
+test("UI: the priority sort puts the newer state first within a section by herdr's since where an agent has one, and by the side bar's own record where since is null", async () => {
+  const now = Date.now;
+  try {
+    const { host, render } = await agedAgents();
+    assert.deepEqual(host.orders.at(-1), ["a7", "a6", "a1"], "by the record: a7 since 5000, a6 since 1000");
+    const [, a6, a7] = host.agentList;
+    a6.since = 6000;
+    a7.since = 2000;
+    render();
+    assert.deepEqual(host.orders.at(-1), ["a6", "a7", "a1"], "by herdr");
+    a6.since = null;
+    render();
+    assert.deepEqual(host.orders.at(-1), ["a7", "a6", "a1"], "a7 since 2000 by herdr, a6 since 1000 by the record");
+  } finally {
+    Date.now = now;
+  }
+});
+
+test("UI: an agent's row shows how long it has been in its state by herdr's since where it has one, and by the side bar's own record where since is null", async () => {
+  const now = Date.now;
+  try {
+    const { host, render, cx, at } = await agedAgents();
+    clickOf(byId(render(), "agents-head"))({}, cx);
+    const ages = () => ["a6", "a7", "a1"].map((a) => texts(byId(render(), `ag-${a}`)).filter((s) => /^(<1m|\d+[mhd])$/.test(s)));
+    const hour = 3600000;
+    at(1000 + 2 * hour);
+    assert.deepEqual(ages(), [["2h"], ["1h"], ["2h"]], "by the record: a7 seen 4 s later than a6 and a1");
+    host.agentList[1].since = Date.now() - 5 * 60000;
+    host.agentList[0].since = Date.now() - 3 * 24 * hour;
+    assert.deepEqual(ages(), [["5m"], ["1h"], ["3d"]], "a6 and a1 by herdr, a7 by the record");
   } finally {
     Date.now = now;
   }

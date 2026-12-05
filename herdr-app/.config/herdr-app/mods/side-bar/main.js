@@ -621,8 +621,9 @@ class Agents {
     else localStorage.removeItem("pins");
   }
 
+  // Older cores send no since for remote agents.
   since(a) {
-    return this.changed[a.address]?.at ?? 0;
+    return a.since ?? this.changed[a.address]?.at ?? 0;
   }
 
   rank(a) {

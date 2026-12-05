@@ -539,7 +539,11 @@ by that run. Which files of the package git tracks is set in the root
   for `agent.next` and `agent.prev`, folded too. The palette's "Side bar:
   jump to the oldest waiting agent" gives the keyboard to the agent that
   has needed you longest; it works while the side bar is shown, and no key
-  is bound to it. The side bar also takes the keyboard: its `mod.json` says
+  is bound to it. How long an agent has been in its state, which its row
+  shows and by which the priority sort and that jump go, is herdr's
+  `since` for the agent; where herdr gives none (older cores for remote
+  agents), it is the side bar's own age record, when the side bar saw the
+  state change, kept in the mod's localStorage. The side bar also takes the keyboard: its `mod.json` says
   `"focusable": true`, so the leader's `h` (or `alt-h`) from the leftmost
   pane goes into it, and the leader's `l` leaves it. While it has the
   keyboard, a cursor stands on one row, a 1 px frame in the theme's accent
