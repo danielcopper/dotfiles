@@ -3166,6 +3166,17 @@ test("UI: at its first start each part takes its own keys from the store of the 
   }
 });
 
+test("UI: an old store with none of a part's keys, the age record alone, is taken over once too", async () => {
+  const host = agentsKeysHost();
+  host.agentList = [];
+  host.files[OLD_STORE] = JSON.stringify({ changed: JSON.stringify({ x: { s: "idle", at: 1 } }) });
+  await parts(host);
+  assert.deepEqual([host.reads.filter((p) => p === OLD_STORE).length, host.sharedValues[AGES_KEY]], [2, { x: { s: "idle", at: 1 } }]);
+  host.reads.length = 0;
+  await parts(host, { keep: true });
+  assert.equal(host.reads.includes(OLD_STORE), false, "not read again");
+});
+
 test("UI: a part whose store has its own keys takes nothing from the old store, not the age record either", async () => {
   const host = agentsKeysHost();
   host.files[OLD_STORE] = JSON.stringify({ "spaces-open": JSON.stringify({ s2: false }), changed: JSON.stringify({ x: { s: "idle", at: 1 } }) });
