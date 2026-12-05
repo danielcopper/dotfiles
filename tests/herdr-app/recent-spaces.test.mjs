@@ -278,7 +278,7 @@ const drawn = (el) => (typeof el === "string" ? el : { kind: el.kind, calls: el.
 const NAMES = ["homelab", "❤️ deploy", "👩‍💻 dev", "🇩🇪 de", "1abc", "#️⃣ tag", "©x", "émile", "🖥 server", "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F} scot"];
 const STATUSES = ["working", "blocked", "done", "idle", null];
 
-test("each row draws its space's mark, its name with its colour and its agent mark as the side bar draws them, under each Space marks option, read at every render", async () => {
+test("each row draws its space's mark, its name with its colour and its agent mark as the side bar draws them, the agent mark as on a folded space's row, under each Space marks option, read at every render", async () => {
   const host = fakeHost();
   host.spaceList = NAMES.map((name, i) => space(`s${i}`, i + 1, name, `/home/u/${i}`, STATUSES[i % STATUSES.length], [tab(`t${i}`, 1, "1", { active: true })], { active: i === 0 }));
   host.paneList = [];
@@ -309,6 +309,7 @@ test("each row draws its space's mark, its name with its colour and its agent ma
   sideCx.spawn = (fn) => Promise.resolve().then(() => fn(sideCx));
   side.init({}, sideCx);
   for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
+  byId(side.render(sideCx), "space-mode").calls.find((c) => c[0] === "on_click")[1]({}, sideCx);
   host.props = () => ({ overlay: "popup-1" });
   const popup = new popupModule.default();
   popup.init({}, fakeCx());

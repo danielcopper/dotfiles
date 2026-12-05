@@ -765,17 +765,19 @@ const extras = (bar, space) => {
   return row.kids[0].kids;
 };
 
-test("UI: a folded space's row counts its tabs and panes, after its name, with a tooltip that says so; unfolded, nothing stands in their place", async () => {
+test("UI: a folded space's row counts its tabs and panes, after its name, with a tooltip that says so, then its badge; unfolded, nothing stands in their place", async () => {
   const { render, cx } = await sideBar();
   const unfolded = extras(render(), "s2");
   assert.equal(byId(render(), "counts-s2"), null, "unfolded: no counts");
-  assert.deepEqual(unfolded.slice(-3).map((k) => [k.with.flex_1 !== undefined, k.with.w?.[0] ?? null, idOf(k)]), [[true, null, null], [false, 14, null], [false, null, "fold-s2"]], "after the name's tail the badge and the chevron alone");
+  assert.deepEqual(unfolded.slice(-2).map((k) => [k.with.flex_1 !== undefined, k.with.w?.[0] ?? null, idOf(k)]), [[true, null, null], [false, null, "fold-s2"]], "after the name's tail the chevron alone");
   clickOf(byId(render(), "fold-s2"))({}, cx);
   const counts = byId(render(), "counts-s2");
   assert.deepEqual(texts(counts), ["2", "3"]);
   assert.deepEqual(all(counts, (e) => e.kind === "svg").map((e) => e.with.path[0]), ["mods/workspace-chrome/layers.svg", "mods/workspace-chrome/terminal.svg"]);
   assert.deepEqual(counts.with.tooltip, ["2 tabs, 3 panes"]);
-  assert.deepEqual(extras(render(), "s2").map(idOf), [...unfolded.slice(0, -2).map(idOf), "counts-s2", ...unfolded.slice(-2).map(idOf)], "folded: the counts before the badge, the rest as unfolded");
+  const folded = extras(render(), "s2");
+  assert.deepEqual(folded.map(idOf), [...unfolded.slice(0, -1).map(idOf), "counts-s2", null, "fold-s2"], "folded: the counts and the badge before the chevron, the rest as unfolded");
+  assert.equal(folded.at(-2).with.w[0], 14, "the badge's 14 px cell");
   assert.equal(byId(render(), "counts-s1"), null, "s1 still unfolded");
   const { host, render: one, cx: oneCx } = await sideBar();
   host.spaceList = [{ ...host.spaceList[0], tabs: [{ ...host.spaceList[0].tabs[1] }] }];
@@ -919,10 +921,15 @@ test("UI: the focused pane's row is marked raised, the others are not", async ()
   assert.deepEqual(["pane-p1", "pane-p2", "pane-p3"].map((id) => byId(bar, id).with.bg?.[0] ?? null), ["#raised", null, null]);
 });
 
-test("UI: a space's badge is its most urgent agent; folded, a spinner while an agent in it works, the red ! instead once one needs you", async () => {
+test("UI: a folded space's badge is its most urgent agent, a spinner while an agent in it works, the red ! instead once one needs you; unfolded, its row shows no badge", async () => {
   const { host, render, cx } = await sideBar();
-  const badgeOf = (space) => markOf(extras(render(), space).find((k) => typeof k !== "string" && k.with.w?.[0] === 14));
-  assert.deepEqual([badgeOf("s1"), badgeOf("s2")], ["working", "blocked"]);
+  const badgeOf = (space) => {
+    const cell = extras(render(), space).find((k) => typeof k !== "string" && k.with.w?.[0] === 14);
+    return cell ? markOf(cell) : null;
+  };
+  assert.deepEqual([badgeOf("s1"), badgeOf("s2")], [null, null], "unfolded: s1 working, s2 needing you");
+  clickOf(byId(render(), "fold-s2"))({}, cx);
+  assert.equal(badgeOf("s2"), "blocked", "folded, needing you");
   clickOf(byId(render(), "fold-s1"))({}, cx);
   assert.equal(badgeOf("s1"), "working", "folded, working");
   host.spaceList[0].status = "done";
@@ -933,12 +940,12 @@ test("UI: a space's badge is its most urgent agent; folded, a spinner while an a
   host.spaceList[0].status = "blocked";
   host.paneList[0].status = "working";
   assert.equal(badgeOf("s1"), "blocked", "folded: blocked beats working");
-  clickOf(byId(render(), "fold-s1"))({}, cx);
-  host.spaceList[0].status = "done";
-  assert.equal(badgeOf("s1"), "done", "unfolded: the most urgent, done over working");
   host.spaceList[0].status = null;
   host.paneList.forEach((p) => (p.status = null));
-  assert.equal(badgeOf("s1"), "none");
+  assert.equal(badgeOf("s1"), "none", "folded, no agent");
+  host.spaceList[0].status = "blocked";
+  clickOf(byId(render(), "fold-s1"))({}, cx);
+  assert.equal(badgeOf("s1"), null, "unfolded again: none, though one needs you");
 });
 
 const drawn = (el) => (typeof el === "string" ? el : {

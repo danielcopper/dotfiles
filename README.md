@@ -502,9 +502,10 @@ by that run. Which files of the package git tracks is set in the root
   in white, or in near-black on a light colour of your own. The name drops
   its leading emoji either way, muted but on the shown space; the rail
   shows the mark with the name as its tooltip. It adds, on each space's
-  row, while the space is folded, how many tabs and panes it has (unfolded,
-  nothing in their place), and always its most urgent agent (blocked,
-  done, working, idle) and a chevron that folds and unfolds it. Unfolded, its tabs follow: a tab
+  row, while the space is folded, how many tabs and panes it has and its
+  most urgent agent (blocked, done, working, idle), and always a chevron
+  that folds and unfolds it; unfolded, nothing stands in place of the
+  counts and the agent's mark. Unfolded, its tabs follow: a tab
   with one pane is one row, its program's icon and the tab's title; a tab
   with more is a row with its pane count and its panes beneath on tree
   lines, drawn over the rows' backgrounds. Tab and pane rows are 24 px
@@ -1024,7 +1025,7 @@ by that run. Which files of the package git tracks is set in the root
   marked `current` and its mark dimmed. Each row has its digit (1–9, none
   on the shown space), the space's mark (by the layout's Space marks), its
   name without a leading emoji, muted but on the shown space, and its
-  agent mark as the side bar draws them,
+  agent mark as the side bar draws them on a folded space's row,
   its folder (under the home folder with `~`, on another
   machine in full) and the tab a pick lands on: the one visited last
   there, its name as the tab bar shows it and its number, or the tab the
@@ -1041,7 +1042,8 @@ by that run. Which files of the package git tracks is set in the root
   bar's own `folder` block. `mise run herdr-recent-spaces-test` (without
   mise, `node --test tests/herdr-app/recent-spaces.test.mjs` from the
   repo) tests the popup, that it draws each space's mark, name (its
-  colour too) and agent mark as the side bar does in either Space marks,
+  colour too) and agent mark as the side bar does (the agent mark as on a
+  folded space's row) in either Space marks,
   that the leader holds the same recording block, and its scroll height; the side bar's and tab bar's tests check that each line
   it took from them is still there. It needs node.
 - **The board is the lasso mod, from its own repo.** lasso lives in

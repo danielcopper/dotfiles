@@ -317,8 +317,8 @@ function tabLabel(tab, lead) {
 
 const markCell = (t, status) => h_flex().w(14).flex_none().justify_center().child(statusMark(t, status, true));
 
-function badge(w, open, ps) {
-  if (open || w.status === "blocked") return w.status;
+function badge(w, ps) {
+  if (w.status === "blocked") return w.status;
   const tabs = new Set(w.tabs.map((tab) => tab.id));
   return ps.some((p) => tabs.has(p.tab) && p.status === "working") ? "working" : w.status;
 }
@@ -333,8 +333,8 @@ function spaceExtras(view, w, t) {
       .tooltip(`${plural(w.tabs.length, "tab")}, ${plural(count, "pane")}`)
       .child(svg("mods/workspace-chrome/layers.svg").size(11)).child(String(w.tabs.length))
       .child(div().w(4))
-      .child(svg("mods/workspace-chrome/terminal.svg").size(11)).child(String(count))]),
-    markCell(t, badge(w, open, ps)),
+      .child(svg("mods/workspace-chrome/terminal.svg").size(11)).child(String(count)),
+    markCell(t, badge(w, ps))]),
     div().id(`fold-${w.id}`).flex_none().text_color(t.dim).hover((s) => s.text_color(t.foreground))
       .tooltip(open ? "Fold" : "Unfold")
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
