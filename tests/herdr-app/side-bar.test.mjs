@@ -2862,8 +2862,11 @@ async function commandTo(host, index, name) {
 }
 
 const sidebarTree = (agentsSize, width = 268) => ({ id: "root", children: [{ id: "sidebar", size: { px: width }, children: [{ id: "sidebar-lists", children: [{ id: "spaces", size: { weight: 1 } }, { id: "agents", size: agentsSize }] }] }] });
+const takesKeys = (root) => root.calls.some((c) => c[0] === "on_key_down");
+const keyHandleOf = (root) => root.calls.find((c) => c[0] === "track_focus")?.[1] ?? null;
+const resizesIn = (host) => host.runs.filter(([name]) => name === "layout.resize");
 
-test("UI: each part draws only its own list: the spaces part the spaces with their tabs and panes and no agents, the agents part the agents and no spaces; wide and in the narrow rail; a copy without a part draws both", async () => {
+test("UI: each part draws only its own list, wide and in the narrow rail; a copy without a part draws both", async () => {
   forget();
   partStore("agents").set("agents-open", "true");
   for (const tree of [null, { id: "sidebar", size: { px: 44 } }]) {
@@ -2883,7 +2886,7 @@ test("UI: each part draws only its own list: the spaces part the spaces with the
   assert.deepEqual([byId(whole, "space-s1") !== null, byId(whole, "ag-a1") !== null], [true, true]);
 });
 
-test("UI: in the agents part the list takes the height its block leaves it, wide and in the rail, with no line of its own above it (herdr's divider is the line); a copy without a part keeps the list as tall as its rows", async () => {
+test("UI: in the agents part the agents list fills its block, wide and in the rail, under herdr's divider and no line of its own; in a copy without a part it is as tall as its rows", async () => {
   forget();
   partStore("agents").set("agents-open", "true");
   for (const tree of [null, { id: "sidebar", size: { px: 44 } }]) {
@@ -2902,11 +2905,20 @@ test("UI: in the agents part the list takes the height its block leaves it, wide
 
 test("UI: the agents part asks no machine and no git and keeps no tick for them; the spaces part does", async () => {
   const host = agentsKeysHost();
-  let asked = 0;
-  host.hc = async () => (asked++, { code: 1, stdout: "", stderr: "" });
+  const asked = [];
+  const by = (what) => asked.push([what, propsNow()?.part]);
+  host.hc = async () => (by("machines"), { code: 1, stdout: "", stderr: "" });
+  host.exec = async () => (by("git"), { code: 1, stdout: "", stderr: "not a git repository" });
   const { spaces, agents } = await parts(host);
-  assert.equal(asked, 1, "the spaces part asks for the machines once at its start");
-  assert.deepEqual([spaces.cx.timers.some((t) => t.ms === 15000), agents.cx.timers.some((t) => t.ms === 15000)], [true, false]);
+  for (const bar of [spaces, agents]) {
+    bar.render();
+    tick(bar);
+  }
+  await settle();
+  assert.deepEqual([...new Set(asked.map(([what, part]) => `${what} by ${part}`))], ["machines by spaces", "git by spaces"]);
+  const ticks = (bar, ms) => bar.cx.timers.filter((t) => t.ms === ms && !t.once).length;
+  assert.deepEqual([ticks(spaces, 15000), ticks(agents, 15000)], [1, 0], "the machines' tick");
+  assert.deepEqual([ticks(spaces, 250), ticks(agents, 250)], [2, 1], "git's tick beside the keyboard's");
 });
 
 test("UI: the age record both parts go by is one shared value: the spaces part ages a pane row by it with no agents part shown, and the agents part reads the stamps the spaces part made", async () => {
@@ -2976,25 +2988,25 @@ test("UI: every 30 s the spaces part draws again while a space is unfolded, the 
   assert.deepEqual([tick30(spaces), tick30(agents)], [0, 1], "every space folded, the agents unfolded");
 });
 
-test("UI: j past the spaces part's last row gives the keyboard to the agents part, its cursor on the agents head; k there gives it back, on the spaces' last row; each part draws its cursor and takes keys only while it has the keyboard", async () => {
+test("UI: j past the spaces part's last row gives the keyboard to the agents part, its cursor on the agents head; k there gives it back, on the spaces' last row; k on the spaces' first row stays; each part draws its cursor and takes keys only while it has the keyboard", async () => {
   forget();
   partStore("agents").set("agents-open", "true");
   const { host, spaces, agents } = await parts(agentsKeysHost(), { keep: true });
   spaces.render();
   agents.render();
   await commandTo(host, 0, "focus");
+  for (let i = 0; i < 3; i++) press(spaces, "k");
+  assert.deepEqual([cursor(spaces), cursor(agents), takesKeys(agents.render()), host.sharedValues[HAND_KEY] ?? null], ["space-s1", null, false, null], "k on the first row");
   const seen = [cursor(spaces)];
   while (seen.at(-1) !== "pane-p6" && seen.length < 20) {
     press(spaces, "j");
     seen.push(cursor(spaces));
   }
-  assert.deepEqual(seen, ROWS.slice(2, -1), "the spaces part's rows, no agents head");
-  const handle = agents.view.keyHandle;
-  assert.equal(handle.focused, false);
+  assert.deepEqual(seen, ROWS.slice(0, -1), "the spaces part's rows, no agents head");
   press(spaces, "j");
-  assert.equal(handle.focused, true, "the agents part's handle has the keyboard");
-  assert.deepEqual([cursor(spaces), cursorRows(agents.render())], [null, ["agents-head"]]);
-  assert.equal(spaces.render().calls.some((c) => c[0] === "on_key_down"), false, "the spaces part takes no keys");
+  const root = agents.render();
+  assert.deepEqual([cursorRows(root), keyHandleOf(root)?.is_focused()], [["agents-head"], true], "the agents part's handle has the keyboard");
+  assert.deepEqual([cursor(spaces), takesKeys(spaces.render())], [null, false], "the spaces part takes no keys");
   assert.deepEqual(walk(agents, "j"), ["agents-head", "sec-4", "ag-a6", "sec-2", "ag-a1", "sub-k1"]);
   while (cursor(agents) !== "agents-head") press(agents, "k");
   press(agents, "k");
@@ -3003,31 +3015,40 @@ test("UI: j past the spaces part's last row gives the keyboard to the agents par
   assert.deepEqual(host.runs.at(-1), ["pane.focus", { pane: "p1" }], "Esc goes back where the keyboard came from, through the hand-offs");
 });
 
-test("UI: G in the spaces part goes to the agents part's last row, g g in the agents part to the spaces part's first row", async () => {
+test("UI: G in the spaces part goes to the agents part's last row and shows it, g g in the agents part to the spaces part's first row; g g in the spaces part and G in the agents part stay in their part", async () => {
   forget();
   partStore("agents").set("agents-open", "true");
   const { host, spaces, agents } = await parts(agentsKeysHost(), { keep: true });
   spaces.render();
   agents.render();
   await commandTo(host, 0, "focus");
+  press(spaces, "g");
+  press(spaces, "g");
+  assert.deepEqual([cursor(spaces), cursor(agents)], ["space-s1", null], "g g in the spaces part");
   press(spaces, "g", { shift: true });
-  assert.deepEqual([cursor(spaces), cursor(agents)], [null, "sub-k1"]);
+  host.scrolls.length = 0;
+  const root = agents.render();
+  assert.deepEqual([cursor(spaces), cursorRows(root)], [null, ["sub-k1"]]);
+  const list = byId(root, "ag-list");
+  assert.deepEqual(host.scrolls, [[list.with.track_scroll[0], list.kids.findIndex((k) => byId(k, "sub-k1"))]], "the agents list scrolled to the cursor's row");
+  press(agents, "k");
+  press(agents, "g", { shift: true });
+  assert.deepEqual([cursor(agents), cursor(spaces)], ["sub-k1", null], "G in the agents part");
   press(agents, "g");
   press(agents, "g");
   assert.deepEqual([cursor(agents), cursor(spaces)], [null, "space-s1"]);
 });
 
-test("UI: \"focus\" on the agents part hands the keyboard to the spaces part, its cursor on the focused pane's row as when one copy drew both; a hand-off kept in shared from an earlier start is not taken", async () => {
+test("UI: \"focus\" on the agents part hands the keyboard to the spaces part, its cursor on the focused pane's row as when one copy drew both; the spaces part's start clears a hand-off kept in shared from an earlier run", async () => {
   const host = agentsKeysHost();
-  host.sharedValues[HAND_KEY] = { to: "spaces", at: "last", from: null, n: 7 };
+  host.sharedValues[HAND_KEY] = { to: "agents", at: "last", from: null };
   const { spaces, agents } = await parts(host);
-  spaces.render();
-  assert.deepEqual([cursor(spaces), spaces.view.keys], [null, false], "the old hand-off is not taken");
-  agents.render();
+  assert.equal(host.sharedValues[HAND_KEY], null, "cleared");
+  const [s, a] = [spaces.render(), agents.render()];
+  assert.deepEqual([cursorRows(s), takesKeys(s), cursorRows(a), takesKeys(a)], [[], false, [], false], "the old hand-off is not taken");
   await commandTo(host, 1, "focus");
-  assert.deepEqual([cursor(agents), cursor(spaces)], [null, "pane-p1"]);
-  assert.equal(host.sharedValues[HAND_KEY].n, 8);
-  assert.equal(spaces.view.keyHandle.focused, true);
+  const root = spaces.render();
+  assert.deepEqual([cursor(agents), cursorRows(root), keyHandleOf(root)?.is_focused()], [null, ["pane-p1"], true]);
 });
 
 test("UI: a closed copy is no part to hand the keyboard to: j past the last row then stays", async () => {
@@ -3040,32 +3061,50 @@ test("UI: a closed copy is no part to hand the keyboard to: j past the last row 
   assert.equal(cursor(spaces), "pane-p6");
 });
 
-test("UI: folded, the agents part shrinks its block to the header it draws, 36 px wide and 4 + 26 + 28 px in the rail, and keeps the weight it had; unfolded it gets that weight back; a size dragged while folded goes back to the header without taking that weight's place; a resize asked for is not asked again before the layout shows it", async () => {
+test("UI: a copy of a part that closes after a newer copy of it started leaves the newer one the part to hand the keyboard to", async () => {
+  const host = agentsKeysHost();
+  const Side = await sideModule();
+  forget();
+  const spaces = await partBar("spaces", host, { Side, keep: true });
+  const older = await partBar("agents", host, { Side, keep: true });
+  const newer = await partBar("agents", host, { Side, keep: true });
+  await older.view.close();
+  spaces.render();
+  newer.render();
+  await commandTo(host, 0, "focus");
+  while (cursor(spaces) !== "pane-p6") press(spaces, "j");
+  press(spaces, "j");
+  const root = newer.render();
+  assert.deepEqual([cursor(spaces), cursorRows(root), keyHandleOf(root)?.is_focused()], [null, ["agents-head"], true]);
+});
+
+test("UI: folded, the agents part shrinks its block to the header it draws, 36 px wide and 4 + 26 + 28 px in the rail, and keeps the weight it had in the shared value for the layout; unfolded it gets that weight back; a size dragged while folded goes back to the header without taking that weight's place; a resize asked for is not asked again before the layout shows it", async () => {
   const { foldedHeight } = await import(`${pathToFileURL(join(sideDir, "main.js")).href}?start=${++imports}`);
   const host = agentsKeysHost();
+  host.sharedValues.layout = "personal";
+  const kept = () => host.sharedValues['["side-bar.agents-size","personal"]'];
   host.tree = sidebarTree({ weight: 0.6 });
   const { agents } = await parts(host);
-  const resizes = () => host.runs.filter(([name]) => name === "layout.resize");
   let root = agents.render();
-  assert.deepEqual(resizes(), [["layout.resize", { id: "agents", px: 36 }]]);
+  assert.deepEqual(resizesIn(host), [["layout.resize", { id: "agents", px: 36 }]]);
   assert.equal(byId(root, "agents-head").with.h[0], foldedHeight(false), "the header drawn");
-  assert.equal(partStore("agents").get("agents-size"), JSON.stringify({ weight: 0.6 }));
+  assert.deepEqual(kept(), { weight: 0.6 });
   agents.render();
-  assert.equal(resizes().length, 1, "not again before the layout shows it");
+  assert.equal(resizesIn(host).length, 1, "not again before the layout shows it");
   host.tree = sidebarTree({ px: 36 });
   agents.render();
   host.tree = sidebarTree({ px: 120 });
   agents.render();
-  assert.deepEqual(resizes().at(-1), ["layout.resize", { id: "agents", px: 36 }], "dragged while folded");
-  assert.equal(partStore("agents").get("agents-size"), JSON.stringify({ weight: 0.6 }));
+  assert.deepEqual(resizesIn(host).at(-1), ["layout.resize", { id: "agents", px: 36 }], "dragged while folded");
+  assert.deepEqual(kept(), { weight: 0.6 });
   host.tree = sidebarTree({ px: 36 });
   clickOf(byId(agents.render(), "agents-head"))({}, agents.cx);
   agents.render();
-  assert.deepEqual(resizes().at(-1), ["layout.resize", { id: "agents", weight: 0.6 }]);
+  assert.deepEqual(resizesIn(host).at(-1), ["layout.resize", { id: "agents", weight: 0.6 }]);
   host.tree = sidebarTree({ weight: 0.6 }, 44);
   clickOf(byId(agents.render(), "agents-head"))({}, agents.cx);
   root = agents.render();
-  assert.deepEqual(resizes().at(-1), ["layout.resize", { id: "agents", px: foldedHeight(true) }], "the rail");
+  assert.deepEqual(resizesIn(host).at(-1), ["layout.resize", { id: "agents", px: foldedHeight(true) }], "the rail");
   const section = root.kids[0];
   assert.equal(section.with.pt[0] + section.kids.reduce((sum, k) => sum + k.with.h[0], 0), foldedHeight(true), "the rail's header and » drawn");
   const whole = await sideBar({ host: agentsKeysHost() });
@@ -3074,30 +3113,50 @@ test("UI: folded, the agents part shrinks its block to the header it draws, 36 p
   assert.deepEqual(whole.host.runs, [], "a copy without a part sizes nothing");
 });
 
-test("UI: at its first start each part takes its own keys from the store of the copy without props, read only: the spaces part the space and machine folds, the agents part the open list, helper folds and pins; the age record goes into the shared value, the older stamp of a state kept", async () => {
+test("UI: unfolded at its start, with the weight a drag left, the agents part asks for no resize", async () => {
+  const host = agentsKeysHost();
+  host.tree = sidebarTree({ weight: 0.7 });
+  forget();
+  partStore("agents").set("agents-open", "true");
+  const { agents } = await parts(host, { keep: true });
+  agents.render();
+  agents.render();
+  assert.deepEqual(resizesIn(host), []);
+});
+
+test("UI: at its first start each part takes its own keys from the store of the copy without props, read only: the spaces part the space and machine folds, the agents part the open list, helper folds and pins; the age record goes into the shared value, the older stamp of a state kept and a broken one left out", async () => {
   const now = Date.now;
   try {
     Date.now = () => 9000;
     const host = agentsKeysHost();
+    host.spaceList[1].machine = "vps";
+    host.machines = () => [{ name: "vps", layout: "ready" }];
+    host.hc = async () => ({ code: 0, stdout: JSON.stringify({ machines: [{ name: "vps", state: "connected" }] }), stderr: "" });
+    const terminals = host.terminals;
+    host.terminals = () => [...terminals(), { address: "a9", state: "live" }];
     host.files[OLD_STORE] = JSON.stringify({
-      "spaces-open": JSON.stringify({ s2: false }), "machines.folded": JSON.stringify(["vps"]), "agents-open": "true",
+      "spaces-open": JSON.stringify({ s1: false }), "machines.folded": JSON.stringify(["vps"]), "agents-open": "true",
       "helpers.folded": JSON.stringify({ a1: true }), pins: JSON.stringify(["a9"]),
-      changed: JSON.stringify({ a1: { s: "working", at: 500 }, a6: { s: "idle", at: 400 }, gone: { s: "idle", at: 300 } }),
+      changed: JSON.stringify({ a1: { s: "working", at: 500 }, a6: { s: "idle", at: 400 }, gone: { s: "idle", at: 300 }, bad: null, soon: { s: "idle", at: "soon" } }),
     });
     let open;
     const gate = new Promise((r) => (open = r));
     const read = host.readTextFile;
     host.readTextFile = async (path) => (path === OLD_STORE ? (await gate, read(path)) : read(path));
     const { spaces, agents } = await parts(host);
-    spaces.render();
+    const before = spaces.render();
+    assert.deepEqual([byId(before, "pane-p1") !== null, byId(before, "space-s2") !== null], [true, true], "the defaults before the old store is read");
     assert.deepEqual(host.sharedValues[AGES_KEY].a1, { s: "working", at: 9000 }, "stamped before the old store is read");
     open();
     await settle();
-    assert.equal(byId(spaces.render(), "pane-p4"), null, "s2 folded as before");
-    assert.deepEqual([...spaces.view.folded], ["vps"]);
-    assert.notEqual(byId(agents.render(), "ag-list"), null, "the list open as before");
-    assert.deepEqual([partStore("agents").get("helpers.folded"), agents.view.agentsView.pendingPins], [JSON.stringify({ a1: true }), ["a9"]]);
+    const after = spaces.render();
+    assert.deepEqual([byId(after, "pane-p1"), byId(after, "space-s2")], [null, null], "s1 and the machine vps folded as before");
+    const list = agents.render();
+    assert.notEqual(byId(list, "ag-list"), null, "the list open as before");
+    assert.equal(byId(list, "sub-k1"), null, "a1's helpers folded as before");
+    assert.deepEqual(host.runs.filter(([name]) => name === "terminal.pin"), [["terminal.pin", { terminal: "a9", pinned: true }]], "a9 pinned as before");
     assert.deepEqual(host.sharedValues[AGES_KEY], { a1: { s: "working", at: 500 }, a6: { s: "blocked", at: 9000 }, gone: { s: "idle", at: 300 } });
+    agents.render();
     assert.deepEqual([host.reads.filter((p) => p === OLD_STORE).length, host.writes], [2, []]);
     host.reads.length = 0;
     await parts(host, { keep: true });
@@ -3107,35 +3166,40 @@ test("UI: at its first start each part takes its own keys from the store of the 
   }
 });
 
-test("UI: a part whose store has its own keys takes none from the old store, the age record only while the shared value is unset", async () => {
+test("UI: a part whose store has its own keys takes nothing from the old store, not the age record either", async () => {
   const host = agentsKeysHost();
   host.files[OLD_STORE] = JSON.stringify({ "spaces-open": JSON.stringify({ s2: false }), changed: JSON.stringify({ x: { s: "idle", at: 1 } }) });
   forget();
   partStore("spaces").set("spaces-open", JSON.stringify({ s1: false }));
-  host.sharedValues[AGES_KEY] = { y: { s: "idle", at: 2 } };
-  await partBar("spaces", host, { keep: true });
-  assert.deepEqual([partStore("spaces").get("spaces-open"), host.reads.includes(OLD_STORE)], [JSON.stringify({ s1: false }), false]);
-  delete host.sharedValues[AGES_KEY];
   await partBar("spaces", host, { keep: true });
   await settle();
-  assert.deepEqual([partStore("spaces").get("spaces-open"), host.reads.includes(OLD_STORE), host.sharedValues[AGES_KEY]], [JSON.stringify({ s1: false }), true, { x: { s: "idle", at: 1 } }], "the age record alone");
+  assert.deepEqual([partStore("spaces").get("spaces-open"), host.reads.includes(OLD_STORE), host.sharedValues[AGES_KEY] ?? null], [JSON.stringify({ s1: false }), false, null]);
 });
 
-test("UI: a missing old store leaves the parts at their defaults, said once on the console and not looked for again; one it cannot read is said once and looked for at the next start", async () => {
+test("UI: a missing old store leaves the parts at their defaults, said once on the console and not looked for again, with no agent stamped too and after shared.json starts empty", async () => {
   const host = agentsKeysHost();
+  host.agentList = [];
   const first = await parts(host);
   first.spaces.render();
   assert.deepEqual(first.said.filter((l) => l.includes(OLD_STORE)), [`side-bar: ${OLD_STORE} is missing: what the side bar kept there is not taken over`]);
   assert.equal(byId(first.agents.render(), "ag-list"), null, "the agents folded, their default");
   host.reads.length = 0;
   await parts(host, { keep: true });
+  host.sharedValues = {};
+  await parts(host, { keep: true });
   assert.equal(host.reads.includes(OLD_STORE), false, "not looked for again");
-  const broken = agentsKeysHost();
-  broken.files[OLD_STORE] = "{";
-  const again = await partBar("spaces", broken);
-  assert.equal(again.said.filter((l) => l.startsWith(`side-bar: ${OLD_STORE} cannot be read (`)).length, 1);
-  again.render();
-  broken.reads.length = 0;
-  await partBar("spaces", broken, { keep: true });
-  assert.equal(broken.reads.includes(OLD_STORE), true, "looked for again");
+});
+
+test("UI: an old store a part cannot read is said once and looked for again by both parts at the next start, after the agents part folded its block", async () => {
+  const host = agentsKeysHost();
+  host.files[OLD_STORE] = "{";
+  host.tree = sidebarTree({ weight: 1 });
+  const first = await parts(host);
+  assert.equal(first.said.filter((l) => l.startsWith(`side-bar: ${OLD_STORE} cannot be read (`)).length, 1);
+  first.spaces.render();
+  first.agents.render();
+  assert.equal(resizesIn(host).length, 1, "the agents part folded its block");
+  host.reads.length = 0;
+  await parts(host, { keep: true });
+  assert.equal(host.reads.filter((p) => p === OLD_STORE).length, 2, "looked for again by both");
 });

@@ -1473,10 +1473,12 @@ function readAges() {
 
 function startPart(view, cx) {
   view.part = props()?.part ?? null;
-  view.handSeen = shared(HAND)?.n ?? 0;
   view.fitAsked = null;
   if (!PARTS[view.part] || props()?.sortMenu) return;
   COPIES.set(view.part, view);
+  if (checking()) return;
+  // shared.json outlives the run that made a hand-off.
+  if (view.part === "spaces" && shared(HAND) !== null) setShared(HAND, null);
   takeOver(view, cx);
 }
 
@@ -1488,7 +1490,7 @@ function leavePart(view) {
 function handOff(view, at) {
   const other = COPIES.get(PARTS[view.part].other);
   if (!other) return false;
-  setShared(HAND, { to: other.part, at, from: view.keyFrom, n: (shared(HAND)?.n ?? 0) + 1 });
+  setShared(HAND, { to: other.part, at, from: view.keyFrom });
   other.keyHandle.focus();
   return true;
 }
@@ -1497,8 +1499,8 @@ const passes = (view, action) => Boolean(PARTS[view.part]?.hands[action]) && han
 
 function takeHand(view) {
   const hand = shared(HAND);
-  if (!view.part || hand?.to !== view.part || !(hand.n > view.handSeen)) return;
-  view.handSeen = hand.n;
+  if (hand?.to !== view.part) return;
+  setShared(HAND, null);
   view.keys = true;
   view.keyFrom = hand.from ?? null;
   view.gAt = null;
@@ -1508,17 +1510,14 @@ function takeHand(view) {
 }
 
 const AGENTS_BLOCK = "agents";
-const AGENTS_SIZE = "agents-size";
+const agentsSizeKey = () => JSON.stringify(["side-bar.agents-size", shared("layout")]);
 
 // The folded agents part's height: its header; in the rail its header and ».
 export const foldedHeight = (collapsed) => (collapsed ? 4 + 26 + 28 : 36);
 
 function keptSize() {
-  try {
-    const kept = JSON.parse(localStorage.getItem(AGENTS_SIZE) ?? "null");
-    if (kept?.weight > 0) return { weight: kept.weight };
-  } catch {}
-  return { weight: 1 };
+  const kept = shared(agentsSizeKey());
+  return { weight: kept?.weight > 0 ? kept.weight : 1 };
 }
 
 // Unfolded the block has a weight (the layout's or a drag's), folded a px.
@@ -1528,7 +1527,7 @@ function fitAgents(view, collapsed) {
   const px = node.size?.px;
   let want = null;
   if (!view.agentsView.open && px !== foldedHeight(collapsed)) {
-    if (px === undefined) localStorage.setItem(AGENTS_SIZE, JSON.stringify(node.size ?? { weight: 1 }));
+    if (px === undefined) setShared(agentsSizeKey(), node.size ?? { weight: 1 });
     want = { id: AGENTS_BLOCK, px: foldedHeight(collapsed) };
   } else if (view.agentsView.open && px !== undefined) want = { id: AGENTS_BLOCK, ...keptSize() };
   const asked = want && JSON.stringify(want);
@@ -1549,10 +1548,7 @@ function sayOldStore(path, what) {
 
 function takeOver(view, cx) {
   const { keys, load } = PARTS[view.part];
-  if (checking()) return;
-  const fresh = ![...keys, AGENTS_SIZE, TAKEN].some((k) => localStorage.getItem(k) !== null);
-  const ages = shared(AGES) === null || shared(AGES) === undefined;
-  if (!fresh && !ages) return;
+  if ([...keys, TAKEN].some((k) => localStorage.getItem(k) !== null)) return;
   cx.spawn(async (cx) => {
     const path = `${appHome()}/${OLD_STORE}`;
     let old;
@@ -1569,11 +1565,9 @@ function takeOver(view, cx) {
       sayOldStore(path, "is missing");
       return;
     }
-    if (fresh) {
-      for (const k of keys) if (typeof old[k] === "string" && localStorage.getItem(k) === null) localStorage.setItem(k, old[k]);
-      load(view);
-    }
-    if (ages) mergeAges(old.changed);
+    for (const k of keys) if (typeof old[k] === "string" && localStorage.getItem(k) === null) localStorage.setItem(k, old[k]);
+    load(view);
+    mergeAges(old.changed);
     cx.notify();
   });
 }
