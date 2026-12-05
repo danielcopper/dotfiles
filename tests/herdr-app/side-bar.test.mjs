@@ -1,6 +1,7 @@
 // Tests for the herdr side bar (mods/side-bar/); README, "herdr app", says
 // what they cover and how to run them.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -16,6 +17,38 @@ const modsDir = join(appDir, "mods");
 const sideDir = join(modsDir, "side-bar");
 const realHome = process.env.HOME;
 const memory = installHerdr("__sideHost");
+
+// herdr gives each copy of a mod its own localStorage file by its props
+// (mods.rs mod_store_path); `memory` is the store of a copy without props.
+// What a copy runs, starts or is called back for runs under its props.
+const copyProps = new AsyncLocalStorage();
+const stores = new Map();
+const propsNow = () => copyProps.getStore() ?? globalThis.__sideHost?.propsValue ?? null;
+function storeOf(props) {
+  if (!props || !Object.keys(props).length) return memory;
+  const key = JSON.stringify(props);
+  if (!stores.has(key)) stores.set(key, new Map());
+  return stores.get(key);
+}
+const partStore = (part) => storeOf({ part });
+Object.defineProperty(globalThis, "localStorage", {
+  configurable: true,
+  value: {
+    getItem: (k) => storeOf(propsNow()).get(k) ?? null,
+    setItem: (k, v) => storeOf(propsNow()).set(k, String(v)),
+    removeItem: (k) => storeOf(propsNow()).delete(k),
+    key: (i) => [...storeOf(propsNow()).keys()][i] ?? null,
+    get length() {
+      return storeOf(propsNow()).size;
+    },
+  },
+});
+function forget() {
+  memory.clear();
+  stores.clear();
+}
+// herdr hands shared values over as JSON, a copy each way (mods.rs shared, setShared).
+const overJson = (value) => (value === undefined ? null : JSON.parse(JSON.stringify(value)));
 
 // mise run herdr-side-bar-test sets SIDE_BAR_TEST_PERMISSION; then node must
 // run under its permission model, and this test fails rather than skips.
@@ -111,12 +144,12 @@ function fakeHost() {
     windowValue: { active: false, platform: "linux", visible: true },
     window: () => host.windowValue,
     sharedValues: {},
-    shared: (key) => host.sharedValues[key] ?? null,
+    shared: (key) => overJson(host.sharedValues[key] ?? null),
     setShared: (key, value) => {
-      host.sharedValues[key] = value;
+      host.sharedValues[key] = overJson(value);
     },
     propsValue: {},
-    props: () => host.propsValue,
+    props: () => copyProps.getStore() ?? host.propsValue,
     overlays: [],
     openOverlay: (spec) => (host.overlays.push(spec), `overlay-${host.overlays.length}`),
     closed: [],
@@ -162,8 +195,8 @@ function fakeCx() {
       cx.stopped++;
     },
     timer: {
-      every: (ms, fn) => (cx.timers.push({ ms, fn }), { cancel() {} }),
-      after: (ms, fn) => (cx.timers.push({ ms, fn, once: true }), { cancel() {} }),
+      every: (ms, fn) => (cx.timers.push({ ms, fn: AsyncLocalStorage.bind(fn) }), { cancel() {} }),
+      after: (ms, fn) => (cx.timers.push({ ms, fn: AsyncLocalStorage.bind(fn), once: true }), { cancel() {} }),
     },
   });
 }
@@ -199,15 +232,26 @@ function markOf(el) {
 let imports = 0;
 const sideModule = async (file = join(sideDir, "main.js")) => (await import(`${pathToFileURL(file).href}?start=${++imports}`)).default;
 
+function handlersAsCopy(tree, asCopy) {
+  if (!tree || typeof tree === "string") return tree;
+  for (const call of tree.calls) {
+    for (let i = 1; i < call.length; i++) if (typeof call[i] === "function") call[i] = ((fn) => (...a) => asCopy(fn, ...a))(call[i]);
+    tree.with[call[0]] = call.slice(1);
+  }
+  for (const kid of tree.kids) handlersAsCopy(kid, asCopy);
+  return tree;
+}
+
 async function sideBar({ Side, host = fakeHost(), keep = false } = {}) {
   Side ??= await sideModule();
-  if (!keep) memory.clear();
+  if (!keep) forget();
   globalThis.__sideHost = host;
+  const asCopy = AsyncLocalStorage.snapshot();
   const view = new Side();
   const cx = fakeCx();
   view.init({}, cx);
   await settle();
-  return { host, view, cx, render: () => sized(view.render(cx)) };
+  return { host, view, cx, render: () => asCopy(() => handlersAsCopy(sized(view.render(cx)), asCopy)) };
 }
 
 // ---- The copies of herdr's spaces and agents mods ----
@@ -2780,21 +2824,19 @@ const OLD_STORE = "/fake-home/data/side-bar/store.json";
 const AGES_KEY = "side-bar.changed";
 const HAND_KEY = "side-bar.keys";
 
-// A copy of `Side` (a fresh module without it) for one part, under its props. The tests' localStorage is one for every copy.
+// A copy of `Side` (a fresh module without it) for one part, under its props.
 async function partBar(part, host, { Side, keep = false } = {}) {
   Side ??= await sideModule();
-  if (!keep) memory.clear();
-  host.propsValue = { part };
+  if (!keep) forget();
   let bar;
-  const said = await warnLines(async () => (bar = await sideBar({ Side, host, keep: true })));
-  host.propsValue = {};
+  const said = await warnLines(() => copyProps.run({ part }, async () => (bar = await sideBar({ Side, host, keep: true }))));
   return { ...bar, said };
 }
 
 // One start of the personal layout: the spaces part's copy, then the agents part's, of one module on one host.
 async function parts(host = agentsKeysHost(), { keep = false } = {}) {
   const Side = await sideModule();
-  if (!keep) memory.clear();
+  if (!keep) forget();
   const spaces = await partBar("spaces", host, { Side, keep: true });
   const agents = await partBar("agents", host, { Side, keep: true });
   return { host, spaces, agents, said: [...spaces.said, ...agents.said] };
@@ -2809,8 +2851,8 @@ async function commandTo(host, index, name) {
 const sidebarTree = (agentsSize, width = 268) => ({ id: "root", children: [{ id: "sidebar", size: { px: width }, children: [{ id: "sidebar-lists", children: [{ id: "spaces", size: { weight: 1 } }, { id: "agents", size: agentsSize }] }] }] });
 
 test("UI: each part draws only its own list: the spaces part the spaces with their tabs and panes and no agents, the agents part the agents and no spaces; wide and in the narrow rail; a copy without a part draws both", async () => {
-  memory.clear();
-  memory.set("agents-open", "true");
+  forget();
+  partStore("agents").set("agents-open", "true");
   for (const tree of [null, { id: "sidebar", size: { px: 44 } }]) {
     const host = agentsKeysHost();
     host.tree = tree;
@@ -2823,13 +2865,14 @@ test("UI: each part draws only its own list: the spaces part the spaces with the
     assert.notEqual(byId(a, "ag-a1"), null, `${name}: the agents in the agents part`);
     assert.deepEqual([byId(a, "space-s1"), byId(a, "space-new")], [null, null], `${name}: no spaces in the agents part`);
   }
+  memory.set("agents-open", "true");
   const whole = (await sideBar({ host: agentsKeysHost(), keep: true })).render();
   assert.deepEqual([byId(whole, "space-s1") !== null, byId(whole, "ag-a1") !== null], [true, true]);
 });
 
 test("UI: in the agents part the list takes the height its block leaves it, wide and in the rail, with no line of its own above it (herdr's divider is the line); a copy without a part keeps the list as tall as its rows", async () => {
-  memory.clear();
-  memory.set("agents-open", "true");
+  forget();
+  partStore("agents").set("agents-open", "true");
   for (const tree of [null, { id: "sidebar", size: { px: 44 } }]) {
     const host = agentsKeysHost();
     host.tree = tree;
@@ -2839,6 +2882,7 @@ test("UI: in the agents part the list takes the height its block leaves it, wide
     const list = byId(root, "ag-list");
     assert.deepEqual([section.with.size_full, section.with.border_t, list.with.flex_1, list.with.min_h, list.with.h], [[], undefined, [], [0], undefined], tree ? "the rail" : "wide");
   }
+  memory.set("agents-open", "true");
   const whole = (await sideBar({ host: agentsKeysHost(), keep: true })).render();
   assert.deepEqual([byId(whole, "ag-list").with.flex_none, byId(whole, "ag-list").with.flex_1], [[], undefined]);
 });
@@ -2861,10 +2905,10 @@ test("UI: the age record both parts go by is one shared value: the spaces part a
     const spaces = await partBar("spaces", host);
     spaces.render();
     assert.deepEqual(host.sharedValues[AGES_KEY], { a1: { s: "working", at: 1000 }, a6: { s: "blocked", at: 1000 } });
-    assert.equal(memory.get("changed"), undefined, "not in the part's own localStorage");
+    assert.equal(partStore("spaces").get("changed"), undefined, "not in the part's own localStorage");
     clock = 1000 + 2 * 3600000;
     assert.equal(texts(ageIn(byId(spaces.render(), "pane-p6")))[0], "2h");
-    memory.set("agents-open", "true");
+    partStore("agents").set("agents-open", "true");
     const agents = await partBar("agents", host, { Side: spaces.view.constructor, keep: true });
     assert.equal(texts(ageIn(byId(agents.render(), "ag-a6")))[0], "2h", "the agents part goes by the spaces part's stamp");
   } finally {
@@ -2883,8 +2927,8 @@ test("UI: the jump command reaches every shown copy; the agents part alone jumps
 test("UI: both parts draw a working agent with the same figure, and a figure's change drawn by one part's timer is drawn by the other's too", async () => {
   const picks = [0, 0.99];
   await withRandom(() => picks.shift() ?? 0, async () => {
-    memory.clear();
-    memory.set("agents-open", "true");
+    forget();
+    partStore("agents").set("agents-open", "true");
     const { spaces, agents } = await parts(agentsKeysHost(), { keep: true });
     const figureIn = (bar, id) => logoOf(byId(bar.render(), id));
     assert.equal(figureIn(spaces, "pane-p1"), figureIn(agents, "ag-a1"));
@@ -2920,8 +2964,8 @@ test("UI: every 30 s the spaces part draws again while a space is unfolded, the 
 });
 
 test("UI: j past the spaces part's last row gives the keyboard to the agents part, its cursor on the agents head; k there gives it back, on the spaces' last row; each part draws its cursor and takes keys only while it has the keyboard", async () => {
-  memory.clear();
-  memory.set("agents-open", "true");
+  forget();
+  partStore("agents").set("agents-open", "true");
   const { host, spaces, agents } = await parts(agentsKeysHost(), { keep: true });
   spaces.render();
   agents.render();
@@ -2947,8 +2991,8 @@ test("UI: j past the spaces part's last row gives the keyboard to the agents par
 });
 
 test("UI: G in the spaces part goes to the agents part's last row, g g in the agents part to the spaces part's first row", async () => {
-  memory.clear();
-  memory.set("agents-open", "true");
+  forget();
+  partStore("agents").set("agents-open", "true");
   const { host, spaces, agents } = await parts(agentsKeysHost(), { keep: true });
   spaces.render();
   agents.render();
@@ -2992,7 +3036,7 @@ test("UI: folded, the agents part shrinks its block to the header it draws, 36 p
   let root = agents.render();
   assert.deepEqual(resizes(), [["layout.resize", { id: "agents", px: 36 }]]);
   assert.equal(byId(root, "agents-head").with.h[0], foldedHeight(false), "the header drawn");
-  assert.equal(memory.get("agents-size"), JSON.stringify({ weight: 0.6 }));
+  assert.equal(partStore("agents").get("agents-size"), JSON.stringify({ weight: 0.6 }));
   agents.render();
   assert.equal(resizes().length, 1, "not again before the layout shows it");
   host.tree = sidebarTree({ px: 36 });
@@ -3000,7 +3044,7 @@ test("UI: folded, the agents part shrinks its block to the header it draws, 36 p
   host.tree = sidebarTree({ px: 120 });
   agents.render();
   assert.deepEqual(resizes().at(-1), ["layout.resize", { id: "agents", px: 36 }], "dragged while folded");
-  assert.equal(memory.get("agents-size"), JSON.stringify({ weight: 0.6 }));
+  assert.equal(partStore("agents").get("agents-size"), JSON.stringify({ weight: 0.6 }));
   host.tree = sidebarTree({ px: 36 });
   clickOf(byId(agents.render(), "agents-head"))({}, agents.cx);
   agents.render();
@@ -3039,7 +3083,7 @@ test("UI: at its first start each part takes its own keys from the store of the 
     assert.equal(byId(spaces.render(), "pane-p4"), null, "s2 folded as before");
     assert.deepEqual([...spaces.view.folded], ["vps"]);
     assert.notEqual(byId(agents.render(), "ag-list"), null, "the list open as before");
-    assert.deepEqual([memory.get("helpers.folded"), agents.view.agentsView.pendingPins], [JSON.stringify({ a1: true }), ["a9"]]);
+    assert.deepEqual([partStore("agents").get("helpers.folded"), agents.view.agentsView.pendingPins], [JSON.stringify({ a1: true }), ["a9"]]);
     assert.deepEqual(host.sharedValues[AGES_KEY], { a1: { s: "working", at: 500 }, a6: { s: "blocked", at: 9000 }, gone: { s: "idle", at: 300 } });
     assert.deepEqual([host.reads.filter((p) => p === OLD_STORE).length, host.writes], [2, []]);
     host.reads.length = 0;
@@ -3053,15 +3097,15 @@ test("UI: at its first start each part takes its own keys from the store of the 
 test("UI: a part whose store has its own keys takes none from the old store, the age record only while the shared value is unset", async () => {
   const host = agentsKeysHost();
   host.files[OLD_STORE] = JSON.stringify({ "spaces-open": JSON.stringify({ s2: false }), changed: JSON.stringify({ x: { s: "idle", at: 1 } }) });
-  memory.clear();
-  memory.set("spaces-open", JSON.stringify({ s1: false }));
+  forget();
+  partStore("spaces").set("spaces-open", JSON.stringify({ s1: false }));
   host.sharedValues[AGES_KEY] = { y: { s: "idle", at: 2 } };
   await partBar("spaces", host, { keep: true });
-  assert.deepEqual([memory.get("spaces-open"), host.reads.includes(OLD_STORE)], [JSON.stringify({ s1: false }), false]);
+  assert.deepEqual([partStore("spaces").get("spaces-open"), host.reads.includes(OLD_STORE)], [JSON.stringify({ s1: false }), false]);
   delete host.sharedValues[AGES_KEY];
   await partBar("spaces", host, { keep: true });
   await settle();
-  assert.deepEqual([memory.get("spaces-open"), host.reads.includes(OLD_STORE), host.sharedValues[AGES_KEY]], [JSON.stringify({ s1: false }), true, { x: { s: "idle", at: 1 } }], "the age record alone");
+  assert.deepEqual([partStore("spaces").get("spaces-open"), host.reads.includes(OLD_STORE), host.sharedValues[AGES_KEY]], [JSON.stringify({ s1: false }), true, { x: { s: "idle", at: 1 } }], "the age record alone");
 });
 
 test("UI: a missing old store leaves the parts at their defaults, said once on the console and not looked for again; one it cannot read is said once and looked for at the next start", async () => {
