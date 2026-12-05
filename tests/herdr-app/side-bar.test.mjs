@@ -370,6 +370,10 @@ const AGENTS_LINES = [
   ["+", "const AGENTS_MAX = 240;"],
   ["+", "const ROW_H = 30, SUB_H = 26, RAIL_H = 26;"],
   ["+", "const JUMP = \"jump_oldest_waiting\";"],
+  ["+", "// duration() is three glyphs up to 99 days; a longer age widens its cell."],
+  ["+", "const AGE_W = Math.ceil(\"<1m\".length * GLYPH);"],
+  ["+", "const ageCell = (t, text) => monoText(div().flex_none().min_w(AGE_W).text_right().text_color(t.dim)).when(Boolean(text), (el) => el.child(text));"],
+  ["+", ""],
   ["-", "export default class Agents extends View {"],
   ["+", "class Agents {"],
   ["+", "  constructor(side) {"],
@@ -475,7 +479,12 @@ const AGENTS_LINES = [
   ["+", "        .child(programCell(this.side, a.address, a.program, a.status, t, pic).id(`agent-fold-${a.address}`)"],
   ["+", "          .when(subs.length > 0 && !forced, el => el.on_click(clickHelpers(a, folded))))"],
   ["-", "        .when(subs.length > 0, el => el.child(fold(a, subs)))"],
+  ["-", "        .when(this.hovered === a.address, el => el.child(pin))"],
+  ["-", "        .when(this.hovered !== a.address && Boolean(when), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - when))))"],
+  ["-", "        .child(this.status(t, a, byPriority && !isPinned));"],
   ["+", "        .when(subs.length > 0, el => el.child(fold(a, subs, folded, forced)))"],
+  ["+", "        .child(this.hovered === a.address ? h_flex().flex_none().min_w(AGE_W).justify_end().child(pin) : ageCell(t, when ? duration(now - when) : null))"],
+  ["+", "        .child(h_flex().min_w(14).flex_none().items_center().justify_center().child(this.status(t, a, byPriority && !isPinned)));"],
   ["-", "        .h(30)"],
   ["+", "        .h(ROW_H)"],
   ["+", "        .map(groupKey(this, t, g.id))"],
@@ -1428,6 +1437,97 @@ test("UI: a pane row's age counts from the render that first sees its agent's ne
   }
 });
 
+// GeistMono's glyphs are 0.6 em wide, 0.65 em a glyph where the text falls back to the UI font, at 11 px.
+const GLYPH = 0.65 * 11;
+const AGE_W = Math.ceil(3 * GLYPH);
+const isAgeCell = (k) => typeof k !== "string" && k.with.min_w?.[0] === AGE_W && Boolean(k.with.text_right);
+const cellLooks = (el) => ["flex_none", "min_w", "text_right", "font_family", "text_size", "text_color"].map((k) => el.with[k]);
+
+test("UI: an age stands right-aligned in the mono font in a cell as wide as three of its glyphs at 0.65 em, the widest duration() gives up to 99 days, in a pane row and an agents row alike", async () => {
+  const now = Date.now;
+  try {
+    Date.now = () => 1000 * 86400000;
+    const host = agentsHost();
+    host.settingsValue.font_family = "GeistMono";
+    const { render, cx } = await sideBar({ host });
+    clickOf(byId(render(), "agents-head"))({}, cx);
+    const seen = [];
+    for (const ms of [30000, 59 * 60000, 23 * 3600000, 99 * 86400000]) {
+      host.agentList[0].since = Date.now() - ms;
+      const bar = render();
+      const [mine, listed] = [byId(bar, "pane-p1"), byId(bar, "ag-a1")].map((row) => row.kids[row.kids.length - 2]);
+      assert.deepEqual(cellLooks(mine), cellLooks(listed), "the same cell in both");
+      assert.ok(texts(mine)[0].length * GLYPH <= AGE_W, texts(mine)[0]);
+      seen.push([texts(mine)[0], texts(listed)[0]]);
+    }
+    assert.deepEqual(seen, [["<1m", "<1m"], ["59m", "59m"], ["23h", "23h"], ["99d", "99d"]]);
+    assert.deepEqual(cellLooks(byId(render(), "pane-p1").kids.at(-2)), [[], [AGE_W], [], ["GeistMono"], [11], ["#dim"]]);
+  } finally {
+    Date.now = now;
+  }
+});
+
+test("UI: with context a the percent stands right-aligned in the mono font in a cell as wide as 100% at 0.65 em a glyph", async () => {
+  const host = usageHost("a");
+  host.settingsValue.font_family = "GeistMono";
+  const list = host.terminals();
+  host.terminals = () => list.map((t) => (t.address === "a6" ? { ...t, labels: usageLabels(100) } : t));
+  const bar = (await sideBar({ host })).render();
+  const cell = (id) => byId(bar, id).kids[markIndex(byId(bar, id).kids) - 2];
+  const width = Math.ceil(4 * GLYPH);
+  assert.deepEqual(["pane-p2", "pane-p6"].map((id) => [texts(cell(id))[0], ...["flex_none", "min_w", "text_right", "font_family"].map((k) => cell(id).with[k])]), [
+    ["23%", [], [width], [], ["GeistMono"]],
+    ["100%", [], [width], [], ["GeistMono"]],
+  ]);
+  assert.ok("100%".length * GLYPH <= width);
+});
+
+test("UI: while any unfolded space shows an agent's pane, every pane row keeps an age cell, empty where its terminal is no agent's, so rings stand in one column; with no agent's pane shown no row has one", async () => {
+  const host = agentsHost();
+  host.agentList = [host.agentList[0]];
+  const { render, cx } = await sideBar({ host });
+  const ids = ["p1", "p2", "p3", "p4", "p5", "p6"];
+  const cells = () => {
+    const bar = render();
+    return ids.map((p) => {
+      const kids = byId(bar, `pane-${p}`)?.kids;
+      if (!kids) return "folded";
+      const el = kids[markIndex(kids) - 1];
+      return isAgeCell(el) ? texts(el).join("") : null;
+    });
+  };
+  assert.deepEqual(cells(), ["<1m", "", "", "", "", ""], "homelab's Claude ages every row, dotfiles' too");
+  clickOf(byId(render(), "fold-s1"))({}, cx);
+  assert.deepEqual(cells(), ["folded", "folded", "folded", null, null, null], "homelab folded: no agent's pane shown");
+  const plain = await sideBar({ host: fakeHost() });
+  assert.deepEqual(ids.map((p) => isAgeCell(byId(plain.render(), `pane-${p}`).kids.at(-2))), [false, false, false, false, false, false], "no agents");
+  const bar = (await sideBar({ host: usageHost() })).render();
+  const ringAt = (id) => {
+    const kids = byId(bar, id).kids;
+    return [ringOf(kids[markIndex(kids) - 2])?.length, isAgeCell(kids[markIndex(kids) - 1]), texts(kids[markIndex(kids) - 1]).join("")];
+  };
+  assert.deepEqual([ringAt("pane-p2"), ringAt("pane-p6")], [[2, true, ""], [2, true, "<1m"]], "the shell's ring before an empty age cell, the Claude's before its age");
+});
+
+test("UI: an agents row keeps its age cell, empty where the agent has no age; while the row is hovered its pin takes that cell; its mark stands in a 14 px cell", async () => {
+  const host = agentsHost();
+  const { render, cx } = await sideBar({ host });
+  clickOf(byId(render(), "agents-head"))({}, cx);
+  host.agentList[0].since = 0;
+  const row = (id) => byId(render(), id);
+  const marks = ["ag-a1", "ag-a6", "ag-a7"].map((id) => {
+    const mark = row(id).kids.at(-1);
+    return [mark.kind, mark.with.min_w, mark.with.flex_none, mark.with.justify_center];
+  });
+  assert.deepEqual(marks, Array(3).fill(["h_flex", [14], [], []]));
+  const empty = row("ag-a1").kids.at(-2);
+  assert.deepEqual([isAgeCell(empty), texts(empty)], [true, []], "no age, the cell kept");
+  row("ag-a6").calls.find((c) => c[0] === "on_hover")[1](true, cx);
+  const hovered = row("ag-a6").kids.at(-2);
+  assert.deepEqual([hovered.with.min_w, hovered.with.flex_none, hovered.with.justify_end, idOf(hovered.kids[0])], [[AGE_W], [], [], "pin-a6"]);
+  assert.equal(all(row("ag-a6"), (e) => idOf(e) === "pin-a6").length, 1, "the pin once");
+});
+
 test("UI: every 30 s the side bar draws again while the agents list or any space is unfolded, so the ages move on; with the list and every space folded it does not", async () => {
   const { render, cx } = await sideBar({ host: agentsHost() });
   const tick = () => {
@@ -1977,12 +2077,12 @@ test("UI: with context a a pane with usage labels shows its percent before its m
   const bar = render();
   const pct = (id) => {
     const row = byId(bar, id);
-    const el = row.kids.slice(0, markIndex(row.kids)).findLast((k) => !AGE.test(texts(k)[0]));
+    const el = row.kids[markIndex(row.kids) - 2];
     return [texts(el)[0], el.with.text_color[0]];
   };
   assert.deepEqual([pct("pane-p1"), pct("pane-p2"), pct("pane-p6")], [["61%", "#working"], ["23%", "#done"], ["87%", "#blocked"]]);
-  const beforeMark = (id) => texts(byId(bar, id).kids[markIndex(byId(bar, id).kids) - 1])[0];
-  assert.deepEqual(["pane-p1", "pane-p2", "pane-p6"].map(beforeMark), ["<1m", "23%", "<1m"], "an agent's age between its percent and its mark");
+  const beforeMark = (id) => texts(byId(bar, id).kids[markIndex(byId(bar, id).kids) - 1]).join("");
+  assert.deepEqual(["pane-p1", "pane-p2", "pane-p6"].map(beforeMark), ["<1m", "", "<1m"], "an agent's age between its percent and its mark, the shell's age cell empty");
   assert.deepEqual([texts(byId(bar, "pane-p1"))[1], texts(byId(bar, "pane-p2"))[1]], ["⑂ feature/side-bar", "ansible"]);
   assert.deepEqual(["pane-p1", "pane-p6"].map((id) => byId(bar, id).with.h), [[24], [24]]);
   assert.equal(all(bar, (e) => e.with.path?.[0]?.startsWith("mods/side-bar/rings/")).length, 0, "no ring");

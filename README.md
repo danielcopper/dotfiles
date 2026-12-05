@@ -521,9 +521,14 @@ by that run. Which files of the package git tracks is set in the root
   space's: below it relative, else under the home folder with `~` (the
   home folder itself as `~`), and on another machine in full. A pane row
   whose terminal is an agent's shows, right before its mark, how long the
-  agent has been in its state, in the same small dim text as the agents
-  list's rows (below); while the agents list or any space is unfolded the
-  side bar draws again every 30 s, so these ages move on. The focused
+  agent has been in its state, in the same small dim mono text as the
+  agents list's rows (below), right-aligned in a cell three glyphs wide
+  (`<1m`, `59m`, `23h`, `99d`; a longer age widens it). While any unfolded
+  space shows an agent's pane, every pane row keeps that cell, empty where
+  its terminal is no agent's, so rings, percents, ages and marks stand in
+  columns down the tree; with none shown, no row has the cell. While the
+  agents list or any space is unfolded the side bar draws again every
+  30 s, so these ages move on. The focused
   pane's row is raised. A space starts unfolded,
   and from then on which space is shown never folds or unfolds it; its
   chevron, a click on its row while it is shown, the button beside `+`, or
@@ -550,7 +555,11 @@ by that run. Which files of the package git tracks is set in the root
   for `agent.next` and `agent.prev`, folded too. The palette's "Side bar:
   jump to the oldest waiting agent" gives the keyboard to the agent that
   has needed you longest; it works while the side bar is shown, and no key
-  is bound to it. How long an agent has been in its state, which its row
+  is bound to it. An agent's row keeps the same age cell as a pane row,
+  empty where the agent has no age; while the row is hovered its pin
+  takes the cell. Its mark stands in a 14 px cell, wider only for the
+  "Needs you" label, so ages and marks line up from row to row. How long
+  an agent has been in its state, which its row
   and its pane row in the tree show and by which the priority sort and
   that jump go, is herdr's
   `since` for the agent; where herdr gives none (older cores for remote
@@ -656,7 +665,8 @@ by that run. Which files of the package git tracks is set in the root
   (`mods/side-bar/rings/`) on a raised track, and puts the worktree on a
   second line right under the name, `→` and its branch in 10 px mono, the
   row then 37 px high; `"a"`
-  writes the percent before the mark and `"b"` draws a 2 px bar under the
+  writes the percent before the mark, right-aligned in a mono cell as
+  wide as `100%`, and `"b"` draws a 2 px bar under the
   label and folder, as long as the context, its numbers in the row's
   tooltip; with both the worktree, `⑂` and its branch, takes the folder's
   place. The ring and the percent stand before the agent's age, which

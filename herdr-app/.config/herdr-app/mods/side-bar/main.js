@@ -381,6 +381,14 @@ const RING_STEP = 5;
 const EM_BOX = 1.3;
 const NAME_GAP = (TREE_ROW - 12.5 * EM_BOX) / 2;
 const WORKTREE_LINE = 10 * EM_BOX;
+// GeistMono's glyphs are 0.6 em wide; 0.65 leaves room where the text falls back to the UI font.
+const GLYPH = 0.65 * 11;
+const PERCENT_W = Math.ceil("100%".length * GLYPH);
+
+function monoText(el) {
+  const mono = settings()?.font_family;
+  return el.text_size(11).when(typeof mono === "string", (e) => e.font_family(mono));
+}
 
 function ring(t, percent, color) {
   const step = Math.min(100, Math.round(percent / RING_STEP) * RING_STEP);
@@ -390,7 +398,7 @@ function ring(t, percent, color) {
     .when(step > 0, (el) => el.child(layer(`mods/side-bar/rings/ring-${step}.svg`, color)));
 }
 
-function paneRow(view, t, w, p, { label, pad, line, at, use, since }) {
+function paneRow(view, t, w, p, { label, pad, line, at, use, since, aged }) {
   const on = p.focused;
   const style = view.context ?? CONTEXT;
   const ctx = use?.context ?? null;
@@ -398,15 +406,13 @@ function paneRow(view, t, w, p, { label, pad, line, at, use, since }) {
   const folder = relPlace(w, p.cwd, at);
   const where = tree && style !== "c" ? `⑂ ${tree}` : folder;
   const tall = style === "c" && Boolean(tree);
-  const mono = settings()?.font_family;
-  const monoText = (el) => el.text_size(11).when(typeof mono === "string", (e) => e.font_family(mono));
   const color = ctx ? t[usageLevel(ctx.percent)] : null;
   const top = [
     div().flex_initial().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(label),
     where ? monoText(div().flex_1().min_w(0).ml(6).truncate().text_color(t.dim)).child(where) : div().flex_1(),
-    ...(ctx && style === "a" ? [monoText(div().flex_none().ml(6).font_medium().text_color(color)).child(`${ctx.percent}%`)] : []),
+    ...(ctx && style === "a" ? [monoText(div().flex_none().min_w(PERCENT_W).ml(6).text_right().font_medium().text_color(color)).child(`${ctx.percent}%`)] : []),
     ...(ctx && style === "c" ? [ring(t, ctx.percent, color)] : []),
-    ...(since ? [div().flex_none().ml(6).text_size(11).text_color(t.dim).child(duration(Date.now() - since))] : []),
+    ...(aged ? [ageCell(t, since ? duration(Date.now() - since) : null).ml(6)] : []),
     markCell(t, p.status).ml(6),
   ];
   const cell = programCell(view, p.terminal, p.program, p.status, t, paneIcon(t, p)).mr(9);
@@ -452,18 +458,25 @@ function agentAges(view) {
   return new Map(list.map((a) => [a.address, view.agentsView.since(a)]));
 }
 
+// A row without an age keeps the empty cell while another shown row has one, so rings and percents stay in one column.
+function treeAged(view, ps, ages) {
+  const shown = new Set(spaces().filter((w) => isOpen(view, w)).flatMap((w) => w.tabs.map((tab) => tab.id)));
+  return ps.some((p) => shown.has(p.tab) && Boolean(ages.get(p.terminal)));
+}
+
 function tabRows(view, w, t) {
   const ps = view.panesNow ?? panes();
   const leads = leadPanes(ps);
   const at = place(w, ps);
   const usage = view.usageNow ?? usageByTerminal();
   const ages = agentAges(view);
+  const aged = treeAged(view, ps, ages);
   return w.tabs.flatMap((tab) => {
     const mine = ps.filter((p) => p.tab === tab.id);
     const label = tabLabel(tab, leads.get(tab.id));
-    if (mine.length === 1) return [paneRow(view, t, w, mine[0], { label, pad: 35, at, use: usage.get(mine[0].terminal), since: ages.get(mine[0].terminal) })];
+    if (mine.length === 1) return [paneRow(view, t, w, mine[0], { label, pad: 35, at, use: usage.get(mine[0].terminal), since: ages.get(mine[0].terminal), aged })];
     return [tabHead(view, t, w, tab, label, mine.length), ...mine.map((p, i) => paneRow(view, t, w, p, {
-      label: p.name || p.program?.name || p.title || p.mod || p.pane, pad: 39, line: i === mine.length - 1 ? "└" : "├", at, use: usage.get(p.terminal), since: ages.get(p.terminal),
+      label: p.name || p.program?.name || p.title || p.mod || p.pane, pad: 39, line: i === mine.length - 1 ? "└" : "├", at, use: usage.get(p.terminal), since: ages.get(p.terminal), aged,
     }))];
   });
 }
@@ -543,6 +556,10 @@ function duration(ms) {
   const h = Math.floor(m / 60);
   return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
 }
+
+// duration() is three glyphs up to 99 days; a longer age widens its cell.
+const AGE_W = Math.ceil("<1m".length * GLYPH);
+const ageCell = (t, text) => monoText(div().flex_none().min_w(AGE_W).text_right().text_color(t.dim)).when(Boolean(text), (el) => el.child(text));
 
 // The agent's icon from the app's program table: a one-color glyph or a picture.
 function icon(p, size, color) {
@@ -884,9 +901,8 @@ class Agents {
           .when(full && Boolean(more), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`\u00b7 ${more}`))))
         .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
         .when(subs.length > 0, el => el.child(fold(a, subs, folded, forced)))
-        .when(this.hovered === a.address, el => el.child(pin))
-        .when(this.hovered !== a.address && Boolean(when), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - when))))
-        .child(this.status(t, a, byPriority && !isPinned));
+        .child(this.hovered === a.address ? h_flex().flex_none().min_w(AGE_W).justify_end().child(pin) : ageCell(t, when ? duration(now - when) : null))
+        .child(h_flex().min_w(14).flex_none().items_center().justify_center().child(this.status(t, a, byPriority && !isPinned)));
     };
 
     // Groups in list order: spaces (grouped) or priority sections. Agents of a
