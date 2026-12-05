@@ -227,6 +227,7 @@
   },
   "viewMode": "default",
   "alwaysThinkingEnabled": true,
+  "showThinkingSummaries": true,
   "modelSettings": {
     "claude-opus-5": {
       "effortLevel": "high"
