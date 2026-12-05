@@ -1521,7 +1521,7 @@ function fitAgents(view, collapsed) {
 // herdr's localStorage file of a side bar copy without props, the one that drew both lists.
 const OLD_STORE = "data/side-bar/store.json";
 const PART_KEYS = { spaces: ["spaces-open", "machines.folded"], agents: ["agents-open", "helpers.folded", "pins"] };
-const TAKEN = "store.taken";
+const TAKEN = "store-taken";
 let oldStoreSaid = false;
 
 function sayOldStore(path, what) {
