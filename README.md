@@ -512,7 +512,11 @@ by that run. Which files of the package git tracks is set in the root
   mark, so there are 4 px between any two logos down the tree, the letter
   mark included. A pane row names its folder only where it differs from the
   space's: below it relative, else under the home folder with `~` (the
-  home folder itself as `~`), and on another machine in full. The focused
+  home folder itself as `~`), and on another machine in full. A pane row
+  whose terminal is an agent's shows, right before its mark, how long the
+  agent has been in its state, in the same small dim text as the agents
+  list's rows (below); while the agents list or any space is unfolded the
+  side bar draws again every 30 s, so these ages move on. The focused
   pane's row is raised. A space starts unfolded,
   and from then on which space is shown never folds or unfolds it; its
   chevron, the button beside `+`, or `z` and `Space` under the keyboard
@@ -540,7 +544,8 @@ by that run. Which files of the package git tracks is set in the root
   jump to the oldest waiting agent" gives the keyboard to the agent that
   has needed you longest; it works while the side bar is shown, and no key
   is bound to it. How long an agent has been in its state, which its row
-  shows and by which the priority sort and that jump go, is herdr's
+  and its pane row in the tree show and by which the priority sort and
+  that jump go, is herdr's
   `since` for the agent; where herdr gives none (older cores for remote
   agents), it is the side bar's own age record, when the side bar saw the
   state change, kept in the mod's localStorage. The side bar also takes the keyboard: its `mod.json` says
@@ -645,7 +650,8 @@ by that run. Which files of the package git tracks is set in the root
   writes the percent before the mark and `"b"` draws a 2 px bar under the
   label and folder, as long as the context, its numbers in the row's
   tooltip; with both the worktree, `⑂` and its branch, takes the folder's
-  place. Rows without usage labels and the agents list stay as they are.
+  place. The ring and the percent stand before the agent's age, which
+  stays right before the mark. Rows without usage labels and the agents list stay as they are.
 - **The side bar's settings are this machine's alone.** They live in
   `~/.config/herdr-app/side-bar/settings.json`, outside the dotfiles, and
   are edited by hand: `{ "rotation": 60, "context": "a" }`. `rotation` sets

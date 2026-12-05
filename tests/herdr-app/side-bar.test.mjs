@@ -300,6 +300,7 @@ const SIDE_LINES = [
   ["+", "    if (props()?.sortMenu) return this.agentsView.render();"],
   ["+", "    this.panesNow = panes();"],
   ["+", "    this.usageNow = usageByTerminal();"],
+  ["+", "    this.agentsNow = agents();"],
   ["-", "        .when(!collapsed, el => el.child(\"Spaces\"))"],
   ["+", "        .when(!collapsed, el => el.child(\"Spaces\").child(div().flex_1()).child(modeToggle(this, t)))"],
   ["-", "        .children(list));"],
@@ -375,7 +376,7 @@ const AGENTS_LINES = [
   ["+", "    this.open = localStorage.getItem(AGENTS_OPEN) === \"true\";"],
   ["-", "    cx.timer.every(30000, (cx) => cx.notify());"],
   ["+", "    cx.timer.every(30000, (cx) => {"],
-  ["+", "      if (this.open) cx.notify();"],
+  ["+", "      if (this.open || spaces().some((w) => isOpen(this.side, w))) cx.notify();"],
   ["+", "    });"],
   ["+", "  jumpOldestWaiting() {"],
   ["+", "    const list = agents();"],
@@ -410,6 +411,8 @@ const AGENTS_LINES = [
   ["+", "      .child(programCell(this.side, k.address, k.program, st, t, pic).mr(9))"],
   ["-", "  // compact: a ! for blocked where a header already says \"Needs you\"."],
   ["+", "  // compact: a ! for blocked, in a 14 px cell or where a header already says \"Needs you\"."],
+  ["-", "    let list = agents();"],
+  ["+", "    let list = this.side.agentsNow ?? agents();"],
   ["+", "    pruneFigures(this.side, new Set([...list, ...all].filter((a) => kidStatus(a, this.listed) === \"working\").map((a) => a.address)));"],
   ["+", "    const counts = { blocked: 0, done: 0, working: 0 };"],
   ["+", "    for (const a of list) if (SECTION_STATUS[rankOf(a)]) counts[SECTION_STATUS[rankOf(a)]]++;"],
@@ -1320,6 +1323,81 @@ test("UI: an agent's row shows how long it has been in its state by herdr's sinc
   }
 });
 
+const AGE = /^(<1m|\d+[mhd])$/;
+const ageIn = (row) => row.kids.find((k) => typeof k !== "string" && AGE.test(texts(k)[0] ?? "")) ?? null;
+const looks = (el) => ["flex_none", "text_size", "text_color"].map((k) => el.with[k]);
+
+test("UI: a pane row whose terminal is an agent's shows how long the agent has been in its state, right before its mark, in the agents rows' small dim text, by herdr's since where it has one and by the side bar's own record where since is null; a row without an agent shows none", async () => {
+  const now = Date.now;
+  try {
+    const { host, render, cx, at } = await agedAgents();
+    const hour = 3600000;
+    at(1000 + 2 * hour);
+    const age = (p) => {
+      const row = byId(render(), `pane-${p}`);
+      const el = ageIn(row);
+      return el && [texts(el)[0], row.kids.indexOf(el) === row.kids.findIndex((k) => typeof k !== "string" && k.with.w?.[0] === 14) - 1];
+    };
+    assert.deepEqual(["p1", "p2", "p3", "p4", "p5", "p6"].map(age), [["2h", true], null, null, null, null, ["2h", true]], "by the record");
+    const [a1, a6] = host.agentList;
+    a6.since = Date.now() - 5 * 60000;
+    a1.since = Date.now() - 3 * 24 * hour;
+    assert.deepEqual([age("p1"), age("p6")], [["3d", true], ["5m", true]], "by herdr");
+    clickOf(byId(render(), "agents-head"))({}, cx);
+    const bar = render();
+    assert.deepEqual(looks(ageIn(byId(bar, "pane-p6"))), looks(ageIn(byId(bar, "ag-a6"))), "as the agents row draws it");
+    assert.deepEqual(looks(ageIn(byId(bar, "pane-p6"))), [[], [11], ["#dim"]]);
+  } finally {
+    Date.now = now;
+  }
+});
+
+test("UI: a pane row's age counts from the render that first sees its agent's new state, where herdr gives no since, though the tree draws before the agents list", async () => {
+  const now = Date.now;
+  try {
+    const { host, render, at } = await agedAgents();
+    at(1000 + 2 * 3600000);
+    host.agentList[0].status = "idle";
+    assert.equal(texts(ageIn(byId(render(), "pane-p1")))[0], "<1m");
+  } finally {
+    Date.now = now;
+  }
+});
+
+test("UI: every 30 s the side bar draws again while the agents list or any space is unfolded, so the ages move on; with the list and every space folded it does not", async () => {
+  const { render, cx } = await sideBar({ host: agentsHost() });
+  const tick = () => {
+    const tickCx = fakeCx();
+    for (const t of cx.timers.filter((t) => t.ms === 30000 && !t.once)) t.fn(tickCx);
+    return tickCx.notified;
+  };
+  assert.equal(tick(), 1, "the spaces unfolded, the list folded");
+  clickOf(byId(render(), "space-mode"))({}, cx);
+  assert.equal(tick(), 0, "every space and the list folded");
+  clickOf(byId(render(), "fold-s2"))({}, cx);
+  assert.equal(tick(), 1, "one space unfolded");
+  clickOf(byId(render(), "fold-s2"))({}, cx);
+  clickOf(byId(render(), "agents-head"))({}, cx);
+  assert.equal(tick(), 1, "the list unfolded");
+});
+
+test("UI: a render reads herdr's agents once, however many spaces show their panes, the agents list folded or not", async () => {
+  const host = agentsHost();
+  let asked = 0;
+  host.agents = () => (asked++, host.agentList);
+  const { render, cx } = await sideBar({ host });
+  const count = () => {
+    asked = 0;
+    render();
+    return asked;
+  };
+  assert.equal(count(), 1, "every space unfolded, the list folded");
+  clickOf(byId(render(), "agents-head"))({}, cx);
+  assert.equal(count(), 1, "the list unfolded");
+  clickOf(byId(render(), "space-mode"))({}, cx);
+  assert.equal(count(), 1, "every space folded");
+});
+
 test("the jump is in the palette as a side-bar action, the side bar's own command, and on no key", () => {
   const mod = JSON.parse(readFileSync(join(sideDir, "mod.json"), "utf8"));
   assert.deepEqual(mod.palette, [{ title: "Side bar: jump to the oldest waiting agent", command: "side-bar.jump_oldest_waiting", words: "agents blocked needs you waiting" }]);
@@ -1804,7 +1882,7 @@ test("UI: by default (c) a pane with usage labels shows its context as a 12 px r
   ]);
   const top = p1.kids.at(-1).kids[0];
   const at = markIndex(top.kids);
-  assert.equal(ringOf(top.kids[at - 1]).length, 2, "the ring right before the mark");
+  assert.deepEqual([ringOf(top.kids[at - 2]).length, texts(top.kids[at - 1])], [2, ["<1m"]], "the ring before the agent's age, right before the mark");
   const second = p1.kids.at(-1).kids[1];
   assert.deepEqual([top.with.h, p1.with.items_start], [[24], []], "the first line 24 px as a row is");
   assert.deepEqual([texts(second), second.with.text_size, second.with.line_height], [["→ feature/side-bar"], [10], ["13px"]]);
@@ -1835,10 +1913,12 @@ test("UI: with context a a pane with usage labels shows its percent before its m
   const bar = render();
   const pct = (id) => {
     const row = byId(bar, id);
-    const el = row.kids[markIndex(row.kids) - 1];
+    const el = row.kids.slice(0, markIndex(row.kids)).findLast((k) => !AGE.test(texts(k)[0]));
     return [texts(el)[0], el.with.text_color[0]];
   };
   assert.deepEqual([pct("pane-p1"), pct("pane-p2"), pct("pane-p6")], [["61%", "#working"], ["23%", "#done"], ["87%", "#blocked"]]);
+  const beforeMark = (id) => texts(byId(bar, id).kids[markIndex(byId(bar, id).kids) - 1])[0];
+  assert.deepEqual(["pane-p1", "pane-p2", "pane-p6"].map(beforeMark), ["<1m", "23%", "<1m"], "an agent's age between its percent and its mark");
   assert.deepEqual([texts(byId(bar, "pane-p1"))[1], texts(byId(bar, "pane-p2"))[1]], ["⑂ feature/side-bar", "ansible"]);
   assert.deepEqual(["pane-p1", "pane-p6"].map((id) => byId(bar, id).with.h), [[24], [24]]);
   assert.equal(all(bar, (e) => e.with.path?.[0]?.startsWith("mods/side-bar/rings/")).length, 0, "no ring");

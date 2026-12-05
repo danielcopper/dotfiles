@@ -390,7 +390,7 @@ function ring(t, percent, color) {
     .when(step > 0, (el) => el.child(layer(`mods/side-bar/rings/ring-${step}.svg`, color)));
 }
 
-function paneRow(view, t, w, p, { label, pad, line, at, use }) {
+function paneRow(view, t, w, p, { label, pad, line, at, use, since }) {
   const on = p.focused;
   const style = view.context ?? CONTEXT;
   const ctx = use?.context ?? null;
@@ -406,6 +406,7 @@ function paneRow(view, t, w, p, { label, pad, line, at, use }) {
     where ? monoText(div().flex_1().min_w(0).ml(6).truncate().text_color(t.dim)).child(where) : div().flex_1(),
     ...(ctx && style === "a" ? [monoText(div().flex_none().ml(6).font_medium().text_color(color)).child(`${ctx.percent}%`)] : []),
     ...(ctx && style === "c" ? [ring(t, ctx.percent, color)] : []),
+    ...(since ? [div().flex_none().ml(6).text_size(11).text_color(t.dim).child(duration(Date.now() - since))] : []),
     markCell(t, p.status).ml(6),
   ];
   const cell = programCell(view, p.terminal, p.program, p.status, t, paneIcon(t, p)).mr(9);
@@ -444,17 +445,25 @@ function tabHead(view, t, w, tab, label, n) {
   return { el: row, h: TREE_ROW, line: null };
 }
 
+// The tree draws before the agents list stamps a changed state.
+function agentAges(view) {
+  const list = view.agentsNow ?? agents();
+  view.agentsView.track(list, Date.now());
+  return new Map(list.map((a) => [a.address, view.agentsView.since(a)]));
+}
+
 function tabRows(view, w, t) {
   const ps = view.panesNow ?? panes();
   const leads = leadPanes(ps);
   const at = place(w, ps);
   const usage = view.usageNow ?? usageByTerminal();
+  const ages = agentAges(view);
   return w.tabs.flatMap((tab) => {
     const mine = ps.filter((p) => p.tab === tab.id);
     const label = tabLabel(tab, leads.get(tab.id));
-    if (mine.length === 1) return [paneRow(view, t, w, mine[0], { label, pad: 35, at, use: usage.get(mine[0].terminal) })];
+    if (mine.length === 1) return [paneRow(view, t, w, mine[0], { label, pad: 35, at, use: usage.get(mine[0].terminal), since: ages.get(mine[0].terminal) })];
     return [tabHead(view, t, w, tab, label, mine.length), ...mine.map((p, i) => paneRow(view, t, w, p, {
-      label: p.name || p.program?.name || p.title || p.mod || p.pane, pad: 39, line: i === mine.length - 1 ? "└" : "├", at, use: usage.get(p.terminal),
+      label: p.name || p.program?.name || p.title || p.mod || p.pane, pad: 39, line: i === mine.length - 1 ? "└" : "├", at, use: usage.get(p.terminal), since: ages.get(p.terminal),
     }))];
   });
 }
@@ -559,7 +568,7 @@ class Agents {
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
     cx.timer.every(30000, (cx) => {
-      if (this.open) cx.notify();
+      if (this.open || spaces().some((w) => isOpen(this.side, w))) cx.notify();
     });
   }
 
@@ -715,7 +724,7 @@ class Agents {
     if (props()?.sortMenu) return this.sortMenu(t);
     const collapsed = narrow();
     const sort = sortOf();
-    let list = agents();
+    let list = this.side.agentsNow ?? agents();
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
     this.migratePins(all);
@@ -1877,6 +1886,7 @@ export default class Spaces extends View {
     if (props()?.sortMenu) return this.agentsView.render();
     this.panesNow = panes();
     this.usageNow = usageByTerminal();
+    this.agentsNow = agents();
     const collapsed = narrow();
     const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
     const sp = spaces();
