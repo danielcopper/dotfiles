@@ -260,8 +260,11 @@ square panes inside it, the panel beside them and its options Pane gaps,
 Sidebar button, Space marks and Helpers under Settings > Look, with
 herdr's defaults: Off, Fold to rail, Color and Show; in its sidebar
 herdr's sheet-side top block (its "Search or run" field and its fold
-button), then one block on `side-bar` in place of sheet-side's spaces and
-agents, then sheet-side's foot block (its machines menu, with Add machine,
+button), then herdr's `sidebar-lists` column with its resizable divider
+and its `spaces` and `agents` blocks, each on `side-bar` with its part
+(`props.part` `"spaces"` or `"agents"`) in place of sheet-side's, the
+agents block's `min` its folded header's 36 px instead of herdr's 90,
+then sheet-side's foot block (its machines menu, with Add machine,
 and Settings); `tab-bar` in herdr's `tabs`
 block in place of sheet-tabs; in the sheet a stack of the shown tab and
 the board; below the work area's bottom margin the `status` block on
@@ -492,8 +495,15 @@ by that run. Which files of the package git tracks is set in the root
   indented by two spaces; a hand edit shows, its icons looked up, at the
   bar's next start or write.
 - **The side bar (`mods/side-bar/`) is a copy of herdr's spaces mod.**
-  The personal layout shows it alone between herdr's sheet-side top and
-  foot blocks, in place of herdr's spaces and agents. It keeps all the spaces mod does (order, drag, `+`, worktrees
+  The personal layout shows it twice between herdr's sheet-side top and
+  foot blocks, in herdr's `sidebar-lists` column, in place of herdr's
+  spaces and agents: the `spaces` block on its spaces part, the `agents`
+  block on its agents part, each copy drawing only its own list, also in
+  the narrow rail; the line between them is herdr's divider, which you
+  drag to give one more height, and herdr keeps the dragged size across
+  restarts with its other layout clicks (`layouts/.state/`). Only the
+  spaces part asks for machines and git. A copy without a part draws both
+  lists, the agents below the spaces, as one block. It keeps all the spaces mod does (order, drag, `+`, worktrees
   under their repo, machine headers, the narrow rail) and marks each space
   as herdr's sheet-side does, by the layout's Space marks: Color, a 9 px
   dot in the theme's colour of the space (the rail's 12 px, dimmed to 75 %
@@ -528,7 +538,8 @@ by that run. Which files of the package git tracks is set in the root
   its terminal is no agent's, so rings, percents, ages and marks stand in
   columns down the tree; with none shown, no row has the cell. While the
   agents list or any space is unfolded the side bar draws again every
-  30 s, so these ages move on. The focused
+  30 s, so these ages move on (the spaces part while a space is
+  unfolded, the agents part while its list is). The focused
   pane's row is raised. A space starts unfolded,
   and from then on which space is shown never folds or unfolds it; its
   chevron, a click on its row while it is shown, the button beside `+`, or
@@ -536,17 +547,23 @@ by that run. Which files of the package git tracks is set in the root
   when all are unfolded, else unfolds every one, and is lit while all
   are. Folded, a space shows a spinner while an agent in it works and
   the red `!` once one needs you. What the chevrons and the button chose
-  is kept in the mod's localStorage. Below the spaces the agents list
-  follows, built from herdr's agents mod (its rows, sort, pins and
+  is kept in the spaces part's localStorage. The agents list, the agents
+  part, is built from herdr's agents mod (its rows, sort, pins and
   sub-agents): folded at first, one header that counts the agents that
   need you (`!`), are done and work, dim at zero; a click (or `z`, `Space`
   or `Enter` under the keyboard cursor) unfolds the
-  list, at most 240 px high with its own scroll, and nothing unfolds it by
-  itself. It stays as you left it across starts. An agent's helpers
+  list, with its own scroll, and nothing unfolds it by
+  itself. It stays as you left it across starts. Folded, the agents part
+  shrinks its block to its header with `layout.resize` (36 px, in the rail
+  its header and `»`, 58 px), which is why the block's `min` is 36 px;
+  unfolded, the block gets back the weight it had before, kept in the
+  agents part's localStorage; a size dragged while it is folded goes back
+  to the header. Unfolded, the list fills its block; in a copy without a
+  part it is as tall as its rows, at most 240 px. An agent's helpers
   (sub-agents) start shown or folded as the layout's Helpers says; a
   click on their chevron or the agent's logo, or `z` or `Space` on the
   agent's row, folds or unfolds them, and that choice is kept for the
-  agent in the mod's localStorage, over the option, until the agent is
+  agent in the agents part's localStorage, over the option, until the agent is
   gone and its age record with it. Folded, the chevron points right beside
   their count, in the colour of the most urgent of them; a helper that
   needs you keeps them shown, and the chevron then takes no click. On the
@@ -555,7 +572,8 @@ by that run. Which files of the package git tracks is set in the root
   for `agent.next` and `agent.prev`, folded too. The palette's "Side bar:
   jump to the oldest waiting agent" gives the keyboard to the agent that
   has needed you longest; it works while the side bar is shown, and no key
-  is bound to it. An agent's row keeps the same age cell as a pane row,
+  is bound to it. herdr sends a mod's command to every shown copy, so only
+  the agents part answers it. An agent's row keeps the same age cell as a pane row,
   empty where the agent has no age; while the row is hovered its pin
   takes the cell. Its mark stands in a 14 px cell, wider only for the
   "Needs you" label, so ages and marks line up from row to row. How long
@@ -564,9 +582,28 @@ by that run. Which files of the package git tracks is set in the root
   that jump go, is herdr's
   `since` for the agent; where herdr gives none (older cores for remote
   agents), it is the side bar's own age record, when the side bar saw the
-  state change, kept in the mod's localStorage. The side bar also takes the keyboard: its `mod.json` says
+  state change. herdr keeps a mod's localStorage per mod and props, so the
+  two parts do not share theirs: the age record, which both go by, is the
+  shared value `side-bar.changed`, and a part ages its rows by it without
+  the other part shown. Both parts draw a working agent with the same
+  figure. At its first start each part takes its own keys over from
+  `~/.config/herdr-app/data/side-bar/store.json`, the store of the copy
+  without props that drew both lists before, read only: the spaces part
+  the space and machine folds, the agents part the open list, helper
+  folds and pins, and the age record goes into `side-bar.changed` while
+  that is unset, of a state seen since the older stamp kept. A part whose
+  store has its own keys takes none; a missing store leaves the defaults
+  and is said once on the console, one it cannot read too, and that one
+  is looked for again at the next start. The side bar also takes the keyboard: its `mod.json` says
   `"focusable": true`, so the leader's `h` (or `alt-h`) from the leftmost
-  pane goes into it, and the leader's `l` leaves it. While it has the
+  pane goes into it, and the leader's `l` leaves it; whichever part herdr
+  gives the keyboard, the cursor starts in the spaces part. The cursor
+  goes on across the parts: `j` past the spaces' last row onto the agents
+  header, `k` on the agents header back onto the spaces' last row, `G` to
+  the agents' last row, `gg` to the spaces' first. The part that lets go
+  writes the shared value `side-bar.keys` (where the cursor goes and where
+  the keyboard came from, for `Esc`) and focuses the other part's key
+  handle, which it finds in the module both copies share. While it has the
   keyboard, a cursor stands on one row, a 1 px frame in the theme's accent
   colour like the focused pane's, drawn over the row's own background: on a
   machine's header, a space, a tab, a pane, the agents header, a group of
@@ -628,7 +665,7 @@ by that run. Which files of the package git tracks is set in the root
   port, do as for the tab bar, with `mise run herdr-side-bar-test`, whose
   tests list the lines in which `main.js` differs from `upstream/main.js`
   beside its marked blocks (`compare`, `usage`, `read`, `tree`, `agents`,
-  `figures`, `settings`, `keys`, `sheet`, `sidebar`), and
+  `figures`, `settings`, `keys`, `parts`, `sheet`, `sidebar`), and
   those in which the `agents` block differs from `upstream/agents.js`. A
   change of herdr's sheet-side mod is said by upstream-watch (below); port
   it to the `sheet` and `sidebar` blocks and the marked lines, copy
@@ -680,7 +717,7 @@ by that run. Which files of the package git tracks is set in the root
   defaults hold; a value it cannot use is named the same way and only that
   setting's default holds. The side bar reads it at its start and never
   writes it. `mise run herdr-side-bar-test` tests the side bar, its
-  settings, its keys, the rings, its comparisons with herdr's mods, its
+  settings, its keys, its two parts, the rings, its comparisons with herdr's mods, its
   marks and helpers beside herdr's sheet-side, that the tab bar and the
   leader hold its `sidebar` block, that each line
   the recent spaces popup took from it is still there and the popup holds
