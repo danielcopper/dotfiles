@@ -1345,7 +1345,6 @@ function keyboard(view, root) {
   const before = view.rows;
   view.rows = view.rowsNow;
   view.rowsNow = [];
-  takeHand(view);
   if (view.keys && !view.rows.some((r) => r.id === view.cursor)) {
     view.cursor = view.cursor === null ? startRow(view) : nearest(before, view.rows, view.cursor);
     view.redraw = true;
@@ -2089,6 +2088,7 @@ export default class Spaces extends View {
   render() {
     const t = theme();
     if (props()?.sortMenu) return this.agentsView.render();
+    takeHand(this);
     this.panesNow = panes();
     this.usageNow = usageByTerminal();
     this.agentsNow = agents();
