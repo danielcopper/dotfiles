@@ -505,10 +505,16 @@ by that run. Which files of the package git tracks is set in the root
   row, while the space is folded, how many tabs and panes it has and its
   most urgent agent (blocked, done, working, idle), and always a chevron
   that folds and unfolds it; unfolded, nothing stands in place of the
-  counts and the agent's mark. Unfolded, its tabs follow: a tab
-  with one pane is one row, its program's icon and the tab's title; a tab
-  with more is a row with its pane count and its panes beneath on tree
-  lines, drawn over the rows' backgrounds. Tab and pane rows are 24 px
+  counts and the agent's mark. A click on another space's row shows that
+  space, as herdr's spaces mod does, and folds nothing; a click on the row
+  of the space shown at the press folds or unfolds it as its chevron does
+  and shows nothing, so the click that shows a space never folds it. A
+  press dragged onto another row moves the space there and folds none; in
+  the narrow rail a click shows the space, the shown one too. Unfolded,
+  its tabs follow: a tab with one pane is one row, its program's icon
+  and the tab's title; a tab with more is a row with its pane count and
+  its panes beneath on tree lines, drawn over the rows' backgrounds. Tab
+  and pane rows are 24 px
   high, and an unfolded space's row keeps 2 px below its 18 px letter
   mark, so there are 4 px between any two logos down the tree, the letter
   mark included. A pane row names its folder only where it differs from the
@@ -520,8 +526,8 @@ by that run. Which files of the package git tracks is set in the root
   side bar draws again every 30 s, so these ages move on. The focused
   pane's row is raised. A space starts unfolded,
   and from then on which space is shown never folds or unfolds it; its
-  chevron, the button beside `+`, or `z` and `Space` under the keyboard
-  cursor (below) do. The button folds every space
+  chevron, a click on its row while it is shown, the button beside `+`, or
+  `z` and `Space` under the keyboard cursor (below) do. The button folds every space
   when all are unfolded, else unfolds every one, and is lit while all
   are. Folded, a space shows a spinner while an agent in it works and
   the red `!` once one needs you. What the chevrons and the button chose
@@ -572,11 +578,13 @@ by that run. Which files of the package git tracks is set in the root
   narrow rail the agents), and in the narrow rail, where a space does not
   fold, a space its machine, if machine headers are shown. `Enter` does
   what a click on the row does and lets go of the keyboard: a pane's or an agent's row
-  hands it to that pane, the shown space or tab to the pane focused in it,
-  and another space or tab is only shown, herdr then giving the keyboard to
-  its focused pane; when the shown space has no pane to go to, it says so
-  and the side bar keeps the keyboard; on a row whose click folds, it folds
-  and the side bar keeps the keyboard. `Esc` gives the
+  hands it to that pane, the shown tab to the pane focused in it, and
+  another space or tab is only shown, herdr then giving the keyboard to
+  its focused pane. On the shown space, whose click folds it, `Enter`
+  hands the keyboard to the pane focused in it; when that space has no
+  pane to go to, it says so and the side bar keeps the keyboard. On any
+  other row whose click folds, it folds and the side bar keeps the
+  keyboard. `Esc` gives the
   keyboard back to the pane or terminal block it came from (to the right
   when that is gone), `l` and `→` go right as `pane.go` does, and `h` and
   any other key, shifted or not (but `G`), do nothing; keys with `ctrl`,

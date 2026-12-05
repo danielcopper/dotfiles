@@ -1824,6 +1824,7 @@ export default class Spaces extends View {
       .on_mouse_down("left", () => {
         this.pressed = w.id;
         this.over = w.id;
+        this.pressedShown = w.active;
       })
       .on_mouse_move((_e, cx) => {
         const source = spaces().find(s => s.id === this.pressed);
@@ -1841,7 +1842,8 @@ export default class Spaces extends View {
         if (from !== null && over === w.id && from !== w.id) {
           const index = spaces().findIndex(s => s.id === w.id);
           if (index !== -1) run("space.move", { id: from, index: index + 1 });
-        } else if (from === w.id) run("space.select", { id: w.id });
+        } else if (from === w.id && this.pressedShown) toggleOpen(this, w, cx);
+        else if (from === w.id) run("space.select", { id: w.id });
         cx.notify();
       })
       .on_mouse_down("right", () => this.menu(w))

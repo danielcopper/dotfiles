@@ -276,6 +276,10 @@ const SIDE_LINES = [
   ["-", "      .h(rowHeight({ tree }))"],
   ["+", "      .h(spaceRowH(this, w, tree)).pt(openGap(this, w))"],
   ["+", "      .map(spaceKey(this, t, w))"],
+  ["+", "        this.pressedShown = w.active;"],
+  ["-", "        } else if (from === w.id) run(\"space.select\", { id: w.id });"],
+  ["+", "        } else if (from === w.id && this.pressedShown) toggleOpen(this, w, cx);"],
+  ["+", "        else if (from === w.id) run(\"space.select\", { id: w.id });"],
   ["-", "          .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color(\"#ffffff\").child(spaceAvatar(w.name))))"],
   ["-", "          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))"],
   ["-", "          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),"],
@@ -808,6 +812,59 @@ test("UI: a space nobody folded or unfolded starts unfolded; its chevron folds a
   const next = await sideBar({ keep: true });
   assert.deepEqual(opened(next.render()), [false, true], "the next start");
   assert.deepEqual([host.runs, next.host.runs], [[], []]);
+});
+
+const rowPress = (bar, space) => handlerOf(byId(bar.render(), `space-${space}`), "on_mouse_down")({}, bar.cx);
+const rowRelease = (bar, space) => handlerOf(byId(bar.render(), `space-${space}`), "on_mouse_up")({}, bar.cx);
+const rowClick = (bar, space) => {
+  rowPress(bar, space);
+  rowRelease(bar, space);
+};
+
+test("UI: a click on the shown space's row folds and unfolds it as its chevron does, kept alike, and selects nothing; a click on another space's row only shows it; whether the space was shown counts at the press, so the click that shows a space never folds it", async () => {
+  const bar = await sideBar();
+  rowClick(bar, "s1");
+  assert.deepEqual([opened(bar.render()), bar.host.runs], [[false, true], []], "the shown space folds");
+  const byRow = memory.get("spaces-open");
+  rowClick(bar, "s1");
+  assert.deepEqual([opened(bar.render()), bar.host.runs], [[true, true], []], "and unfolds");
+  const chevron = await sideBar();
+  clickOf(byId(chevron.render(), "fold-s1"))({}, chevron.cx);
+  assert.equal(memory.get("spaces-open"), byRow, "kept as the chevron keeps it");
+  const other = await sideBar();
+  rowClick(other, "s2");
+  assert.deepEqual([opened(other.render()), other.host.runs], [[true, true], [["space.select", { id: "s2" }]]], "another space: shown, nothing folds");
+  const shows = await sideBar();
+  rowPress(shows, "s2");
+  show(shows.host, "s2");
+  rowRelease(shows, "s2");
+  assert.deepEqual([opened(shows.render()), shows.host.runs], [[true, true], [["space.select", { id: "s2" }]]], "shown between press and release: the click shows it, nothing folds");
+  const left = await sideBar();
+  rowPress(left, "s1");
+  show(left.host, "s2");
+  rowRelease(left, "s1");
+  assert.deepEqual([opened(left.render()), left.host.runs], [[false, true], []], "shown at the press, another shown since: it folds");
+});
+
+test("UI: a press on the shown space's row dragged onto another space's row moves it there and folds none", async () => {
+  const bar = await sideBar();
+  rowPress(bar, "s1");
+  byId(bar.render(), "space-s2").calls.find((c) => c[0] === "on_mouse_move")[1]({}, bar.cx);
+  rowRelease(bar, "s2");
+  assert.deepEqual([opened(bar.render()), bar.host.runs], [[true, true], [["space.move", { id: "s1", index: 2 }]]]);
+});
+
+test("UI: Enter on the shown space's row, and a click on it in the narrow rail, show it as before and fold nothing", async () => {
+  const bar = await keyed();
+  goTo(bar, "space-s1");
+  press(bar, "enter");
+  assert.deepEqual([opened(bar.render()), bar.host.runs], [[true, true], [["space.select", { id: "s1" }], ["pane.focus", { pane: "p1" }]]], "Enter");
+  const host = keysHost();
+  host.tree = { id: "sidebar", size: { px: 44 } };
+  const rail = await sideBar({ host });
+  clickOf(byId(rail.render(), "space-s1"))({}, rail.cx);
+  host.tree = null;
+  assert.deepEqual([opened(rail.render()), host.runs], [[true, true], [["space.select", { id: "s1" }]]], "the narrow rail");
 });
 
 test("UI: the button beside + folds every space when all are unfolded, else unfolds every space, once, kept for the next start; it is lit while all are unfolded; a space made later starts unfolded", async () => {
@@ -2312,7 +2369,7 @@ test("UI: a key fold and a click fold on the same row leave the same state and l
   assert.deepEqual([subs[1], subs[2]["helpers.folded"]], [[], JSON.stringify({ a1: true })]);
 });
 
-test("UI: Enter does what a click on the row does and lets go of the keyboard: a pane row's or an agent's pane gets it, a shown tab or space its focused pane, another tab or space is only shown (herdr gives its focused pane the keyboard); then the side bar draws no cursor and takes no keys", async () => {
+test("UI: Enter does what a click on the row does and lets go of the keyboard: a pane row's or an agent's pane gets it, a shown tab its focused pane, the shown space too, where a click folds it; another tab or space is only shown (herdr gives its focused pane the keyboard); then the side bar draws no cursor and takes no keys", async () => {
   const leaves = async (moves, runs, what, change = () => {}) => {
     const host = keysHost();
     host.agentList = [agent("a6", "p6", "s2", "t4", "blocked")];
@@ -2336,7 +2393,7 @@ test("UI: Enter does what a click on the row does and lets go of the keyboard: a
   await leaves(Array(10).fill("j"), [["pane.focus", { pane: "p6" }]], "an agent row");
 });
 
-test("UI: Enter on a space whose active tab is its second runs what a click runs: another space is only shown; the shown space hands the keyboard to the pane focused in that tab", async () => {
+test("UI: Enter on a space whose active tab is its second: another space is only shown, as a click shows it; the shown space hands the keyboard to the pane focused in that tab", async () => {
   const secondActive = (h, space) => h.spaceList.find((w) => w.id === space).tabs.forEach((tab, i) => (tab.active = i === 1));
   const enter = async (space, change) => {
     const host = keysHost();
