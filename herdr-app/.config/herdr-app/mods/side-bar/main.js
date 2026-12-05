@@ -412,7 +412,7 @@ function paneRow(view, t, w, p, { label, pad, line, at, use, since, aged }) {
     where ? monoText(div().flex_1().min_w(0).ml(6).truncate().text_color(t.dim)).child(where) : div().flex_1(),
     ...(ctx && style === "a" ? [monoText(div().flex_none().min_w(PERCENT_W).ml(6).text_right().font_medium().text_color(color)).child(`${ctx.percent}%`)] : []),
     ...(ctx && style === "c" ? [ring(t, ctx.percent, color)] : []),
-    ...(aged ? [ageCell(t, since ? duration(Date.now() - since) : null).ml(6)] : []),
+    ...(aged ? [ageCell(t, since ? duration(Date.now() - since) : null).ml(2)] : []),
     markCell(t, p.status).ml(6),
   ];
   const cell = programCell(view, p.terminal, p.program, p.status, t, paneIcon(t, p)).mr(9);
