@@ -214,7 +214,7 @@ async function sideBar({ Side, host = fakeHost(), keep = false } = {}) {
 
 const sideBase = join(sideDir, "upstream/main.js");
 
-const BLOCKS = ["compare", "usage", "read", "tree", "agents", "figures", "settings", "keys", "sheet", "sidebar"];
+const BLOCKS = ["compare", "usage", "read", "tree", "agents", "figures", "settings", "keys", "parts", "sheet", "sidebar"];
 
 // What the side bar changes in herdr's spaces mod besides its marked blocks:
 // a port applies these to herdr's new main.js. A line marked "sheet-side" is
@@ -233,6 +233,7 @@ const SIDE_LINES = [
   ["-", "function spaceAvatar(name) {"],
   ["-", "  return EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? \"?\");"],
   ["-", "}"],
+  ["+", "    startPart(this, cx);"],
   ["+", "    this.agentsView = new Agents(this);"],
   ["+", "    this.agentsView.init(_props, cx);"],
   ["+", "    if (props()?.sortMenu) return;"],
@@ -243,11 +244,16 @@ const SIDE_LINES = [
   ["+", "    cx.spawn(async (cx) => {"],
   ["+", "      for (;;) {"],
   ["+", "        const command = await nextCommand();"],
-  ["+", "        if (command === JUMP) this.agentsView.jumpOldestWaiting();"],
+  ["+", "        if (command === JUMP && shows(this, \"agents\")) this.agentsView.jumpOldestWaiting();"],
   ["+", "        else if (command === \"focus\") takeKeys(this, cx);"],
   ["+", "        cx.notify();"],
   ["+", "      }"],
   ["+", "    });"],
+  ["+", "    if (!shows(this, \"spaces\")) return;"],
+  ["+", "  async close() {"],
+  ["+", "    leavePart(this);"],
+  ["+", "  }"],
+  ["+", ""],
   ["-", "        exec(\"git\", [\"rev-parse\", \"--path-format=absolute\", \"--show-toplevel\"], { cwd, on }),"],
   ["-", "        exec(\"git\", [\"rev-parse\", \"--path-format=absolute\", \"--git-common-dir\"], { cwd, on }),"],
   ["+", "        exec(\"env\", [\"LC_ALL=C\", \"git\", ...READ, \"rev-parse\", \"--path-format=absolute\", \"--show-toplevel\"], { cwd, on }),"],
@@ -305,11 +311,15 @@ const SIDE_LINES = [
   ["+", "    this.panesNow = panes();"],
   ["+", "    this.usageNow = usageByTerminal();"],
   ["+", "    this.agentsNow = agents();"],
+  ["+", "    if (this.part === \"agents\") {"],
+  ["+", "      fitAgents(this, collapsed);"],
+  ["+", "      return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13).child(this.agentsView.render()).map((root) => keyboard(this, root));"],
+  ["+", "    }"],
   ["-", "        .when(!collapsed, el => el.child(\"Spaces\"))"],
   ["+", "        .when(!collapsed, el => el.child(\"Spaces\").child(div().flex_1()).child(modeToggle(this, t)))"],
   ["-", "        .children(list));"],
   ["+", "        .children(list))"],
-  ["+", "      .child(this.agentsView.render())"],
+  ["+", "      .when(shows(this, \"agents\"), (el) => el.child(this.agentsView.render()))"],
   ["+", "      .map((root) => keyboard(this, root));"],
 ];
 
@@ -382,9 +392,12 @@ const AGENTS_LINES = [
   ["+", ""],
   ["+", "    compareAtStart(cx, { by: \"side-bar\", name: \"agents mod\", shipped: \"mods/agents/main.js\", base: \"mods/side-bar/upstream/agents.js\", ours: \"mods/side-bar\" });"],
   ["+", "    this.open = localStorage.getItem(AGENTS_OPEN) === \"true\";"],
+  ["-", "    try { this.changed = JSON.parse(localStorage.getItem(\"changed\") ?? \"{}\"); } catch { this.changed = {}; }"],
+  ["-", "    if (!this.changed || typeof this.changed !== \"object\" || Array.isArray(this.changed)) this.changed = {};"],
+  ["+", "    this.changed = readAges();"],
   ["-", "    cx.timer.every(30000, (cx) => cx.notify());"],
   ["+", "    cx.timer.every(30000, (cx) => {"],
-  ["+", "      if (this.open || spaces().some((w) => isOpen(this.side, w))) cx.notify();"],
+  ["+", "      if ((shows(this.side, \"agents\") && this.open) || (shows(this.side, \"spaces\") && spaces().some((w) => isOpen(this.side, w)))) cx.notify();"],
   ["+", "    });"],
   ["+", "  jumpOldestWaiting() {"],
   ["+", "    const list = agents();"],
@@ -403,10 +416,18 @@ const AGENTS_LINES = [
   ["+", "    cx.notify();"],
   ["+", "  }"],
   ["+", ""],
+  ["+", "    this.changed = { ...readAges() };"],
+  ["-", "    localStorage.setItem(\"changed\", JSON.stringify(this.changed));"],
+  ["+", "    setShared(AGES, this.changed);"],
+  ["+", "  // Either part may drop an age record, so the agents list looks at every render."],
+  ["+", "  dropStaleFolds(list) {"],
+  ["+", "    const listed = new Set(list.map((a) => a.address));"],
   ["+", "    // A fold outlives its agent only as long as the agent's age record does.", "sheet-side"],
   ["+", "    const choices = helperChoices();", "sheet-side"],
   ["+", "    const stale = Object.keys(choices).filter(a => !listed.has(a) && !(a in this.changed));"],
   ["+", "    if (stale.length) { for (const a of stale) delete choices[a]; saveHelperChoices(choices); }", "sheet-side"],
+  ["+", "  }"],
+  ["+", ""],
   ["+", "  // Older cores send no since for remote agents."],
   ["-", "    return this.changed[a.address]?.at ?? 0;"],
   ["+", "    return a.since ?? this.changed[a.address]?.at ?? 0;"],
@@ -422,6 +443,7 @@ const AGENTS_LINES = [
   ["-", "    let list = agents();"],
   ["+", "    let list = this.side.agentsNow ?? agents();"],
   ["+", "    pruneFigures(this.side, new Set([...list, ...all].filter((a) => kidStatus(a, this.listed) === \"working\").map((a) => a.address)));"],
+  ["+", "    this.dropStaleFolds(list);"],
   ["+", "    const counts = { blocked: 0, done: 0, working: 0 };"],
   ["+", "    for (const a of list) if (SECTION_STATUS[rankOf(a)]) counts[SECTION_STATUS[rankOf(a)]]++;"],
   ["+", "    if (!this.open) return this.section(t, collapsed, list, [], counts);"],
@@ -546,10 +568,13 @@ const AGENTS_LINES = [
   ["+", "  // A scroll area in a flex_none column gets no height from its rows: it is given theirs."],
   ["+", "  section(t, collapsed, list, rows, counts) {"],
   ["+", "    const toggle = (_e, cx) => this.toggle(cx);"],
+  ["+", "    const whole = this.side.part === null;"],
   ["+", "    const listH = (pad) => Math.min(AGENTS_MAX, rows.reduce((sum, [, h]) => sum + h, pad));"],
+  ["+", "    const fill = (el, pad) => (whole ? el.flex_none().h(listH(pad)) : el.flex_1().min_h(0));"],
+  ["+", "    const frame = () => (whole ? v_flex().flex_none().border_t(1).border_color(t.border) : v_flex().size_full().min_h(0));"],
   ["+", "    if (collapsed) {"],
   ["+", "      const top = [\"blocked\", \"done\", \"working\"].find((s) => counts[s] > 0) ?? null;"],
-  ["+", "      return v_flex().flex_none().border_t(1).border_color(t.border).pt(4)"],
+  ["+", "      return frame().pt(4)"],
   ["+", "        .child(h_flex().id(\"agents-head\").h(26).mx(6).rounded(6).flex_none().items_center().justify_center().gap(4)"],
   ["+", "          .text_size(11).text_color(t.dim).hover((s) => s.bg(t.hover))"],
   ["+", "          .tooltip(this.open ? \"Fold the agents\" : \"Agents\")"],
@@ -557,12 +582,12 @@ const AGENTS_LINES = [
   ["+", "          .on_click(toggle)"],
   ["+", "          .when(!this.open, (el) => el.child(top ? this.status(t, { status: top }, true) : svg(\"mods/workspace-chrome/chevron-right.svg\").size(11)))"],
   ["+", "          .when(this.open, (el) => el.child(svg(\"mods/workspace-chrome/chevron-down.svg\").size(11))))"],
-  ["+", "        .when(this.open, (el) => el.child(v_flex().id(\"ag-list\").flex_none().h(listH(0)).overflow_y_scrollbar().mode(\"always\").track_scroll(this.side.agentsScroll).children(rows.map(([el]) => el))))"],
+  ["+", "        .when(this.open, (el) => el.child(fill(v_flex().id(\"ag-list\"), 0).overflow_y_scrollbar().mode(\"always\").track_scroll(this.side.agentsScroll).children(rows.map(([el]) => el))))"],
   ["+", "        .child(h_flex().h(28).items_center().justify_center()"],
   ["+", "          .child(div().id(\"collapse\").text_size(13).text_color(t.dim).hover((s) => s.text_color(t.foreground)).tooltip(\"Expand sidebar\").on_click(toggleSidebar).child(\"»\")));"],
   ["+", "    }"],
   ["+", "    const sort = sortOf();"],
-  ["+", "    return v_flex().flex_none().border_t(1).border_color(t.border)"],
+  ["+", "    return frame()"],
   ["+", "      .child(h_flex().id(\"agents-head\").h(36).pl(12).pr(16).gap(7).flex_none().items_center().cursor_pointer()"],
   ["+", "        .text_color(t.dim).hover((s) => s.text_color(t.foreground))"],
   ["+", "        .map(agentsHeadKey(this, t))"],
@@ -584,7 +609,7 @@ const AGENTS_LINES = [
   ["+", "          .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)))))"],
   ["+", "      .when(this.open && list.length === 0, (el) =>"],
   ["+", "        el.child(div().px(12).pb(10).text_size(12).text_color(t.dim).child(\"No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.\")))"],
-  ["+", "      .when(this.open && list.length > 0, (el) => el.child(v_flex().id(\"ag-list\").flex_none().h(listH(8)).px(8).pb(8).overflow_y_scrollbar().mode(\"always\").track_scroll(this.side.agentsScroll).children(rows.map(([el]) => el))));"],
+  ["+", "      .when(this.open && list.length > 0, (el) => el.child(fill(v_flex().id(\"ag-list\"), 8).px(8).pb(8).overflow_y_scrollbar().mode(\"always\").track_scroll(this.side.agentsScroll).children(rows.map(([el]) => el))));"],
   ["+", "  }"],
   ["+", "const statusMark = (t, status, compact) => Agents.prototype.status(t, { status }, compact);"],
   ["+", ""],
@@ -1644,8 +1669,9 @@ test("UI: a click on an agent's helper chevron or its logo keeps that agent's ch
   assert.equal(memory.get("helpers.folded"), JSON.stringify({ a1: true }));
   assert.equal(byId(again.render(), "sub-k1"), null, "the logo folds them too");
   memory.set("helpers.folded", JSON.stringify({ a1: true, gone: true, aged: false }));
-  memory.set("changed", JSON.stringify({ aged: { s: "idle", at: Date.now() } }));
-  (await helpersBar("idle", {}, { keep: true })).render();
+  const last = await helpersBar("idle", {}, { keep: true });
+  last.host.sharedValues["side-bar.changed"] = { aged: { s: "idle", at: Date.now() } };
+  last.render();
   assert.deepEqual(JSON.parse(memory.get("helpers.folded")), { a1: true, aged: false });
 });
 
@@ -1671,14 +1697,18 @@ test("UI: a helper that needs you keeps the helpers shown, against the agent's k
   assert.equal(memory.get("helpers.folded"), undefined);
 });
 
-test("the personal layout shows the side bar in the sidebar between herdr's sheet-side top and foot blocks, as herdr's main layout has them, in place of herdr's spaces and agents", () => {
+test("the personal layout shows the side bar's spaces and agents parts in herdr's sidebar-lists column, between herdr's sheet-side top and foot blocks, as herdr's main layout has them, in place of herdr's spaces and agents; the agents block's min is its folded header, so folding can shrink it there", async () => {
+  const { foldedHeight } = await import(`${pathToFileURL(join(sideDir, "main.js")).href}?start=${++imports}`);
   const layout = JSON.parse(readFileSync(join(appDir, "layouts/personal.json"), "utf8"));
   const sidebar = layout.children.find((c) => c.id === "sidebar");
-  assert.deepEqual(sidebar.children.map((c) => c.content), [{ mod: "sheet-side", props: { part: "top" } }, { mod: "side-bar" }, { mod: "sheet-side", props: { part: "foot" } }]);
   const main = JSON.parse(readFileSync(join(appDir, "layouts/upstream/main.json"), "utf8"));
   const theirs = main.children.find((c) => c.id === "sidebar").children;
   assert.deepEqual([sidebar.children[0], sidebar.children[2]], [theirs[0], theirs.at(-1)]);
-  assert.deepEqual(sidebar.children[1].size, { weight: 1 });
+  const [lists, mine] = [theirs[1], sidebar.children[1]];
+  assert.deepEqual(mine.children.map((c) => c.content), [{ mod: "side-bar", props: { part: "spaces" } }, { mod: "side-bar", props: { part: "agents" } }]);
+  const shape = (node) => ({ ...node, children: node.children.map(({ content, min, ...rest }) => rest) });
+  assert.deepEqual(shape(mine), shape(lists), "herdr's column, its divider and its blocks' ids and sizes");
+  assert.deepEqual(mine.children.map((c) => c.min), [lists.children[0].min, foldedHeight(false)]);
   const mods = [];
   const walk = (n) => {
     if (n.content?.mod) mods.push(n.content.mod);

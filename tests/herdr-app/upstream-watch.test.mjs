@@ -118,11 +118,9 @@ function personalFrom(main) {
   delete root.preview;
   root.cloned_from = personal().cloned_from;
   root.options = { ...options, pane_corners: PANE_CORNERS };
-  at("sidebar").children = [
-    at("sidebar-top"),
-    { id: "side-bar", type: "block", content: { mod: "side-bar" }, size: { weight: 1 }, min: 90 },
-    at("sidebar-footer"),
-  ];
+  at("spaces").content = { mod: "side-bar", props: { part: "spaces" } };
+  at("agents").content = { mod: "side-bar", props: { part: "agents" } };
+  at("agents").min = 36;
   at("tabs").content = { mod: "tab-bar" };
   at("sheet").children = [
     { id: "work-stack", type: "stack", children: [at("main"), { id: "board", type: "block", content: { mod: "lasso", props: { layer: true } } }], active: "main" },
@@ -135,7 +133,7 @@ function personalFrom(main) {
   return root;
 }
 
-test("the personal layout is herdr's main layout as its base holds it, with our parts alone: the side bar between herdr's sheet-side top and foot blocks, the tab bar in the tabs block, the board layer around the tab's content in the sheet, the status bar below work-bottom, the empty blocks and the pane_corners option last, after herdr's options", () => {
+test("the personal layout is herdr's main layout as its base holds it, with our parts alone: the side bar's spaces and agents parts in herdr's spaces and agents blocks, the agents block's min its folded header, the tab bar in the tabs block, the board layer around the tab's content in the sheet, the status bar below work-bottom, the empty blocks and the pane_corners option last, after herdr's options", () => {
   const base = JSON.parse(readFileSync(join(appDir, "layouts/upstream/main.json"), "utf8"));
   assert.deepEqual(personal(), personalFrom(base));
   assert.deepEqual(Object.keys(personal().options), ["pane_gaps", "sidebar_button", "space_marks", "helpers", "pane_corners"], "herdr's options in herdr's order, pane_corners last, so its square wins");

@@ -578,14 +578,13 @@ class Agents {
     this.open = localStorage.getItem(AGENTS_OPEN) === "true";
     this.folded = new Set();
     // Each agent's last state and when it changed (ms), kept across restarts.
-    try { this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}"); } catch { this.changed = {}; }
-    if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
+    this.changed = readAges();
     try { this.pendingPins = JSON.parse(localStorage.getItem("pins") ?? "[]"); } catch { this.pendingPins = []; }
     if (!Array.isArray(this.pendingPins)) this.pendingPins = [];
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
     cx.timer.every(30000, (cx) => {
-      if (this.open || spaces().some((w) => isOpen(this.side, w))) cx.notify();
+      if ((shows(this.side, "agents") && this.open) || (shows(this.side, "spaces") && spaces().some((w) => isOpen(this.side, w)))) cx.notify();
     });
   }
 
@@ -609,6 +608,7 @@ class Agents {
   // Stamps agents whose state changed. Done and idle count as one: looking at a
   // finished agent turns done into idle, and looking isn't the agent doing anything.
   track(list, now) {
+    this.changed = { ...readAges() };
     let dirty = false;
     for (const a of list) {
       const s = a.status === "done" ? "idle" : a.status;
@@ -620,11 +620,16 @@ class Agents {
     // Gone and old: the list alone is empty right after a start.
     const listed = new Set(list.map((a) => a.address));
     for (const [k, c] of Object.entries(this.changed)) if (!listed.has(k) && now - c.at > 30 * 86400000) delete this.changed[k];
+    setShared(AGES, this.changed);
+  }
+
+  // Either part may drop an age record, so the agents list looks at every render.
+  dropStaleFolds(list) {
+    const listed = new Set(list.map((a) => a.address));
     // A fold outlives its agent only as long as the agent's age record does.
     const choices = helperChoices();
     const stale = Object.keys(choices).filter(a => !listed.has(a) && !(a in this.changed));
     if (stale.length) { for (const a of stale) delete choices[a]; saveHelperChoices(choices); }
-    localStorage.setItem("changed", JSON.stringify(this.changed));
   }
 
   // Keep offline pins until their terminal returns, and keep each pending until
@@ -749,6 +754,7 @@ class Agents {
     const shown = focused()?.agent;
     const now = Date.now();
     this.track(list, now);
+    this.dropStaleFolds(list);
     // A kept sub-agent (one with a pane) is in agents() too: where a tree shows
     // it, it gets no row of its own, unless it's pinned.
     const nested = new Set(collapsed ? [] : list.flatMap((a) => this.tree(all, a.address).map((s) => s.t.address)));
@@ -953,10 +959,13 @@ class Agents {
   // A scroll area in a flex_none column gets no height from its rows: it is given theirs.
   section(t, collapsed, list, rows, counts) {
     const toggle = (_e, cx) => this.toggle(cx);
+    const whole = this.side.part === null;
     const listH = (pad) => Math.min(AGENTS_MAX, rows.reduce((sum, [, h]) => sum + h, pad));
+    const fill = (el, pad) => (whole ? el.flex_none().h(listH(pad)) : el.flex_1().min_h(0));
+    const frame = () => (whole ? v_flex().flex_none().border_t(1).border_color(t.border) : v_flex().size_full().min_h(0));
     if (collapsed) {
       const top = ["blocked", "done", "working"].find((s) => counts[s] > 0) ?? null;
-      return v_flex().flex_none().border_t(1).border_color(t.border).pt(4)
+      return frame().pt(4)
         .child(h_flex().id("agents-head").h(26).mx(6).rounded(6).flex_none().items_center().justify_center().gap(4)
           .text_size(11).text_color(t.dim).hover((s) => s.bg(t.hover))
           .tooltip(this.open ? "Fold the agents" : "Agents")
@@ -964,12 +973,12 @@ class Agents {
           .on_click(toggle)
           .when(!this.open, (el) => el.child(top ? this.status(t, { status: top }, true) : svg("mods/workspace-chrome/chevron-right.svg").size(11)))
           .when(this.open, (el) => el.child(svg("mods/workspace-chrome/chevron-down.svg").size(11))))
-        .when(this.open, (el) => el.child(v_flex().id("ag-list").flex_none().h(listH(0)).overflow_y_scrollbar().mode("always").track_scroll(this.side.agentsScroll).children(rows.map(([el]) => el))))
+        .when(this.open, (el) => el.child(fill(v_flex().id("ag-list"), 0).overflow_y_scrollbar().mode("always").track_scroll(this.side.agentsScroll).children(rows.map(([el]) => el))))
         .child(h_flex().h(28).items_center().justify_center()
           .child(div().id("collapse").text_size(13).text_color(t.dim).hover((s) => s.text_color(t.foreground)).tooltip("Expand sidebar").on_click(toggleSidebar).child("»")));
     }
     const sort = sortOf();
-    return v_flex().flex_none().border_t(1).border_color(t.border)
+    return frame()
       .child(h_flex().id("agents-head").h(36).pl(12).pr(16).gap(7).flex_none().items_center().cursor_pointer()
         .text_color(t.dim).hover((s) => s.text_color(t.foreground))
         .map(agentsHeadKey(this, t))
@@ -991,7 +1000,7 @@ class Agents {
           .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)))))
       .when(this.open && list.length === 0, (el) =>
         el.child(div().px(12).pb(10).text_size(12).text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")))
-      .when(this.open && list.length > 0, (el) => el.child(v_flex().id("ag-list").flex_none().h(listH(8)).px(8).pb(8).overflow_y_scrollbar().mode("always").track_scroll(this.side.agentsScroll).children(rows.map(([el]) => el))));
+      .when(this.open && list.length > 0, (el) => el.child(fill(v_flex().id("ag-list"), 8).px(8).pb(8).overflow_y_scrollbar().mode("always").track_scroll(this.side.agentsScroll).children(rows.map(([el]) => el))));
   }
 }
 
@@ -1061,8 +1070,12 @@ function figure(id, t) {
   return image(`mods/side-bar/figures/${id}${theme}.gif`).w(gif.w * PX).h(gif.h * PX).flex_none();
 }
 
+// Module code is shared by copies: both parts draw an agent with the same figure.
+const SHOWN = { figures: new Map(), turns: 0 };
+
 function startFigures(view, cx) {
-  view.figures = new Map();
+  view.figures = SHOWN.figures;
+  view.turnsSeen = SHOWN.turns;
   view.rotation = ROTATION;
   view.context = CONTEXT;
   if (checking()) return;
@@ -1093,16 +1106,18 @@ function figureFor(view, address, key, now) {
 function rotateAfter(view, cx, ms) {
   cx.timer.after(ms, (cx) => {
     const now = Date.now(), interval = view.rotation * 1000;
-    let changed = false;
     for (const at of view.figures.values()) {
       if (now - at.since < interval) continue;
       if (window()?.visible) {
         at.id = pickFigure(at.key, at.id);
-        changed = true;
+        SHOWN.turns++;
       }
       at.since = now;
     }
-    if (changed) cx.notify();
+    if (view.turnsSeen !== SHOWN.turns) {
+      view.turnsSeen = SHOWN.turns;
+      cx.notify();
+    }
     rotateAfter(view, cx, Math.min(interval, ...[...view.figures.values()].map((at) => at.since + interval - now)));
   });
 }
@@ -1215,8 +1230,13 @@ function keysTick(view, cx) {
 
 function takeKeys(view, cx) {
   if (!view.keys) {
-    view.keys = true;
     view.keyFrom = focused();
+    // The cursor starts in the spaces part, on the focused pane's row.
+    if (view.part === "agents" && handOff(view, "start")) {
+      view.keyFrom = null;
+      return;
+    }
+    view.keys = true;
     view.cursor = startRow(view);
   }
   view.keyHandle.focus();
@@ -1325,6 +1345,7 @@ function keyboard(view, root) {
   const before = view.rows;
   view.rows = view.rowsNow;
   view.rowsNow = [];
+  takeHand(view);
   if (view.keys && !view.rows.some((r) => r.id === view.cursor)) {
     view.cursor = view.cursor === null ? startRow(view) : nearest(before, view.rows, view.cursor);
     view.redraw = true;
@@ -1353,6 +1374,14 @@ function moveTo(view, next, cx) {
 
 const move = (view, by, cx) => moveTo(view, view.rows[view.rows.findIndex((r) => r.id === view.cursor) + by], cx);
 
+// Past the spaces' last row the cursor goes on in the agents part, before the agents' first back.
+function step(view, by, cx) {
+  const next = view.rows.findIndex((r) => r.id === view.cursor) + by;
+  if (next >= view.rows.length && view.part === "spaces") return handOff(view, "first");
+  if (next < 0 && view.part === "agents") return handOff(view, "last");
+  return move(view, by, cx);
+}
+
 function foldingRow(view, row) {
   let r = row;
   while (r && !r.fold) r = view.rows.find((x) => x.id === r.parent);
@@ -1370,15 +1399,15 @@ function firstRow(view, cx) {
   const now = Date.now();
   const second = view.gAt !== null && now - view.gAt <= GG_WINDOW;
   view.gAt = second ? null : now;
-  if (second) moveTo(view, view.rows[0], cx);
+  if (second) return (view.part === "agents" && handOff(view, "first")) || moveTo(view, view.rows[0], cx);
 }
 
 // Each returns whether the side bar lets go of the keyboard.
 const KEY_ACTIONS = {
-  down: (view, row, cx) => move(view, 1, cx),
-  up: (view, row, cx) => move(view, -1, cx),
+  down: (view, row, cx) => step(view, 1, cx),
+  up: (view, row, cx) => step(view, -1, cx),
   first: (view, row, cx) => firstRow(view, cx),
-  last: (view, row, cx) => moveTo(view, view.rows.at(-1), cx),
+  last: (view, row, cx) => (view.part === "spaces" && handOff(view, "last")) || moveTo(view, view.rows.at(-1), cx),
   fold: foldNearest,
   enter: (view, row, cx) => row?.enter?.(cx) === true,
   back: (view) => {
@@ -1407,8 +1436,161 @@ function pressKey(view, e, cx) {
 }
 // ---- end keys ----
 
+// ---- parts: side-bar/main.js alone ----
+// The personal layout shows the side bar as two copies, a block each, the
+// spaces and the agents (props.part); a copy without a part draws both.
+// README, "herdr app", says what each part keeps and how the keyboard and
+// the agents' fold go between them.
+
+const shows = (view, part) => view.part === null || view.part === part;
+
+// Module code is shared by copies, so the other part's key handle is found here.
+const COPIES = new Map();
+const HAND = "side-bar.keys";
+
+// localStorage is kept per mod and props, so what both parts read lives in shared().
+const AGES = "side-bar.changed";
+
+function readAges() {
+  const value = shared(AGES);
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
+
+function startPart(view, cx) {
+  view.part = props()?.part ?? null;
+  view.handSeen = shared(HAND)?.n ?? 0;
+  view.fitAsked = null;
+  if (!view.part || props()?.sortMenu) return;
+  COPIES.set(view.part, view);
+  takeOver(view, cx);
+}
+
+function leavePart(view) {
+  if (COPIES.get(view.part) === view) COPIES.delete(view.part);
+}
+
+// `at`: "first", "last" or "start" (where a "focus" puts the cursor) in the other part. Whether it went there.
+function handOff(view, at) {
+  const other = COPIES.get({ spaces: "agents", agents: "spaces" }[view.part]);
+  if (!other) return false;
+  setShared(HAND, { to: other.part, at, from: view.keyFrom, n: (shared(HAND)?.n ?? 0) + 1 });
+  other.keyHandle.focus();
+  return true;
+}
+
+function takeHand(view) {
+  const hand = shared(HAND);
+  if (!view.part || hand?.to !== view.part || !(hand.n > view.handSeen)) return;
+  view.handSeen = hand.n;
+  view.keys = true;
+  view.keyFrom = hand.from ?? null;
+  view.gAt = null;
+  view.cursor = (hand.at === "first" ? view.rows[0]?.id : hand.at === "last" ? view.rows.at(-1)?.id : startRow(view)) ?? null;
+  const row = view.rows.find((r) => r.id === view.cursor);
+  if (row) reveal(view, row);
+}
+
+const AGENTS_BLOCK = "agents";
+const AGENTS_SIZE = "agents-size";
+
+// The folded agents part's height: its header; in the rail its header and ».
+export const foldedHeight = (collapsed) => (collapsed ? 4 + 26 + 28 : 36);
+
+function keptSize() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(AGENTS_SIZE) ?? "null");
+    if (kept?.weight > 0) return { weight: kept.weight };
+  } catch {}
+  return { weight: 1 };
+}
+
+// Unfolded the block has a weight (the layout's or a drag's), folded a px.
+function fitAgents(view, collapsed) {
+  const node = find(layout(), AGENTS_BLOCK);
+  if (!node) return;
+  const px = node.size?.px;
+  let want = null;
+  if (!view.agentsView.open && px !== foldedHeight(collapsed)) {
+    if (px === undefined) localStorage.setItem(AGENTS_SIZE, JSON.stringify(node.size ?? { weight: 1 }));
+    want = { id: AGENTS_BLOCK, px: foldedHeight(collapsed) };
+  } else if (view.agentsView.open && px !== undefined) want = { id: AGENTS_BLOCK, ...keptSize() };
+  const asked = want && JSON.stringify(want);
+  if (asked !== view.fitAsked && want) run("layout.resize", want);
+  view.fitAsked = asked;
+}
+
+// herdr's localStorage file of a side bar copy without props, the one that drew both lists.
+const OLD_STORE = "data/side-bar/store.json";
+const PART_KEYS = { spaces: ["spaces-open", "machines.folded"], agents: ["agents-open", "helpers.folded", "pins"] };
+const TAKEN = "store.taken";
+let oldStoreSaid = false;
+
+function sayOldStore(path, what) {
+  if (oldStoreSaid) return;
+  oldStoreSaid = true;
+  console.warn(`side-bar: ${path} ${what}: what the side bar kept there is not taken over`);
+}
+
+function takeOver(view, cx) {
+  const keys = PART_KEYS[view.part];
+  if (!keys || checking()) return;
+  const fresh = ![...keys, AGENTS_SIZE, TAKEN].some((k) => localStorage.getItem(k) !== null);
+  const ages = shared(AGES) === null || shared(AGES) === undefined;
+  if (!fresh && !ages) return;
+  cx.spawn(async (cx) => {
+    const path = `${appHome()}/${OLD_STORE}`;
+    let old;
+    try {
+      const text = await readTextFile(path);
+      old = text === null ? null : JSON.parse(text);
+      if (old !== null && (!old || typeof old !== "object" || Array.isArray(old))) throw new Error("not a JSON object");
+    } catch (e) {
+      sayOldStore(path, `cannot be read (${String(e?.message ?? e).split("\n")[0]})`);
+      return;
+    }
+    localStorage.setItem(TAKEN, OLD_STORE);
+    if (old === null) {
+      sayOldStore(path, "is missing");
+      return;
+    }
+    if (fresh) {
+      for (const k of keys) if (typeof old[k] === "string" && localStorage.getItem(k) === null) localStorage.setItem(k, old[k]);
+      reloadPart(view);
+    }
+    if (ages) mergeAges(old.changed);
+    cx.notify();
+  });
+}
+
+function reloadPart(view) {
+  if (view.part === "spaces") {
+    startTree(view);
+    try { view.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { view.folded = new Set(); }
+    return;
+  }
+  view.agentsView.open = localStorage.getItem(AGENTS_OPEN) === "true";
+  try { view.agentsView.pendingPins = JSON.parse(localStorage.getItem("pins") ?? "[]"); } catch { view.agentsView.pendingPins = []; }
+  if (!Array.isArray(view.agentsView.pendingPins)) view.agentsView.pendingPins = [];
+}
+
+// The first render may have stamped an agent already: of the same state the older stamp wins.
+function mergeAges(text) {
+  let old;
+  try { old = JSON.parse(text ?? "{}"); } catch { return; }
+  if (!old || typeof old !== "object" || Array.isArray(old)) return;
+  const now = readAges();
+  const merged = { ...now };
+  for (const [a, c] of Object.entries(old)) {
+    if (typeof c?.s !== "string" || !Number.isFinite(c?.at)) continue;
+    if (!now[a] || (now[a].s === c.s && c.at < now[a].at)) merged[a] = c;
+  }
+  setShared(AGES, merged);
+}
+// ---- end parts ----
+
 export default class Spaces extends View {
   init(_props, cx) {
+    startPart(this, cx);
     this.agentsView = new Agents(this);
     this.agentsView.init(_props, cx);
     if (props()?.sortMenu) return;
@@ -1419,7 +1601,7 @@ export default class Spaces extends View {
     cx.spawn(async (cx) => {
       for (;;) {
         const command = await nextCommand();
-        if (command === JUMP) this.agentsView.jumpOldestWaiting();
+        if (command === JUMP && shows(this, "agents")) this.agentsView.jumpOldestWaiting();
         else if (command === "focus") takeKeys(this, cx);
         cx.notify();
       }
@@ -1447,10 +1629,15 @@ export default class Spaces extends View {
       for (const state of Object.values(this.reconnecting)) state.busy = false;
     } catch { this.reconnecting = {}; }
     try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
+    if (!shows(this, "spaces")) return;
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => this.refreshMachines(cx));
     // Refresh only when the refs could have changed (see `due`).
     cx.timer.every(250, (cx) => this.checkNew(cx));
+  }
+
+  async close() {
+    leavePart(this);
   }
 
   checkNew(cx) {
@@ -1906,6 +2093,10 @@ export default class Spaces extends View {
     this.usageNow = usageByTerminal();
     this.agentsNow = agents();
     const collapsed = narrow();
+    if (this.part === "agents") {
+      fitAgents(this, collapsed);
+      return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13).child(this.agentsView.render()).map((root) => keyboard(this, root));
+    }
     const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
     const sp = spaces();
     const ids = new Set(sp.map(p => p.id));
@@ -1937,7 +2128,7 @@ export default class Spaces extends View {
         .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
         .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
         .children(list))
-      .child(this.agentsView.render())
+      .when(shows(this, "agents"), (el) => el.child(this.agentsView.render()))
       .map((root) => keyboard(this, root));
   }
 }
