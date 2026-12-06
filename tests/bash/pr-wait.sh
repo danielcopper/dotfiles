@@ -90,7 +90,8 @@
 #       everything untouched
 #   d17 a PR head origin does not have, then an origin path with no
 #       repository: exit 1, one stderr line naming the failed fetch and git's
-#       first "fatal:" line, everything untouched
+#       first "fatal:" line (the second also with LANG and LANGUAGE German),
+#       everything untouched
 #   d18 the branch with no worktree, behind a PR head in the repo: the
 #       behind line, the line saying no worktree was removed, the branch
 #       deleted, the files archived
@@ -757,6 +758,10 @@ d17_fetch_failure_refused() {
     "$ROOT/stderr"
   git_clean -C "$ROOT/repo" remote set-url origin "$ROOT/github.com/o/missing.git"
   done_task "$ROOT/repo" feat/12-x
+  expect_untouched "worktree-done: could not fetch the PR's head 444444444444 from origin: fatal: '$ROOT/github.com/o/missing.git' does not appear to be a git repository; nothing removed" "$before"
+  EXTRA_ENV=(LANG=de_DE.UTF-8 LANGUAGE=de)
+  done_task "$ROOT/repo" feat/12-x
+  EXTRA_ENV=()
   expect_untouched "worktree-done: could not fetch the PR's head 444444444444 from origin: fatal: '$ROOT/github.com/o/missing.git' does not appear to be a git repository; nothing removed" "$before"
 }
 
