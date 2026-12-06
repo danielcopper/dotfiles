@@ -153,7 +153,7 @@ const HEAD_LINES = [
   ["+", "        .child(this.button(t, `ph-x-${pane}`, \"close\", \"pane.close\", { pane })))"],
   ["+", "      .when(Boolean(sw) && at === \"right\" && !this.hovered, (el) => el.child(div().id(`ph-keep-${pane}`).flex_none().w(BUTTONS_W)))"],
   ["+", "      .when(Boolean(sw) && at === \"centre\", (el) => el.child(div().id(`ph-centre-${pane}`).absolute().top(0).bottom(0).left(0).right(0)"],
-  ["+", "        .flex().items_center().justify_center().child(sw.bg(background ?? t.background))));"],
+  ["+", "        .flex().items_center().justify_center().child(sw.bg(background ?? t.background).on_click((_e, cx) => cx.stop_propagation()))));"],
 ];
 
 test("the pane header is herdr's sheet-pane mod as upstream/main.js holds it, with its lines and its marked blocks (compare, pair, switch) alone; its mod.json names herdr's sheet-pane mod and a version as what it is cloned from, and its LICENSE is herdr's", () => {
@@ -285,6 +285,10 @@ test("UI: the switch stands where the layout option switch_position says, read a
   assert.deepEqual(["absolute", "top", "bottom", "left", "right", "justify_center", "items_center"].map((c) => over.with[c]), [[], [0], [0], [0], [0], [], []]);
   assert.equal(idOf(over.kids[0]), "ph-switch-p1");
   assert.equal(over.kids[0].with.bg[0], "#background", "on the header's colour");
+  const cx = fakeCx();
+  clickOf(over.kids[0])?.({}, cx);
+  assert.deepEqual([cx.stopped, host.runs], [1, []], "centre: a click on the switch outside its other side reaches nothing beneath");
+  assert.equal(clickOf(right.kids[at]), undefined, "right: the switch itself takes no click, as on the left");
   assert.deepEqual(plain(centre).kids.slice(0, -1), plain(herdrs).kids, "centre: otherwise herdr's");
 });
 

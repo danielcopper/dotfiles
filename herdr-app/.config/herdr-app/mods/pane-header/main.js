@@ -212,6 +212,6 @@ export default class Pane extends View {
         .child(this.button(t, `ph-x-${pane}`, "close", "pane.close", { pane })))
       .when(Boolean(sw) && at === "right" && !this.hovered, (el) => el.child(div().id(`ph-keep-${pane}`).flex_none().w(BUTTONS_W)))
       .when(Boolean(sw) && at === "centre", (el) => el.child(div().id(`ph-centre-${pane}`).absolute().top(0).bottom(0).left(0).right(0)
-        .flex().items_center().justify_center().child(sw.bg(background ?? t.background))));
+        .flex().items_center().justify_center().child(sw.bg(background ?? t.background).on_click((_e, cx) => cx.stop_propagation()))));
   }
 }

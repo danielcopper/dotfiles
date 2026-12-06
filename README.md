@@ -762,9 +762,10 @@ by that run. Which files of the package git tracks is set in the root
   the shown side lit in the accent colour, where the layout's Switch
   position says, read at each draw: Left (the default, and for a value it
   does not know) right after the session's name, Centre laid over the
-  middle of the header on its colour, Right after the folder with the room
-  of herdr's four hover buttons kept free while they are not shown; so the
-  buttons never move it. Terminal stands on a pair's terminal (the side
+  middle of the header on its colour, a click on it reaching nothing
+  beneath, Right after the folder with the room of herdr's four hover
+  buttons kept free while they are not shown; so the buttons never move
+  it. Terminal stands on a pair's terminal (the side
   bar, above) and on every terminal whose label `campfire` is not empty
   (the helper of a Claude Code session that runs with herdr-mods'
   campfire-claude), Chat on a pair's chat. A click on the
