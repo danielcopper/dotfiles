@@ -97,11 +97,12 @@
 #   d19 a repo that lands by fast-forward (git config worktree-done.landing,
 #       origin a bare repo at a path on neither platform), its main holding
 #       the branch, whose commit is dated 2026-01-02: exit 0, the worktree
-#       and branch gone, the ceiling file kept, the three files archived with
-#       the day of the run in their line, no gh or az call
+#       and branch gone, the ceiling file kept, the three files archived,
+#       pr-body's line with the day of the run, no gh or az call
 #   d20 the same, each exit 1 with one stderr line, everything untouched, no
 #       gh or az call: main not holding the branch; an origin path with no
-#       repository (git's "fatal:" line named); a branch with no local ref;
+#       repository (git's "fatal:" line named, also with LANG and LANGUAGE
+#       German); a branch with no local ref;
 #       an origin whose HEAD names no branch; a fetch of main that fails (a
 #       git stand-in ahead on PATH), git's line named
 #   d21 the same origin without the config: refused through pr-state (its
@@ -847,6 +848,10 @@ d20_fast_forward_refusals() {
   expect_untouched "worktree-done: feat/12-x is not in origin's main, not merged; nothing removed" "$before"
   git_clean -C "$ROOT/repo" remote set-url origin "$ROOT/forge/o/missing.git"
   done_task "$ROOT/repo" feat/12-x
+  expect_untouched "worktree-done: could not read the default branch of origin: fatal: " "$before"
+  EXTRA_ENV=(LANG=de_DE.UTF-8 LANGUAGE=de)
+  done_task "$ROOT/repo" feat/12-x
+  EXTRA_ENV=()
   expect_untouched "worktree-done: could not read the default branch of origin: fatal: " "$before"
   git_clean -C "$ROOT/repo" remote set-url origin "$ROOT/forge/o/repo.git"
   done_task "$ROOT/repo" feat/13-none

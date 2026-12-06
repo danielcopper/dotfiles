@@ -45,7 +45,8 @@ refuse() {
   exit 1
 }
 
-# cause_of <git output>: its first "fatal:" line, else its last non-empty line.
+# cause_of <git output>: its first "fatal:" line, else its last non-empty line;
+# the git calls it reads run with LC_ALL=C, so "fatal:" is not translated.
 cause_of() {
   awk '/^fatal:/ && !first { first = $0 } NF { last = $0 } END { print first ? first : last }' <<<"$1"
 }
@@ -53,7 +54,7 @@ cause_of() {
 # fetch_or_refuse <ref> <what>: fetch ref from origin, or refuse naming what and git's cause.
 fetch_or_refuse() {
   local err
-  err="$(git -C "$repo_root" fetch -q origin "$1" 2>&1)" || refuse "could not fetch $2 from origin: $(cause_of "$err")"
+  err="$(LC_ALL=C git -C "$repo_root" fetch -q origin "$1" 2>&1)" || refuse "could not fetch $2 from origin: $(cause_of "$err")"
 }
 
 tasks="$(dirname "$(readlink -f "$0")")"
@@ -84,10 +85,10 @@ fi
 if [ "$platform" = other ]; then
   git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch" ||
     refuse "there is no local branch $branch to look for in origin"
-  ls_out="$(git -C "$repo_root" ls-remote --symref origin HEAD 2>&1)" || true
-  default="$(awk '$1 == "ref:" && $3 == "HEAD" { sub("^refs/heads/", "", $2); print $2; exit }' <<<"$ls_out")"
-  if [ -z "$default" ]; then
-    grep -q '^fatal:' <<<"$ls_out" || refuse "origin's HEAD names no branch"
+  if ls_out="$(LC_ALL=C git -C "$repo_root" ls-remote --symref origin HEAD 2>&1)"; then
+    default="$(awk '$1 == "ref:" && $3 == "HEAD" { sub("^refs/heads/", "", $2); print $2; exit }' <<<"$ls_out")"
+    [ -n "$default" ] || refuse "origin's HEAD names no branch"
+  else
     refuse "could not read the default branch of origin: $(cause_of "$ls_out")"
   fi
   fetch_or_refuse "$default" "$default"
