@@ -7,6 +7,7 @@
 # Defensive: catches future packages too, not just the current ones.
 **/.env
 **/.claude/settings.local.json
+**/dot-claude/settings.local.json
 
 # Under herdr-app/.config/herdr-app git tracks only what is whitelisted here; a
 # new mod, theme or layout needs its own `!` line.
