@@ -12,7 +12,7 @@ cd ~/dotfiles
 
 Where `<class>` is one of `arch`, `debian`, `steamdeck`, `wsl-arch`. A `debian` host clones over HTTPS and has steps of its own ("Debian server" below).
 
-The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-side-bar-test`, `herdr-status-bar-test`, `herdr-usage-check`, `herdr-leader-test`, `herdr-file-popup-test`, `herdr-recent-spaces-test`, `herdr-upstream-watch-test`, `memex-sync-test`, `install-dotfiles-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
+The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-side-bar-test`, `herdr-pane-header-test`, `herdr-status-bar-test`, `herdr-usage-check`, `herdr-leader-test`, `herdr-file-popup-test`, `herdr-recent-spaces-test`, `herdr-upstream-watch-test`, `memex-sync-test`, `install-dotfiles-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
 
 `bootstrap.sh` is the only command needed — same call on a fresh machine and after pulling changes. The whole pipeline is idempotent: pacman runs with `--needed`, apt leaves installed packages alone unless a newer version is available, brew skips already-installed packages and `upgrade`s new versions, flatpak's `--noninteractive` is a no-op on installed apps, and stow re-links while moving what is in the way of a package file into a timestamped backup under `~/.dotfiles-pre-stow.<ts>/`, as below.
 
@@ -243,7 +243,8 @@ and the agents list below them, a copy of herdr's spaces mod, see below),
 `mods/status-bar/` (the bar at the bottom, a copy of herdr's
 workspace-status mod with git, context and limits, see below),
 `mods/pane-header/` (each pane's header, a copy of herdr's sheet-pane
-mod with a switch for a pair of chat and terminal, see below),
+mod with a switch between a Claude Code session's chat and terminal,
+see below),
 `mods/upstream-watch/` (it says when an original we copied changes, and
 when herdr's sheet-side or sheet-tabs mod, which we copy
 nothing from but lines of sheet-side (side bar, recent spaces popup, tab
@@ -550,16 +551,21 @@ by that run. Which files of the package git tracks is set in the root
   pane. The row is the shown pane's, drawn as the terminal's (its logo,
   name, folder, context, age and state); a click or `Enter` on it gives the
   shown pane the keyboard, it is raised while either of the two has it, and
-  a tab's pane counts, folded or not, leave the hidden pane out. `panes()`
-  lists the hidden pane too and does not say which one is hidden, so while a
-  terminal carries the label the spaces part reads herdr's layout document
-  (`doc.get` over `hc connect`, as campfire does): when a pair or the
-  focused pane changes (a swap gives the shown pane the keyboard), else
-  every 5 s, and every second while a pair hides neither or both of its two,
-  and not while the window is not seen. Until it has read the document,
-  where a read fails (said once on the console, until a read works) and
-  where the document hides neither or both, each pane has its row. It reads
-  nothing else of campfire. A space starts unfolded,
+  a tab's pane counts, folded or not, leave the hidden pane out. A click or
+  `Enter` on the session in the agents list, wide or in the rail, and the
+  jump to the oldest waiting agent give the shown pane the keyboard too; the
+  agents part goes by the spaces part's last read. `panes()` lists the
+  hidden pane too and does not say which one is hidden, so while a label
+  `campfire.chat` names a pane that is there the spaces part reads herdr's
+  layout document (`doc.get` over `hc connect`, as campfire does): when a
+  pair or the focused pane changes (a swap gives the shown pane the
+  keyboard), else every 5 s, and every second while a pair hides neither or
+  both of its two, and not while the window is not seen; after a read that
+  failed, or a document without spaces, only 5 s later, whatever changed.
+  Until it has read the document, where a read fails (said once on the
+  console, until a read works) and where the document hides neither or
+  both, each pane has its row and the agents list gives the session's own
+  pane the keyboard. It reads nothing else of campfire. A space starts unfolded,
   and from then on which space is shown never folds or unfolds it; its
   chevron, a click on its row while it is shown, the button beside `+`, or
   `z` and `Space` under the keyboard cursor (below) do. The button folds every space
@@ -686,8 +692,8 @@ by that run. Which files of the package git tracks is set in the root
   every start and says in a notice when they differ or one is missing; to
   port, do as for the tab bar, with `mise run herdr-side-bar-test`, whose
   tests list the lines in which `main.js` differs from `upstream/main.js`
-  beside its marked blocks (`compare`, `usage`, `read`, `tree`, `agents`,
-  `figures`, `settings`, `keys`, `parts`, `sheet`, `sidebar`), and
+  beside its marked blocks (`compare`, `usage`, `read`, `pair`, `tree`,
+  `agents`, `figures`, `settings`, `keys`, `parts`, `sheet`, `sidebar`), and
   those in which the `agents` block differs from `upstream/agents.js`. A
   change of herdr's sheet-side mod is said by upstream-watch (below); port
   it to the `sheet` and `sidebar` blocks and the marked lines, copy
@@ -749,26 +755,35 @@ by that run. Which files of the package git tracks is set in the root
   (`tests/herdr-app/side-bar-figures-test.py`); it needs node and uv.
 - **The pane header (`mods/pane-header/`) is a copy of herdr's sheet-pane
   mod.** The personal layout shows it as the header of every pane, in place
-  of sheet-pane. It draws as herdr's, and on a pair's shown pane (the side
-  bar, above) it adds a Chat and Terminal switch after the folder, the shown
-  side lit in the accent colour: Terminal on the terminal whose label
-  `campfire.chat` names a pane that is there, Chat on that pane. A click on
-  the other side opens campfire with `openOverlay({ mod: "campfire", props:
-  { terminal } })` as a popup of 1 px without a frame, as `mod.open` opens
-  it by campfire's `mod.json` (without `kind` it would dim the window as a
-  dialog); that copy swaps the pair and closes. The header reads nothing
-  else of campfire. `upstream/main.js` is the herdr file it is based on,
-  `cloned_from` in its `mod.json` that file's herdr version, and `LICENSE`
-  is herdr's. Like the tab bar, the copy compares herdr's
-  `~/.config/herdr-app/mods/sheet-pane/main.js` with its `upstream/main.js`
-  at every start, once for all its copies, and says in a notice when they
-  differ or one is missing; to port, do as for the tab bar, with `mise run
-  herdr-pane-header-test` (without mise, `node --test
+  of sheet-pane. It draws as herdr's, and adds a Chat and Terminal switch
+  after the folder, the shown side lit in the accent colour: Terminal on a
+  pair's terminal (the side bar, above) and on every terminal whose label
+  `campfire` is not empty (the helper of a Claude Code session that runs
+  with herdr-mods' campfire-claude), Chat on a pair's chat. A click on the
+  other side gives the header's pane the keyboard (`pane.focus`) and opens
+  campfire with `mod.open`: that copy swaps the pair of the focused pane,
+  or opens a chat for a terminal that has none, and closes; its size is
+  campfire's `mod.json` alone. `mod.open` toggles, so a click while a copy
+  is still open closes it, as `Esc` does; without campfire, herdr says that
+  `mod.open` failed. The header cannot see the copy, so it says nothing of
+  one that stays open: campfire's copy bounds its own waits and says why it
+  stopped in a toast. A zoomed pane's "Zoomed · N panes" counts a pair as
+  one. The tab bar does not know the pairs: a tab whose only panes are a
+  pair gets no program's colour under its tab, as a tab of two panes. The
+  header reads nothing else of campfire. `upstream/main.js` is the herdr
+  file it is based on, `cloned_from` in its `mod.json` that file's herdr
+  version, and `LICENSE` is herdr's. Like the tab bar, the copy compares
+  herdr's `~/.config/herdr-app/mods/sheet-pane/main.js` with its
+  `upstream/main.js` at every start, once for all its copies, and says in a
+  notice when they differ or one is missing; to port, do as for the tab
+  bar, with `mise run herdr-pane-header-test` (without mise, `node --test
   tests/herdr-app/pane-header.test.mjs` from the repo), which tests the
-  switch, that the header draws as herdr's sheet-pane outside a pair, its
-  comparison and its place in the personal layout, and lists the lines in
-  which `main.js` differs from `upstream/main.js` beside its marked blocks
-  (`compare`, `switch`). It needs node.
+  switch, that the header draws as herdr's sheet-pane outside a pair and
+  without the helper, its count of a zoomed tab's panes, its comparison and
+  its place in the personal layout, that its `pair` block is the side
+  bar's, and lists the lines in which `main.js` differs from
+  `upstream/main.js` beside its marked blocks (`compare`, `pair`,
+  `switch`). It needs node.
 - **The status bar (`mods/status-bar/`) is a copy of herdr's
   workspace-status mod.** The personal layout shows it in the `status`
   block. It keeps what herdr's shows (machine, the space's branch, the
@@ -1024,7 +1039,8 @@ by that run. Which files of the package git tracks is set in the root
   run it after changing a mod or a key. It needs python3, a herdr app that
   has started once, since herdr writes the files it reads into
   `~/.config/herdr-app`, and lasso installed (below), since the tab bar's
-  Lasso button and the leader open its mod. The header of
+  Lasso button and the leader open its mod, and herdr-mods' campfire,
+  which the pane header opens. The header of
   `tests/herdr-app/check-commands.py` says what it checks in detail; `mise
   run herdr-app-check --test` runs the check's own tests.
 - **tmux inside herdr keeps `ctrl-space` as its prefix.** `ctrl-space
@@ -1504,10 +1520,11 @@ Without mise, run `tests/memex-sync/scenarios.sh` and
 
 ## Tests
 
-Nine runners are described beside what they check: `mise run
+Ten runners are described beside what they check: `mise run
 memex-sync-test` under "memex sync", in its "Tests" part, and `mise run
 herdr-app-check`, `mise run herdr-tab-bar-test`, `mise run
-herdr-side-bar-test`, `mise run herdr-status-bar-test`, `mise run
+herdr-side-bar-test`, `mise run herdr-pane-header-test`, `mise run
+herdr-status-bar-test`, `mise run
 herdr-leader-test`, `mise run herdr-file-popup-test`, `mise run
 herdr-recent-spaces-test` and `mise run herdr-upstream-watch-test` under
 "herdr app".

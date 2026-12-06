@@ -264,6 +264,19 @@ export function usageByTerminal() {
 const READ = ["--no-optional-locks", "--no-lazy-fetch", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit"];
 // ---- end read ----
 
+// ---- pair: the same in side-bar/main.js and pane-header/main.js ----
+// A terminal and its chat: README, "herdr app".
+const CHAT_LABEL = "campfire.chat";
+
+function pairsIn(terms, ps) {
+  return terms.flatMap((k) => {
+    const chat = k.labels?.[CHAT_LABEL];
+    const terminal = ps.find((p) => p.terminal === k.address);
+    return typeof chat === "string" && terminal && chat !== terminal.pane && ps.some((p) => p.pane === chat) ? [{ terminal: terminal.pane, chat }] : [];
+  });
+}
+// ---- end pair ----
+
 // ---- tree: side-bar/main.js alone ----
 // Under a space's row its tabs and panes; README, "herdr app", says what
 // the rows show.
@@ -278,24 +291,13 @@ function startTree(view) {
   view.pairsSeen = [];
 }
 
-// A pair: a terminal and its chat, one of the two hidden in herdr's layout
-// document, which panes() does not say; the terminal's label campfire.chat
-// names the chat's pane (README, "herdr app").
-const CHAT_LABEL = "campfire.chat";
+// Which pane of a pair is hidden only herdr's layout document says.
 const LAYOUT_DOC = "herdr-app";
 const PAIRS_SETTLED_MS = 5000;
 const PAIRS_UNSETTLED_MS = 1000;
 const HELLO = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "hello", params: { generation: 1 } });
 // hc connect takes its requests on stdin, which exec does not give a program.
 const PIPED = String.raw`printf "%s\n%s\n" "$1" "$2" | hc connect`;
-
-function pairsIn(terms, ps) {
-  return terms.flatMap((k) => {
-    const chat = k.labels?.[CHAT_LABEL];
-    const terminal = ps.find((p) => p.terminal === k.address);
-    return typeof chat === "string" && terminal && chat !== terminal.pane && ps.some((p) => p.pane === chat) ? [{ terminal: terminal.pane, chat }] : [];
-  });
-}
 
 function hiddenOf(pair, hidden) {
   if (hidden.has(pair.terminal) === hidden.has(pair.chat)) return null;
@@ -319,6 +321,7 @@ async function readLayoutDoc() {
     try { return JSON.parse(line); } catch { return null; }
   }).find((message) => message?.id === 2);
   if (!answer?.result) throw new Error(answer?.error?.message ?? (ran.stderr.trim().split("\n")[0] || `hc connect exited with ${ran.code}`));
+  if (!Array.isArray(answer.result.value?.spaces)) throw new Error("it has no spaces");
   return answer.result.value;
 }
 
@@ -338,16 +341,17 @@ function watchPairs(view, cx) {
   }
   const key = JSON.stringify([pairs, focused()?.pane ?? null]);
   const every = pairs.every((pair) => hiddenOf(pair, view.layoutHidden)) ? PAIRS_SETTLED_MS : PAIRS_UNSETTLED_MS;
-  if (key === view.layoutKey && Date.now() - view.layoutAt < every) return;
+  const since = Date.now() - view.layoutAt;
+  if (view.layoutFailed ? since < PAIRS_SETTLED_MS : key === view.layoutKey && since < every) return;
   view.readingLayout = true;
   cx.spawn(async (cx) => {
     try {
       view.layoutHidden = hiddenNodes(await readLayoutDoc());
-      view.layoutSaid = false;
+      view.layoutFailed = false;
     } catch (e) {
       view.layoutHidden = new Set();
-      if (!view.layoutSaid) console.warn(`side-bar: cannot read herdr's layout document for the pairs: ${e?.message ?? e}`);
-      view.layoutSaid = true;
+      if (!view.layoutFailed) console.warn(`side-bar: cannot read herdr's layout document for the pairs: ${e?.message ?? e}`);
+      view.layoutFailed = true;
     }
     view.readingLayout = false;
     view.layoutKey = key;
@@ -369,6 +373,13 @@ function shownPanes(view, mine, ps) {
     shown.set(show, { ...byPane.get(pair.terminal), pane: show, focused: byPane.get(pair.terminal).focused || byPane.get(pair.chat).focused });
   }
   return mine.filter((p) => !left.has(p.pane)).map((p) => shown.get(p.pane) ?? p);
+}
+
+function shownOf(view, pane) {
+  const tree = view.part === "agents" ? COPIES.get("spaces") : view;
+  const pair = tree?.pairsSeen?.find((p) => p.terminal === pane || p.chat === pane);
+  if (!pair || hiddenOf(pair, tree.layoutHidden) !== pane) return pane;
+  return pane === pair.terminal ? pair.chat : pair.terminal;
 }
 
 function loadFolds(view) {
@@ -706,7 +717,7 @@ class Agents {
       notify({ title: "No agent is waiting for you", level: "info" });
       return;
     }
-    run("pane.focus", { pane: waiting.reduce((o, a) => (this.since(a) < this.since(o) ? a : o)).pane });
+    run("pane.focus", { pane: shownOf(this.side, waiting.reduce((o, a) => (this.since(a) < this.since(o) ? a : o)).pane) });
   }
 
   toggle(cx) {
@@ -964,7 +975,7 @@ class Agents {
           .when(a.focused, (el) => el.bg(t.selected))
           .hover((s) => s.bg(t.hover))
           .map(agentKey(this, t, a, null))
-          .on_click(() => run("pane.focus", { pane: a.pane }))
+          .on_click(() => run("pane.focus", { pane: shownOf(this.side, a.pane) }))
           .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1)))
           .child(h_flex().w(14).flex_none().items_center().justify_center().child(this.status(t, a, true)));
       }
@@ -1009,7 +1020,7 @@ class Agents {
           else if (this.hovered === a.address) this.hovered = null;
           cx.notify();
         })
-        .on_click(() => run("pane.focus", { pane: a.pane }))
+        .on_click(() => run("pane.focus", { pane: shownOf(this.side, a.pane) }))
         .child(programCell(this.side, a.address, a.program, a.status, t, pic).id(`agent-fold-${a.address}`)
           .when(subs.length > 0 && !forced, el => el.on_click(clickHelpers(a, folded))))
         .child(h_flex().flex_1().min_w(0).gap(5).items_center()
@@ -1440,7 +1451,7 @@ const drawnLast = (agents, test) => agents.side.rowsNow.filter((r) => r.area ===
 
 const agentKey = (agents, t, a, fold) => keyRow(agents.side, t, `ag-${a.address}`, {
   area: "agents", parent: drawnLast(agents, (r) => !/^(ag|sub)-/.test(r.id)) ?? "agents-head",
-  enter: () => handTo({ pane: a.pane }),
+  enter: () => handTo({ pane: shownOf(agents.side, a.pane) }),
   fold,
 });
 

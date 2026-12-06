@@ -115,7 +115,8 @@ const fakeCx = () => {
   const cx = { stopped: 0 };
   return Object.assign(cx, { stop_propagation: () => cx.stopped++ });
 };
-const POPUP = { kind: "popup", width: 1, height: 1, frame: "none" };
+const HELPER = "http://127.0.0.1:41234#sample-token";
+const swapRuns = (pane) => [["pane.focus", { pane }], ["mod.open", { name: "campfire" }]];
 // A drawn tree as plain data, each handler as "handler": two copies' trees compare by what they draw.
 const plain = (el) => (typeof el === "string" || !el ? el : {
   kind: el.kind,
@@ -125,23 +126,26 @@ const plain = (el) => (typeof el === "string" || !el ? el : {
 
 // ---- The copy of herdr's sheet-pane mod ----
 
-const BLOCKS = ["compare", "switch"];
+const BLOCKS = ["compare", "pair", "switch"];
 
 // What the pane header changes in herdr's sheet-pane mod besides its marked
-// block: a port applies these to herdr's new main.js.
+// blocks: a port applies these to herdr's new main.js.
 const HEAD_LINES = [
   ["-", "import { panes, props, run, theme, home } from \"herdr\";"],
-  ["+", "import { panes, props, run, theme, home, terminals, openOverlay, notify, readTextFile, appHome, checking } from \"herdr\";"],
+  ["+", "import { panes, props, run, theme, home, terminals, notify, readTextFile, appHome, checking } from \"herdr\";"],
   ["-", "  init() { this.hovered = false; }"],
   ["+", "  init(_props, cx) {"],
   ["+", "    this.hovered = false;"],
   ["+", "    compareAtStart(cx, { by: \"pane-header\", name: \"sheet-pane mod\", shipped: \"mods/sheet-pane/main.js\", base: \"mods/pane-header/upstream/main.js\", ours: \"mods/pane-header\" });"],
   ["+", "  }"],
-  ["+", "    const pair = pairOf(p, all, terminals());"],
-  ["+", "      .when(Boolean(pair), (el) => el.child(swapSwitch(t, pane, pair)))"],
+  ["+", "    const terms = terminals();"],
+  ["+", "    const side = sideOf(p, all, terms);"],
+  ["-", "        .child(`Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`)))"],
+  ["+", "        .child(`Zoomed · ${shownCount(all, p.tab, terms)} panes`)))"],
+  ["+", "      .when(Boolean(side), (el) => el.child(swapSwitch(t, pane, side)))"],
 ];
 
-test("the pane header is herdr's sheet-pane mod as upstream/main.js holds it, with its lines and its switch block alone; its mod.json names herdr's sheet-pane mod and a version as what it is cloned from, and its LICENSE is herdr's", () => {
+test("the pane header is herdr's sheet-pane mod as upstream/main.js holds it, with its lines and its marked blocks (compare, pair, switch) alone; its mod.json names herdr's sheet-pane mod and a version as what it is cloned from, and its LICENSE is herdr's", () => {
   const copy = readFileSync(join(headDir, "main.js"), "utf8");
   const blocks = BLOCKS.map((name) => markedCopy(join(headDir, "main.js"), name));
   assert.ok(blocks.every(Boolean), BLOCKS.join(", "));
@@ -166,25 +170,37 @@ test("the personal layout's panes have the pane header as their header", () => {
 
 // ---- The switch ----
 
-test("UI: a pane outside a pair draws as herdr's sheet-pane draws it, with no switch: a terminal without the label, the label naming a pane that is not there, and a campfire pane no terminal names", async () => {
+test("the side bar and the pane header hold the same pair block", () => {
+  const pair = markedCopy(join(headDir, "main.js"), "pair");
+  assert.ok(pair?.includes("function pairsIn(terms, ps) {"), "the pane header has the pair block");
+  assert.ok(pair.startsWith("// ---- pair: the same in side-bar/main.js and pane-header/main.js ----\n"), "its head names the two");
+  assert.equal(markedCopy(join(modsDir, "side-bar/main.js"), "pair"), pair);
+});
+
+test("UI: a pane outside a pair and without campfire-claude's helper draws as herdr's sheet-pane draws it, with no switch", async () => {
+  const gone = fakeHost({ pane: "p2" });
+  gone.paneList.splice(0, 1);
   const cases = [
-    ["a terminal without the label", { labels: {}, pane: "p1" }],
-    ["the label naming a pane that is not there", { labels: { "campfire.chat": "p9" }, pane: "p1" }],
-    ["the label empty", { labels: { "campfire.chat": "" }, pane: "p1" }],
-    ["a campfire pane no terminal names", { labels: {}, pane: "p2" }],
-    ["a shell beside a pair", { pane: "p3" }],
+    ["a terminal without the labels", fakeHost({ labels: {}, pane: "p1" })],
+    ["the label naming a pane that is not there", fakeHost({ labels: { "campfire.chat": "p9" }, pane: "p1" })],
+    ["the label empty", fakeHost({ labels: { "campfire.chat": "" }, pane: "p1" })],
+    ["the label naming the terminal's own pane", fakeHost({ labels: { "campfire.chat": "p1" }, pane: "p1" })],
+    ["the helper's label empty", fakeHost({ labels: { campfire: "" }, pane: "p1" })],
+    ["a campfire pane no terminal names", fakeHost({ labels: {}, pane: "p2" })],
+    ["a campfire pane whose terminal's pane is gone", gone],
+    ["a shell beside a pair", fakeHost({ pane: "p3" })],
   ];
-  for (const [what, given] of cases) {
-    const { tree: ours } = await header(fakeHost(given));
-    const { tree: herdrs } = await header(fakeHost(given), join(headDir, "upstream/main.js"));
+  for (const [what, host] of cases) {
+    const { tree: ours } = await header(host);
+    const { tree: herdrs } = await header(host, join(headDir, "upstream/main.js"));
     assert.deepEqual(plain(ours), plain(herdrs), what);
-    assert.equal(byId(ours, `ph-switch-${given.pane}`), null, what);
+    assert.equal(byId(ours, `ph-switch-${host.props().pane}`), null, what);
   }
 });
 
-test("UI: the terminal of a pair shows the switch on Terminal; a click on Chat opens campfire's copy for that terminal, as a 1 px popup, and runs nothing else", async () => {
+test("UI: the terminal of a pair shows the switch on Terminal; a click on Chat gives the terminal the keyboard and opens campfire with mod.open", async () => {
   const host = fakeHost();
-  const { tree: tree } = await header(host);
+  const { tree } = await header(host);
   const sw = byId(tree, "ph-switch-p1");
   assert.ok(sw, "the switch");
   assert.deepEqual(texts(sw), ["Chat", "Terminal"]);
@@ -193,23 +209,35 @@ test("UI: the terminal of a pair shows the switch on Terminal; a click on Chat o
   assert.equal(clickOf(byId(sw, "ph-terminal-p1")), undefined, "the side shown takes no click");
   const cx = fakeCx();
   clickOf(byId(sw, "ph-chat-p1"))({}, cx);
-  assert.deepEqual(host.overlays, [{ mod: "campfire", props: { terminal: "t7" }, ...POPUP }]);
+  assert.deepEqual(host.runs, swapRuns("p1"));
   assert.equal(cx.stopped, 1, "the header's own click, which focuses the pane, does not run");
-  assert.deepEqual(host.runs, []);
+  assert.deepEqual(host.overlays, []);
 });
 
-test("UI: the chat of a pair shows the switch on Chat; a click on Terminal opens campfire's copy for the chat's terminal", async () => {
+test("UI: the chat of a pair shows the switch on Chat; a click on Terminal gives the chat the keyboard and opens campfire with mod.open", async () => {
   const host = fakeHost({ pane: "p2" });
-  const { tree: tree } = await header(host);
+  const { tree } = await header(host);
   const sw = byId(tree, "ph-switch-p2");
   assert.ok(sw, "the switch");
   assert.equal(byId(sw, "ph-chat-p2").with.text_color[0], "#accent", "Chat is the side shown");
   assert.equal(clickOf(byId(sw, "ph-chat-p2")), undefined, "the side shown takes no click");
   const cx = fakeCx();
   clickOf(byId(sw, "ph-terminal-p2"))({}, cx);
-  assert.deepEqual(host.overlays, [{ mod: "campfire", props: { terminal: "t7" }, ...POPUP }]);
+  assert.deepEqual(host.runs, swapRuns("p2"));
   assert.equal(cx.stopped, 1);
-  assert.deepEqual(host.runs, []);
+  assert.deepEqual(host.overlays, []);
+});
+
+test("UI: a terminal whose session runs with campfire-claude (its label campfire) and has no chat shows the switch on Terminal; a click on Chat gives it the keyboard and opens campfire with mod.open", async () => {
+  for (const [what, labels] of [["no chat", { campfire: HELPER }], ["a chat label naming no pane", { campfire: HELPER, "campfire.chat": "p9" }]]) {
+    const host = fakeHost({ labels });
+    const { tree } = await header(host);
+    const sw = byId(tree, "ph-switch-p1");
+    assert.ok(sw, what);
+    assert.equal(byId(sw, "ph-terminal-p1").with.text_color[0], "#accent", what);
+    clickOf(byId(sw, "ph-chat-p1"))({}, fakeCx());
+    assert.deepEqual(host.runs, swapRuns("p1"), what);
+  }
 });
 
 test("UI: the switch stands after the folder and before the agent's mark, and the header is otherwise herdr's", async () => {
@@ -219,6 +247,20 @@ test("UI: the switch stands after the folder and before the agent's mark, and th
   assert.ok(at > 0, "the switch is a child of the header");
   assert.ok(texts(ours.kids[at - 1]).includes("~/proj · main"), "the folder before it");
   assert.deepEqual(plain(ours).kids.filter((_, i) => i !== at), plain(herdrs).kids);
+});
+
+test("UI: a zoomed pane's count of the tab's panes counts a pair as one", async () => {
+  const zoomed = (labels, pane = "p1") => {
+    const host = fakeHost({ labels, pane });
+    host.paneList.find((p) => p.pane === pane).zoomed = true;
+    return host;
+  };
+  const count = async (host) => texts(byId((await header(host)).tree, `ph-zoomed-${host.props().pane}`)).find((s) => s.startsWith("Zoomed"));
+  assert.equal(await count(zoomed({ "campfire.chat": "p2" })), "Zoomed · 2 panes", "p1 and p2 a pair, p3");
+  assert.equal(await count(zoomed({})), "Zoomed · 3 panes", "no pair");
+  const apart = zoomed({ "campfire.chat": "p2" }, "p3");
+  apart.paneList[2].tab = "x2";
+  assert.equal(await count(apart), "Zoomed · 1 panes", "the pair in another tab");
 });
 
 // ---- The comparison with herdr's sheet-pane mod ----

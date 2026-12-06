@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, theme, home, terminals, openOverlay, notify, readTextFile, appHome, checking } from "herdr";
+import { panes, props, run, theme, home, terminals, notify, readTextFile, appHome, checking } from "herdr";
 
 function icon(p, size, color) {
   if (!p?.icon) return null;
@@ -83,33 +83,47 @@ async function compareWithHerdr({ by, name, shipped, base, ours, say = (notice) 
 }
 // ---- end compare ----
 
-// ---- switch: pane-header/main.js alone ----
-// A pair is a terminal and its chat, one of the two hidden by herdr; the
-// terminal's label campfire.chat names the chat's pane. campfire's copy
-// opened with the terminal swaps them: README, "herdr app".
+// ---- pair: the same in side-bar/main.js and pane-header/main.js ----
+// A terminal and its chat: README, "herdr app".
 const CHAT_LABEL = "campfire.chat";
 
-function pairOf(p, all, terms) {
-  if (p.terminal) {
-    const chat = terms.find((k) => k.address === p.terminal)?.labels?.[CHAT_LABEL];
-    return chat && chat !== p.pane && all.some((o) => o.pane === chat) ? { terminal: p.terminal, shown: "terminal" } : null;
-  }
-  const term = terms.find((k) => k.labels?.[CHAT_LABEL] === p.pane);
-  return term && all.some((o) => o.terminal === term.address) ? { terminal: term.address, shown: "chat" } : null;
+function pairsIn(terms, ps) {
+  return terms.flatMap((k) => {
+    const chat = k.labels?.[CHAT_LABEL];
+    const terminal = ps.find((p) => p.terminal === k.address);
+    return typeof chat === "string" && terminal && chat !== terminal.pane && ps.some((p) => p.pane === chat) ? [{ terminal: terminal.pane, chat }] : [];
+  });
+}
+// ---- end pair ----
+
+// ---- switch: pane-header/main.js alone ----
+const HELPER_LABEL = "campfire";
+
+function sideOf(p, all, terms) {
+  const pairs = pairsIn(terms, all);
+  if (pairs.some((pair) => pair.chat === p.pane)) return "chat";
+  const helper = p.terminal ? terms.find((k) => k.address === p.terminal)?.labels?.[HELPER_LABEL] : null;
+  return pairs.some((pair) => pair.terminal === p.pane) || (typeof helper === "string" && helper !== "") ? "terminal" : null;
 }
 
-// mod.open's 1 px popup, as campfire's mod.json asks; openOverlay's default would dim the window as a dialog.
-const swap = (terminal) => openOverlay({ mod: "campfire", props: { terminal }, kind: "popup", width: 1, height: 1, frame: "none" });
+// The copy mod.open starts swaps the focused pane's pair, or opens a chat for a terminal without one.
+function swap(pane) {
+  run("pane.focus", { pane });
+  run("mod.open", { name: "campfire" });
+}
 
-function swapSwitch(t, pane, pair) {
+const shownCount = (all, tab, terms) =>
+  all.filter((o) => o.tab === tab).length - pairsIn(terms, all).filter((pair) => all.some((o) => o.pane === pair.terminal && o.tab === tab)).length;
+
+function swapSwitch(t, pane, shown) {
   const side = (view, label) => {
-    const on = pair.shown === view;
+    const on = shown === view;
     return div().id(`ph-${view}-${pane}`).h(18).px(7).flex().items_center().rounded(5)
       .when(on, (el) => el.bg(t.accent + "24").text_color(t.accent))
       .when(!on, (el) => el.text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
         .on_click((_e, cx) => {
           cx.stop_propagation();
-          swap(pair.terminal);
+          swap(pane);
         }))
       .child(label);
   };
@@ -153,7 +167,8 @@ export default class Pane extends View {
     const name = p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || title || p.program?.name || "terminal";
     const pic = icon(p.program, 14, p.focused ? t.foreground : t.dim);
     const st = p.status;
-    const pair = pairOf(p, all, terminals());
+    const terms = terminals();
+    const side = sideOf(p, all, terms);
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()
@@ -171,9 +186,9 @@ export default class Pane extends View {
         .hover(s => s.bg(t.accent + "38")).tooltip("Show all panes")
         .on_click((_e, cx) => { cx.stop_propagation(); run("pane.zoom", { pane }); })
         .child(svg("mods/pane/unzoom.svg").size(12))
-        .child(`Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`)))
+        .child(`Zoomed · ${shownCount(all, p.tab, terms)} panes`)))
       .child(div().flex_1().truncate().text_color(t.dim).child(p.branch ? `${folder(p.cwd)} · ${p.branch}` : folder(p.cwd)))
-      .when(Boolean(pair), (el) => el.child(swapSwitch(t, pane, pair)))
+      .when(Boolean(side), (el) => el.child(swapSwitch(t, pane, side)))
       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
       .when(st === "done", el => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
