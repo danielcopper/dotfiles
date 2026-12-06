@@ -141,8 +141,10 @@ const HEAD_LINES = [
   ["+", "    compareAtStart(cx, { by: \"pane-header\", name: \"sheet-pane mod\", shipped: \"mods/sheet-pane/main.js\", base: \"mods/pane-header/upstream/main.js\", ours: \"mods/pane-header\" });"],
   ["+", "  }"],
   ["+", "      .when(!this.hovered, (el) => el.invisible())"],
+  ["-", "    const st = p.status;"],
   ["+", "    const terms = terminals();"],
   ["+", "    const pairs = pairsIn(terms, all);"],
+  ["+", "    const st = statusOf(p, all, pairs);"],
   ["+", "    const side = sideOf(p, pairs, terms);"],
   ["+", "    const at = switchAt();"],
   ["+", "    const sw = side && swapSwitch(t, pane, side);"],
@@ -299,6 +301,39 @@ test("UI: herdr's hover buttons do not move the switch: on the left nothing befo
     }
     assert.deepEqual(buttonsOf(still).map((b) => b.with.invisible), [[], [], [], []], "right: laid out, invisible");
     assert.deepEqual(shown(plain(still)), plain(hovered), "right: the same row hovered or not");
+  }
+});
+
+const STATES = [["working", "spinner"], ["blocked", "Needs you"], ["done", "dot"]];
+const stateIn = (tree) => {
+  const kids = tree.kids.filter((k) => typeof k !== "string");
+  if (kids.some((k) => k.kind === "svg" && k.with.spin)) return "spinner";
+  if (kids.some((k) => texts(k).includes("Needs you"))) return "Needs you";
+  if (kids.some((k) => k.with.size?.[0] === 7 && k.with.bg?.[0] === "#done")) return "dot";
+  return null;
+};
+
+test("UI: the header of a pair's chat shows its terminal's state, as the terminal's header does; a chat whose terminal has none shows none", async () => {
+  for (const [status, mark] of [...STATES, [null, null]]) {
+    const host = fakeHost({ pane: "p2" });
+    host.paneList[0].status = status;
+    assert.equal(stateIn((await header(host)).tree), mark, `${status}: the chat`);
+    const own = fakeHost({ pane: "p1" });
+    own.paneList[0].status = status;
+    assert.equal(stateIn((await header(own)).tree), mark, `${status}: the terminal`);
+  }
+});
+
+test("UI: a pane outside a pair keeps its own state: a chat no terminal names, and a shell beside a pair", async () => {
+  for (const [status, mark] of STATES) {
+    const lone = fakeHost({ labels: {}, pane: "p2" });
+    lone.paneList[0].status = status;
+    assert.equal(stateIn((await header(lone)).tree), null, `${status}: a chat outside a pair`);
+    const shell = fakeHost({ pane: "p3" });
+    shell.paneList[0].status = status;
+    assert.equal(stateIn((await header(shell)).tree), null, `${status}: the shell, not the session beside it`);
+    shell.paneList[2].status = status;
+    assert.equal(stateIn((await header(shell)).tree), mark, `${status}: the shell's own`);
   }
 });
 

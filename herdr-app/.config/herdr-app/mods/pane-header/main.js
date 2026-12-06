@@ -111,6 +111,11 @@ function swap(pane) {
   run("mod.open", { name: "campfire" });
 }
 
+function statusOf(p, all, pairs) {
+  const pair = pairs.find((x) => x.chat === p.pane);
+  return pair ? all.find((o) => o.pane === pair.terminal)?.status : p.status;
+}
+
 const shownCount = (all, tab, pairs) =>
   all.filter((o) => o.tab === tab).length - pairs.filter((pair) => all.some((o) => o.pane === pair.terminal && o.tab === tab)).length;
 
@@ -173,9 +178,9 @@ export default class Pane extends View {
     const title = p.title && p.title !== p.terminal && !/^t\d+$/.test(p.title) ? p.title : null;
     const name = p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || title || p.program?.name || "terminal";
     const pic = icon(p.program, 14, p.focused ? t.foreground : t.dim);
-    const st = p.status;
     const terms = terminals();
     const pairs = pairsIn(terms, all);
+    const st = statusOf(p, all, pairs);
     const side = sideOf(p, pairs, terms);
     const at = switchAt();
     const sw = side && swapSwitch(t, pane, side);

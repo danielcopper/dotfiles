@@ -770,8 +770,12 @@ by that run. Which files of the package git tracks is set in the root
   Terminal stands on a pair's terminal (the side bar, above) and on every
   terminal whose label `campfire` is not empty (the helper of a Claude
   Code session that runs with herdr-mods' campfire-claude), Chat on a
-  pair's chat. A click on the other side gives the header's pane the keyboard (`pane.focus`) and opens
-  campfire with `mod.open`: that copy swaps the pair of the focused pane,
+  pair's chat. A pair's chat shows its terminal's state (the spinner,
+  "Needs you" or the done dot) as the terminal's header does, so the header
+  shows the session's state whichever of the two is shown; a chat outside a
+  pair shows none. A click on the other side gives the header's pane the
+  keyboard (`pane.focus`) and opens campfire with `mod.open`: that copy
+  swaps the pair of the focused pane,
   or opens a chat for a terminal that has none, and closes; its size is
   campfire's `mod.json` alone. `Esc` closes a copy that is still open;
   without campfire, herdr says that `mod.open` failed. The header cannot
@@ -790,7 +794,8 @@ by that run. Which files of the package git tracks is set in the root
   tests/herdr-app/pane-header.test.mjs` from the repo), which tests the
   switch, where it stands by Switch position and that hovering does not
   move it, that the header draws as herdr's sheet-pane outside a pair and
-  without the helper, its count of a zoomed tab's panes, its comparison,
+  without the helper, the state a pair's chat shows, its count of a zoomed
+  tab's panes, its comparison,
   its place and its option in the personal layout, that its `pair` block
   is the side bar's, and lists the lines in which `main.js` differs from
   `upstream/main.js` beside its marked blocks (`compare`, `pair`,
