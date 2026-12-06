@@ -205,6 +205,26 @@
         }
       ]
     },
+    "switch_position": {
+      "kind": "choice",
+      "label": "Switch position",
+      "description": "Where the Chat and Terminal switch stands in a pane's header.",
+      "default": "left",
+      "choices": [
+        {
+          "value": "left",
+          "label": "Left"
+        },
+        {
+          "value": "centre",
+          "label": "Centre"
+        },
+        {
+          "value": "right",
+          "label": "Right"
+        }
+      ]
+    },
     "pane_corners": {
       "kind": "choice",
       "label": "Pane corners",

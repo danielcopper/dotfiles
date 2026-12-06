@@ -110,6 +110,14 @@ const PANE_CORNERS = {
   set: { square: { sheet: { corners: null }, main: { content: { pane: { corners: null } } }, panel: { corners: null } } },
 };
 
+const SWITCH_POSITION = {
+  kind: "choice",
+  label: "Switch position",
+  description: "Where the Chat and Terminal switch stands in a pane's header.",
+  default: "left",
+  choices: [{ value: "left", label: "Left" }, { value: "centre", label: "Centre" }, { value: "right", label: "Right" }],
+};
+
 // What the personal layout makes of herdr's main layout: README, "herdr app".
 function personalFrom(main) {
   const tree = JSON.parse(JSON.stringify(main));
@@ -117,7 +125,7 @@ function personalFrom(main) {
   const { options, ...root } = tree;
   delete root.preview;
   root.cloned_from = personal().cloned_from;
-  root.options = { ...options, pane_corners: PANE_CORNERS };
+  root.options = { ...options, switch_position: SWITCH_POSITION, pane_corners: PANE_CORNERS };
   at("spaces").content = { mod: "side-bar", props: { part: "spaces" } };
   at("agents").content = { mod: "side-bar", props: { part: "agents" } };
   at("agents").min = 36;
@@ -134,10 +142,10 @@ function personalFrom(main) {
   return root;
 }
 
-test("the personal layout is herdr's main layout as its base holds it, with our parts alone: the side bar's spaces and agents parts in herdr's spaces and agents blocks, the agents block's min its folded header, the tab bar in the tabs block, the pane header as the panes' header, the board layer around the tab's content in the sheet, the status bar below work-bottom, the empty blocks and the pane_corners option last, after herdr's options", () => {
+test("the personal layout is herdr's main layout as its base holds it, with our parts alone: the side bar's spaces and agents parts in herdr's spaces and agents blocks, the agents block's min its folded header, the tab bar in the tabs block, the pane header as the panes' header, the board layer around the tab's content in the sheet, the status bar below work-bottom, the empty blocks, and after herdr's options the pane header's switch_position option and the pane_corners option last", () => {
   const base = JSON.parse(readFileSync(join(appDir, "layouts/upstream/main.json"), "utf8"));
   assert.deepEqual(personal(), personalFrom(base));
-  assert.deepEqual(Object.keys(personal().options), ["pane_gaps", "sidebar_button", "space_marks", "helpers", "pane_corners"], "herdr's options in herdr's order, pane_corners last, so its square wins");
+  assert.deepEqual(Object.keys(personal().options), ["pane_gaps", "sidebar_button", "space_marks", "helpers", "switch_position", "pane_corners"], "herdr's options in herdr's order, pane_corners last, so its square wins");
 });
 
 test("every node an option of the personal layout sets is in it once, as herdr's layout reader asks", () => {

@@ -60,6 +60,8 @@ function fakeHost({ labels = { "campfire.chat": "p2" }, pane = "p1" } = {}) {
     theme: () => THEME,
     home: () => "/home/u",
     appHome: () => "/fake-home",
+    optionsValue: {},
+    layoutOptions: () => host.optionsValue,
     checkingNow: false,
     checking: () => host.checkingNow,
     notes: [],
@@ -96,7 +98,7 @@ async function header(host, file, Head) {
   view.init({ pane: host.props().pane }, { spawn: (fn) => Promise.resolve().then(() => fn()) });
   await settle();
   // An element answers every property, `then` too: returned bare, an await would wait on it for good.
-  return { tree: sized(view.render()) };
+  return { tree: sized(view.render()), view };
 }
 
 function find(el, pick) {
@@ -132,7 +134,7 @@ const BLOCKS = ["compare", "pair", "switch"];
 // blocks: a port applies these to herdr's new main.js.
 const HEAD_LINES = [
   ["-", "import { panes, props, run, theme, home } from \"herdr\";"],
-  ["+", "import { panes, props, run, theme, home, terminals, notify, readTextFile, appHome, checking } from \"herdr\";"],
+  ["+", "import { panes, props, run, theme, home, terminals, notify, readTextFile, appHome, checking, layoutOptions } from \"herdr\";"],
   ["-", "  init() { this.hovered = false; }"],
   ["+", "  init(_props, cx) {"],
   ["+", "    this.hovered = false;"],
@@ -141,9 +143,17 @@ const HEAD_LINES = [
   ["+", "    const terms = terminals();"],
   ["+", "    const pairs = pairsIn(terms, all);"],
   ["+", "    const side = sideOf(p, pairs, terms);"],
+  ["+", "    const at = switchAt();"],
+  ["+", "    const sw = side && swapSwitch(t, pane, side);"],
+  ["+", "      .when(Boolean(sw) && at === \"left\", (el) => el.child(sw))"],
   ["-", "        .child(`Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`)))"],
   ["+", "        .child(`Zoomed · ${shownCount(all, p.tab, pairs)} panes`)))"],
-  ["+", "      .when(Boolean(side), (el) => el.child(swapSwitch(t, pane, side)))"],
+  ["+", "      .when(Boolean(sw) && at === \"right\", (el) => el.child(sw))"],
+  ["-", "        .child(this.button(t, `ph-x-${pane}`, \"close\", \"pane.close\", { pane })));"],
+  ["+", "        .child(this.button(t, `ph-x-${pane}`, \"close\", \"pane.close\", { pane })))"],
+  ["+", "      .when(Boolean(sw) && at === \"right\" && !this.hovered, (el) => el.child(div().id(`ph-keep-${pane}`).flex_none().w(BUTTONS_W)))"],
+  ["+", "      .when(Boolean(sw) && at === \"centre\", (el) => el.child(div().id(`ph-centre-${pane}`).absolute().top(0).bottom(0).left(0).right(0)"],
+  ["+", "        .flex().items_center().justify_center().child(sw.bg(background ?? t.background))));"],
 ];
 
 test("the pane header is herdr's sheet-pane mod as upstream/main.js holds it, with its lines and its marked blocks (compare, pair, switch) alone; its mod.json names herdr's sheet-pane mod and a version as what it is cloned from, and its LICENSE is herdr's", () => {
@@ -157,6 +167,11 @@ test("the pane header is herdr's sheet-pane mod as upstream/main.js holds it, wi
   assert.equal(name, "sheet-pane");
   assert.ok(typeof version === "string" && version.trim() !== "", `a version: ${version}`);
   assert.equal(readFileSync(join(headDir, "LICENSE"), "utf8"), readFileSync(join(modsDir, "tab-bar/LICENSE"), "utf8"));
+});
+
+test("the personal layout offers the switch's position in Settings > Look: left, centre or right, left by default", () => {
+  const option = JSON.parse(readFileSync(join(appDir, "layouts/personal.json"), "utf8")).options?.switch_position;
+  assert.deepEqual([option?.kind, option?.label, option?.default, option?.choices?.map((c) => c.value)], ["choice", "Switch position", "left", ["left", "centre", "right"]]);
 });
 
 test("the personal layout's panes have the pane header as their header", () => {
@@ -241,13 +256,59 @@ test("UI: a terminal whose session runs with campfire-claude (its label campfire
   }
 });
 
-test("UI: the switch stands after the folder and before the agent's mark, and the header is otherwise herdr's", async () => {
-  const { tree: ours } = await header(fakeHost());
+const idOf = (el) => (typeof el === "string" ? null : el.with?.id?.[0] ?? null);
+const switchIndex = (tree) => tree.kids.findIndex((k) => idOf(k) === "ph-switch-p1");
+const hover = (view, on) => view.render().calls.find((c) => c[0] === "on_hover")[1](on, { notify() {} });
+
+test("UI: the switch stands where the layout option switch_position says, read at each draw: left right after the session's name, right after the folder, centre laid over the header; an unknown value or none is left; the header is otherwise herdr's", async () => {
+  const host = fakeHost();
   const { tree: herdrs } = await header(fakeHost(), join(headDir, "upstream/main.js"));
-  const at = ours.kids.findIndex((k) => k.with?.id?.[0] === "ph-switch-p1");
-  assert.ok(at > 0, "the switch is a child of the header");
-  assert.ok(texts(ours.kids[at - 1]).includes("~/proj · main"), "the folder before it");
-  assert.deepEqual(plain(ours).kids.filter((_, i) => i !== at), plain(herdrs).kids);
+  const { view } = await header(host);
+  const draw = (value) => {
+    host.optionsValue = value === undefined ? {} : { switch_position: value };
+    return sized(view.render());
+  };
+  for (const value of [undefined, "left", "middle"]) {
+    const tree = draw(value);
+    const at = switchIndex(tree);
+    assert.deepEqual(texts(tree.kids[at - 1]), ["Claude Code"], `${value}: after the name`);
+    assert.deepEqual(plain(tree).kids.filter((_, i) => i !== at), plain(herdrs).kids, `${value}: otherwise herdr's`);
+  }
+  const right = draw("right");
+  const at = switchIndex(right);
+  assert.ok(texts(right.kids[at - 1]).includes("~/proj · main"), "right: after the folder");
+  assert.deepEqual(plain(right).kids.filter((k, i) => i !== at && k.calls?.[0]?.[1] !== "ph-keep-p1"), plain(herdrs).kids, "right: otherwise herdr's");
+  const centre = draw("centre");
+  assert.equal(switchIndex(centre), -1, "centre: not in the header's row");
+  const over = centre.kids.at(-1);
+  assert.equal(idOf(over), "ph-centre-p1");
+  assert.deepEqual(["absolute", "top", "bottom", "left", "right", "justify_center", "items_center"].map((c) => over.with[c]), [[], [0], [0], [0], [0], [], []]);
+  assert.equal(idOf(over.kids[0]), "ph-switch-p1");
+  assert.equal(over.kids[0].with.bg[0], "#background", "on the header's colour");
+  assert.deepEqual(plain(centre).kids.slice(0, -1), plain(herdrs).kids, "centre: otherwise herdr's");
+});
+
+test("UI: herdr's hover buttons do not move the switch: what stands before it is the same hovered or not, and on the right a slot as wide as the four buttons stands in their place while they are not shown", async () => {
+  for (const value of ["left", "centre", "right"]) {
+    const host = fakeHost();
+    host.optionsValue = { switch_position: value };
+    const { view } = await header(host);
+    const still = sized(view.render());
+    hover(view, true);
+    const hovered = sized(view.render());
+    const upTo = (tree) => plain(tree).kids.slice(0, value === "centre" ? 0 : switchIndex(tree) + 1);
+    assert.ok(value === "centre" || switchIndex(still) > 0, value);
+    assert.deepEqual(upTo(hovered), upTo(still), value);
+    if (value === "centre") assert.deepEqual(plain(hovered.kids.at(-1)), plain(still.kids.at(-1)), "the laid over switch");
+    const keep = still.kids.find((k) => idOf(k) === "ph-keep-p1");
+    assert.equal(Boolean(keep), value === "right", `${value}: the slot`);
+    assert.equal(hovered.kids.some((k) => idOf(k) === "ph-keep-p1"), false, `${value}: no slot beside the buttons`);
+    if (value !== "right") continue;
+    const buttons = hovered.kids.filter((k) => /^ph-[rdzx]-p1$/.test(idOf(k)));
+    assert.equal(buttons.length, 4);
+    const wide = buttons.reduce((n, b) => n + 2 * b.with.p[0] + b.kids[0].with.size[0], 0) + 3 * hovered.with.gap[0];
+    assert.deepEqual([keep.with.w, keep.with.flex_none, hovered.kids.at(-1) === buttons.at(-1), still.kids.at(-1) === keep], [[wide], [], true, true]);
+  }
 });
 
 test("UI: a zoomed pane's count of the tab's panes counts a pair as one", async () => {

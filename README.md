@@ -261,7 +261,9 @@ herdr's Agents list gets a warning toast), the layout
 `layouts/personal.json` (herdr's `main`, cloned, with its rounded sheet,
 square panes inside it, the panel beside them and its options Pane gaps,
 Sidebar button, Space marks and Helpers under Settings > Look, with
-herdr's defaults: Off, Fold to rail, Color and Show; in its sidebar
+herdr's defaults: Off, Fold to rail, Color and Show, and Switch position,
+where the pane header's switch stands (below), Left by default; in its
+sidebar
 herdr's sheet-side top block (its "Search or run" field and its fold
 button), then herdr's `sidebar-lists` column with its resizable divider
 and its `spaces` and `agents` blocks, each on `side-bar` with its part
@@ -756,11 +758,16 @@ by that run. Which files of the package git tracks is set in the root
   (`tests/herdr-app/side-bar-figures-test.py`); it needs node and uv.
 - **The pane header (`mods/pane-header/`) is a copy of herdr's sheet-pane
   mod.** The personal layout shows it as the header of every pane, in place
-  of sheet-pane. It draws as herdr's, and adds a Chat and Terminal switch
-  after the folder, the shown side lit in the accent colour: Terminal on a
-  pair's terminal (the side bar, above) and on every terminal whose label
-  `campfire` is not empty (the helper of a Claude Code session that runs
-  with herdr-mods' campfire-claude), Chat on a pair's chat. A click on the
+  of sheet-pane. It draws as herdr's, and adds a Chat and Terminal switch,
+  the shown side lit in the accent colour, where the layout's Switch
+  position says, read at each draw: Left (the default, and for a value it
+  does not know) right after the session's name, Centre laid over the
+  middle of the header on its colour, Right after the folder with the room
+  of herdr's four hover buttons kept free while they are not shown; so the
+  buttons never move it. Terminal stands on a pair's terminal (the side
+  bar, above) and on every terminal whose label `campfire` is not empty
+  (the helper of a Claude Code session that runs with herdr-mods'
+  campfire-claude), Chat on a pair's chat. A click on the
   other side gives the header's pane the keyboard (`pane.focus`) and opens
   campfire with `mod.open`: that copy swaps the pair of the focused pane,
   or opens a chat for a terminal that has none, and closes; its size is
@@ -778,10 +785,11 @@ by that run. Which files of the package git tracks is set in the root
   notice when they differ or one is missing; to port, do as for the tab
   bar, with `mise run herdr-pane-header-test` (without mise, `node --test
   tests/herdr-app/pane-header.test.mjs` from the repo), which tests the
-  switch, that the header draws as herdr's sheet-pane outside a pair and
-  without the helper, its count of a zoomed tab's panes, its comparison and
-  its place in the personal layout, that its `pair` block is the side
-  bar's, and lists the lines in which `main.js` differs from
+  switch, where it stands by Switch position and that hovering does not
+  move it, that the header draws as herdr's sheet-pane outside a pair and
+  without the helper, its count of a zoomed tab's panes, its comparison,
+  its place and its option in the personal layout, that its `pair` block
+  is the side bar's, and lists the lines in which `main.js` differs from
   `upstream/main.js` beside its marked blocks (`compare`, `pair`,
   `switch`). It needs node.
 - **The status bar (`mods/status-bar/`) is a copy of herdr's
