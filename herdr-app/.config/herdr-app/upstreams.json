@@ -33,6 +33,14 @@
       "compared_by": "status-bar"
     },
     {
+      "name": "sheet-pane mod",
+      "kind": "herdr-shipped",
+      "source": { "path": "mods/sheet-pane/main.js" },
+      "base": "mods/pane-header/upstream/main.js",
+      "files": ["mods/pane-header/main.js"],
+      "compared_by": "pane-header"
+    },
+    {
       "name": "main layout",
       "kind": "herdr-shipped",
       "source": { "path": "layouts/main.json" },
@@ -52,12 +60,6 @@
       "source": { "path": "mods/sheet-tabs", "files": ["foot-left.svg", "foot-right.svg", "main.js", "mod.json", "preview.svg", "sidebar.js"] },
       "base": "mods/upstream/sheet-tabs",
       "files": ["mods/tab-bar/main.js"]
-    },
-    {
-      "name": "sheet-pane mod",
-      "kind": "herdr-watched",
-      "source": { "path": "mods/sheet-pane", "files": ["main.js", "mod.json"] },
-      "base": "mods/upstream/sheet-pane"
     },
     {
       "name": "claude-resume",

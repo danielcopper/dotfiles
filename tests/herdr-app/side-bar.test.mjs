@@ -299,6 +299,7 @@ const SIDE_LINES = [
   ["+", "    leavePart(this);"],
   ["+", "  }"],
   ["+", ""],
+  ["+", "    watchPairs(this, cx);"],
   ["-", "        exec(\"git\", [\"rev-parse\", \"--path-format=absolute\", \"--show-toplevel\"], { cwd, on }),"],
   ["-", "        exec(\"git\", [\"rev-parse\", \"--path-format=absolute\", \"--git-common-dir\"], { cwd, on }),"],
   ["+", "        exec(\"env\", [\"LC_ALL=C\", \"git\", ...READ, \"rev-parse\", \"--path-format=absolute\", \"--show-toplevel\"], { cwd, on }),"],
@@ -3213,4 +3214,190 @@ test("UI: an old store a part cannot read is said once and looked for again by b
   host.reads.length = 0;
   await parts(host, { keep: true });
   assert.equal(host.reads.filter((p) => p === OLD_STORE).length, 2, "looked for again by both");
+});
+
+// ---- Pairs: a terminal and its chat, one of the two hidden ----
+
+const answered = (value) => ({ code: 0, stdout: `${JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} })}\n${JSON.stringify({ jsonrpc: "2.0", id: 2, result: { value, version: 3 } })}\n`, stderr: "" });
+
+// homelab's tab t1 with Claude's chat beside its terminal: pane p7, the
+// campfire pane a1's label campfire.chat names. herdr's layout document
+// hides the panes in host.hidden; host.answer, when set, is what doc.get gives.
+function pairHost({ hidden = ["p1"], label = "p7" } = {}) {
+  const host = fakeHost();
+  host.paneList.splice(1, 0, { pane: "p7", terminal: null, mod: "campfire", tab: "t1", title: "campfire", name: null, focused: false, zoomed: false });
+  host.spaceList[0].tabs[0].panes = 3;
+  host.terminalList = [{ address: "a1", labels: label === null ? {} : { "campfire.chat": label } }, { address: "a2", labels: {} }];
+  host.terminals = () => host.terminalList;
+  host.hidden = hidden;
+  host.answer = null;
+  host.docReads = [];
+  const leaf = (id) => ({ id, type: "block", ...(host.hidden.includes(id) ? { hidden: true } : {}) });
+  host.exec = async (command, args) => {
+    if (command !== "sh") return { code: 1, stdout: "", stderr: "not a git repository" };
+    host.docReads.push({ script: args[1], request: JSON.parse(args[4]) });
+    if (host.answer) return host.answer;
+    return answered({ spaces: [{ id: "s1", tabs: [
+      { id: "t1", root: { id: "r1", type: "row", children: [{ id: "r2", type: "row", children: [leaf("p1"), leaf("p7")] }, leaf("p2")] } },
+      { id: "t2", root: { id: "r3", type: "row", children: [leaf("p3")] } }] }] });
+  };
+  return host;
+}
+
+// The side bar with its first look at the pairs: the spaces part's first tick.
+async function pairBar(host) {
+  const bar = await sideBar({ host });
+  tick(bar);
+  await settle();
+  return bar;
+}
+
+test("UI: a pair is one entry in the tree, where its terminal's label campfire.chat names the chat's pane and herdr's layout document hides one of the two: the shown pane's row, drawn as its terminal's, with the terminal's logo, name, folder and state", async () => {
+  for (const [hidden, shown] of [[["p1"], "p7"], [["p7"], "p1"]]) {
+    // Needing the user, not working: a working agent's figure is drawn at random.
+    const alone = fakeHost();
+    alone.paneList[0].status = "blocked";
+    const terminal = drawn(byId((await sideBar({ host: alone })).render(), "pane-p1"));
+    const host = pairHost({ hidden });
+    host.paneList[0].status = "blocked";
+    const { render } = await pairBar(host);
+    const bar = render();
+    assert.deepEqual(under(bar, "s1"), ["tab-t1", `pane-${shown}`, "pane-p2", "pane-p3"], `${hidden} hidden`);
+    const entry = drawn(byId(bar, `pane-${shown}`));
+    const ids = (el) => (typeof el === "string" ? el : { ...el, calls: el.calls.map((c) => (c[0] === "id" ? ["id", "pane-?"] : c)), kids: el.kids.map(ids) });
+    assert.deepEqual(ids(entry), ids(terminal), "drawn as the terminal's row alone would be");
+    assert.equal(markOf(byId(bar, `pane-${shown}`)), "blocked", "the session's state");
+    assert.deepEqual(host.docReads.map((r) => [r.script, r.request]), [[String.raw`printf "%s\n%s\n" "$1" "$2" | hc connect`, { jsonrpc: "2.0", id: 2, method: "doc.get", params: { name: "herdr-app" } }]]);
+  }
+});
+
+test("UI: without the label, with the label naming a pane that is not there, and while herdr's layout document hides neither or both of the two, each pane has its row as before", async () => {
+  const cases = [
+    ["no label", { label: null }],
+    ["a label naming no pane", { label: "p9" }],
+    ["neither hidden", { hidden: [] }],
+    ["both hidden", { hidden: ["p1", "p7"] }],
+  ];
+  for (const [what, given] of cases) {
+    const { render } = await pairBar(pairHost(given));
+    assert.deepEqual(under(render(), "s1"), ["tab-t1", "pane-p1", "pane-p7", "pane-p2", "pane-p3"], what);
+  }
+  for (const label of [null, "p9"]) {
+    const host = pairHost({ label });
+    await pairBar(host);
+    assert.deepEqual(host.docReads, [], `no pair (${label}): the document is not read`);
+  }
+});
+
+test("UI: a click on a pair's entry, or Enter on it, gives the shown pane the keyboard, the chat or the terminal; the entry is raised while either of the two has it", async () => {
+  for (const [hidden, shown] of [[["p1"], "p7"], [["p7"], "p1"]]) {
+    const host = pairHost({ hidden });
+    const { render, cx } = await pairBar(host);
+    clickOf(byId(render(), `pane-${shown}`))({}, cx);
+    assert.deepEqual(host.runs, [["pane.focus", { pane: shown }]], `${hidden} hidden`);
+    assert.equal(byId(render(), `pane-${shown}`).with.bg?.[0], "#raised", "p1 has the keyboard");
+    host.paneList[0].focused = false;
+    assert.equal(byId(render(), `pane-${shown}`).with.bg?.[0], undefined, "neither has it");
+    host.paneList[1].focused = true;
+    assert.equal(byId(render(), `pane-${shown}`).with.bg?.[0], "#raised", "p7 has it");
+  }
+  const host = pairHost();
+  host.paneList[0].focused = false;
+  host.paneList[1].focused = true;
+  host.focusedValue = { space: "s1", tab: "t1", pane: "p7", terminal: null, shown: null };
+  host.focused = () => host.focusedValue;
+  const bar = await keyed(host);
+  tick(bar);
+  await settle();
+  assert.equal(cursor(bar), "pane-p7", "the cursor starts on the entry");
+  press(bar, "enter");
+  assert.deepEqual(host.runs, [["pane.focus", { pane: "p7" }]], "Enter on the entry");
+});
+
+test("UI: a tab's pane count, and a folded space's, leave the hidden pane of a pair out", async () => {
+  const { render, cx } = await pairBar(pairHost());
+  assert.equal(texts(byId(render(), "tab-t1")).at(-1), "2", "p7 and p2");
+  clickOf(byId(render(), "fold-s1"))({}, cx);
+  assert.deepEqual(byId(render(), "counts-s1").with.tooltip, ["2 tabs, 3 panes"]);
+  const { render: both, cx: bothCx } = await pairBar(pairHost({ hidden: [] }));
+  assert.equal(texts(byId(both(), "tab-t1")).at(-1), "3", "neither hidden: all three");
+  clickOf(byId(both(), "fold-s1"))({}, bothCx);
+  assert.deepEqual(byId(both(), "counts-s1").with.tooltip, ["2 tabs, 4 panes"]);
+});
+
+test("the spaces part reads herdr's layout document again when the pairs or the focus change, every 5 s while each pair hides one of its two, every 1 s while one does not, never while the window is not seen; the agents part never reads it", async () => {
+  const now = Date.now;
+  let clock = 1000;
+  Date.now = () => clock;
+  try {
+    const host = pairHost();
+    const { cx } = await pairBar(host);
+    const tick = async (ms = 250) => {
+      clock += ms;
+      for (const t of cx.timers.filter((t) => t.ms === 250 && !t.once)) t.fn(fakeCx());
+      await settle();
+    };
+    assert.equal(host.docReads.length, 1, "at the start");
+    await tick();
+    assert.equal(host.docReads.length, 1, "nothing changed");
+    host.paneList[2].focused = true;
+    host.focused = () => ({ pane: "p2" });
+    await tick();
+    assert.equal(host.docReads.length, 2, "the focus moved");
+    host.terminalList[1].labels = { "usage.provider": "claude" };
+    await tick();
+    assert.equal(host.docReads.length, 2, "another terminal's labels changed, no pair");
+    await tick(4000);
+    assert.equal(host.docReads.length, 2, "4.25 s after the last read");
+    await tick(1000);
+    assert.equal(host.docReads.length, 3, "5 s after it");
+    host.hidden = [];
+    await tick(5000);
+    assert.equal(host.docReads.length, 4);
+    await tick(1000);
+    assert.equal(host.docReads.length, 5, "neither hidden: 1 s after the last read");
+    host.windowValue.visible = false;
+    await tick(5000);
+    assert.equal(host.docReads.length, 5, "the window not seen");
+    const agents = pairHost();
+    globalThis.__sideHost = agents;
+    agents.propsValue = { part: "agents" };
+    const part = await sideBar({ host: agents });
+    for (const t of part.cx.timers.filter((t) => t.ms === 250)) t.fn(fakeCx());
+    await settle();
+    assert.equal(agents.docReads.length, 0, "the agents part");
+  } finally {
+    Date.now = now;
+  }
+});
+
+test("a layout document the side bar cannot read lists each pane of a pair as before and is said once on the console, until a read works", async () => {
+  const host = pairHost();
+  host.answer = { code: 1, stdout: "", stderr: "hc: cannot connect to herdr\nmore" };
+  const warned = [];
+  const warn = console.warn;
+  console.warn = (...a) => warned.push(a.join(" "));
+  try {
+    const { render, cx } = await pairBar(host);
+    assert.deepEqual(under(render(), "s1"), ["tab-t1", "pane-p1", "pane-p7", "pane-p2", "pane-p3"]);
+    const tick = async () => {
+      host.focused = () => ({ pane: `p${host.docReads.length}` });
+      for (const t of cx.timers.filter((t) => t.ms === 250 && !t.once)) t.fn(fakeCx());
+      await settle();
+    };
+    await tick();
+    host.answer = { code: 0, stdout: `${JSON.stringify({ jsonrpc: "2.0", id: 2, error: { message: "no such document" } })}\n`, stderr: "" };
+    await tick();
+    assert.equal(host.docReads.length, 3);
+    assert.deepEqual(warned, ["side-bar: cannot read herdr's layout document for the pairs: hc: cannot connect to herdr"]);
+    host.answer = null;
+    await tick();
+    assert.deepEqual(under(render(), "s1"), ["tab-t1", "pane-p7", "pane-p2", "pane-p3"], "read again");
+    host.answer = { code: 0, stdout: "not json\n", stderr: "" };
+    await tick();
+    assert.deepEqual(warned.slice(1), ["side-bar: cannot read herdr's layout document for the pairs: hc connect exited with 0"], "said again after a read that worked");
+    assert.deepEqual(under(render(), "s1"), ["tab-t1", "pane-p1", "pane-p7", "pane-p2", "pane-p3"]);
+  } finally {
+    console.warn = warn;
+  }
 });

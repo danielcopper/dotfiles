@@ -166,7 +166,7 @@ const { DEFAULT_SIDEBAR_WIDTH, expanded, railWidth, sidebarMode, sidebarWidthKey
 })();
 // ---- end sidebar ----
 
-// ---- compare: the same in tab-bar/main.js, side-bar/main.js, status-bar/main.js and upstream-watch/main.js ----
+// ---- compare: the same in tab-bar/main.js, side-bar/main.js, status-bar/main.js, upstream-watch/main.js and pane-header/main.js ----
 // herdr's file as it was when copied (its base) beside what was made from
 // it: says when herdr's file is no longer that base; README, "herdr app",
 // says how to port.
@@ -274,6 +274,101 @@ const MACHINES_FOLDED = "machines.folded";
 function startTree(view) {
   view.gitSaid = new Set();
   loadFolds(view);
+  view.layoutHidden = new Set();
+  view.pairsSeen = [];
+}
+
+// A pair: a terminal and its chat, one of the two hidden in herdr's layout
+// document, which panes() does not say; the terminal's label campfire.chat
+// names the chat's pane (README, "herdr app").
+const CHAT_LABEL = "campfire.chat";
+const LAYOUT_DOC = "herdr-app";
+const PAIRS_SETTLED_MS = 5000;
+const PAIRS_UNSETTLED_MS = 1000;
+const HELLO = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "hello", params: { generation: 1 } });
+// hc connect takes its requests on stdin, which exec does not give a program.
+const PIPED = String.raw`printf "%s\n%s\n" "$1" "$2" | hc connect`;
+
+function pairsIn(terms, ps) {
+  return terms.flatMap((k) => {
+    const chat = k.labels?.[CHAT_LABEL];
+    const terminal = ps.find((p) => p.terminal === k.address);
+    return typeof chat === "string" && terminal && chat !== terminal.pane && ps.some((p) => p.pane === chat) ? [{ terminal: terminal.pane, chat }] : [];
+  });
+}
+
+function hiddenOf(pair, hidden) {
+  if (hidden.has(pair.terminal) === hidden.has(pair.chat)) return null;
+  return hidden.has(pair.terminal) ? pair.terminal : pair.chat;
+}
+
+function hiddenNodes(doc) {
+  const hidden = new Set();
+  const walk = (node) => {
+    if (node?.hidden && !node.children) hidden.add(node.id);
+    for (const child of node?.children ?? []) walk(child);
+  };
+  for (const space of doc?.spaces ?? []) for (const tab of space.tabs ?? []) walk(tab.root);
+  return hidden;
+}
+
+async function readLayoutDoc() {
+  const request = JSON.stringify({ jsonrpc: "2.0", id: 2, method: "doc.get", params: { name: LAYOUT_DOC } });
+  const ran = await exec("sh", ["-c", PIPED, "sh", HELLO, request]);
+  const answer = ran.stdout.split("\n").map((line) => {
+    try { return JSON.parse(line); } catch { return null; }
+  }).find((message) => message?.id === 2);
+  if (!answer?.result) throw new Error(answer?.error?.message ?? (ran.stderr.trim().split("\n")[0] || `hc connect exited with ${ran.code}`));
+  return answer.result.value;
+}
+
+// A swap gives the pane it shows the keyboard: a new focused pane may mean a new hidden one.
+function watchPairs(view, cx) {
+  if (window()?.visible === false) return;
+  const pairs = pairsIn(terminals(), panes());
+  if (JSON.stringify(pairs) !== JSON.stringify(view.pairsSeen)) {
+    view.pairsSeen = pairs;
+    cx.notify();
+  }
+  if (view.readingLayout) return;
+  if (!pairs.length) {
+    view.layoutHidden = new Set();
+    view.layoutKey = null;
+    return;
+  }
+  const key = JSON.stringify([pairs, focused()?.pane ?? null]);
+  const every = pairs.every((pair) => hiddenOf(pair, view.layoutHidden)) ? PAIRS_SETTLED_MS : PAIRS_UNSETTLED_MS;
+  if (key === view.layoutKey && Date.now() - view.layoutAt < every) return;
+  view.readingLayout = true;
+  cx.spawn(async (cx) => {
+    try {
+      view.layoutHidden = hiddenNodes(await readLayoutDoc());
+      view.layoutSaid = false;
+    } catch (e) {
+      view.layoutHidden = new Set();
+      if (!view.layoutSaid) console.warn(`side-bar: cannot read herdr's layout document for the pairs: ${e?.message ?? e}`);
+      view.layoutSaid = true;
+    }
+    view.readingLayout = false;
+    view.layoutKey = key;
+    view.layoutAt = Date.now();
+    cx.notify();
+  });
+}
+
+// The tick's pairs: a render reads the terminals once, for their usage labels.
+function shownPanes(view, mine, ps) {
+  const byPane = new Map(ps.map((p) => [p.pane, p]));
+  const left = new Set();
+  const shown = new Map();
+  for (const pair of view.pairsSeen) {
+    const hidden = hiddenOf(pair, view.layoutHidden);
+    if (!hidden || !byPane.has(pair.terminal) || !byPane.has(pair.chat)) continue;
+    left.add(hidden);
+    const show = hidden === pair.terminal ? pair.chat : pair.terminal;
+    shown.set(show, { ...byPane.get(pair.terminal), pane: show, focused: byPane.get(pair.terminal).focused || byPane.get(pair.chat).focused });
+  }
+  return mine.filter((p) => !left.has(p.pane)).map((p) => shown.get(p.pane) ?? p);
 }
 
 function loadFolds(view) {
@@ -332,7 +427,10 @@ function badge(w, ps) {
 function spaceExtras(view, w, t) {
   const ps = view.panesNow ?? panes();
   const open = isOpen(view, w);
-  const count = w.tabs.reduce((n, tab) => n + (tab.panes ?? 0), 0);
+  const tabs = new Set(w.tabs.map((tab) => tab.id));
+  const inSpace = ps.filter((p) => tabs.has(p.tab));
+  const hidden = inSpace.length - shownPanes(view, inSpace, ps).length;
+  const count = w.tabs.reduce((n, tab) => n + (tab.panes ?? 0), 0) - hidden;
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   return [
     ...(open ? [] : [h_flex().id(`counts-${w.id}`).flex_none().gap(3).items_center().text_size(11).text_color(t.dim)
@@ -478,7 +576,7 @@ function tabRows(view, w, t) {
   const ages = agentAges(view);
   const aged = treeAged(view, ps, ages);
   return w.tabs.flatMap((tab) => {
-    const mine = ps.filter((p) => p.tab === tab.id);
+    const mine = shownPanes(view, ps.filter((p) => p.tab === tab.id), ps);
     const label = tabLabel(tab, leads.get(tab.id));
     if (mine.length === 1) return [paneRow(view, t, w, mine[0], { label, pad: 35, at, use: usage.get(mine[0].terminal), since: ages.get(mine[0].terminal), aged })];
     return [tabHead(view, t, w, tab, label, mine.length), ...mine.map((p, i) => paneRow(view, t, w, p, {
@@ -1645,6 +1743,7 @@ export default class Spaces extends View {
     const due = this.due(now, sp, panes());
     if (due.size) this.refreshGit(due, cx);
     if (sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now)) cx.notify();
+    watchPairs(this, cx);
   }
 
   // Places whose git could have changed: new ones (a new space, a cd), where a

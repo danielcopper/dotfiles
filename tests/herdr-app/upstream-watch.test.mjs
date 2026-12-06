@@ -122,6 +122,7 @@ function personalFrom(main) {
   at("agents").content = { mod: "side-bar", props: { part: "agents" } };
   at("agents").min = 36;
   at("tabs").content = { mod: "tab-bar" };
+  at("main").content.pane.header.content = { mod: "pane-header" };
   at("sheet").children = [
     { id: "work-stack", type: "stack", children: [at("main"), { id: "board", type: "block", content: { mod: "lasso", props: { layer: true } } }], active: "main" },
     at("panel"),
@@ -133,7 +134,7 @@ function personalFrom(main) {
   return root;
 }
 
-test("the personal layout is herdr's main layout as its base holds it, with our parts alone: the side bar's spaces and agents parts in herdr's spaces and agents blocks, the agents block's min its folded header, the tab bar in the tabs block, the board layer around the tab's content in the sheet, the status bar below work-bottom, the empty blocks and the pane_corners option last, after herdr's options", () => {
+test("the personal layout is herdr's main layout as its base holds it, with our parts alone: the side bar's spaces and agents parts in herdr's spaces and agents blocks, the agents block's min its folded header, the tab bar in the tabs block, the pane header as the panes' header, the board layer around the tab's content in the sheet, the status bar below work-bottom, the empty blocks and the pane_corners option last, after herdr's options", () => {
   const base = JSON.parse(readFileSync(join(appDir, "layouts/upstream/main.json"), "utf8"));
   assert.deepEqual(personal(), personalFrom(base));
   assert.deepEqual(Object.keys(personal().options), ["pane_gaps", "sidebar_button", "space_marks", "helpers", "pane_corners"], "herdr's options in herdr's order, pane_corners last, so its square wins");
@@ -159,8 +160,8 @@ test("no node inside the personal layout's rounded sheet, the board layer's incl
   }
 });
 
-test("herdr's sheet-side, sheet-tabs and sheet-pane mods are watched, each with every file its base holds, the side bar, the recent-spaces popup, the tab bar and the leader as what takes lines of sheet-side, the tab bar as what takes lines of sheet-tabs, and mods/upstream holds their bases alone", () => {
-  assert.deepEqual(watched.map((u) => [u.name, u.source.path, u.files]).sort(), [["sheet-pane mod", "mods/sheet-pane", undefined], ["sheet-side mod", "mods/sheet-side", ["mods/side-bar/main.js", "mods/recent-spaces/main.js", "mods/tab-bar/main.js", "mods/leader/main.js"]], ["sheet-tabs mod", "mods/sheet-tabs", ["mods/tab-bar/main.js"]]]);
+test("herdr's sheet-side and sheet-tabs mods are watched, each with every file its base holds, the side bar, the recent-spaces popup, the tab bar and the leader as what takes lines of sheet-side, the tab bar as what takes lines of sheet-tabs, and mods/upstream holds their bases alone", () => {
+  assert.deepEqual(watched.map((u) => [u.name, u.source.path, u.files]).sort(), [["sheet-side mod", "mods/sheet-side", ["mods/side-bar/main.js", "mods/recent-spaces/main.js", "mods/tab-bar/main.js", "mods/leader/main.js"]], ["sheet-tabs mod", "mods/sheet-tabs", ["mods/tab-bar/main.js"]]]);
   assert.deepEqual(readdirSync(join(modsDir, "upstream")).sort(), watched.map((u) => u.base.slice("mods/upstream/".length)).sort());
   for (const u of watched) assert.deepEqual(readdirSync(join(appDir, u.base)).sort(), [...u.source.files].sort(), u.name);
 });
@@ -173,7 +174,7 @@ test("the copies that compare themselves with herdr's mods compare exactly the f
     return fields.map((f) => f[2]);
   });
   const copies = [...new Set(shipped.map((u) => u.compared_by).filter(Boolean))].sort();
-  assert.deepEqual(copies, ["side-bar", "status-bar", "tab-bar"]);
+  assert.deepEqual(copies, ["pane-header", "side-bar", "status-bar", "tab-bar"]);
   for (const mod of copies) {
     const listed = shipped.filter((u) => u.compared_by === mod).map((u) => [mod, u.name, u.source.path, u.base, dirname(u.files[0])]);
     assert.deepEqual(calls(mod).sort(), listed.sort(), mod);
@@ -413,7 +414,6 @@ test("UI: a read it cannot make, of herdr's main layout or of its base, is one l
 
 const sheetSide = watched.find((u) => u.name === "sheet-side mod");
 const sheetTabs = watched.find((u) => u.name === "sheet-tabs mod");
-const sheetPane = watched.find((u) => u.name === "sheet-pane mod");
 const herdrsFile = (u, f) => `${APP}/${u.source.path}/${f}`;
 const baseFile = (u, f) => `${APP}/${u.base}/${f}`;
 const watchChanged = (u, what) => [`herdr changed its ${u.name}`, u.files
@@ -421,7 +421,7 @@ const watchChanged = (u, what) => [`herdr changed its ${u.name}`, u.files
   : `${what}. Nothing here is copied from it: see whether the change fixes something our copies need (diff -r ${u.base} ${u.source.path}), then copy herdr's files over the base: README, "herdr app".`, u.files ? "warning" : "info"];
 const watchNoBase = (u, files) => [`upstream-watch has lost its base of herdr's ${u.name}`, `Without ${files} in ${u.base} it cannot compare herdr's ${u.name} with it: README, "herdr app".`, "warning"];
 
-test("UI: it compares each file of herdr's sheet-side, sheet-tabs and sheet-pane mods with its base and says nothing while they are the same", async () => {
+test("UI: it compares each file of herdr's sheet-side and sheet-tabs mods with its base and says nothing while they are the same", async () => {
   fresh();
   const host = fakeHost();
   const { lines } = await start(host);
@@ -528,13 +528,13 @@ test("UI: a read of a watched mod's file it cannot make is one line in herdr's l
   host.files[herdrsFile(sheetSide, "main.js")] = new Error("read broke");
   host.files[baseFile(sheetSide, "spaces.js")] = new Error("read broke");
   host.files[herdrsFile(sheetSide, "agents.js")] = "// next\n";
-  host.files[herdrsFile(sheetPane, "main.js")] = "// next\n";
+  host.files[herdrsFile(sheetTabs, "main.js")] = "// next\n";
   const { lines } = await start(host);
   assert.deepEqual(lines, [
     "upstream-watch: cannot compare with herdr's sheet-side mod: sheet-side/main.js: read broke",
     "upstream-watch: cannot compare with herdr's sheet-side mod: upstream/sheet-side/spaces.js: read broke",
   ]);
-  assert.deepEqual(host.notes, [watchChanged(sheetPane, "Changed: main.js")]);
+  assert.deepEqual(host.notes, [watchChanged(sheetTabs, "Changed: main.js")]);
 });
 
 const cannotAsk = (name, why) => [`Cannot ask GitHub for ${name}'s latest release`, `${why}. Check gh and the entry in upstreams.json: README, "herdr app".`, "warning"];

@@ -51,14 +51,16 @@ KEYS = REPO / "herdr-app/.config/herdr-app/keys.json"
 
 # Shaped like commands but none: shared-state and storage keys, the mod
 # commands that mods send with run(), a macOS sysctl name claude-resume
-# reads, and the usage labels (README, "herdr app").
+# reads, the usage labels and a pair's label campfire.chat, and the
+# request the side bar sends hc connect for herdr's layout document
+# (README, "herdr app").
 NOT_COMMANDS = {"focus.history", "focus.jumps", "focus.go", "focus.current", "focus.previous", "leader.state",
                 "workspace.panels", "leader.send_prefix", "lasso.focus",
                 "focus-history.back", "focus-history.forward", "focus-history.go",
                 "kern.bootsessionuuid", "space.colors", "machines.folded", "machines.reconnecting",
                 "agents.sort", "sidebar.width", "helpers.folded",
                 "usage.provider", "usage.model", "usage.worktree", "usage.compactions", "usage.limits",
-                "usage.extra", "usage.at"}
+                "usage.extra", "usage.at", "campfire.chat", "doc.get"}
 # File names in the prose (keys.json, mod.json) are no commands.
 FILE_TYPES = {"js", "json", "md", "svg", "png", "ts", "toml"}
 

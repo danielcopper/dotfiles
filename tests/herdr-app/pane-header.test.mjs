@@ -1,0 +1,264 @@
+// Tests for the herdr pane header (mods/pane-header/); README, "herdr app",
+// says what they cover and how to run them.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import process from "node:process";
+import { setImmediate } from "node:timers";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { element, installHerdr, lineDiff, markedCopy, sized } from "./herdr-stub.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const appDir = resolve(here, "../../herdr-app/.config/herdr-app");
+const modsDir = join(appDir, "mods");
+const headDir = join(modsDir, "pane-header");
+const realHome = process.env.HOME;
+installHerdr("__headHost");
+
+// mise run herdr-pane-header-test sets PANE_HEADER_TEST_PERMISSION; then node
+// must run under its permission model, and this test fails rather than skips.
+const underTask = Boolean(process.env.PANE_HEADER_TEST_PERMISSION);
+test("under mise run herdr-pane-header-test reads stay in the repo and nothing is written", { skip: !underTask && !process.permission && "node runs without --permission" }, () => {
+  assert.ok(process.permission, "PANE_HEADER_TEST_PERMISSION is set but node runs without --permission");
+  assert.equal(process.permission.has("fs.read", join(realHome, ".bashrc")), false);
+  assert.equal(process.permission.has("fs.write", realHome), false);
+  assert.equal(process.permission.has("fs.write", modsDir), false);
+  assert.equal(process.permission.has("fs.read", join(headDir, "main.js")), true);
+});
+
+const THEME = Object.fromEntries(["background", "foreground", "muted", "dim", "hover", "accent", "working", "blocked", "done"].map((c) => [c, `#${c}`]));
+const CLAUDE = { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: false, agent: true, shell: false };
+const SHELL = { key: "shell", name: "bash", icon: "icons/shell.svg", tint: true, agent: false, shell: true };
+
+// The two files the pane header compares at start: herdr's sheet-pane mod and its base.
+const SHIPPED = "/fake-home/mods/sheet-pane/main.js";
+const BASE = "/fake-home/mods/pane-header/upstream/main.js";
+const BASE_TEXT = readFileSync(join(headDir, "upstream/main.js"), "utf8");
+
+// Tab x1: the Claude session's terminal t7 in pane p1 and its chat, the
+// campfire pane p2; a shell t8 in pane p3 beside them.
+function fakeHost({ labels = { "campfire.chat": "p2" }, pane = "p1" } = {}) {
+  const host = {
+    runs: [],
+    overlays: [],
+    paneList: [
+      { pane: "p1", terminal: "t7", tab: "x1", title: "✳ Fix the build", name: null, cwd: "/home/u/proj", branch: "main", status: "working", program: CLAUDE, focused: true, zoomed: false, program_background: null },
+      { pane: "p2", terminal: null, mod: "campfire", tab: "x1", title: "campfire", name: null, focused: false, zoomed: false },
+      { pane: "p3", terminal: "t8", tab: "x1", title: "bash", name: null, cwd: "/home/u/proj", branch: "main", status: null, program: SHELL, focused: false, zoomed: false, program_background: null },
+    ],
+    terminalList: [
+      { address: "t7", labels: { "usage.provider": "claude", ...labels } },
+      { address: "t8", labels: {} },
+    ],
+    panes: () => host.paneList,
+    terminals: () => host.terminalList,
+    props: () => ({ pane }),
+    run: (name, args) => host.runs.push([name, args]),
+    openOverlay: (spec) => (host.overlays.push(spec), `overlay-${host.overlays.length}`),
+    theme: () => THEME,
+    home: () => "/home/u",
+    appHome: () => "/fake-home",
+    checkingNow: false,
+    checking: () => host.checkingNow,
+    notes: [],
+    notify: (n) => host.notes.push([n.title, n.body, n.level]),
+    files: { [SHIPPED]: BASE_TEXT, [BASE]: BASE_TEXT },
+    reads: [],
+    readTextFile: async (path) => {
+      host.reads.push(path);
+      const now = host.files[path];
+      if (now instanceof Error) throw now;
+      return now ?? null;
+    },
+    div: () => element("div"),
+    h_flex: () => element("h_flex"),
+    svg: (path) => element("svg").path(path),
+    image: (path) => element("image").path(path),
+  };
+  return host;
+}
+
+async function settle() {
+  for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
+}
+
+// The pane header's module, fresh as at the next start: herdr runs module
+// code once per source version, shared by every copy.
+let imports = 0;
+const headModule = async (file = join(headDir, "main.js")) => (await import(`${pathToFileURL(file).href}?start=${++imports}`)).default;
+
+async function header(host, file, Head) {
+  Head ??= await headModule(file);
+  globalThis.__headHost = host;
+  const view = new Head();
+  view.init({ pane: host.props().pane }, { spawn: (fn) => Promise.resolve().then(() => fn()) });
+  await settle();
+  // An element answers every property, `then` too: returned bare, an await would wait on it for good.
+  return { tree: sized(view.render()) };
+}
+
+function find(el, pick) {
+  if (!el || typeof el === "string") return null;
+  if (pick(el)) return el;
+  for (const kid of el.kids) {
+    const found = find(kid, pick);
+    if (found) return found;
+  }
+  return null;
+}
+const byId = (el, id) => find(el, (e) => e.with.id?.[0] === id);
+const texts = (el) => (typeof el === "string" ? [el] : el.kids.flatMap(texts));
+const clickOf = (el) => el.calls.find((c) => c[0] === "on_click")?.[1];
+const fakeCx = () => {
+  const cx = { stopped: 0 };
+  return Object.assign(cx, { stop_propagation: () => cx.stopped++ });
+};
+const POPUP = { kind: "popup", width: 1, height: 1, frame: "none" };
+// A drawn tree as plain data, each handler as "handler": two copies' trees compare by what they draw.
+const plain = (el) => (typeof el === "string" || !el ? el : {
+  kind: el.kind,
+  calls: el.calls.map((c) => c.map((a) => (typeof a === "function" ? "handler" : a))),
+  kids: el.kids.map(plain),
+});
+
+// ---- The copy of herdr's sheet-pane mod ----
+
+const BLOCKS = ["compare", "switch"];
+
+// What the pane header changes in herdr's sheet-pane mod besides its marked
+// block: a port applies these to herdr's new main.js.
+const HEAD_LINES = [
+  ["-", "import { panes, props, run, theme, home } from \"herdr\";"],
+  ["+", "import { panes, props, run, theme, home, terminals, openOverlay, notify, readTextFile, appHome, checking } from \"herdr\";"],
+  ["-", "  init() { this.hovered = false; }"],
+  ["+", "  init(_props, cx) {"],
+  ["+", "    this.hovered = false;"],
+  ["+", "    compareAtStart(cx, { by: \"pane-header\", name: \"sheet-pane mod\", shipped: \"mods/sheet-pane/main.js\", base: \"mods/pane-header/upstream/main.js\", ours: \"mods/pane-header\" });"],
+  ["+", "  }"],
+  ["+", "    const pair = pairOf(p, all, terminals());"],
+  ["+", "      .when(Boolean(pair), (el) => el.child(swapSwitch(t, pane, pair)))"],
+];
+
+test("the pane header is herdr's sheet-pane mod as upstream/main.js holds it, with its lines and its switch block alone; its mod.json names herdr's sheet-pane mod and a version as what it is cloned from, and its LICENSE is herdr's", () => {
+  const copy = readFileSync(join(headDir, "main.js"), "utf8");
+  const blocks = BLOCKS.map((name) => markedCopy(join(headDir, "main.js"), name));
+  assert.ok(blocks.every(Boolean), BLOCKS.join(", "));
+  const rest = blocks.reduce((text, block) => text.replace(`${block}// ---- end ${block.match(/^\/\/ ---- ([^:]+):/)[1]} ----\n\n`, ""), copy);
+  assert.equal(rest.match(/^\/\/ ---- /gm), null, "no other marked block");
+  assert.deepEqual(lineDiff(readFileSync(join(headDir, "upstream/main.js"), "utf8").split("\n"), rest.split("\n")), HEAD_LINES);
+  const { name, version } = JSON.parse(readFileSync(join(headDir, "mod.json"), "utf8")).cloned_from;
+  assert.equal(name, "sheet-pane");
+  assert.ok(typeof version === "string" && version.trim() !== "", `a version: ${version}`);
+  assert.equal(readFileSync(join(headDir, "LICENSE"), "utf8"), readFileSync(join(modsDir, "tab-bar/LICENSE"), "utf8"));
+});
+
+test("the personal layout's panes have the pane header as their header", () => {
+  const found = [];
+  const walk = (n) => {
+    if (n?.content?.pane?.header) found.push(n.content.pane.header.content);
+    for (const c of n?.children ?? []) walk(c);
+  };
+  walk(JSON.parse(readFileSync(join(appDir, "layouts/personal.json"), "utf8")));
+  assert.deepEqual(found, [{ mod: "pane-header" }]);
+});
+
+// ---- The switch ----
+
+test("UI: a pane outside a pair draws as herdr's sheet-pane draws it, with no switch: a terminal without the label, the label naming a pane that is not there, and a campfire pane no terminal names", async () => {
+  const cases = [
+    ["a terminal without the label", { labels: {}, pane: "p1" }],
+    ["the label naming a pane that is not there", { labels: { "campfire.chat": "p9" }, pane: "p1" }],
+    ["the label empty", { labels: { "campfire.chat": "" }, pane: "p1" }],
+    ["a campfire pane no terminal names", { labels: {}, pane: "p2" }],
+    ["a shell beside a pair", { pane: "p3" }],
+  ];
+  for (const [what, given] of cases) {
+    const { tree: ours } = await header(fakeHost(given));
+    const { tree: herdrs } = await header(fakeHost(given), join(headDir, "upstream/main.js"));
+    assert.deepEqual(plain(ours), plain(herdrs), what);
+    assert.equal(byId(ours, `ph-switch-${given.pane}`), null, what);
+  }
+});
+
+test("UI: the terminal of a pair shows the switch on Terminal; a click on Chat opens campfire's copy for that terminal, as a 1 px popup, and runs nothing else", async () => {
+  const host = fakeHost();
+  const { tree: tree } = await header(host);
+  const sw = byId(tree, "ph-switch-p1");
+  assert.ok(sw, "the switch");
+  assert.deepEqual(texts(sw), ["Chat", "Terminal"]);
+  assert.equal(byId(sw, "ph-terminal-p1").with.text_color[0], "#accent", "Terminal is the side shown");
+  assert.equal(byId(sw, "ph-chat-p1").with.text_color[0], "#dim");
+  assert.equal(clickOf(byId(sw, "ph-terminal-p1")), undefined, "the side shown takes no click");
+  const cx = fakeCx();
+  clickOf(byId(sw, "ph-chat-p1"))({}, cx);
+  assert.deepEqual(host.overlays, [{ mod: "campfire", props: { terminal: "t7" }, ...POPUP }]);
+  assert.equal(cx.stopped, 1, "the header's own click, which focuses the pane, does not run");
+  assert.deepEqual(host.runs, []);
+});
+
+test("UI: the chat of a pair shows the switch on Chat; a click on Terminal opens campfire's copy for the chat's terminal", async () => {
+  const host = fakeHost({ pane: "p2" });
+  const { tree: tree } = await header(host);
+  const sw = byId(tree, "ph-switch-p2");
+  assert.ok(sw, "the switch");
+  assert.equal(byId(sw, "ph-chat-p2").with.text_color[0], "#accent", "Chat is the side shown");
+  assert.equal(clickOf(byId(sw, "ph-chat-p2")), undefined, "the side shown takes no click");
+  const cx = fakeCx();
+  clickOf(byId(sw, "ph-terminal-p2"))({}, cx);
+  assert.deepEqual(host.overlays, [{ mod: "campfire", props: { terminal: "t7" }, ...POPUP }]);
+  assert.equal(cx.stopped, 1);
+  assert.deepEqual(host.runs, []);
+});
+
+test("UI: the switch stands after the folder and before the agent's mark, and the header is otherwise herdr's", async () => {
+  const { tree: ours } = await header(fakeHost());
+  const { tree: herdrs } = await header(fakeHost(), join(headDir, "upstream/main.js"));
+  const at = ours.kids.findIndex((k) => k.with?.id?.[0] === "ph-switch-p1");
+  assert.ok(at > 0, "the switch is a child of the header");
+  assert.ok(texts(ours.kids[at - 1]).includes("~/proj · main"), "the folder before it");
+  assert.deepEqual(plain(ours).kids.filter((_, i) => i !== at), plain(herdrs).kids);
+});
+
+// ---- The comparison with herdr's sheet-pane mod ----
+
+test("UI: at its start the pane header compares herdr's sheet-pane mod with its base, once for every copy of a module, and says nothing while the two are the same", async () => {
+  const host = fakeHost();
+  const Head = await headModule();
+  await header(host, undefined, Head);
+  await header(host, undefined, Head);
+  assert.deepEqual([host.reads.sort(), host.notes], [[BASE, SHIPPED], []]);
+});
+
+test("UI: herdr's sheet-pane mod other than its base, gone, or the base lost is said in a warning; a read that fails is one line in herdr's log", async () => {
+  const cases = [
+    ["changed", { [SHIPPED]: `${BASE_TEXT}// next\n`, [BASE]: BASE_TEXT }, [["herdr changed its sheet-pane mod", 'Port the change to the copy (mods/pane-header): README, "herdr app".', "warning"]]],
+    ["gone", { [BASE]: BASE_TEXT }, [["herdr has no sheet-pane mod at mods/sheet-pane any more", 'Check the copy (mods/pane-header): README, "herdr app".', "warning"]]],
+    ["the base lost", { [SHIPPED]: BASE_TEXT }, [["The copy of herdr's sheet-pane mod (mods/pane-header) has lost its base", 'Without upstream/main.js it cannot compare itself with herdr\'s sheet-pane mod: README, "herdr app".', "warning"]]],
+  ];
+  for (const [what, files, notes] of cases) {
+    const host = fakeHost();
+    host.files = files;
+    await header(host);
+    assert.deepEqual(host.notes, notes, what);
+  }
+  const host = fakeHost();
+  host.files[SHIPPED] = new Error("read broke");
+  const warned = [];
+  const warn = console.warn;
+  console.warn = (...a) => warned.push(a.join(" "));
+  try {
+    await header(host);
+  } finally {
+    console.warn = warn;
+  }
+  assert.deepEqual([warned, host.notes], [["pane-header: cannot compare with herdr's sheet-pane mod: sheet-pane/main.js: read broke"], []]);
+});
+
+test("UI: under herdr-app check the pane header compares nothing", async () => {
+  const host = fakeHost();
+  host.checkingNow = true;
+  await header(host);
+  assert.deepEqual(host.reads, []);
+});

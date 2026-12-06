@@ -242,8 +242,10 @@ below), `mods/side-bar/` (the sidebar's spaces with their tabs and panes
 and the agents list below them, a copy of herdr's spaces mod, see below),
 `mods/status-bar/` (the bar at the bottom, a copy of herdr's
 workspace-status mod with git, context and limits, see below),
+`mods/pane-header/` (each pane's header, a copy of herdr's sheet-pane
+mod with a switch for a pair of chat and terminal, see below),
 `mods/upstream-watch/` (it says when an original we copied changes, and
-when herdr's sheet-side, sheet-tabs or sheet-pane mod, which we copy
+when herdr's sheet-side or sheet-tabs mod, which we copy
 nothing from but lines of sheet-side (side bar, recent spaces popup, tab
 bar, leader) and of sheet-tabs (tab bar), changes, see below;
 the bases it keeps of those mods are in
@@ -266,7 +268,8 @@ and its `spaces` and `agents` blocks, each on `side-bar` with its part
 agents block's `min` its folded header's height instead of herdr's 90,
 then sheet-side's foot block (its machines menu, with Add machine,
 and Settings); `tab-bar` in herdr's `tabs`
-block in place of sheet-tabs; in the sheet a stack of the shown tab and
+block in place of sheet-tabs; `pane-header` as the header of the panes
+in place of sheet-pane; in the sheet a stack of the shown tab and
 the board; below the work area's bottom margin the `status` block on
 `status-bar`, which herdr's main has none of; empty blocks that keep
 focus-history, claude-resume and upstream-watch running; and the option
@@ -367,7 +370,7 @@ by that run. Which files of the package git tracks is set in the root
   line where a dragged tab would land, ignore a button's release over a tab
   and end a press wherever it is released, plus its marked blocks:
   `compare` (the comparison with herdr's file, the same in the side bar,
-  the status bar and upstream-watch),
+  the status bar, upstream-watch and the pane header),
   `layer` and `board` (the board layer's), `buttons`, `sheet` and
   `sidebar` (herdr's sidebar toggle, below). It draws
   as herdr's sheet-tabs mod, which herdr's main layout shows, and not as
@@ -540,7 +543,23 @@ by that run. Which files of the package git tracks is set in the root
   agents list or any space is unfolded the side bar draws again every
   30 s, so these ages move on (the spaces part while a space is
   unfolded, the agents part while its list is). The focused
-  pane's row is raised. A space starts unfolded,
+  pane's row is raised.
+  A pair is one pane row: a Claude Code session's terminal and its chat from
+  herdr-mods' campfire mod, one of the two hidden in herdr's layout
+  document, where the terminal's label `campfire.chat` names the chat's
+  pane. The row is the shown pane's, drawn as the terminal's (its logo,
+  name, folder, context, age and state); a click or `Enter` on it gives the
+  shown pane the keyboard, it is raised while either of the two has it, and
+  a tab's pane counts, folded or not, leave the hidden pane out. `panes()`
+  lists the hidden pane too and does not say which one is hidden, so while a
+  terminal carries the label the spaces part reads herdr's layout document
+  (`doc.get` over `hc connect`, as campfire does): when a pair or the
+  focused pane changes (a swap gives the shown pane the keyboard), else
+  every 5 s, and every second while a pair hides neither or both of its two,
+  and not while the window is not seen. Until it has read the document,
+  where a read fails (said once on the console, until a read works) and
+  where the document hides neither or both, each pane has its row. It reads
+  nothing else of campfire. A space starts unfolded,
   and from then on which space is shown never folds or unfolds it; its
   chevron, a click on its row while it is shown, the button beside `+`, or
   `z` and `Space` under the keyboard cursor (below) do. The button folds every space
@@ -720,7 +739,7 @@ by that run. Which files of the package git tracks is set in the root
   defaults hold; a value it cannot use is named the same way and only that
   setting's default holds. The side bar reads it at its start and never
   writes it. `mise run herdr-side-bar-test` tests the side bar, its
-  settings, its keys, its two parts, the rings, its comparisons with herdr's mods, its
+  settings, its keys, its two parts, its pairs, the rings, its comparisons with herdr's mods, its
   marks and helpers beside herdr's sheet-side, that the tab bar and the
   leader hold its `sidebar` block, that each line
   the recent spaces popup took from it is still there and the popup holds
@@ -728,6 +747,28 @@ by that run. Which files of the package git tracks is set in the root
   ("A scroll area needs a definite height" above), checks its figures
   with `side-bar-figures.py --check` and runs that script's tests
   (`tests/herdr-app/side-bar-figures-test.py`); it needs node and uv.
+- **The pane header (`mods/pane-header/`) is a copy of herdr's sheet-pane
+  mod.** The personal layout shows it as the header of every pane, in place
+  of sheet-pane. It draws as herdr's, and on a pair's shown pane (the side
+  bar, above) it adds a Chat and Terminal switch after the folder, the shown
+  side lit in the accent colour: Terminal on the terminal whose label
+  `campfire.chat` names a pane that is there, Chat on that pane. A click on
+  the other side opens campfire with `openOverlay({ mod: "campfire", props:
+  { terminal } })` as a popup of 1 px without a frame, as `mod.open` opens
+  it by campfire's `mod.json` (without `kind` it would dim the window as a
+  dialog); that copy swaps the pair and closes. The header reads nothing
+  else of campfire. `upstream/main.js` is the herdr file it is based on,
+  `cloned_from` in its `mod.json` that file's herdr version, and `LICENSE`
+  is herdr's. Like the tab bar, the copy compares herdr's
+  `~/.config/herdr-app/mods/sheet-pane/main.js` with its `upstream/main.js`
+  at every start, once for all its copies, and says in a notice when they
+  differ or one is missing; to port, do as for the tab bar, with `mise run
+  herdr-pane-header-test` (without mise, `node --test
+  tests/herdr-app/pane-header.test.mjs` from the repo), which tests the
+  switch, that the header draws as herdr's sheet-pane outside a pair, its
+  comparison and its place in the personal layout, and lists the lines in
+  which `main.js` differs from `upstream/main.js` beside its marked blocks
+  (`compare`, `switch`). It needs node.
 - **The status bar (`mods/status-bar/`) is a copy of herdr's
   workspace-status mod.** The personal layout shows it in the `status`
   block. It keeps what herdr's shows (machine, the space's branch, the
@@ -1138,8 +1179,8 @@ by that run. Which files of the package git tracks is set in the root
   `+`, Files, Changes and window buttons as the base of herdr's sheet-tabs
   does and holds that mod's lines word for word, the scroll height of every
   tab bar it draws, its place in the personal layout, that the mods'
-  copies of the layer's blocks and the tab bar's, side bar's, status bar's
-  and upstream-watch's compare blocks match, and that each line the
+  copies of the layer's blocks and the tab bar's, side bar's, status bar's,
+  upstream-watch's and pane header's compare blocks match, and that each line the
   recent spaces popup took from it is still there;
   where a herdr-mods checkout exists (`HERDR_LASSO_DIR`, by default
   `~/Repos/herdr-mods`; a set one must exist), it compares that
@@ -1152,16 +1193,16 @@ by that run. Which files of the package git tracks is set in the root
   made from it (`mods/recent-spaces/main.js` from both the spaces and the
   tabs mod, through lines of the side bar and the tab bar); `compared_by`
   names the copy that compares itself with herdr's file at its start (the
-  tab bar, the side bar and the status bar, above). The personal layout's
+  tab bar, the side bar, the status bar and the pane header, above). The personal layout's
   base is `layouts/upstream/main.json`, herdr's `layouts/main.json` as last
   compared with it; `cloned_from` in `personal.json` names the version it
   was cloned from. A `herdr-watched` entry is a mod herdr ships that
   nothing here copies whole, watched for fixes the copies may need: its
   folder (`source.path`, such as `mods/sheet-side`) with each of its files
   (`source.files`), the `base` that holds those files as they were last
-  compared, `mods/upstream/<mod>` (herdr's sheet-side, sheet-tabs and
-  sheet-pane mods, which herdr's main layout shows since herdr's redesign
-  of it), and `files` where ours take lines of it (`mods/tab-bar/main.js`
+  compared, `mods/upstream/<mod>` (herdr's sheet-side and sheet-tabs
+  mods, which herdr's main layout shows since herdr's redesign of it,
+  as it shows sheet-pane, which the pane header copies), and `files` where ours take lines of it (`mods/tab-bar/main.js`
   of sheet-tabs; the side bar, the recent spaces popup, the tab bar and
   the leader of sheet-side). Such a file does not compare the watched mod at its
   start, as a `compared_by` copy compares its herdr file: upstream-watch

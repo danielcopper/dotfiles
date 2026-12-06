@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Global mise task: run the tests of the herdr pane header (mods/pane-header)
+# from the dotfiles repo with node's test runner; README, "herdr app", says
+# what they cover. They run under node's permission model: reads only in the
+# repo, no writes. Child processes are allowed (the runner starts each test
+# file as one, under the same limits). PANE_HEADER_TEST_PERMISSION tells the
+# tests they must run under those limits.
+#
+# Usage: mise run herdr-pane-header-test [node --test option...]
+#   e.g. --test-name-pattern=switch
+set -euo pipefail
+
+dotfiles="${DOTFILES_DIR:-$HOME/dotfiles}"
+test="$dotfiles/tests/herdr-app/pane-header.test.mjs"
+[ -f "$test" ] || { echo "herdr-pane-header-test: no such file: $test" >&2; exit 1; }
+
+# From the repo and by a relative path: the test runner looks an absolute
+# path up from /, which the permission model does not let it read.
+cd "$dotfiles"
+export PANE_HEADER_TEST_PERMISSION=1
+exec env -u TMUX -u TMUX_PANE -u HC_TERMINAL_ID node --permission --allow-fs-read="$dotfiles" \
+  --allow-child-process --test "$@" tests/herdr-app/pane-header.test.mjs

@@ -3,7 +3,7 @@
 import { View, div } from "gpui-kit";
 import { appHome, checking, exec, home, notify, readTextFile, window } from "herdr";
 
-// ---- compare: the same in tab-bar/main.js, side-bar/main.js, status-bar/main.js and upstream-watch/main.js ----
+// ---- compare: the same in tab-bar/main.js, side-bar/main.js, status-bar/main.js, upstream-watch/main.js and pane-header/main.js ----
 // herdr's file as it was when copied (its base) beside what was made from
 // it: says when herdr's file is no longer that base; README, "herdr app",
 // says how to port.

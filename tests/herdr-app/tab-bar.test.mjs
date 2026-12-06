@@ -185,11 +185,11 @@ test("herdr-mods' src/lasso/ui/layer.js holds the code of the tab bar's layer bl
   }
 });
 
-test("the tab bar, the side bar, the status bar and upstream-watch hold the same compare block", () => {
+test("the tab bar, the side bar, the status bar, upstream-watch and the pane header hold the same compare block", () => {
   const compare = markedCopy(join(tabsDir, "main.js"), "compare");
   assert.ok(compare?.includes("async function compareWithHerdr({ by, name, shipped, base, ours, say = (notice) => notify(notice) }) {"), "the tab bar has the compare block");
-  assert.ok(compare.startsWith("// ---- compare: the same in tab-bar/main.js, side-bar/main.js, status-bar/main.js and upstream-watch/main.js ----\n"), "its head names the four");
-  for (const mod of ["side-bar", "status-bar", "upstream-watch"]) assert.equal(markedCopy(join(modsDir, `${mod}/main.js`), "compare"), compare, mod);
+  assert.ok(compare.startsWith("// ---- compare: the same in tab-bar/main.js, side-bar/main.js, status-bar/main.js, upstream-watch/main.js and pane-header/main.js ----\n"), "its head names the five");
+  for (const mod of ["side-bar", "status-bar", "upstream-watch", "pane-header"]) assert.equal(markedCopy(join(modsDir, `${mod}/main.js`), "compare"), compare, mod);
 });
 
 test("the recent-spaces popup's tabs block holds lines of the tab bar word for word", () => {
