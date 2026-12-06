@@ -556,11 +556,13 @@ by that run. Which files of the package git tracks is set in the root
   starts no campfire copy in a tab never shown, so campfire has not made
   the pair yet), the chat's, the pane campfire shows by default, and a
   click on it shows its tab. It is drawn as the terminal's (its logo,
-  name, folder, context, age and state); a click or `Enter` on it gives the
-  shown pane the keyboard, it is raised while either of the two has it, and
-  a tab's pane counts, folded or not, leave the hidden pane out. A click or
-  `Enter` on the session in the agents list, wide or in the rail, and the
-  jump to the oldest waiting agent give the shown pane the keyboard too, and
+  name, folder, context, age and state); a click or `Enter` on it gives its
+  pane the keyboard, it is raised while either of the two has it, and a
+  tab's pane counts, folded or not, leave the hidden pane out, or the
+  terminal where neither is hidden. A click or `Enter` on the session in
+  the agents list, wide or in the rail, and the jump to the oldest waiting
+  agent give the shown pane the keyboard, the terminal where neither is
+  hidden, and
   its row there is raised while either of the two has it; the agents part
   goes by the spaces part's last read. `panes()` lists the
   hidden pane too and does not say which one is hidden, so while a label
