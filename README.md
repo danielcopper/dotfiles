@@ -1508,7 +1508,7 @@ issue's working files. In a repo that lands branches by fast-forward
 (`git config worktree-done.landing fast-forward`, an origin on neither
 platform) it checks that `worktree-done` closes out a branch the origin's
 default branch holds and refuses one it does not, and that without that
-config such an origin is refused as before.
+config such an origin is refused through pr-state.
 Each file's header lists its cases, `--list` prints their names, and naming
 cases runs only those. It needs git, jq, timeout, flock, setsid, python3 and
 nvim.

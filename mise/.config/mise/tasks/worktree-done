@@ -16,12 +16,12 @@
 #     branch cannot be read or fetched, or it does not contain the branch
 #   - the PR's head commit is not in the repo and fetching it from origin by
 #     its SHA fails
-#   A fetched PR head, or origin's default branch fetched when landing by
-#   fast-forward, is the one change a later refusal keeps.
 #   - the local branch holds commits that head lacks; a branch behind it is
 #     closed out
 #   - the worktree has uncommitted or untracked files
 #   - the archive already holds a working file of the same name
+# A fetched PR head, or origin's default branch fetched when landing by
+# fast-forward, is the one change a later refusal keeps.
 # Otherwise it removes the worktree, deletes the branch, and removes the
 # worktree's <type> directory when empty, for a worktree in the sibling
 # <repo>.worktrees/ that directory too; .worktrees/ stays, it holds the mise
@@ -45,7 +45,7 @@ refuse() {
   exit 1
 }
 
-# cause_of <git output>: its first "fatal:" line, else its last line.
+# cause_of <git output>: its first "fatal:" line, else its last non-empty line.
 cause_of() {
   awk '/^fatal:/ && !first { first = $0 } NF { last = $0 } END { print first ? first : last }' <<<"$1"
 }
@@ -76,14 +76,20 @@ else
 fi
 [ "$wt" != "$repo_root" ] || refuse "$branch is checked out in the main checkout $repo_root"
 
-platform="$(bash "$tasks/pr-state" --platform "$repo_root" 2>/dev/null)" || platform=""
 landing="$(git -C "$repo_root" config --get worktree-done.landing)" || landing=""
-if [ "$platform" = other ] && [ "$landing" = fast-forward ]; then
+platform=""
+if [ "$landing" = fast-forward ]; then
+  platform="$(bash "$tasks/pr-state" --platform "$repo_root" 2>/dev/null)" || platform=""
+fi
+if [ "$platform" = other ]; then
   git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch" ||
     refuse "there is no local branch $branch to look for in origin"
   ls_out="$(git -C "$repo_root" ls-remote --symref origin HEAD 2>&1)" || true
   default="$(awk '$1 == "ref:" && $3 == "HEAD" { sub("^refs/heads/", "", $2); print $2; exit }' <<<"$ls_out")"
-  [ -n "$default" ] || refuse "could not read the default branch of origin: $(cause_of "$ls_out")"
+  if [ -z "$default" ]; then
+    grep -q '^fatal:' <<<"$ls_out" || refuse "origin's HEAD names no branch"
+    refuse "could not read the default branch of origin: $(cause_of "$ls_out")"
+  fi
   fetch_or_refuse "$default" "$default"
   git -C "$repo_root" merge-base --is-ancestor "refs/heads/$branch" FETCH_HEAD ||
     refuse "$branch is not in origin's $default, not merged"

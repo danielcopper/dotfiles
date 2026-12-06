@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Tests for mise/.config/mise/tasks/pr-wait, which waits until a pull request
 # is merged or closed, and mise/.config/mise/tasks/worktree-done, which closes
-# out a merged PR's branch; both read the PR's state through the hidden task
-# pr-state, and worktree-done archives through the hidden task memory-archive.
+# out a merged branch (its header says when one counts as merged); both read a
+# PR's state through the hidden task pr-state, and worktree-done archives
+# through the hidden task memory-archive.
 # Each case runs in a clean environment (env -i, TZ=UTC) whose HOME is a
 # directory of the test, on a scratch repository "repo" with one commit whose
 # origin is $ROOT/github.com/o/repo.git, which pr-state still reads as GitHub's
@@ -95,15 +96,19 @@
 #       deleted, the files archived
 #   d19 a repo that lands by fast-forward (git config worktree-done.landing,
 #       origin a bare repo at a path on neither platform), its main holding
-#       the branch, whose commit is dated 2026-01-02: closed out as in d1 with
-#       the day of the run in the archive line, no gh or az call
+#       the branch, whose commit is dated 2026-01-02: exit 0, the worktree
+#       and branch gone, the ceiling file kept, the three files archived with
+#       the day of the run in their line, no gh or az call
 #   d20 the same, each exit 1 with one stderr line, everything untouched, no
 #       gh or az call: main not holding the branch; an origin path with no
 #       repository (git's "fatal:" line named); a branch with no local ref;
-#       a fetch of main that fails (a git stand-in), git's line named
-#   d21 the same origin without the config: refused as before through
-#       pr-state, untouched; the config on a GitHub origin with an open PR:
-#       refused as open, untouched
+#       an origin whose HEAD names no branch; a fetch of main that fails (a
+#       git stand-in ahead on PATH), git's line named
+#   d21 the same origin without the config: refused through pr-state (its
+#       cause, then the refusal), untouched; the config on a GitHub origin
+#       with an open PR: refused as open, untouched
+#   d22 a repo with the config and no origin: pr-state's line and the
+#       refusal once each, untouched
 #   p13 pr-state --platform: github, azure (dev.azure.com, visualstudio.com)
 #       and other for another origin, each exit 0; no origin: exit 1 with
 #       pr-state's line; no gh or az call
@@ -126,7 +131,7 @@ CASES=(p1_merged p2_closed p3_timeout p4_persistent_error p5_errors_recover p6_f
   d8_archive_clash_refused d9_azure_branch d10_unpushed_commit_refused d11_no_worktree d12_partial_failure_rerun
   d13_path_refusals d14_behind_pr_head d15_head_fetched d16_diverged_refused d17_fetch_failure_refused
   d18_no_worktree_behind d19_landed_by_fast_forward d20_fast_forward_refusals
-  d21_other_origin_without_landing_refused p12_https_origin p13_platform
+  d21_other_origin_without_landing_refused d22_no_origin_refused_through_pr_state p12_https_origin p13_platform
   m1_archive_by_hand m2_missing_file_refused m3_check_only)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
@@ -815,33 +820,26 @@ forge_origin() {
 d19_landed_by_fast_forward() {
   local archive=$HOME/Memory/repo/archive/12-x today
   forge_origin
-  EXTRA_ENV=(GIT_COMMITTER_DATE=2026-01-02T00:00:00Z GIT_AUTHOR_DATE=2026-01-02T00:00:00Z)
-  staged_feat_dated
-  EXTRA_ENV=()
+  staged_feat
+  in_env GIT_COMMITTER_DATE=2026-01-02T00:00:00Z -- git -C "$ROOT/repo/.worktrees/feat/12-x" -c user.name=t \
+    -c user.email=t@example.invalid commit -q --amend --no-edit --date=2026-01-02T00:00:00Z
   git_clean -C "$ROOT/repo" push -q origin feat/12-x:main
   today=$(TZ=UTC "$DATE_BIN" +%F)
   done_task "$ROOT/repo" feat/12-x
   check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
   check "the worktree is gone" test ! -e "$ROOT/repo/.worktrees/feat"
+  check ".worktrees holds the ceiling file only (got: $(entries "$ROOT/repo/.worktrees"))" eq \
+    "$(entries "$ROOT/repo/.worktrees")" .miserc.toml
   check "the branch is gone" eq "$(git_clean -C "$ROOT/repo" branch --format='%(refname:short)')" main
+  check "archived the three (got: $(entries "$archive"))" eq "$(entries "$archive")" \
+    "$(printf '%s\n' brief-12.md pr-body-12.md review-12-1-reviewer.md)"
   check "pr-body archived, merged today, not on the commit's day" eq "$(cat "$archive/pr-body-12.md" 2>&1)" \
     "$(printf '%s\n' "${HEADER/2026-11-30/$today}" "" "Fix the thing." "" "Closes #12")"
   check "no gh or az call" eq "$(calls gh)/$(calls az)" 0/0
 }
 
-# staged_feat_dated: staged_feat with its commit at the dates in EXTRA_ENV.
-staged_feat_dated() {
-  local wt=$ROOT/repo/.worktrees/feat/12-x
-  mkdir -p "$ROOT/repo/.worktrees"
-  add_worktree "$wt" feat/12-x
-  printf 'x\n' >"$wt/tracked"
-  git_clean -C "$wt" add tracked
-  in_env "${EXTRA_ENV[@]}" -- git -C "$wt" -c user.name=t -c user.email=t@example.invalid commit -q -m tracked
-  working_files
-}
-
 d20_fast_forward_refusals() {
-  local before real_git
+  local before
   forge_origin
   staged_feat
   before=$(snapshot)
@@ -852,17 +850,20 @@ d20_fast_forward_refusals() {
   expect_untouched "worktree-done: could not read the default branch of origin: fatal: " "$before"
   git_clean -C "$ROOT/repo" remote set-url origin "$ROOT/forge/o/repo.git"
   done_task "$ROOT/repo" feat/13-none
-  check "no local branch: exit 1 (got $RC)" eq "$RC" 1
-  check "no local branch: the line (got: $(err))" grep -qxF \
-    "worktree-done: there is no local branch feat/13-none to look for in origin; nothing removed" "$ROOT/stderr"
-  real_git=$(readlink "$ROOT/bin/git")
-  rm "$ROOT/bin/git"
-  printf '#!%s\n[ "$1 $2 $3 $4 $5 $6" = "-C %s fetch -q origin main" ] && { echo "fatal: stand-in fetch failure" >&2; exit 128; }\nexec %s "$@"\n' \
-    "$BASH_BIN" "$ROOT/repo" "$real_git" >"$ROOT/bin/git"
-  chmod +x "$ROOT/bin/git"
+  expect_untouched "worktree-done: there is no local branch feat/13-none to look for in origin; nothing removed" "$before"
+  git_clean init -q --bare -b main "$ROOT/forge/o/empty.git"
+  git_clean -C "$ROOT/repo" remote set-url origin "$ROOT/forge/o/empty.git"
   done_task "$ROOT/repo" feat/12-x
-  rm "$ROOT/bin/git"
-  ln -s "$real_git" "$ROOT/bin/git"
+  expect_untouched "worktree-done: origin's HEAD names no branch; nothing removed" "$before"
+  git_clean -C "$ROOT/repo" remote set-url origin "$ROOT/forge/o/repo.git"
+  mkdir -p "$ROOT/gitbin"
+  # shellcheck disable=SC2016 # $1 … stay literal for the stand-in to expand
+  printf '#!%s\n[ "$1 $2 $3 $4 $5 $6" = "-C %s fetch -q origin main" ] && { echo "fatal: stand-in fetch failure" >&2; exit 128; }\nexec %s "$@"\n' \
+    "$BASH_BIN" "$ROOT/repo" "$(command -v git)" >"$ROOT/gitbin/git"
+  chmod +x "$ROOT/gitbin/git"
+  EXTRA_ENV=(PATH="$ROOT/gitbin:$ROOT/bin:/usr/bin:/bin")
+  done_task "$ROOT/repo" feat/12-x
+  EXTRA_ENV=()
   expect_untouched "worktree-done: could not fetch main from origin: fatal: stand-in fetch failure; nothing removed" "$before"
   check "no gh or az call" eq "$(calls gh)/$(calls az)" 0/0
 }
@@ -876,7 +877,7 @@ d21_other_origin_without_landing_refused() {
   before=$(snapshot)
   done_task "$ROOT/repo" feat/12-x
   check "exit 1 (got $RC)" eq "$RC" 1
-  check "pr-state's cause and the refusal, as before (got: $(err))" eq "$(err)" "$(printf '%s\n' \
+  check "pr-state's cause and the refusal (got: $(err))" eq "$(err)" "$(printf '%s\n' \
     "pr-state: origin is neither GitHub nor Azure DevOps: $ROOT/forge/o/repo.git" \
     "worktree-done: could not read the state of the PR for feat/12-x; nothing removed")"
   check "nothing changed" eq "$(snapshot)" "$before"
@@ -885,6 +886,20 @@ d21_other_origin_without_landing_refused() {
   states gh OPEN
   done_task "$ROOT/repo" feat/12-x
   expect_untouched "worktree-done: the PR for feat/12-x is open, not merged; nothing removed" "$before"
+}
+
+d22_no_origin_refused_through_pr_state() {
+  local before
+  forge_origin
+  staged_feat
+  git_clean -C "$ROOT/repo" remote remove origin
+  before=$(snapshot)
+  done_task "$ROOT/repo" feat/12-x
+  check "exit 1 (got $RC)" eq "$RC" 1
+  check "pr-state's line and the refusal, once each (got: $(err))" eq "$(err)" "$(printf '%s\n' \
+    "pr-state: no remote origin in $ROOT/repo" \
+    "worktree-done: could not read the state of the PR for feat/12-x; nothing removed")"
+  check "nothing changed" eq "$(snapshot)" "$before"
 }
 
 p13_platform() {
