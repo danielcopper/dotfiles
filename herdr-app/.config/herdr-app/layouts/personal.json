@@ -221,6 +221,22 @@
         }
       ]
     },
+    "show_switch": {
+      "kind": "choice",
+      "label": "Show switch",
+      "description": "When a pane's header shows the Chat and Terminal switch: on hover it keeps its room while hidden, so its appearing moves nothing.",
+      "default": "hover",
+      "choices": [
+        {
+          "value": "hover",
+          "label": "On hover"
+        },
+        {
+          "value": "always",
+          "label": "Always"
+        }
+      ]
+    },
     "pane_corners": {
       "kind": "choice",
       "label": "Pane corners",

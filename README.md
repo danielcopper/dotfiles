@@ -262,8 +262,8 @@ herdr's Agents list gets a warning toast), the layout
 square panes inside it, the panel beside them and its options Pane gaps,
 Sidebar button, Space marks and Helpers under Settings > Look, with
 herdr's defaults: Off, Fold to rail, Color and Show, and Switch position,
-where the pane header's switch stands (below), Left by default; in its
-sidebar
+where the pane header's switch stands (below), Left by default, and Show
+switch, when it shows, On hover by default; in its sidebar
 herdr's sheet-side top block (its "Search or run" field and its fold
 button), then herdr's `sidebar-lists` column with its resizable divider
 and its `spaces` and `agents` blocks, each on `side-bar` with its part
@@ -767,7 +767,10 @@ by that run. Which files of the package git tracks is set in the root
   always laid out and only invisible while the header is not hovered (gpui
   does not draw an invisible element, nor take its clicks or show its
   tooltip), so their room is their own; either way neither the buttons nor
-  a change of state move the switch.
+  a change of state move the switch. The layout's Show switch says when it
+  shows, read at each draw: On hover (the default, and for a value it does
+  not know), where the switch keeps its room and is only invisible while
+  the header is not hovered, so its appearing moves nothing, or Always.
   Terminal stands on a pair's terminal (the side bar, above) and on every
   terminal whose label `campfire` is not empty (the helper of a Claude
   Code session that runs with herdr-mods' campfire-claude), Chat on a
@@ -793,14 +796,14 @@ by that run. Which files of the package git tracks is set in the root
   notice when they differ or one is missing; to port, do as for the tab
   bar, with `mise run herdr-pane-header-test` (without mise, `node --test
   tests/herdr-app/pane-header.test.mjs` from the repo), which tests the
-  switch, where it stands by Switch position and that neither hovering
-  nor a change of state moves it, that the header draws as herdr's sheet-pane outside a pair and
-  without the helper, the state a pair's chat shows, its count of a zoomed
-  tab's panes, its comparison,
-  its place and its option in the personal layout, that its `pair` block
-  is the side bar's, and lists the lines in which `main.js` differs from
-  `upstream/main.js` beside its marked blocks (`compare`, `pair`,
-  `switch`). It needs node.
+  switch, where it stands by Switch position, when it shows by Show
+  switch, and that neither hovering nor a change of state moves it, that
+  the header draws as herdr's sheet-pane outside a pair and without the
+  helper, the state a pair's chat shows, its count of a zoomed tab's
+  panes, its comparison, its place and its options in the personal
+  layout, that its `pair` block is the side bar's, and lists the lines in
+  which `main.js` differs from `upstream/main.js` beside its marked blocks
+  (`compare`, `pair`, `switch`). It needs node.
 - **The status bar (`mods/status-bar/`) is a copy of herdr's
   workspace-status mod.** The personal layout shows it in the `status`
   block. It keeps what herdr's shows (machine, the space's branch, the

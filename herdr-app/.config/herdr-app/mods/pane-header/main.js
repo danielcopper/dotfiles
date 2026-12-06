@@ -120,13 +120,19 @@ const shownCount = (all, tab, pairs) =>
   all.filter((o) => o.tab === tab).length - pairs.filter((pair) => all.some((o) => o.pane === pair.terminal && o.tab === tab)).length;
 
 const POSITIONS = ["left", "right"];
+const SHOWN = ["hover", "always"];
 
 function switchAt() {
   const at = layoutOptions().switch_position;
   return POSITIONS.includes(at) ? at : "left";
 }
 
-function swapSwitch(t, pane, shown) {
+function switchShown() {
+  const shown = layoutOptions().show_switch;
+  return SHOWN.includes(shown) ? shown : "hover";
+}
+
+function swapSwitch(t, pane, shown, hidden) {
   const side = (view, label) => {
     const on = shown === view;
     return div().id(`ph-${view}-${pane}`).h(18).px(7).flex().items_center().rounded(5)
@@ -139,6 +145,7 @@ function swapSwitch(t, pane, shown) {
       .child(label);
   };
   return h_flex().id(`ph-switch-${pane}`).flex_none().h(22).p(2).gap(2).items_center().rounded(7)
+    .when(hidden, (el) => el.invisible())
     .border_1().border_color(t.dim + "40").text_size(11).font_medium()
     .child(side("chat", "Chat"))
     .child(side("terminal", "Terminal"));
@@ -183,7 +190,7 @@ export default class Pane extends View {
     const st = statusOf(p, all, pairs);
     const side = sideOf(p, pairs, terms);
     const at = switchAt();
-    const sw = side && swapSwitch(t, pane, side);
+    const sw = side && swapSwitch(t, pane, side, !this.hovered && switchShown() === "hover");
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()

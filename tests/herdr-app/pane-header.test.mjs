@@ -147,7 +147,7 @@ const HEAD_LINES = [
   ["+", "    const st = statusOf(p, all, pairs);"],
   ["+", "    const side = sideOf(p, pairs, terms);"],
   ["+", "    const at = switchAt();"],
-  ["+", "    const sw = side && swapSwitch(t, pane, side);"],
+  ["+", "    const sw = side && swapSwitch(t, pane, side, !this.hovered && switchShown() === \"hover\");"],
   ["+", "      .when(Boolean(sw) && at === \"left\", (el) => el.child(sw))"],
   ["-", "        .child(`Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`)))"],
   ["+", "        .child(`Zoomed · ${shownCount(all, p.tab, pairs)} panes`)))"],
@@ -172,6 +172,11 @@ test("the pane header is herdr's sheet-pane mod as upstream/main.js holds it, wi
 test("the personal layout offers the switch's position in Settings > Look: left or right, left by default", () => {
   const option = JSON.parse(readFileSync(join(appDir, "layouts/personal.json"), "utf8")).options?.switch_position;
   assert.deepEqual([option?.kind, option?.label, option?.default, option?.choices?.map((c) => c.value)], ["choice", "Switch position", "left", ["left", "right"]]);
+});
+
+test("the personal layout offers when the switch shows in Settings > Look: on hover or always, on hover by default", () => {
+  const option = JSON.parse(readFileSync(join(appDir, "layouts/personal.json"), "utf8")).options?.show_switch;
+  assert.deepEqual([option?.kind, option?.label, option?.default, option?.choices?.map((c) => [c.value, c.label])], ["choice", "Show switch", "hover", [["hover", "On hover"], ["always", "Always"]]]);
 });
 
 test("the personal layout's panes have the pane header as their header", () => {
@@ -284,7 +289,7 @@ test("UI: the switch stands where the layout option switch_position says, read a
   assert.deepEqual(plain(right).kids.filter((_, i) => i !== at && !isButton(right.kids[i])), plain(herdrs).kids, "right: otherwise herdr's, the hidden buttons aside");
 });
 
-test("UI: herdr's hover buttons do not move the switch: on the left nothing before it changes and the buttons come as herdr's; on the right the four buttons are always laid out and only invisible (not drawn, taking no click or tooltip) while the header is not hovered", async () => {
+test("UI: herdr's hover buttons do not move the switch: on the left nothing before it changes but the switch's own invisible call (show_switch) and the buttons come as herdr's; on the right the four buttons are always laid out and only invisible (not drawn, taking no click or tooltip) while the header is not hovered", async () => {
   for (const value of ["left", "right"]) {
     const host = fakeHost();
     host.optionsValue = { switch_position: value };
@@ -294,7 +299,7 @@ test("UI: herdr's hover buttons do not move the switch: on the left nothing befo
     const hovered = sized(view.render());
     const upTo = (tree) => plain(tree).kids.slice(0, switchIndex(tree) + 1);
     assert.ok(switchIndex(still) > 0, value);
-    assert.deepEqual(upTo(hovered), upTo(still), value);
+    assert.deepEqual(upTo(hovered), upTo(still).map(shown), value);
     assert.deepEqual(buttonsOf(hovered).map((b) => b.with.invisible), [undefined, undefined, undefined, undefined], `${value}: shown on hover`);
     if (value === "left") {
       assert.deepEqual(buttonsOf(still), [], "left: herdr's, no buttons unhovered");
@@ -302,6 +307,26 @@ test("UI: herdr's hover buttons do not move the switch: on the left nothing befo
     }
     assert.deepEqual(buttonsOf(still).map((b) => b.with.invisible), [[], [], [], []], "right: laid out, invisible");
     assert.deepEqual(shown(plain(still)), plain(hovered), "right: the same row hovered or not");
+  }
+});
+
+test("UI: the layout option show_switch, read at each draw: on hover (the default, and for a value it does not know) the switch is laid out always and only invisible while the header is not hovered; always it is visible; either way the row is the same hovered or not, its invisible calls aside", async () => {
+  for (const position of ["left", "right"]) {
+    for (const [value, unhovered] of [[undefined, true], ["hover", true], ["sometimes", true], ["always", false]]) {
+      const host = fakeHost();
+      const what = `${position}, ${value}`;
+      const { view } = await header(host);
+      host.optionsValue = value === undefined ? { switch_position: position } : { switch_position: position, show_switch: value };
+      const still = sized(view.render());
+      hover(view, true);
+      const hovered = sized(view.render());
+      const switchOf = (tree) => tree.kids[switchIndex(tree)];
+      assert.ok(switchIndex(still) > 0, what);
+      assert.deepEqual(switchOf(still).with.invisible, unhovered ? [] : undefined, `${what}: unhovered`);
+      assert.equal(switchOf(hovered).with.invisible, undefined, `${what}: hovered`);
+      const upTo = (tree) => plain(tree).kids.slice(0, switchIndex(tree) + 1);
+      assert.deepEqual(shown({ calls: [], kids: upTo(still) }), { calls: [], kids: upTo(hovered) }, `${what}: the same row up to the switch`);
+    }
   }
 });
 
