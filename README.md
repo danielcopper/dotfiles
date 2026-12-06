@@ -775,7 +775,8 @@ by that run. Which files of the package git tracks is set in the root
   campfire's `mod.json` alone. `Esc` closes a copy that is still open;
   without campfire, herdr says that `mod.open` failed. The header cannot
   see the copy, so it says nothing of one that stays open: campfire's copy
-  bounds its own waits and says why it stopped in a toast. A zoomed pane's "Zoomed · N panes" counts a pair as
+  bounds its own waits and says why it stopped in a toast. A zoomed pane's
+  "Zoomed · N panes" counts a pair as
   one. The tab bar does not know the pairs: a tab whose only panes are a
   pair gets no program's colour under its tab, as a tab of two panes. The
   header reads nothing else of campfire. `upstream/main.js` is the herdr
