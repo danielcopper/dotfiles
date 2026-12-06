@@ -13,7 +13,8 @@
 #
 # Usage: stow-packages.sh [--backup] <package>...
 #   A package is a directory at the top of this repo that holds dotfiles, laid
-#   out as in $HOME; one trailing / after its name is dropped.
+#   out as in $HOME, dot-<name> for .<name> (README, ".stowrc"); one trailing
+#   / after its name is dropped.
 #   --backup  move what stands in $HOME where a package file belongs, a file
 #             or a link that does not lead into this repo, such as one to a
 #             file outside it or one dangling outside its worktrees, into
@@ -34,11 +35,11 @@ usage_error() {
   exit 2
 }
 
-# is_package <name>: true when the directory holds a dotfile at its top, as
-# every package does and tests/, samples/ and packages/ do not.
+# is_package <name>: true when the directory holds a dotfile or a dot-<name>
+# at its top, as every package does and tests/, samples/ and packages/ do not.
 is_package() {
   local entry
-  for entry in "$DIR/$1"/.[!.]* "$DIR/$1"/..?*; do
+  for entry in "$DIR/$1"/.[!.]* "$DIR/$1"/..?* "$DIR/$1"/dot-[!.]*; do
     if [ -e "$entry" ] || [ -L "$entry" ]; then return 0; fi
   done
   return 1
@@ -57,9 +58,37 @@ for arg in "$@"; do
     "" | -* | .* | */*) usage_error "not a package name: $arg" ;;
   esac
   [ -d "$DIR/$pkg" ] || usage_error "no package $arg in $DIR"
-  is_package "$pkg" || usage_error "not a stow package, as it holds no dotfile: $arg"
+  is_package "$pkg" || usage_error "not a stow package, as it holds no dotfile or dot-<name>: $arg"
   pkgs+=("$pkg")
 done
+
+# to_home <var> <path>: set <var> to the path in $HOME that stow links <path>,
+# a path below a package, to.
+to_home() {
+  local parts part out=""
+  IFS=/ read -ra parts <<<"$2"
+  for part in "${parts[@]}"; do
+    [[ "$part" == dot-[!.]* ]] && part=".${part#dot-}"
+    out="${out:+$out/}$part"
+  done
+  printf -v "$1" '%s' "$out"
+}
+
+# to_package <var> <package> <rel>: set <var> to the path below the package
+# that stow links to ~/<rel>, taking dot-<name> for .<name> where the package
+# has it.
+to_package() {
+  local parts part dotted out=""
+  IFS=/ read -ra parts <<<"$3"
+  for part in "${parts[@]}"; do
+    if [[ "$part" == .[!.]* ]]; then
+      dotted="${out:+$out/}dot-${part#.}"
+      if [ -e "$DIR/$2/$dotted" ] || [ -L "$DIR/$2/$dotted" ]; then part="dot-${part#.}"; fi
+    fi
+    out="${out:+$out/}$part"
+  done
+  printf -v "$1" '%s' "$out"
+}
 
 # in_list <word> <item>...: true when <word> is one of the items.
 in_list() {
@@ -86,6 +115,29 @@ if ! command -v stow >/dev/null 2>&1; then
   echo "stow-packages.sh: stow not found; nothing changed" >&2
   exit 1
 fi
+
+both_names=()
+for pkg in "${pkgs[@]}"; do
+  dotted="$(find "$pkg" -name 'dot-[!.]*' -printf '%P\n')"
+  while IFS= read -r new; do
+    [ -n "$new" ] || continue
+    base="${new##*/}"
+    old="${new%"$base"}.${base#dot-}"
+    if [ -e "$pkg/$old" ] || [ -L "$pkg/$old" ]; then both_names+=("$pkg" "$old" "$new"); fi
+  done <<<"$dotted"
+done
+for ((i = 0; i < ${#both_names[@]}; i += 3)); do
+  pkg="${both_names[i]}" old="${both_names[i + 1]}" new="${both_names[i + 2]}"
+  to_home rel "$new"
+  echo "stow-packages.sh: the package $pkg holds both $old and $new, which stow would both link to ~/$rel; nothing changed. $DIR/$pkg/$old holds:" >&2
+  find "$pkg/$old" -mindepth 1 -maxdepth 2 \( -path "$pkg/$old/*/*" -o ! -type d -o -empty \) \
+    \( -type d -printf '  %P/\n' -o -printf '  %P\n' \) | LC_ALL=C sort >&2
+  echo "Move what is to stay into the same place in $DIR/$pkg/$new, then remove $DIR/$pkg/$old and run this again." >&2
+  if [ "$pkg/$old" = claude/.claude ]; then
+    echo "Claude Code keeps skills/synced and skills/.trash there; caches such as __pycache__ and .ruff_cache can go." >&2
+  fi
+done
+if [ ${#both_names[@]} -gt 0 ]; then exit 1; fi
 
 # Resolve the repo's shared git dir. Worktrees of the same repo share this,
 # so it lets us recognise existing symlinks that point into a sibling
@@ -136,7 +188,12 @@ no_folding_pkgs=(herdr-app)
 # Reference copies: tracked, but not stowed (each package's
 # .stow-local-ignore). The app writes into the live file (CLAUDE.md, "Claude
 # config lives here"; README, "herdr app").
-reference_copies=(claude/.claude/settings.json herdr-app/.config/herdr-app/settings.json)
+reference_copies=(claude/dot-claude/settings.json herdr-app/.config/herdr-app/settings.json)
+reference_lives=()
+for ref in "${reference_copies[@]}"; do
+  to_home rel "${ref#*/}"
+  reference_lives+=("${ref%%/*}/$rel")
+done
 
 # Directories that must be real because a program writes into them or reads
 # them only as real directories, as <package>:<directory>, each made real when
@@ -162,12 +219,12 @@ program_dirs=(
   host-steamdeck:.config/systemd/user/app.slice.d
 )
 
-# package_dirs <package>: the package's directories, relative to it, without
-# those its .stow-local-ignore names and everything below them. Stow links
-# nothing there, so nothing there is to be made real. The patterns are Perl
-# regular expressions as stow reads them: one with a / is matched against the
-# path below the package with a leading /, one without against the last
-# component.
+# package_dirs <package>: the package's directories, as their paths in $HOME,
+# without those its .stow-local-ignore names and everything below them. Stow
+# links nothing there, so nothing there is to be made real. The patterns are
+# Perl regular expressions as stow reads them: one with a / is matched against
+# the path in $HOME with a leading / and the last component as the package
+# names it, one without against that last component.
 package_dirs() {
   find "$1" -mindepth 1 -type d -printf '%P\n' |
     perl -e '
@@ -183,13 +240,14 @@ package_dirs() {
       LINE: while (my $path = <STDIN>) {
         chomp $path;
         my @parts = split m{/}, $path;
+        my @home = map { (my $part = $_) =~ s/^dot-([^.])/.$1/; $part } @parts;
         for my $i (0 .. $#parts) {
-          my $sub = "/" . join "/", @parts[0 .. $i];
+          my $sub = join "/", "", @home[0 .. $i - 1], $parts[$i];
           for my $pat (@pats) {
             next LINE if $pat =~ m{/} ? $sub =~ /$pat/ : $parts[$i] =~ /$pat/;
           }
         }
-        print "$path\n";
+        print join("/", @home), "\n";
       }' "$1/.stow-local-ignore"
 }
 
@@ -248,11 +306,11 @@ under_worktree_root() {
   return 1
 }
 
-# fold_of <link> <rel>: when the link points at <rel> in a package of a
-# worktree of this repo, the place stow links it to, print that worktree and
-# the package, one per line.
+# fold_of <link> <rel>: when the link points at a path in a package of a
+# worktree of this repo that stow links to ~/<rel>, print that worktree, the
+# package and the path below it, one per line.
 fold_of() {
-  local src d top pkg
+  local src d top rest pkg home
   src="$(readlink -f -- "$1" 2>/dev/null)" || return 1
   if [ ! -e "$src" ] || ! into_our_repo "$src"; then
     return 1
@@ -260,12 +318,14 @@ fold_of() {
   d="$src"
   [ -d "$d" ] || d="$(dirname -- "$d")"
   top="$(git -C "$d" rev-parse --show-toplevel 2>/dev/null)" || return 1
-  pkg="${src#"$top"/}"
-  pkg="${pkg%/"$2"}"
-  if [ "$src" != "$top/$pkg/$2" ] || [[ "$pkg" == */* ]]; then
+  rest="${src#"$top"/}"
+  if [ "$rest" = "$src" ] || [[ "$rest" != */* ]]; then
     return 1
   fi
-  printf '%s\n%s\n' "$top" "$pkg"
+  pkg="${rest%%/*}"
+  to_home home "${rest#*/}"
+  [ "$home" = "$2" ] || return 1
+  printf '%s\n%s\n%s\n' "$top" "$pkg" "${rest#*/}"
 }
 
 # drop_dangling <rel>: when ~/<rel> is a dangling link into a worktree of this
@@ -294,7 +354,7 @@ not_fold_why() {
   if [ ! -e "$live" ]; then
     echo "its target does not exist"
   elif into_our_repo "$(readlink -f -- "$live")"; then
-    echo "it points into this repo, but not at $1 in a package"
+    echo "it points into this repo, but not at the path in a package that stow links to ~/$1"
   elif error="$(git_trouble "$(readlink -f -- "$live")")"; then
     echo "git cannot read where it points: $error"
   else
@@ -320,8 +380,8 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# untracked_in <worktree> <package> <rel>: set `listed` to what git does not
-# track in <package>/<rel> of the worktree, relative to it; when git tracks
+# untracked_in <worktree> <package> <path>: set `listed` to what git does not
+# track in <package>/<path> of the worktree, relative to it; when git tracks
 # nothing there, to all it holds. False when git fails.
 untracked_in() {
   local dir="$1/$2/$3" entry child
@@ -386,13 +446,17 @@ print_clashes() {
 
 stage_of() { echo "$HOME/$1.unfolding"; }
 
-# package_dir <package> <rel>: true when the package has a real directory at
-# <rel>.
-package_dir() { [ -d "$DIR/$1/$2" ] && [ ! -L "$DIR/$1/$2" ]; }
+# package_dir <package> <rel>: true when the package has a real directory that
+# stow links to ~/<rel>.
+package_dir() {
+  local path
+  to_package path "$1" "$2"
+  [ -d "$DIR/$1/$path" ] && [ ! -L "$DIR/$1/$path" ]
+}
 
 # dir_belongs <rel> [<package>]: true when a directory belongs at ~/<rel>:
-# when it is one of the directories to make real, or a directory at <rel> in
-# the package.
+# when it is one of the directories to make real, or a directory of the
+# package that stow links there.
 dir_belongs() {
   in_list "$1" "${real_dirs[@]}" || { [ -n "${2:-}" ] && package_dir "$2" "$1"; }
 }
@@ -441,12 +505,13 @@ leave_alone() {
 # a directory, it names both and stops. Where no directory belongs, the staging
 # directory is left alone and named, and the run exits 1 after stow.
 settle_stage() {
-  local live="$HOME/$1" stage
+  local live="$HOME/$1" stage path=""
   stage="$(stage_of "$1")"
   [ -d "$stage" ] || return 0
+  if [ -n "${2:-}" ]; then to_package path "$2" "$1"; fi
   if stray_stage "$1" "${2:-}"; then
     stray_stages+=("$stage")
-    echo "stow-packages.sh: left alone: $stage: an earlier run staged it for a directory at $live, but $DIR/$2/$1 is no directory; move it elsewhere, or remove it if you need nothing in it" >&2
+    echo "stow-packages.sh: left alone: $stage: an earlier run staged it for a directory at $live, but $DIR/$2/$path is no directory; move it elsewhere, or remove it if you need nothing in it" >&2
     return 0
   fi
   if [ -e "$live" ] && [ ! -d "$live" ]; then
@@ -456,10 +521,10 @@ settle_stage() {
   if [ -L "$live" ]; then
     # Only the top-level pass leaves such a link in place: one stow made into
     # the package.
-    local src="$DIR/$2/$1" entry both=() rest
+    local src="$DIR/$2/$path" entry both=() rest
     rest="remove the link $live and run this again; the run then puts $stage in its place, and stow links the package's files into it."
     echo "stow-packages.sh: $stage holds what an earlier run moved out of this repo for $live, which is now stow's link to $src: what is moved into it lands in the repo." >&2
-    if ! untracked_in "$DIR" "$2" "$1"; then
+    if ! untracked_in "$DIR" "$2" "$path"; then
       echo "stow-packages.sh: git ls-files failed in $DIR, so what the app wrote into $src cannot be listed." >&2
       echo "To keep it all out of the repo, move what git does not track in $src into $stage, merging what $stage already has into its own copy, then $rest" >&2
       exit 1
@@ -492,25 +557,25 @@ settle_stage() {
   echo "finished making $live a real directory: moved $stage, left by an earlier run, into its place"
 }
 
-# unfold <rel> <worktree> <package>: replace the link at ~/<rel> to <rel> in
-# that package with a real directory, through the staging directory stage_of
-# names (README, "Install / update"). Only the swap changes the link, so every
-# stop before it leaves the link in place. A clash found after the swap is
-# kept in `late_clashes` and reported after stow.
+# unfold <rel> <worktree> <package> <path>: replace the link at ~/<rel> to
+# <path> in that package with a real directory, through the staging directory
+# stage_of names (README, "Install / update"). Only the swap changes the link,
+# so every stop before it leaves the link in place. A clash found after the
+# swap is kept in `late_clashes` and reported after stow.
 late_clashes=()
 unfold() {
-  local rel="$1" top="$2" pkg="$3"
-  local live="$HOME/$1" src="$2/$3/$1" stage entry count i
+  local rel="$1" top="$2" pkg="$3" path="$4"
+  local live="$HOME/$1" src="$2/$3/$4" stage entry count i
   local entries=() copies=() moved=() stayed=() late=()
   local -A copied=()
   stage="$(stage_of "$rel")"
-  if ! untracked_in "$top" "$pkg" "$rel"; then
+  if ! untracked_in "$top" "$pkg" "$path"; then
     echo "stow-packages.sh: git ls-files failed in $top; $live stays the link to $src" >&2
     exit 1
   fi
   entries=("${listed[@]}")
-  for entry in "${reference_copies[@]}"; do
-    if [[ "$entry" == "$pkg/$rel/"* ]] && [ -f "$top/$entry" ]; then
+  for entry in "${reference_lives[@]}"; do
+    if [[ "$entry" == "$pkg/$rel/"* ]] && [ -f "$src/${entry#"$pkg/$rel/"}" ]; then
       copies+=("${entry#"$pkg/$rel/"}")
     fi
   done
@@ -521,7 +586,7 @@ unfold() {
     (cd "$stage" && find . -mindepth 1 -maxdepth 1 -printf '  %P\n' | LC_ALL=C sort)
   fi
   if [ ${#entries[@]} -gt 0 ]; then
-    echo "moving into it what $top does not track in $pkg/$rel:"
+    echo "moving into it what $top does not track in $pkg/$path:"
     printf '  %s\n' "${entries[@]}"
   fi
   if [ ${#copies[@]} -gt 0 ]; then
@@ -576,7 +641,7 @@ unfold() {
 
   # The app may have written through the link while the staging directory
   # filled.
-  if ! untracked_in "$top" "$pkg" "$rel"; then
+  if ! untracked_in "$top" "$pkg" "$path"; then
     echo "stow-packages.sh: git ls-files failed in $top; what the app wrote into $src meanwhile stays there" >&2
     exit 1
   fi
@@ -620,7 +685,8 @@ for rel in "${real_dirs[@]}"; do
   done
   if [ -L "$live" ] && ! drop_dangling "$rel"; then
     if [ -d "$live" ] && fold="$(fold_of "$live" "$rel")"; then
-      unfold "$rel" "${fold%%$'\n'*}" "${fold#*$'\n'}"
+      mapfile -t fold_lines <<<"$fold"
+      unfold "$rel" "${fold_lines[@]}"
       continue
     fi
     why="$(not_fold_why "$rel")"
@@ -645,15 +711,15 @@ below_link() {
 }
 
 # backup_moves <package> <rel>: true when the backup below, run with --backup,
-# moves ~/<rel>: the package has a file or a link at <rel> that is no reference
-# copy, whose live file the app writes; something stands at ~/<rel> that the
-# run did not leave alone, with no link on the way to it, which would be a
-# fold stow handles or reports; and it does not lead into this repo, as a
-# link stow made does.
+# moves ~/<rel>: the package has a file or a link that stow links there and
+# that is no reference copy, whose live file the app writes; something stands
+# at ~/<rel> that the run did not leave alone, with no link on the way to it,
+# which would be a fold stow handles or reports; and it does not lead into
+# this repo, as a link stow made does.
 backup_moves() {
   local target="$HOME/$2"
   package_dir "$1" "$2" && return 1
-  in_list "$1/$2" "${reference_copies[@]}" && return 1
+  in_list "$1/$2" "${reference_lives[@]}" && return 1
   in_list "$2" "${left_alone[@]}" && return 1
   if [ ! -e "$target" ] && [ ! -L "$target" ]; then return 1; fi
   below_link "$2" && return 1
@@ -671,8 +737,9 @@ backup_moves() {
 # are skipped: the pass above handles each of them.
 for pkg in "${pkgs[@]}"; do
   top_level="$(find "$pkg" -mindepth 1 -maxdepth 1 -printf '%P\n')"
-  while IFS= read -r rel; do
-    [ -n "$rel" ] || continue
+  while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    to_home rel "$entry"
     in_list "$rel" "${real_dirs[@]}" && continue
     live="$HOME/$rel"
     if [ -L "$live" ] && ! drop_dangling "$rel"; then
@@ -688,11 +755,12 @@ for pkg in "${pkgs[@]}"; do
         fi
         continue
       fi
-      top="${fold%%$'\n'*}"
-      from_pkg="${fold#*$'\n'}"
+      mapfile -t fold_lines <<<"$fold"
+      top="${fold_lines[0]}"
+      from_pkg="${fold_lines[1]}"
       if [ "$top/$from_pkg" != "$DIR/$pkg" ]; then
         if [ -d "$live" ]; then
-          unfold "$rel" "$top" "$from_pkg"
+          unfold "$rel" "${fold_lines[@]}"
           continue
         fi
         echo "relinking $live from $top/$from_pkg to $DIR/$pkg"
@@ -710,7 +778,7 @@ done
 # takes its place.
 for ref in "${reference_copies[@]}"; do
   in_list "${ref%%/*}" "${pkgs[@]}" || continue
-  rel="${ref#*/}"
+  to_home rel "${ref#*/}"
   live="$HOME/$rel"
   if [ ! -L "$live" ] || below_link "$rel"; then continue; fi
   if drop_dangling "$rel"; then continue; fi
@@ -732,7 +800,7 @@ if [ -n "$backup" ]; then
     files="$(find "$pkg" \( -type f -o -type l \))"
     while IFS= read -r src; do
       [ -n "$src" ] || continue
-      rel="${src#"$pkg"/}"
+      to_home rel "${src#"$pkg"/}"
       target="$HOME/$rel"
       backup_moves "$pkg" "$rel" || continue
       if [ -z "$backup_dir" ]; then
@@ -766,10 +834,10 @@ stow_all() {
     shift
   fi
   [ $# -gt 0 ] || return 0
-  stow -R "${opts[@]}" "$@" && return 0
+  stow -R --dotfiles "${opts[@]}" "$@" && return 0
   echo "stow-packages.sh: stowing them together failed; stowing each one alone" >&2
   for pkg in "$@"; do
-    stow -R "${opts[@]}" "$pkg" || not_stowed+=("$pkg")
+    stow -R --dotfiles "${opts[@]}" "$pkg" || not_stowed+=("$pkg")
   done
 }
 folding=()
@@ -789,7 +857,7 @@ stow_all --no-folding "${no_folding[@]}"
 # first copy the two drift on purpose.
 for ref in "${reference_copies[@]}"; do
   in_list "${ref%%/*}" "${pkgs[@]}" || continue
-  rel="${ref#*/}"
+  to_home rel "${ref#*/}"
   live="$HOME/$rel"
   if [ -e "$live" ] || [ -L "$live" ] || below_link "$rel" || [ ! -d "$(dirname -- "$live")" ]; then
     continue

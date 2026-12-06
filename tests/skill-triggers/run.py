@@ -1,4 +1,4 @@
-"""Check that the model-invoked skills under claude/.claude/skills fire on the
+"""Check that the model-invoked skills under claude/dot-claude/skills fire on the
 prompts in cases.toml and stay quiet where those say.
 
 The skills come from the frontmatter: every directory with a SKILL.md that
@@ -70,7 +70,7 @@ from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-SKILLS = REPO / "claude" / ".claude" / "skills"
+SKILLS = REPO / "claude" / "dot-claude" / "skills"
 CASES = HERE / "cases.toml"
 TASK = "skill-trigger-test"
 NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")

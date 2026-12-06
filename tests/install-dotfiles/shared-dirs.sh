@@ -170,6 +170,34 @@
 #   s91 a directory of a package stowed without folding that its
 #       .stow-local-ignore names (a made-up mod's src in herdr-app, added to
 #       the copy alone) is not made in the home, nor any directory below it
+#   s92 a fresh home on debian: ~/.claude is a real directory holding links
+#       into the claude package's dot-claude, its CLAUDE.md and skills; the
+#       reference settings are seeded, not linked, and nothing is named
+#       dot-claude in the home
+#   s93 a home stowed from the package's directory as .claude: dotfiles-relink
+#       after the move to dot-claude leaves the same links, now into
+#       dot-claude, none dangling, and the live settings as they were
+#   s94 a package whose only top entry is a dot-<name> directory is stowed
+#       as ~/.<name>
+#   s95 install-dotfiles.sh removes a dangling link into the repo below
+#       ~/.claude
+#   s96 a dot-<name> directory of a package stowed without folding (added to
+#       herdr-app in the copy alone) is made real as ~/.<name>, and a
+#       directory below it that .stow-local-ignore names by its path in the
+#       home is not made
+#   s97 with --backup, a file at ~/.claude/CLAUDE.md goes into the backup under
+#       .claude, and the package file is linked; the live settings stay
+#   s98 a staging directory beside a missing ~/.<name> that the package has as
+#       a dot-<name> directory is put in its place
+#   s99 dotfiles-relink takes the live hook entries out whose script the repo
+#       has deleted from claude/dot-claude/hooks, or from claude/.claude/hooks
+#       before the package moved there, and keeps the others
+#   s100 a claude/.claude left beside claude/dot-claude, holding what git does
+#       not track, an ignored file too, stops dotfiles-relink before anything
+#       changes; the run lists what it holds and says what to do, with what
+#       Claude Code keeps there
+#   s101 the same for another package's .x beside dot-x, without the line on
+#       Claude Code
 #   a1  run again from a directory holding a file named
 #       s41_trailing_slash_accepted, the suite takes that name for the case
 #       s41, not for the installer
@@ -226,7 +254,12 @@ CASES=(s1_fold_undone_on_debian s2_fold_undone_on_arch s3_fold_elsewhere_kept s4
   s85_dangling_link_beside_stage_where_dir_belongs s86_own_fold_listing_failure_says_what_to_do
   s87_own_fold_app_file_staged_too_merged s88_backup_names_link_into_unreadable_worktree
   s89_backup_keeps_link_into_repo_left_alone s90_backup_line_only_where_the_backup_runs
-  s91_ignored_dirs_not_made a1_shared_dirs_case_beside_file)
+  s91_ignored_dirs_not_made s92_fresh_dot_claude_linked s93_links_into_dot_claude_after_move
+  s94_package_of_dot_names_only s95_dangling_link_below_dot_dir_pruned
+  s96_dot_dir_of_no_folding_package_made_real s97_backup_takes_file_below_dot_dir
+  s98_stage_beside_missing_dot_dir_settled s99_relink_drops_hook_entry_of_deleted_script
+  s100_leftover_beside_dot_dir_refused s101_leftover_beside_dot_dir_of_other_package_refused
+  a1_shared_dirs_case_beside_file)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
   exit 0
@@ -263,10 +296,14 @@ while IFS= read -r -d '' f; do
 done < <(git -C "$REPO" ls-files -z --cached --others --exclude-standard) |
   tar -C "$REPO" --null -T - -cf - | tar -C "$COPY" -xf -
 cp -- "$SUT" "$COPY/install-dotfiles.sh"
+commit_copy() {
+  git -C "$COPY" -c user.name=test -c user.email=test@example.invalid -c core.hooksPath=/dev/null \
+    commit -qm "$1"
+}
 git -C "$COPY" init -q
 git -C "$COPY" add -A
-git -C "$COPY" -c user.name=test -c user.email=test@example.invalid -c core.hooksPath=/dev/null \
-  commit -qm copy
+commit_copy copy
+COPY_HEAD=$(git -C "$COPY" rev-parse HEAD)
 git -C "$COPY" worktree add -q "$SIBLING"
 printf '*.log\n' >"$COPY/.git/info/exclude"
 
@@ -320,10 +357,13 @@ failing() { standin "$1" "$2" "echo '$1 stand-in: refused' >&2; exit 1"; }
 home_state() { (cd "$HOME" && find . -printf '%p %y %l\n' | LC_ALL=C sort); }
 
 # fold <rel> <package dir>: ~/<rel> as the relative link to the package's
-# directory that stow makes when only that package fills it.
+# directory that stow makes when only that package fills it, through
+# dot-<name> where the package has that for the .<name> at the top of <rel>.
 fold() {
+  local top=${1%%/*} path=$1
+  if [ -e "$2/dot-${top#.}" ]; then path=dot-${top#.}${1#"$top"}; fi
   mkdir -p "$(dirname -- "$HOME/$1")"
-  ln -s "$(realpath -m --relative-to="$(dirname -- "$HOME/$1")" "$2/$1")" "$HOME/$1"
+  ln -s "$(realpath -m --relative-to="$(dirname -- "$HOME/$1")" "$2/$path")" "$HOME/$1"
 }
 fold_env_d() { fold .config/environment.d "$1"; }
 left_alone_line() { # left_alone_line <rel> <why>
@@ -416,7 +456,7 @@ s7_link_into_repo_not_a_fold_kept() {
   check "the link still points into packages" eq "$(readlink -- "$HOME/.config/environment.d")" "$COPY/packages"
   check "the untracked file still there" eq "$(cat "$COPY/packages/stray")" stray
   check "says it left it alone" left_alone_line .config/environment.d \
-    "it points into this repo, but not at .config/environment.d in a package"
+    "it points into this repo, but not at the path in a package that stow links to ~/.config/environment.d"
 }
 
 s8_file_kept() {
@@ -615,11 +655,11 @@ s20_folded_claude_keeps_live_settings() {
   check "settings.json a real file" test -f "$HOME/.claude/settings.json" -a ! -L "$HOME/.claude/settings.json"
   check "settings.json keeps what Claude Code wrote" eq "$(cat "$HOME/.claude/settings.json")" '{"model":"mine"}'
   check "projects moved" eq "$(cat "$HOME/.claude/projects/p.jsonl" 2>/dev/null)" session
-  check "projects gone from the package" test ! -e "$COPY/claude/.claude/projects"
-  check "CLAUDE.md linked" linked_to .claude/CLAUDE.md "$COPY/claude/.claude/CLAUDE.md"
+  check "projects gone from the package" test ! -e "$COPY/claude/dot-claude/projects"
+  check "CLAUDE.md linked" linked_to .claude/CLAUDE.md "$COPY/claude/dot-claude/CLAUDE.md"
   check "names the copy" grep -qxF "  settings.json" <<<"$OUT"
   check "reports no change" eq "$(grep -c 'settings.json changed' <<<"$OUT")" 0
-  check "the repo's reference copy still there" test -f "$COPY/claude/.claude/settings.json"
+  check "the repo's reference copy still there" test -f "$COPY/claude/dot-claude/settings.json"
   check "nothing seeded" eq "$(grep -c '^seeded ' <<<"$OUT")" 0
   check "nothing backed up" eq "$(find "$HOME" -maxdepth 1 -name '.dotfiles-pre-stow.*')" ""
 }
@@ -652,7 +692,7 @@ s25_relink_keeps_live_claude_settings() {
   check ".claude is a real directory" test -d "$HOME/.claude" -a ! -L "$HOME/.claude"
   check "settings.json keeps what Claude Code wrote" eq "$(cat "$HOME/.claude/settings.json" 2>/dev/null)" '{"model":"mine"}'
   check "settings.json a real file" test ! -L "$HOME/.claude/settings.json"
-  check "the repo's reference copy still there" test -f "$COPY/claude/.claude/settings.json"
+  check "the repo's reference copy still there" test -f "$COPY/claude/dot-claude/settings.json"
 }
 
 s26_relink_keeps_live_herdr_settings() {
@@ -672,7 +712,7 @@ s22_link_at_config_into_repo_kept() {
   run_install debian
   check "exit 1 (got $RC)" eq "$RC" 1
   check "the link still there" eq "$(readlink -- "$HOME/.config")" "$COPY/packages"
-  check "says it left it alone" left_alone_line .config "it points into this repo, but not at .config in a package"
+  check "says it left it alone" left_alone_line .config "it points into this repo, but not at the path in a package that stow links to ~/.config"
 }
 
 s23_file_link_into_other_worktree_relinked() {
@@ -833,7 +873,7 @@ s38_written_during_swap_clash_stops() {
 }
 
 s39_reference_copy_changed_during_swap() {
-  local ref=$COPY/claude/.claude/settings.json
+  local ref=$COPY/claude/dot-claude/settings.json
   fold .claude "$COPY/claude"
   standin mv '*/.claude.unfolding' "echo changed >'$ref'"
   PATH=$ROOT/failbin:$PATH run_relink
@@ -858,15 +898,15 @@ s40_bad_arguments_refused() {
   expect_refused "no package given"
   expect_refused "no package given" --backup
   expect_refused "not a package name: ./claude" --backup ./claude
-  expect_refused "not a package name: claude/.claude" --backup claude/.claude
+  expect_refused "not a package name: claude/dot-claude" --backup claude/dot-claude
   expect_refused "not a package name: claude//" --backup claude//
   expect_refused "not a package name: -x" --backup -x
   expect_refused "not a package name: ." --backup .
   expect_refused "not a package name: --backup" bash --backup
   expect_refused "no package nonexistent in $COPY" --backup nonexistent
-  expect_refused "not a stow package, as it holds no dotfile: tests" --backup tests
-  expect_refused "not a stow package, as it holds no dotfile: samples" --backup samples
-  expect_refused "not a stow package, as it holds no dotfile: packages" --backup packages
+  expect_refused "not a stow package, as it holds no dotfile or dot-<name>: tests" --backup tests
+  expect_refused "not a stow package, as it holds no dotfile or dot-<name>: samples" --backup samples
+  expect_refused "not a stow package, as it holds no dotfile or dot-<name>: packages" --backup packages
   check "the file left as it is" eq "$(cat "$HOME/.bashrc")" own
   check "the live settings left as they are" eq "$(cat "$HOME/.claude/settings.json")" live
   check "nothing backed up" eq "$(find "$HOME" -maxdepth 1 -name '.dotfiles-pre-stow.*')" ""
@@ -922,8 +962,8 @@ s46_dangling_fold_into_sibling_worktrees_dir() {
 
 s47_relink_replaces_claude_settings_link() {
   mkdir -p "$HOME/.claude"
-  printf '{"from":"sibling"}\n' >"$SIBLING/claude/.claude/settings.json"
-  ln -s "$SIBLING/claude/.claude/settings.json" "$HOME/.claude/settings.json"
+  printf '{"from":"sibling"}\n' >"$SIBLING/claude/dot-claude/settings.json"
+  ln -s "$SIBLING/claude/dot-claude/settings.json" "$HOME/.claude/settings.json"
   run_relink
   check "exit 0 (got $RC)" eq "$RC" 0
   check "a real file" test -f "$HOME/.claude/settings.json" -a ! -L "$HOME/.claude/settings.json"
@@ -953,7 +993,7 @@ s49_link_two_levels_into_repo_kept() {
   check "the link still there" eq "$(readlink -- "$HOME/.config/environment.d")" "$deep"
   check "its file still there" eq "$(cat "$deep/x.conf")" x
   check "says it left it alone" left_alone_line .config/environment.d \
-    "it points into this repo, but not at .config/environment.d in a package"
+    "it points into this repo, but not at the path in a package that stow links to ~/.config/environment.d"
 }
 
 s50_settings_link_outside_repo_kept() {
@@ -968,13 +1008,13 @@ s50_settings_link_outside_repo_kept() {
 
 s51_settings_link_to_gone_file_reseeded() {
   mkdir -p "$HOME/.claude"
-  ln -s "$COPY/claude/.claude/gone.json" "$HOME/.claude/settings.json"
+  ln -s "$COPY/claude/dot-claude/gone.json" "$HOME/.claude/settings.json"
   run_relink
   check "exit 0 (got $RC)" eq "$RC" 0
   check "says it removed it" grep -qxF \
-    "removed $HOME/.claude/settings.json: it was a link to $COPY/claude/.claude/gone.json, which no longer exists" <<<"$OUT"
+    "removed $HOME/.claude/settings.json: it was a link to $COPY/claude/dot-claude/gone.json, which no longer exists" <<<"$OUT"
   check "a real file" test -f "$HOME/.claude/settings.json" -a ! -L "$HOME/.claude/settings.json"
-  check "the reference's content" cmp -s "$HOME/.claude/settings.json" "$COPY/claude/.claude/settings.json"
+  check "the reference's content" cmp -s "$HOME/.claude/settings.json" "$COPY/claude/dot-claude/settings.json"
   check "says it seeded it" grep -qxF "seeded ~/.claude/settings.json from the repo reference" <<<"$OUT"
 }
 
@@ -1031,7 +1071,7 @@ s56_one_package_in_conflict() {
   run_relink bash git claude
   check "exit non-zero (got $RC)" test "$RC" -ne 0
   check "git stowed" linked_to .gitconfig "$COPY/git/.gitconfig"
-  check "claude stowed" linked_to .claude/CLAUDE.md "$COPY/claude/.claude/CLAUDE.md"
+  check "claude stowed" linked_to .claude/CLAUDE.md "$COPY/claude/dot-claude/CLAUDE.md"
   check "the file left as it is" eq "$(cat "$HOME/.bashrc")" own
   check "names the package" grep -qxF "stow-packages.sh: not stowed: bash; stow says why above" <<<"$OUT"
 }
@@ -1079,11 +1119,11 @@ s60_stage_beside_left_alone_link_named() {
 
 s61_dangling_settings_link_into_removed_worktree() {
   mkdir -p "$HOME/.claude"
-  ln -s "$COPY/.worktrees/gone/claude/.claude/settings.json" "$HOME/.claude/settings.json"
+  ln -s "$COPY/.worktrees/gone/claude/dot-claude/settings.json" "$HOME/.claude/settings.json"
   run_install debian
   check "exit 0 (got $RC)" eq "$RC" 0
   check "says it removed it" grep -qxF \
-    "removed $HOME/.claude/settings.json: it was a link to $COPY/.worktrees/gone/claude/.claude/settings.json, which no longer exists" <<<"$OUT"
+    "removed $HOME/.claude/settings.json: it was a link to $COPY/.worktrees/gone/claude/dot-claude/settings.json, which no longer exists" <<<"$OUT"
   check "a real file" test -f "$HOME/.claude/settings.json" -a ! -L "$HOME/.claude/settings.json"
   check "says it seeded it" grep -qxF "seeded ~/.claude/settings.json from the repo reference" <<<"$OUT"
 }
@@ -1091,7 +1131,7 @@ s61_dangling_settings_link_into_removed_worktree() {
 s62_relink_seeds_settings() {
   run_relink claude
   check "exit 0 (got $RC)" eq "$RC" 0
-  check "seeded" cmp -s "$HOME/.claude/settings.json" "$COPY/claude/.claude/settings.json"
+  check "seeded" cmp -s "$HOME/.claude/settings.json" "$COPY/claude/dot-claude/settings.json"
   check "says so" grep -qxF "seeded ~/.claude/settings.json from the repo reference" <<<"$OUT"
 }
 
@@ -1163,7 +1203,7 @@ s65_file_at_claude_beside_stage_left_alone() {
   expect_file_beside_stage_left_alone .claude
   check "the other packages stowed" linked_to .bashrc "$COPY/bash/.bashrc"
   expect_stage_put_in_place .claude run_install debian
-  check "then CLAUDE.md linked" linked_to .claude/CLAUDE.md "$COPY/claude/.claude/CLAUDE.md"
+  check "then CLAUDE.md linked" linked_to .claude/CLAUDE.md "$COPY/claude/dot-claude/CLAUDE.md"
 }
 
 s66_file_at_top_level_dir_beside_stage_left_alone() {
@@ -1271,7 +1311,7 @@ s70_dangling_top_level_link_outside_worktrees_kept() {
 }
 
 s71_late_clash_on_listed_top_level_dir_stows() {
-  local src=$COPY/claude/.claude
+  local src=$COPY/claude/dot-claude
   fold .claude "$COPY/claude"
   printf 'written\n' >"$HOME/.claude/written"
   standin mv '*/.claude.unfolding' "echo again >'$src/written'"
@@ -1279,7 +1319,7 @@ s71_late_clash_on_listed_top_level_dir_stows() {
   check "exit 1 (got $RC)" eq "$RC" 1
   check "names the repo's copy, now staged" grep -qxF "  $HOME/.claude.unfolding/written" <<<"$OUT"
   check "names the live one" grep -qxF "  $HOME/.claude/written" <<<"$OUT"
-  check "stowed all the same" linked_to .claude/CLAUDE.md "$COPY/claude/.claude/CLAUDE.md"
+  check "stowed all the same" linked_to .claude/CLAUDE.md "$COPY/claude/dot-claude/CLAUDE.md"
   check "does not stop on the staging directory" eq "$(grep -c 'Move what you want to keep' <<<"$OUT")" 0
 }
 
@@ -1527,7 +1567,7 @@ s89_backup_keeps_link_into_repo_left_alone() {
   ln -s "$COPY/README.md" "$HOME/.bashrc"
   run_stow --backup bash
   check "exit 1 (got $RC)" eq "$RC" 1
-  check "says it left it alone" left_alone_line .bashrc "it points into this repo, but not at .bashrc in a package"
+  check "says it left it alone" left_alone_line .bashrc "it points into this repo, but not at the path in a package that stow links to ~/.bashrc"
   check "the link left as it is" eq "$(readlink -- "$HOME/.bashrc")" "$COPY/README.md"
   check "nothing backed up" eq "$(find "$HOME" -maxdepth 1 -name '.dotfiles-pre-stow.*')" ""
 }
@@ -1554,6 +1594,146 @@ s91_ignored_dirs_not_made() {
   check "exit 0 (got $RC)" eq "$RC" 0
   check "main.js linked" linked_to "$mod/main.js" "$COPY/herdr-app/$mod/main.js"
   check "no src in the home" test ! -e "$HOME/$mod/src"
+}
+
+s92_fresh_dot_claude_linked() {
+  run_install debian
+  check "exit 0 (got $RC)" eq "$RC" 0
+  check ".claude is a real directory" test -d "$HOME/.claude" -a ! -L "$HOME/.claude"
+  check "CLAUDE.md linked" linked_to .claude/CLAUDE.md "$COPY/claude/dot-claude/CLAUDE.md"
+  check "skills linked" linked_to .claude/skills "$COPY/claude/dot-claude/skills"
+  check "settings.json seeded as a file" test -f "$HOME/.claude/settings.json" -a ! -L "$HOME/.claude/settings.json"
+  check "no dot-claude in the home" eq "$(find "$HOME" -name 'dot-*')" ""
+}
+
+s93_links_into_dot_claude_after_move() {
+  local before
+  mkdir -p "$HOME/.claude"
+  printf '{"model":"mine"}\n' >"$HOME/.claude/settings.json"
+  mv -T "$COPY/claude/dot-claude" "$COPY/claude/.claude"
+  run_relink claude
+  check "exit 0 from .claude (got $RC)" eq "$RC" 0
+  check "linked into .claude first" linked_to .claude/CLAUDE.md "$COPY/claude/.claude/CLAUDE.md"
+  before=$(home_state | sed 's#claude/\.claude#claude/dot-claude#')
+  mv -T "$COPY/claude/.claude" "$COPY/claude/dot-claude"
+  run_relink claude
+  check "exit 0 (got $RC)" eq "$RC" 0
+  check "the same links, into dot-claude" eq "$(home_state)" "$before"
+  check "none dangling" eq "$(find "$HOME" -xtype l)" ""
+  check "the live settings as they were" eq "$(cat "$HOME/.claude/settings.json")" '{"model":"mine"}'
+}
+
+dot_only_package() {
+  mkdir -p "$COPY/dotonly/dot-x"
+  printf 'x\n' >"$COPY/dotonly/dot-x/f"
+}
+
+s94_package_of_dot_names_only() {
+  dot_only_package
+  run_stow dotonly
+  check "exit 0 (got $RC)" eq "$RC" 0
+  check "f linked" linked_to .x/f "$COPY/dotonly/dot-x/f"
+  check "no dot-x in the home" test ! -e "$HOME/dot-x"
+}
+
+s95_dangling_link_below_dot_dir_pruned() {
+  mkdir -p "$HOME/.claude"
+  ln -s "$COPY/claude/dot-claude/gone.md" "$HOME/.claude/gone.md"
+  run_install debian
+  check "exit 0 (got $RC)" eq "$RC" 0
+  check "the dangling link removed" test ! -L "$HOME/.claude/gone.md"
+}
+
+s96_dot_dir_of_no_folding_package_made_real() {
+  mkdir -p "$COPY/herdr-app/dot-y/src/deep"
+  printf 'x\n' >"$COPY/herdr-app/dot-y/main.js"
+  printf 'x\n' >"$COPY/herdr-app/dot-y/src/deep/part.js"
+  printf '%s\n' '^/\.y/src$' >>"$COPY/herdr-app/.stow-local-ignore"
+  run_relink herdr-app
+  check "exit 0 (got $RC)" eq "$RC" 0
+  check ".y is a real directory" test -d "$HOME/.y" -a ! -L "$HOME/.y"
+  check "main.js linked" linked_to .y/main.js "$COPY/herdr-app/dot-y/main.js"
+  check "no src in the home" test ! -e "$HOME/.y/src"
+  check "no dot-y in the home" test ! -e "$HOME/dot-y"
+}
+
+s97_backup_takes_file_below_dot_dir() {
+  mkdir -p "$HOME/.claude"
+  printf 'own\n' >"$HOME/.claude/CLAUDE.md"
+  printf 'live\n' >"$HOME/.claude/settings.json"
+  run_install debian
+  check "exit 0 (got $RC)" eq "$RC" 0
+  check "CLAUDE.md linked" linked_to .claude/CLAUDE.md "$COPY/claude/dot-claude/CLAUDE.md"
+  check "the own file in the backup" eq "$(cat "$HOME"/.dotfiles-pre-stow.*/.claude/CLAUDE.md 2>/dev/null)" own
+  check "the live settings stay" eq "$(cat "$HOME/.claude/settings.json" 2>/dev/null)" live
+}
+
+s98_stage_beside_missing_dot_dir_settled() {
+  dot_only_package
+  mkdir -p "$HOME/.x.unfolding"
+  printf 'kept\n' >"$HOME/.x.unfolding/kept"
+  run_stow dotonly
+  check "exit 0 (got $RC)" eq "$RC" 0
+  check ".x is a real directory" test -d "$HOME/.x" -a ! -L "$HOME/.x"
+  check "kept is there" eq "$(cat "$HOME/.x/kept" 2>/dev/null)" kept
+  check "f linked" linked_to .x/f "$COPY/dotonly/dot-x/f"
+}
+
+s99_relink_drops_hook_entry_of_deleted_script() {
+  mkdir -p "$COPY/claude/.claude/hooks" "$HOME/.claude"
+  printf 'x\n' >"$COPY/claude/.claude/hooks/gone.py"
+  git -C "$COPY" add claude/.claude/hooks/gone.py
+  commit_copy "a hook before the move"
+  git -C "$COPY" rm -q claude/.claude/hooks/gone.py
+  commit_copy "the hook deleted"
+  cat >"$HOME/.claude/settings.json" <<'EOF'
+{"hooks": {"Stop": [{"hooks": [
+  {"type": "command", "command": "python3 ~/.claude/hooks/stop.py"},
+  {"type": "command", "command": "python3 ~/.claude/hooks/gone.py"},
+  {"type": "command", "command": "python3 ~/.claude/hooks/notification.py"}
+]}]}}
+EOF
+  rm -- "$COPY/claude/dot-claude/hooks/stop.py"
+  run_relink claude
+  check "exit 0 (got $RC)" eq "$RC" 0
+  check "the entry of the deleted script gone" eq "$(grep -c 'stop\.py' "$HOME/.claude/settings.json")" 0
+  check "the entry of the script deleted before the move gone" eq "$(grep -c 'gone\.py' "$HOME/.claude/settings.json")" 0
+  check "the other entry kept" grep -qF 'hooks/notification.py' "$HOME/.claude/settings.json"
+  check "says so" grep -qF "Stop []: python3 ~/.claude/hooks/stop.py" <<<"$OUT"
+}
+
+s100_leftover_beside_dot_dir_refused() {
+  local old=$COPY/claude/.claude before
+  run_relink claude
+  mkdir -p "$old/hooks" "$old/skills/synced/mine"
+  printf 'log\n' >"$old/hooks/x.log"
+  printf 'x\n' >"$old/skills/synced/mine/SKILL.md"
+  before=$(home_state)
+  run_relink claude
+  check "exit 1 (got $RC)" eq "$RC" 1
+  check "the home as it was" eq "$(home_state)" "$before"
+  check "says why" grep -qxF \
+    "stow-packages.sh: the package claude holds both .claude and dot-claude, which stow would both link to ~/.claude; nothing changed. $old holds:" <<<"$OUT"
+  check "lists the ignored log" grep -qxF "  hooks/x.log" <<<"$OUT"
+  check "lists the synced skills" grep -qxF "  skills/synced/" <<<"$OUT"
+  check "says what to do" grep -qxF \
+    "Move what is to stay into the same place in $COPY/claude/dot-claude, then remove $old and run this again." <<<"$OUT"
+  check "names what Claude Code keeps there" grep -qxF \
+    "Claude Code keeps skills/synced and skills/.trash there; caches such as __pycache__ and .ruff_cache can go." <<<"$OUT"
+  check "does not say it relinked" eq "$(grep -c relinked <<<"$OUT")" 0
+}
+
+s101_leftover_beside_dot_dir_of_other_package_refused() {
+  dot_only_package
+  mkdir -p "$COPY/dotonly/.x"
+  printf 'x\n' >"$COPY/dotonly/.x/left"
+  run_stow dotonly
+  check "exit 1 (got $RC)" eq "$RC" 1
+  check "nothing in the home" eq "$(ls -A "$HOME")" ""
+  check "lists what is left" grep -qxF "  left" <<<"$OUT"
+  check "says what to do" grep -qxF \
+    "Move what is to stay into the same place in $COPY/dotonly/dot-x, then remove $COPY/dotonly/.x and run this again." <<<"$OUT"
+  check "names nothing of Claude Code" eq "$(grep -c 'Claude Code' <<<"$OUT")" 0
 }
 
 # expect_case_beside_file <case> [arg ...]: this suite, run again from a
@@ -1608,6 +1788,7 @@ for CASE in "${all[@]}"; do
   rm -rf "$HOME" "$ROOT/elsewhere" "$ROOT/other" "$ROOT/failbin" "$ROOT/gone" "$ROOT/repo.worktrees" \
     "$ROOT/pruned" "$ROOT/nostow" "$COPY/-x"
   mkdir -p "$HOME"
+  git -C "$COPY" reset -q --hard "$COPY_HEAD"
   for tree in "$COPY" "$SIBLING"; do
     git -C "$tree" clean -qffdx
     git -C "$tree" checkout -q -- .

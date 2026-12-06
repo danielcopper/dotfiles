@@ -1,23 +1,7 @@
 #!/usr/bin/env bash
 # Global mise task: re-link stow packages after a pull that touched the dotfiles
-# repo. `mise run dotfiles-pull` pulls and then runs this in the same command.
-#
-# New files in a package have no symlink yet, and for claude/.claude/hooks/ that
-# is not cosmetic: settings.json wires a hook the moment its entry lands, while
-# the script it names is still only in the repo, and every Bash call then fails
-# with "can't open file" - including the stow that would fix it. A hook script
-# the pull deleted breaks things the same way while the live settings.json still
-# names it, and blocks Edit and Write too. So after the stow, every hook entry in
-# the live settings.json whose script the repo once tracked under
-# claude/.claude/hooks/ and has since deleted is removed, with a backup and a
-# printout. Any other missing path in a hook command - a script another tool
-# installed into ~/.claude/hooks/ (sonar-secrets), an argument - is only
-# reported, and the task fails.
-#
-# ~/.claude/settings.json is NOT stowed. It is the live file Claude Code writes
-# model, effort and the auto-mode environment into; the repo keeps a reference
-# copy under claude/.claude/settings.json to diff against. Only entries for
-# missing hook scripts are taken out of it here.
+# repo, then take the live hook entries out whose script the repo deleted; why
+# and what else it reports: the dotfiles CLAUDE.md, "Claude config lives here".
 #
 # Usage: mise run dotfiles-relink [package...]   (defaults to claude)
 set -euo pipefail
@@ -46,7 +30,9 @@ import tempfile
 from pathlib import Path
 
 settings = Path(sys.argv[1])
-repo_hooks = Path(sys.argv[2]) / "claude/.claude/hooks"
+repo = Path(sys.argv[2])
+# The package lived at claude/.claude before; a script deleted there is in that path's history only.
+repo_hooks = [repo / "claude/dot-claude/hooks", repo / "claude/.claude/hooks"]
 live_hooks = Path.home() / ".claude/hooks"
 data = json.loads(settings.read_text())
 path_ref = re.compile(r"(?:\$HOME|~)/\S+")
@@ -60,11 +46,11 @@ def missing_paths(command):
 def deleted_from_repo(path):
     if not path.is_relative_to(live_hooks):
         return False
-    repo_path = repo_hooks / path.relative_to(live_hooks)
-    if repo_path.exists():
+    repo_paths = [hooks / path.relative_to(live_hooks) for hooks in repo_hooks]
+    if repo_paths[0].exists():
         return False
     history = subprocess.run(
-        ["git", "-C", str(repo_hooks), "log", "-1", "--format=%H", "--", str(repo_path)],
+        ["git", "-C", str(repo), "log", "-1", "--format=%H", "--", *map(str, repo_paths)],
         capture_output=True, text=True, check=True,
     )
     return bool(history.stdout.strip())

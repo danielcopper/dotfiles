@@ -444,7 +444,7 @@ class RepoFiles(Swapping):
         self.assertEqual(run.repo_skills(), (EVERY, MODEL_INVOKED))
 
     def test_repo_cases_cover_the_repo_skills(self):
-        self.swap("SKILLS", REPO / "claude" / ".claude" / "skills")
+        self.swap("SKILLS", REPO / "claude" / "dot-claude" / "skills")
         self.swap("CASES", HERE / "cases.toml")
         _, model = run.repo_skills()
         self.assertTrue(run.load_cases(model))

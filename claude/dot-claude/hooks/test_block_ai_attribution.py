@@ -2,7 +2,7 @@
 """Unit tests for block_ai_attribution: what counts as attribution, and where it can hide —
 in a commit message, and in the text gh and az publish.
 
-Run: python3 claude/.claude/hooks/test_block_ai_attribution.py
+Run: python3 claude/dot-claude/hooks/test_block_ai_attribution.py
 """
 
 import importlib.util
@@ -267,7 +267,7 @@ class WhatMustStillPass(unittest.TestCase):
     def test_a_name_joined_to_a_path_on_either_side_is_not_attribution(self):
         self.assert_passes((
             "the .claude folder made it clearer",
-            "claude/.claude/hooks made executable",
+            "claude/dot-claude/hooks made executable",
         ))
 
     def test_a_name_inside_a_longer_word_is_not_attribution(self):

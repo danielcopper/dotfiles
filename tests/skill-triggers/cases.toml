@@ -3,7 +3,7 @@
 #   prompt  sent verbatim as the run's only message; the run starts in an empty directory
 #   fires   the skill that must be called, or "none" for no skill call at all (optional)
 #   quiet   skills that must not be called (optional; one of fires and quiet is required)
-# Skill names are the directory names under claude/.claude/skills. Every
+# Skill names are the directory names under claude/dot-claude/skills. Every
 # model-invoked skill must fire in one case and stay quiet in another; run.py
 # refuses the file otherwise. Keep prompts generic: nothing from a real
 # project, host or person.

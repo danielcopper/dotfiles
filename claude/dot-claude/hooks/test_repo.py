@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for utils/repo: which root main_repo_root names.
 
-Run: python3 claude/.claude/hooks/test_repo.py
+Run: python3 claude/dot-claude/hooks/test_repo.py
 """
 
 import os

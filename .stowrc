@@ -4,3 +4,4 @@
 --ignore=^packages$
 --ignore=^samples$
 --ignore=^host-.*$
+--dotfiles

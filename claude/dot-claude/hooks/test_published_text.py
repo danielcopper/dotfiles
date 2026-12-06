@@ -6,7 +6,7 @@ where `counts` and `pieces` say.
 Markers are assembled from pieces so this file never carries a literal a grep
 for stray attribution would flag.
 
-Run: python3 claude/.claude/hooks/test_published_text.py
+Run: python3 claude/dot-claude/hooks/test_published_text.py
 """
 
 import json

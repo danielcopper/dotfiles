@@ -19,7 +19,7 @@ to find. It counts only the hook's scope, not the spellings ~/.claude/README.md,
 as deliberate. Reading the commands' body files is the hook's doing; this script writes nothing
 but stdout.
 
-Run: python3 claude/.claude/hooks/merge_corpus.py [--show] [--width N]
+Run: python3 claude/dot-claude/hooks/merge_corpus.py [--show] [--width N]
 """
 
 import argparse

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for remote_settings_watch: which values the policy diff redacts.
 
-Run: python3 claude/.claude/hooks/test_remote_settings_watch.py
+Run: python3 claude/dot-claude/hooks/test_remote_settings_watch.py
 """
 
 import importlib.util

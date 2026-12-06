@@ -6,7 +6,7 @@ read.
 The shapes are the ones measured with `gh api markdown` (see the hook's
 docstring).
 
-Run: python3 claude/.claude/hooks/test_lint_published_markdown.py
+Run: python3 claude/dot-claude/hooks/test_lint_published_markdown.py
 """
 
 import importlib.util

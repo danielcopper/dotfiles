@@ -131,6 +131,8 @@ fi
 for pkg in "${all_pkgs[@]}"; do
   while IFS= read -r entry; do
     rel="${entry#"$pkg"/}"
+    # The top level of to_home in stow-packages.sh.
+    if [[ "$rel" == dot-[!.]* ]]; then rel=".${rel#dot-}"; fi
     home_dir="$HOME/$rel"
     [ -d "$home_dir" ] || continue
     while IFS= read -r broken; do

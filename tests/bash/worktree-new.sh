@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for mise/.config/mise/tasks/worktree-new and
-# claude/.claude/hooks/worktree_create.sh, which create a worktree at
+# claude/dot-claude/hooks/worktree_create.sh, which create a worktree at
 # <repo>/.worktrees/<name>, and for mise/.config/mise/tasks/worktree-ceiling,
 # which both run first to write <repo>/.worktrees/.miserc.toml, whose
 # ceiling_paths keeps mise from reading the main checkout's config inside it.
@@ -67,7 +67,7 @@ HERE=$(dirname "$(readlink -f "$0")")
 REPO_DIR=$(readlink -f "$HERE/../..")
 TASK=$REPO_DIR/mise/.config/mise/tasks/worktree-new
 CEILING_TASK=$REPO_DIR/mise/.config/mise/tasks/worktree-ceiling
-HOOK=$REPO_DIR/claude/.claude/hooks/worktree_create.sh
+HOOK=$REPO_DIR/claude/dot-claude/hooks/worktree_create.sh
 PYTHON=$(command -v python3)
 ROOT=$(readlink -f "$(mktemp -d "${TMPDIR:-/tmp}/worktree-new-test.XXXXXX")")
 trap 'rm -rf "$ROOT"' EXIT

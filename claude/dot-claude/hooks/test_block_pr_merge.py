@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Black-box tests for block_pr_merge.py: feed it hook input, assert the decision.
 
-Run: python3 claude/.claude/hooks/test_block_pr_merge.py
+Run: python3 claude/dot-claude/hooks/test_block_pr_merge.py
 """
 
 import importlib.util
@@ -479,7 +479,7 @@ PASSES = [
     "gh alias list",
     "gh alias import {d}/other-aliases.yml",
     # mentions without a request tool
-    "grep -rn mergePullRequest claude/.claude/hooks",
+    "grep -rn mergePullRequest claude/dot-claude/hooks",
     "az boards work-item update --id 5 --discussion 'needs the mergePullRequest scope'",
     "echo 'status: completed'",
 ]

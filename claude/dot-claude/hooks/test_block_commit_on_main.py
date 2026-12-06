@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for block_commit_on_main: which writes it sees, where it looks, and which repos are exempt.
 
-Run: python3 claude/.claude/hooks/test_block_commit_on_main.py
+Run: python3 claude/dot-claude/hooks/test_block_commit_on_main.py
 """
 
 import importlib.util
