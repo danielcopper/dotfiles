@@ -550,9 +550,12 @@ by that run. Which files of the package git tracks is set in the root
   unfolded, the agents part while its list is). The focused
   pane's row is raised.
   A pair is one pane row: a Claude Code session's terminal and its chat from
-  herdr-mods' campfire mod, one of the two hidden in herdr's layout
-  document, where the terminal's label `campfire.chat` names the chat's
-  pane. The row is the shown pane's, drawn as the terminal's (its logo,
+  herdr-mods' campfire mod, where the terminal's label `campfire.chat`
+  names the chat's pane. The row is the shown pane's, the one of the two
+  herdr's layout document does not hide; where it hides neither (herdr
+  starts no campfire copy in a tab never shown, so campfire has not made
+  the pair yet), the chat's, the pane campfire shows by default, and a
+  click on it shows its tab. It is drawn as the terminal's (its logo,
   name, folder, context, age and state); a click or `Enter` on it gives the
   shown pane the keyboard, it is raised while either of the two has it, and
   a tab's pane counts, folded or not, leave the hidden pane out. A click or
@@ -568,9 +571,9 @@ by that run. Which files of the package git tracks is set in the root
   both of its two, and not while the window is not seen; after a read that
   failed, or a document without spaces, only 5 s later, whatever changed.
   Until it has read the document, where a read fails (said once on the
-  console, until a read works) and where the document hides neither or
-  both, each pane has its row and the agents list gives the session's own
-  pane the keyboard. It reads nothing else of campfire. A space starts unfolded,
+  console, until a read works) and where the document hides both, each
+  pane has its row; there and where it hides neither, the agents list
+  gives the session's own pane the keyboard. It reads nothing else of campfire. A space starts unfolded,
   and from then on which space is shown never folds or unfolds it; its
   chevron, a click on its row while it is shown, the button beside `+`, or
   `z` and `Space` under the keyboard cursor (below) do. The button folds every space

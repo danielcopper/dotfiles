@@ -3286,12 +3286,11 @@ test("UI: a pair is one entry in the tree, where its terminal's label campfire.c
   }
 });
 
-test("UI: without the label, with the label naming a pane that is not there or the terminal's own, and while herdr's layout document hides neither or both of the two, each pane has its row as before", async () => {
+test("UI: without the label, with the label naming a pane that is not there or the terminal's own, and while herdr's layout document hides both of the two, each pane has its row as before", async () => {
   const cases = [
     ["no label", { label: null }],
     ["a label naming no pane", { label: "p9" }],
     ["a label naming the terminal's own pane", { label: "p1" }],
-    ["neither hidden", { hidden: [] }],
     ["both hidden", { hidden: ["p1", "p7"] }],
   ];
   for (const [what, given] of cases) {
@@ -3330,7 +3329,7 @@ test("UI: a click on a pair's entry, or Enter on it, gives the shown pane the ke
   assert.deepEqual(host.runs, [["pane.focus", { pane: "p7" }]], "Enter on the entry");
 });
 
-test("UI: a tab's pane count, and a folded space's, leave the hidden pane of a pair out", async () => {
+test("UI: a tab's pane count, and a folded space's, leave the hidden pane of a pair out, and the terminal where neither is hidden", async () => {
   const { render, cx } = await pairBar(pairHost());
   assert.equal(texts(byId(render(), "tab-t1")).at(-1), "2", "p7 and p2");
   clickOf(byId(render(), "fold-s1"))({}, cx);
@@ -3338,9 +3337,47 @@ test("UI: a tab's pane count, and a folded space's, leave the hidden pane of a p
   assert.deepEqual(byId(render(), "counts-s1").with.tooltip, ["2 tabs, 3 panes"]);
   assert.deepEqual(byId(render(), "counts-s2").with.tooltip, ["2 tabs, 3 panes"], "another space's count keeps its panes");
   const { render: both, cx: bothCx } = await pairBar(pairHost({ hidden: [] }));
-  assert.equal(texts(byId(both(), "tab-t1")).at(-1), "3", "neither hidden: all three");
+  assert.equal(texts(byId(both(), "tab-t1")).at(-1), "2", "neither hidden: p7 and p2");
   clickOf(byId(both(), "fold-s1"))({}, bothCx);
-  assert.deepEqual(byId(both(), "counts-s1").with.tooltip, ["2 tabs, 4 panes"]);
+  assert.deepEqual(byId(both(), "counts-s1").with.tooltip, ["2 tabs, 3 panes"], "neither hidden");
+});
+
+test("UI: a pair herdr's layout document hides neither of, as in a tab never shown, is one entry standing for the chat, drawn as its terminal's; a click or Enter on it gives the chat the keyboard, which shows its tab; before the first read and after a failed one each pane has its row", async () => {
+  const alone = fakeHost();
+  alone.paneList[0].status = "blocked";
+  const terminal = drawn(byId((await sideBar({ host: alone })).render(), "pane-p1"));
+  const host = pairHost({ hidden: [] });
+  host.paneList[0].status = "blocked";
+  const bar = await sideBar({ host });
+  assert.deepEqual(under(bar.render(), "s1"), ["tab-t1", "pane-p1", "pane-p7", "pane-p2", "pane-p3"], "not read yet");
+  tick(bar);
+  await settle();
+  const tree = bar.render();
+  assert.deepEqual(under(tree, "s1"), ["tab-t1", "pane-p7", "pane-p2", "pane-p3"]);
+  const ids = (el) => (typeof el === "string" ? el : { ...el, calls: el.calls.map((c) => (c[0] === "id" ? ["id", "pane-?"] : c)), kids: el.kids.map(ids) });
+  assert.deepEqual(ids(drawn(byId(tree, "pane-p7"))), ids(terminal), "drawn as the terminal's row alone would be");
+  assert.equal(markOf(byId(tree, "pane-p7")), "blocked", "the session's state");
+  clickOf(byId(tree, "pane-p7"))({}, bar.cx);
+  assert.deepEqual(host.runs, [["pane.focus", { pane: "p7" }]], "a click");
+  const keys = pairHost({ hidden: [] });
+  keys.focusedValue = { space: "s1", tab: "t1", pane: "p7", terminal: null, shown: null };
+  keys.focused = () => keys.focusedValue;
+  const keyBar = await keyed(keys);
+  tick(keyBar);
+  await settle();
+  assert.equal(cursor(keyBar), "pane-p7", "the cursor starts on the entry");
+  press(keyBar, "enter");
+  assert.deepEqual(keys.runs, [["pane.focus", { pane: "p7" }]], "Enter");
+  const failed = pairHost({ hidden: [] });
+  failed.answer = { code: 1, stdout: "", stderr: "hc: cannot connect to herdr" };
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const { render } = await pairBar(failed);
+    assert.deepEqual(under(render(), "s1"), ["tab-t1", "pane-p1", "pane-p7", "pane-p2", "pane-p3"], "a failed read");
+  } finally {
+    console.warn = warn;
+  }
 });
 
 test("UI: a pair whose chat or terminal closed before the side bar looked again lists the panes that are there", async () => {

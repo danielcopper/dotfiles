@@ -288,6 +288,7 @@ function startTree(view) {
   view.gitSaid = new Set();
   loadFolds(view);
   view.layoutHidden = new Set();
+  view.layoutRead = false;
   view.pairsSeen = [];
 }
 
@@ -302,6 +303,12 @@ const PIPED = String.raw`printf "%s\n%s\n" "$1" "$2" | hc connect`;
 function hiddenOf(pair, hidden) {
   if (hidden.has(pair.terminal) === hidden.has(pair.chat)) return null;
   return hidden.has(pair.terminal) ? pair.terminal : pair.chat;
+}
+
+// Neither hidden: a pair in a tab never shown, whose campfire copy has not run yet; campfire shows the chat by default.
+function leftOut(view, pair) {
+  const neither = !view.layoutHidden.has(pair.terminal) && !view.layoutHidden.has(pair.chat);
+  return neither && view.layoutRead ? pair.terminal : hiddenOf(pair, view.layoutHidden);
 }
 
 function hiddenNodes(doc) {
@@ -336,6 +343,7 @@ function watchPairs(view, cx) {
   if (view.readingLayout) return;
   if (!pairs.length) {
     view.layoutHidden = new Set();
+    view.layoutRead = false;
     view.layoutKey = null;
     return;
   }
@@ -347,9 +355,11 @@ function watchPairs(view, cx) {
   cx.spawn(async (cx) => {
     try {
       view.layoutHidden = hiddenNodes(await readLayoutDoc());
+      view.layoutRead = true;
       view.layoutFailed = false;
     } catch (e) {
       view.layoutHidden = new Set();
+      view.layoutRead = false;
       if (!view.layoutFailed) console.warn(`side-bar: cannot read herdr's layout document for the pairs: ${e?.message ?? e}`);
       view.layoutFailed = true;
     }
@@ -366,7 +376,7 @@ function shownPanes(view, mine, ps) {
   const left = new Set();
   const shown = new Map();
   for (const pair of view.pairsSeen) {
-    const hidden = hiddenOf(pair, view.layoutHidden);
+    const hidden = leftOut(view, pair);
     if (!hidden || !byPane.has(pair.terminal) || !byPane.has(pair.chat)) continue;
     left.add(hidden);
     const show = hidden === pair.terminal ? pair.chat : pair.terminal;
