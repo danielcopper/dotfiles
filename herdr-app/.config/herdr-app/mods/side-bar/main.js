@@ -375,11 +375,18 @@ function shownPanes(view, mine, ps) {
   return mine.filter((p) => !left.has(p.pane)).map((p) => shown.get(p.pane) ?? p);
 }
 
+const treeOf = (view) => (view.part === "agents" ? COPIES.get("spaces") : view);
+
 function shownOf(view, pane) {
-  const tree = view.part === "agents" ? COPIES.get("spaces") : view;
+  const tree = treeOf(view);
   const pair = tree?.pairsSeen?.find((p) => p.terminal === pane || p.chat === pane);
   if (!pair || hiddenOf(pair, tree.layoutHidden) !== pane) return pane;
   return pane === pair.terminal ? pair.chat : pair.terminal;
+}
+
+function chatFocused(view, pane, ps) {
+  const chat = treeOf(view)?.pairsSeen?.find((p) => p.terminal === pane)?.chat;
+  return Boolean(chat && ps.find((p) => p.pane === chat)?.focused);
 }
 
 function loadFolds(view) {
@@ -868,6 +875,8 @@ class Agents {
     const collapsed = narrow();
     const sort = sortOf();
     let list = this.side.agentsNow ?? agents();
+    const ps = this.side.panesNow ?? panes();
+    const raised = (a) => a.focused || chatFocused(this.side, a.pane, ps);
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
     this.migratePins(all);
@@ -972,15 +981,15 @@ class Agents {
           .flex_none()
           .items_center()
           .gap(4)
-          .when(a.focused, (el) => el.bg(t.selected))
+          .when(raised(a), (el) => el.bg(t.selected))
           .hover((s) => s.bg(t.hover))
           .map(agentKey(this, t, a, null))
           .on_click(() => run("pane.focus", { pane: shownOf(this.side, a.pane) }))
-          .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1)))
+          .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(raised(a) ? t.foreground : t.muted).child(String(i + 1)))
           .child(h_flex().w(14).flex_none().items_center().justify_center().child(this.status(t, a, true)));
       }
       const when = this.since(a);
-      const idle = a.status === "idle" && !a.focused;
+      const idle = a.status === "idle" && !raised(a);
       const isPinned = a.pinned;
       const pin = div()
         .id(`pin-${a.address}`)
@@ -1011,7 +1020,7 @@ class Agents {
         .rounded(8)
         .items_center()
         .gap(9)
-        .when(a.focused, (el) => el.bg(t.selected))
+        .when(raised(a), (el) => el.bg(t.selected))
         .cursor_pointer()
         .hover((s) => s.bg(t.hover))
         .map(agentKey(this, t, a, subs.length > 0 && !forced ? toggleHelpers(a, folded) : null))

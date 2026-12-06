@@ -139,9 +139,10 @@ const HEAD_LINES = [
   ["+", "    compareAtStart(cx, { by: \"pane-header\", name: \"sheet-pane mod\", shipped: \"mods/sheet-pane/main.js\", base: \"mods/pane-header/upstream/main.js\", ours: \"mods/pane-header\" });"],
   ["+", "  }"],
   ["+", "    const terms = terminals();"],
-  ["+", "    const side = sideOf(p, all, terms);"],
+  ["+", "    const pairs = pairsIn(terms, all);"],
+  ["+", "    const side = sideOf(p, pairs, terms);"],
   ["-", "        .child(`Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`)))"],
-  ["+", "        .child(`Zoomed · ${shownCount(all, p.tab, terms)} panes`)))"],
+  ["+", "        .child(`Zoomed · ${shownCount(all, p.tab, pairs)} panes`)))"],
   ["+", "      .when(Boolean(side), (el) => el.child(swapSwitch(t, pane, side)))"],
 ];
 

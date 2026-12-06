@@ -99,21 +99,20 @@ function pairsIn(terms, ps) {
 // ---- switch: pane-header/main.js alone ----
 const HELPER_LABEL = "campfire";
 
-function sideOf(p, all, terms) {
-  const pairs = pairsIn(terms, all);
+function sideOf(p, pairs, terms) {
   if (pairs.some((pair) => pair.chat === p.pane)) return "chat";
   const helper = p.terminal ? terms.find((k) => k.address === p.terminal)?.labels?.[HELPER_LABEL] : null;
   return pairs.some((pair) => pair.terminal === p.pane) || (typeof helper === "string" && helper !== "") ? "terminal" : null;
 }
 
-// The copy mod.open starts swaps the focused pane's pair, or opens a chat for a terminal without one.
+// mod.open takes no props, so campfire's copy acts on the focused pane.
 function swap(pane) {
   run("pane.focus", { pane });
   run("mod.open", { name: "campfire" });
 }
 
-const shownCount = (all, tab, terms) =>
-  all.filter((o) => o.tab === tab).length - pairsIn(terms, all).filter((pair) => all.some((o) => o.pane === pair.terminal && o.tab === tab)).length;
+const shownCount = (all, tab, pairs) =>
+  all.filter((o) => o.tab === tab).length - pairs.filter((pair) => all.some((o) => o.pane === pair.terminal && o.tab === tab)).length;
 
 function swapSwitch(t, pane, shown) {
   const side = (view, label) => {
@@ -168,7 +167,8 @@ export default class Pane extends View {
     const pic = icon(p.program, 14, p.focused ? t.foreground : t.dim);
     const st = p.status;
     const terms = terminals();
-    const side = sideOf(p, all, terms);
+    const pairs = pairsIn(terms, all);
+    const side = sideOf(p, pairs, terms);
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()
@@ -186,7 +186,7 @@ export default class Pane extends View {
         .hover(s => s.bg(t.accent + "38")).tooltip("Show all panes")
         .on_click((_e, cx) => { cx.stop_propagation(); run("pane.zoom", { pane }); })
         .child(svg("mods/pane/unzoom.svg").size(12))
-        .child(`Zoomed · ${shownCount(all, p.tab, terms)} panes`)))
+        .child(`Zoomed · ${shownCount(all, p.tab, pairs)} panes`)))
       .child(div().flex_1().truncate().text_color(t.dim).child(p.branch ? `${folder(p.cwd)} · ${p.branch}` : folder(p.cwd)))
       .when(Boolean(side), (el) => el.child(swapSwitch(t, pane, side)))
       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))

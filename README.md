@@ -553,8 +553,9 @@ by that run. Which files of the package git tracks is set in the root
   shown pane the keyboard, it is raised while either of the two has it, and
   a tab's pane counts, folded or not, leave the hidden pane out. A click or
   `Enter` on the session in the agents list, wide or in the rail, and the
-  jump to the oldest waiting agent give the shown pane the keyboard too; the
-  agents part goes by the spaces part's last read. `panes()` lists the
+  jump to the oldest waiting agent give the shown pane the keyboard too, and
+  its row there is raised while either of the two has it; the agents part
+  goes by the spaces part's last read. `panes()` lists the
   hidden pane too and does not say which one is hidden, so while a label
   `campfire.chat` names a pane that is there the spaces part reads herdr's
   layout document (`doc.get` over `hc connect`, as campfire does): when a
@@ -763,11 +764,10 @@ by that run. Which files of the package git tracks is set in the root
   other side gives the header's pane the keyboard (`pane.focus`) and opens
   campfire with `mod.open`: that copy swaps the pair of the focused pane,
   or opens a chat for a terminal that has none, and closes; its size is
-  campfire's `mod.json` alone. `mod.open` toggles, so a click while a copy
-  is still open closes it, as `Esc` does; without campfire, herdr says that
-  `mod.open` failed. The header cannot see the copy, so it says nothing of
-  one that stays open: campfire's copy bounds its own waits and says why it
-  stopped in a toast. A zoomed pane's "Zoomed · N panes" counts a pair as
+  campfire's `mod.json` alone. `Esc` closes a copy that is still open;
+  without campfire, herdr says that `mod.open` failed. The header cannot
+  see the copy, so it says nothing of one that stays open: campfire's copy
+  bounds its own waits and says why it stopped in a toast. A zoomed pane's "Zoomed · N panes" counts a pair as
   one. The tab bar does not know the pairs: a tab whose only panes are a
   pair gets no program's colour under its tab, as a tab of two panes. The
   header reads nothing else of campfire. `upstream/main.js` is the herdr

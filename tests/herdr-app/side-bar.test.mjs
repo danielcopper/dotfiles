@@ -501,6 +501,8 @@ const AGENTS_LINES = [
   ["+", "  // compact: a ! for blocked, in a 14 px cell or where a header already says \"Needs you\"."],
   ["-", "    let list = agents();"],
   ["+", "    let list = this.side.agentsNow ?? agents();"],
+  ["+", "    const ps = this.side.panesNow ?? panes();"],
+  ["+", "    const raised = (a) => a.focused || chatFocused(this.side, a.pane, ps);"],
   ["+", "    pruneFigures(this.side, new Set([...list, ...all].filter((a) => kidStatus(a, this.listed) === \"working\").map((a) => a.address)));"],
   ["+", "    this.dropStaleFolds(list);"],
   ["+", "    const counts = { blocked: 0, done: 0, working: 0 };"],
@@ -547,11 +549,19 @@ const AGENTS_LINES = [
   ["+", "      const pic = icon(a.program, LOGO, t.foreground);"],
   ["-", "          .h(26)"],
   ["+", "          .h(RAIL_H)"],
+  ["-", "          .when(a.focused, (el) => el.bg(t.selected))"],
+  ["+", "          .when(raised(a), (el) => el.bg(t.selected))"],
   ["-", "          .on_click(() => run(\"pane.focus\", { pane: a.pane }))"],
+  ["-", "          .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1)))"],
   ["+", "          .map(agentKey(this, t, a, null))"],
   ["+", "          .on_click(() => run(\"pane.focus\", { pane: shownOf(this.side, a.pane) }))"],
+  ["+", "          .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(raised(a) ? t.foreground : t.muted).child(String(i + 1)))"],
+  ["-", "      const idle = a.status === \"idle\" && !a.focused;"],
+  ["+", "      const idle = a.status === \"idle\" && !raised(a);"],
   ["-", "        .h(30)"],
   ["+", "        .h(ROW_H)"],
+  ["-", "        .when(a.focused, (el) => el.bg(t.selected))"],
+  ["+", "        .when(raised(a), (el) => el.bg(t.selected))"],
   ["+", "        .map(agentKey(this, t, a, subs.length > 0 && !forced ? toggleHelpers(a, folded) : null))"],
   ["-", "        .on_click(() => run(\"pane.focus\", { pane: a.pane }))"],
   ["-", "        .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)"],
@@ -3333,11 +3343,15 @@ test("UI: a tab's pane count, and a folded space's, leave the hidden pane of a p
   assert.deepEqual(byId(both(), "counts-s1").with.tooltip, ["2 tabs, 4 panes"]);
 });
 
-test("UI: a pair whose chat closed before the side bar looked again lists the panes that are there", async () => {
+test("UI: a pair whose chat or terminal closed before the side bar looked again lists the panes that are there", async () => {
   const host = pairHost();
   const { render } = await pairBar(host);
   host.paneList.splice(1, 1);
   assert.deepEqual(under(render(), "s1"), ["tab-t1", "pane-p1", "pane-p2", "pane-p3"]);
+  const other = pairHost({ hidden: ["p7"] });
+  const { render: drawn } = await pairBar(other);
+  other.paneList.splice(0, 1);
+  assert.deepEqual(under(drawn(), "s1"), ["tab-t1", "pane-p7", "pane-p2", "pane-p3"], "its terminal closed");
 });
 
 // pairHost with the session a1 in the pair's terminal p1 in the agents list, needing you.
@@ -3391,6 +3405,38 @@ test("UI: the agents part gives a pair's shown pane the keyboard as the spaces p
     await commandTo(host, 1, "jump_oldest_waiting");
     assert.deepEqual(host.runs.at(-1), ["pane.focus", { pane: shown }], `${what}: the jump`);
   }
+});
+
+test("UI: a pair's session in the agents list is raised while its chat or its terminal has the keyboard, as its tree row is, wide, in the rail and in the agents part", async () => {
+  const rail = { id: "sidebar", size: { px: 44 } };
+  const check = (host, render, what) => {
+    const bg = () => lastOf(byId(render(), "ag-a1"), "bg");
+    host.paneList[0].focused = false;
+    host.agentList[0].focused = false;
+    assert.equal(bg(), undefined, `${what}: neither`);
+    host.paneList[1].focused = true;
+    assert.equal(bg(), "#selected", `${what}: the chat`);
+    host.paneList[1].focused = false;
+    host.agentList[0].focused = true;
+    assert.equal(bg(), "#selected", `${what}: the terminal`);
+  };
+  for (const tree of [null, rail]) {
+    forget();
+    memory.set("agents-open", "true");
+    const host = pairAgentsHost(["p1"]);
+    host.tree = tree;
+    const bar = await sideBar({ host, keep: true });
+    tick(bar);
+    await settle();
+    check(host, bar.render, tree ? "the rail" : "wide");
+  }
+  forget();
+  partStore("agents").set("agents-open", "true");
+  const host = pairAgentsHost(["p1"]);
+  const { spaces, agents } = await parts(host, { keep: true });
+  tick(spaces);
+  await settle();
+  check(host, agents.render, "the agents part");
 });
 
 test("the spaces part reads herdr's layout document again when the pairs or the focus change, every 5 s while each pair hides one of its two, every 1 s while one does not, never while the window is not seen; the agents part never reads it", async () => {
