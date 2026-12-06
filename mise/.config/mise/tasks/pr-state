@@ -8,23 +8,43 @@
 # visualstudio.com → az, a PR number in the organization and a branch in the
 # repo, both of which az detects from the directory's origin.
 #
+# With --platform it prints only the platform of origin: github, azure, or
+# none for an origin without pull requests to read.
+#
 # Usage: ~/.config/mise/tasks/pr-state <dir> <pr>   (dir: any directory of the
 #        repo; pr: the PR number, or its source branch)
+#        ~/.config/mise/tasks/pr-state --platform <dir>
 set -euo pipefail
 
-usage="usage: pr-state <dir> <pr number or source branch>"
-dir="${1:?$usage}"
-pr="${2:?$usage}"
+usage="usage: pr-state <dir> <pr number or source branch> | pr-state --platform <dir>"
 
 die() {
   echo "pr-state: $*" >&2
   exit 1
 }
 
+platform_of() {
+  case "$1" in
+    *github.com[:/]*) echo github ;;
+    *dev.azure.com[:/]* | *.visualstudio.com[:/]*) echo azure ;;
+    *) echo none ;;
+  esac
+}
+
+if [ "${1:-}" = --platform ]; then
+  dir="${2:?$usage}"
+  url="$(git -C "$dir" remote get-url origin 2>/dev/null)" || die "no remote origin in $dir"
+  platform_of "$url"
+  exit 0
+fi
+
+dir="${1:?$usage}"
+pr="${2:?$usage}"
+
 url="$(git -C "$dir" remote get-url origin 2>/dev/null)" || die "no remote origin in $dir"
 cd "$dir"
-case "$url" in
-  *github.com[:/]*)
+case "$(platform_of "$url")" in
+  github)
     repo="${url#*github.com[:/]}"
     repo="${repo%/}"
     repo="${repo%.git}"
@@ -40,7 +60,7 @@ case "$url" in
       *) die "gh pr view $pr: unknown state: $state" ;;
     esac
     ;;
-  *dev.azure.com[:/]* | *.visualstudio.com[:/]*)
+  azure)
     # JSON, not -o tsv: az's tsv writes each element of a top-level list as a row of its own.
     if [[ $pr =~ ^[0-9]+$ ]]; then
       json="$(az repos pr show --id "$pr" -o json)" || die "az repos pr show --id $pr failed"

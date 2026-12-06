@@ -4,7 +4,10 @@
 # It refuses, changing nothing, when:
 #   - the path given is not a worktree of this repo, or has no branch checked out
 #   - the branch is checked out in the main checkout
-#   - pr-state cannot read the state of the branch's PR, or the PR is not merged
+#   - pr-state cannot read the state of the branch's PR, or the PR is not merged;
+#     on an origin without pull requests (pr-state --platform: none), the
+#     local branch is missing, origin's default branch cannot be read or
+#     fetched, or it does not contain the branch
 #   - the PR's head commit is not in the repo and fetching it from origin by
 #     its SHA fails (a fetched head is the one change a later refusal keeps)
 #   - the local branch holds commits that head lacks; a branch behind it is
@@ -20,6 +23,8 @@
 # line "Historical — working notes for #N, merged <date>. …". When a step
 # fails, it names what is done and what is left; running it again with the
 # branch finishes the rest.
+#
+# Without pull requests, "merged" in the archive line is the day of the run.
 #
 # Usage: mise run worktree-done <branch | absolute worktree path>
 #   run from any directory of the repo
@@ -52,7 +57,23 @@ else
 fi
 [ "$wt" != "$repo_root" ] || refuse "$branch is checked out in the main checkout $repo_root"
 
-state="$(bash "$tasks/pr-state" "$repo_root" "$branch")" || refuse "could not read the state of the PR for $branch"
+platform="$(bash "$tasks/pr-state" --platform "$repo_root")" || refuse "could not read the origin of $repo_root"
+if [ "$platform" = none ]; then
+  git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch" ||
+    refuse "origin has no pull requests, and there is no local branch $branch to look for in it"
+  default="$(git -C "$repo_root" ls-remote --symref origin HEAD 2>/dev/null |
+    awk '$1 == "ref:" && $3 == "HEAD" { sub("^refs/heads/", "", $2); print $2; exit }')" || true
+  [ -n "$default" ] || refuse "could not read the default branch of origin"
+  if ! fetch_err="$(git -C "$repo_root" fetch -q origin "$default" 2>&1)"; then
+    cause="$(awk '/^fatal:/ && !first { first = $0 } NF { last = $0 } END { print first ? first : last }' <<<"$fetch_err")"
+    refuse "could not fetch $default from origin: $cause"
+  fi
+  git -C "$repo_root" merge-base --is-ancestor "refs/heads/$branch" FETCH_HEAD ||
+    refuse "$branch is not in origin's $default, not merged"
+  state="merged $(date +%F) $(git -C "$repo_root" rev-parse "refs/heads/$branch")"
+else
+  state="$(bash "$tasks/pr-state" "$repo_root" "$branch")" || refuse "could not read the state of the PR for $branch"
+fi
 [[ $state == merged\ * ]] || refuse "the PR for $branch is $state, not merged"
 read -r _ merged_on pr_head <<<"$state"
 
