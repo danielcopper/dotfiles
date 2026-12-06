@@ -140,20 +140,17 @@ const HEAD_LINES = [
   ["+", "    this.hovered = false;"],
   ["+", "    compareAtStart(cx, { by: \"pane-header\", name: \"sheet-pane mod\", shipped: \"mods/sheet-pane/main.js\", base: \"mods/pane-header/upstream/main.js\", ours: \"mods/pane-header\" });"],
   ["+", "  }"],
-  ["+", "      .when(!this.hovered, (el) => el.invisible())"],
   ["-", "    const st = p.status;"],
   ["+", "    const terms = terminals();"],
   ["+", "    const pairs = pairsIn(terms, all);"],
   ["+", "    const st = statusOf(p, all, pairs);"],
   ["+", "    const side = sideOf(p, pairs, terms);"],
   ["+", "    const at = switchAt();"],
-  ["+", "    const sw = side && swapSwitch(t, pane, side, !this.hovered && switchShown() === \"hover\");"],
+  ["+", "    const sw = this.hovered && side && swapSwitch(t, pane, side);"],
   ["+", "      .when(Boolean(sw) && at === \"left\", (el) => el.child(sw))"],
   ["-", "        .child(`Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`)))"],
   ["+", "        .child(`Zoomed · ${shownCount(all, p.tab, pairs)} panes`)))"],
-  ["-", "      .when(this.hovered, el => el"],
   ["+", "      .when(Boolean(sw) && at === \"right\", (el) => el.child(sw))"],
-  ["+", "      .when(this.hovered || (Boolean(sw) && at === \"right\"), el => el"],
 ];
 
 test("the pane header is herdr's sheet-pane mod as upstream/main.js holds it, with its lines and its marked blocks (compare, pair, switch) alone; its mod.json names herdr's sheet-pane mod and a version as what it is cloned from, and its LICENSE is herdr's", () => {
@@ -169,14 +166,11 @@ test("the pane header is herdr's sheet-pane mod as upstream/main.js holds it, wi
   assert.equal(readFileSync(join(headDir, "LICENSE"), "utf8"), readFileSync(join(modsDir, "tab-bar/LICENSE"), "utf8"));
 });
 
-test("the personal layout offers the switch's position in Settings > Look: left or right, left by default", () => {
-  const option = JSON.parse(readFileSync(join(appDir, "layouts/personal.json"), "utf8")).options?.switch_position;
+test("the personal layout offers the switch's position in Settings > Look: left or right, left by default; when the switch shows is no option", () => {
+  const { options } = JSON.parse(readFileSync(join(appDir, "layouts/personal.json"), "utf8"));
+  const option = options?.switch_position;
   assert.deepEqual([option?.kind, option?.label, option?.default, option?.choices?.map((c) => c.value)], ["choice", "Switch position", "left", ["left", "right"]]);
-});
-
-test("the personal layout offers when the switch shows in Settings > Look: on hover or always, on hover by default", () => {
-  const option = JSON.parse(readFileSync(join(appDir, "layouts/personal.json"), "utf8")).options?.show_switch;
-  assert.deepEqual([option?.kind, option?.label, option?.default, option?.choices?.map((c) => [c.value, c.label])], ["choice", "Show switch", "hover", [["hover", "On hover"], ["always", "Always"]]]);
+  assert.equal(options.show_switch, undefined);
 });
 
 test("the personal layout's panes have the pane header as their header", () => {
@@ -198,7 +192,13 @@ test("the side bar and the pane header hold the same pair block", () => {
   assert.equal(markedCopy(join(modsDir, "side-bar/main.js"), "pair"), pair);
 });
 
-test("UI: a pane outside a pair and without campfire-claude's helper draws as herdr's sheet-pane draws it, with no switch", async () => {
+async function drawn(host, { hovered = false, file } = {}) {
+  const { view } = await header(host, file);
+  if (hovered) view.render().calls.find((c) => c[0] === "on_hover")[1](true, { notify() {} });
+  return { tree: sized(view.render()) };
+}
+
+test("UI: a pane outside a pair and without campfire-claude's helper draws as herdr's sheet-pane draws it, hovered or not, with no switch", async () => {
   const gone = fakeHost({ pane: "p2" });
   gone.paneList.splice(0, 1);
   const cases = [
@@ -212,16 +212,36 @@ test("UI: a pane outside a pair and without campfire-claude's helper draws as he
     ["a shell beside a pair", fakeHost({ pane: "p3" })],
   ];
   for (const [what, host] of cases) {
-    const { tree: ours } = await header(host);
-    const { tree: herdrs } = await header(host, join(headDir, "upstream/main.js"));
-    assert.deepEqual(plain(ours), plain(herdrs), what);
-    assert.equal(byId(ours, `ph-switch-${host.props().pane}`), null, what);
+    for (const hovered of [false, true]) {
+      const { tree: ours } = await drawn(host, { hovered });
+      const { tree: herdrs } = await drawn(host, { hovered, file: join(headDir, "upstream/main.js") });
+      assert.deepEqual(plain(ours), plain(herdrs), `${what}, hovered ${hovered}`);
+      assert.equal(byId(ours, `ph-switch-${host.props().pane}`), null, what);
+    }
   }
 });
 
-test("UI: the terminal of a pair shows the switch on Terminal; a click on Chat gives the terminal the keyboard and opens campfire with mod.open", async () => {
+test("UI: not hovered, the header of a pair's pane or of a helper's terminal is herdr's sheet-pane, at either Switch position: no switch, no room for it, no buttons", async () => {
+  const chat = fakeHost({ pane: "p2" });
+  chat.paneList[1].status = chat.paneList[0].status;
+  const cases = [
+    ["the terminal of a pair", fakeHost()],
+    ["the chat of a pair, its own state the terminal's", chat],
+    ["a terminal with the helper", fakeHost({ labels: { campfire: HELPER } })],
+  ];
+  for (const [what, host] of cases) {
+    for (const position of ["left", "right"]) {
+      host.optionsValue = { switch_position: position };
+      const { tree: ours } = await drawn(host);
+      const { tree: herdrs } = await drawn(host, { file: join(headDir, "upstream/main.js") });
+      assert.deepEqual(plain(ours), plain(herdrs), `${what}, ${position}`);
+    }
+  }
+});
+
+test("UI: the terminal of a pair shows the switch while hovered on Terminal; a click on Chat gives the terminal the keyboard and opens campfire with mod.open", async () => {
   const host = fakeHost();
-  const { tree } = await header(host);
+  const { tree } = await drawn(host, { hovered: true });
   const sw = byId(tree, "ph-switch-p1");
   assert.ok(sw, "the switch");
   assert.deepEqual(texts(sw), ["Chat", "Terminal"]);
@@ -235,9 +255,9 @@ test("UI: the terminal of a pair shows the switch on Terminal; a click on Chat g
   assert.deepEqual(host.overlays, []);
 });
 
-test("UI: the chat of a pair shows the switch on Chat; a click on Terminal gives the chat the keyboard and opens campfire with mod.open", async () => {
+test("UI: the chat of a pair shows the switch while hovered on Chat; a click on Terminal gives the chat the keyboard and opens campfire with mod.open", async () => {
   const host = fakeHost({ pane: "p2" });
-  const { tree } = await header(host);
+  const { tree } = await drawn(host, { hovered: true });
   const sw = byId(tree, "ph-switch-p2");
   assert.ok(sw, "the switch");
   assert.equal(byId(sw, "ph-chat-p2").with.text_color[0], "#accent", "Chat is the side shown");
@@ -249,10 +269,10 @@ test("UI: the chat of a pair shows the switch on Chat; a click on Terminal gives
   assert.deepEqual(host.overlays, []);
 });
 
-test("UI: a terminal whose session runs with campfire-claude (its label campfire) and has no chat shows the switch on Terminal; a click on Chat gives it the keyboard and opens campfire with mod.open", async () => {
+test("UI: a terminal whose session runs with campfire-claude (its label campfire) and has no chat shows the switch while hovered on Terminal; a click on Chat gives it the keyboard and opens campfire with mod.open", async () => {
   for (const [what, labels] of [["no chat", { campfire: HELPER }], ["a chat label naming no pane", { campfire: HELPER, "campfire.chat": "p9" }]]) {
     const host = fakeHost({ labels });
-    const { tree } = await header(host);
+    const { tree } = await drawn(host, { hovered: true });
     const sw = byId(tree, "ph-switch-p1");
     assert.ok(sw, what);
     assert.equal(byId(sw, "ph-terminal-p1").with.text_color[0], "#accent", what);
@@ -263,70 +283,22 @@ test("UI: a terminal whose session runs with campfire-claude (its label campfire
 
 const idOf = (el) => (typeof el === "string" ? null : el.with?.id?.[0] ?? null);
 const switchIndex = (tree) => tree.kids.findIndex((k) => idOf(k) === "ph-switch-p1");
-const hover = (view, on) => view.render().calls.find((c) => c[0] === "on_hover")[1](on, { notify() {} });
-const isButton = (el) => /^ph-[rdzx]-p1$/.test(idOf(el) ?? "");
-const buttonsOf = (tree) => tree.kids.filter(isButton);
-const shown = (el) => (typeof el === "string" || !el ? el : { ...el, calls: el.calls.filter((c) => c[0] !== "invisible"), kids: el.kids.map(shown) });
 
-test("UI: the switch stands where the layout option switch_position says, read at each draw: left right after the session's name, right after the folder and the session's state mark; an unknown value, the dropped centre, or none is left; the header is otherwise herdr's", async () => {
+test("UI: hovered, the switch shows with herdr's hover buttons where the layout option switch_position says, read at each draw: left right after the session's name, right after the folder and the session's state mark; an unknown value, the dropped centre, or none is left; the header is otherwise herdr's hovered", async () => {
   const host = fakeHost();
-  const { tree: herdrs } = await header(fakeHost(), join(headDir, "upstream/main.js"));
-  const { view } = await header(host);
-  const draw = (value) => {
+  const { tree: herdrs } = await drawn(fakeHost(), { hovered: true, file: join(headDir, "upstream/main.js") });
+  for (const value of [undefined, "left", "middle", "centre", "right"]) {
     host.optionsValue = value === undefined ? {} : { switch_position: value };
-    return sized(view.render());
-  };
-  for (const value of [undefined, "left", "middle", "centre"]) {
-    const tree = draw(value);
+    const { tree } = await drawn(host, { hovered: true });
     const at = switchIndex(tree);
-    assert.deepEqual(texts(tree.kids[at - 1]), ["Claude Code"], `${value}: after the name`);
+    assert.ok(at > 0, `${value}: shown`);
+    if (value === "right") {
+      assert.ok(texts(tree.kids[at - 2]).includes("~/proj · main"), "right: after the folder");
+      assert.ok(tree.kids[at - 1].kind === "svg" && tree.kids[at - 1].with.spin, "right: after the state mark");
+    } else {
+      assert.deepEqual(texts(tree.kids[at - 1]), ["Claude Code"], `${value}: after the name`);
+    }
     assert.deepEqual(plain(tree).kids.filter((_, i) => i !== at), plain(herdrs).kids, `${value}: otherwise herdr's`);
-  }
-  const right = draw("right");
-  const at = switchIndex(right);
-  assert.ok(texts(right.kids[at - 2]).includes("~/proj · main"), "right: after the folder");
-  assert.ok(right.kids[at - 1].kind === "svg" && right.kids[at - 1].with.spin, "right: after the state mark");
-  assert.deepEqual(plain(right).kids.filter((_, i) => i !== at && !isButton(right.kids[i])), plain(herdrs).kids, "right: otherwise herdr's, the hidden buttons aside");
-});
-
-test("UI: herdr's hover buttons do not move the switch: on the left nothing before it changes but the switch's own invisible call (show_switch) and the buttons come as herdr's; on the right the four buttons are always laid out and only invisible (not drawn, taking no click or tooltip) while the header is not hovered", async () => {
-  for (const value of ["left", "right"]) {
-    const host = fakeHost();
-    host.optionsValue = { switch_position: value };
-    const { view } = await header(host);
-    const still = sized(view.render());
-    hover(view, true);
-    const hovered = sized(view.render());
-    const upTo = (tree) => plain(tree).kids.slice(0, switchIndex(tree) + 1);
-    assert.ok(switchIndex(still) > 0, value);
-    assert.deepEqual(upTo(hovered), upTo(still).map(shown), value);
-    assert.deepEqual(buttonsOf(hovered).map((b) => b.with.invisible), [undefined, undefined, undefined, undefined], `${value}: shown on hover`);
-    if (value === "left") {
-      assert.deepEqual(buttonsOf(still), [], "left: herdr's, no buttons unhovered");
-      continue;
-    }
-    assert.deepEqual(buttonsOf(still).map((b) => b.with.invisible), [[], [], [], []], "right: laid out, invisible");
-    assert.deepEqual(shown(plain(still)), plain(hovered), "right: the same row hovered or not");
-  }
-});
-
-test("UI: the layout option show_switch, read at each draw: on hover (the default, and for a value it does not know) the switch is laid out always and only invisible while the header is not hovered; always it is visible; either way the row is the same hovered or not, its invisible calls aside", async () => {
-  for (const position of ["left", "right"]) {
-    for (const [value, unhovered] of [[undefined, true], ["hover", true], ["sometimes", true], ["always", false]]) {
-      const host = fakeHost();
-      const what = `${position}, ${value}`;
-      const { view } = await header(host);
-      host.optionsValue = value === undefined ? { switch_position: position } : { switch_position: position, show_switch: value };
-      const still = sized(view.render());
-      hover(view, true);
-      const hovered = sized(view.render());
-      const switchOf = (tree) => tree.kids[switchIndex(tree)];
-      assert.ok(switchIndex(still) > 0, what);
-      assert.deepEqual(switchOf(still).with.invisible, unhovered ? [] : undefined, `${what}: unhovered`);
-      assert.equal(switchOf(hovered).with.invisible, undefined, `${what}: hovered`);
-      const upTo = (tree) => plain(tree).kids.slice(0, switchIndex(tree) + 1);
-      assert.deepEqual(shown({ calls: [], kids: upTo(still) }), { calls: [], kids: upTo(hovered) }, `${what}: the same row up to the switch`);
-    }
   }
 });
 
@@ -350,13 +322,14 @@ test("UI: the header of a pair's chat shows its terminal's state, as the termina
   }
 });
 
-test("UI: on the right the state mark stands before the switch, so a change of state does not move it: the switch and what follows it are the same whatever the state", async () => {
+test("UI: hovered, on the right the state mark stands before the switch, so a change of state does not move it: the switch and what follows it are the same whatever the state", async () => {
   const rows = [];
   for (const status of ["working", "blocked", "done", null]) {
     const host = fakeHost();
     host.optionsValue = { switch_position: "right" };
     host.paneList[0].status = status;
-    const tree = sized((await header(host)).view.render());
+    const { tree } = await drawn(host, { hovered: true });
+    assert.ok(switchIndex(tree) > 0, `${status}: shown`);
     rows.push([status, plain(tree).kids.slice(switchIndex(tree))]);
   }
   for (const [status, row] of rows) assert.deepEqual(row, rows[3][1], `${status}`);

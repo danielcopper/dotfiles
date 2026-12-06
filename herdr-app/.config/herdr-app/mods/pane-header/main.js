@@ -120,19 +120,13 @@ const shownCount = (all, tab, pairs) =>
   all.filter((o) => o.tab === tab).length - pairs.filter((pair) => all.some((o) => o.pane === pair.terminal && o.tab === tab)).length;
 
 const POSITIONS = ["left", "right"];
-const SHOWN = ["hover", "always"];
 
 function switchAt() {
   const at = layoutOptions().switch_position;
   return POSITIONS.includes(at) ? at : "left";
 }
 
-function switchShown() {
-  const shown = layoutOptions().show_switch;
-  return SHOWN.includes(shown) ? shown : "hover";
-}
-
-function swapSwitch(t, pane, shown, hidden) {
+function swapSwitch(t, pane, shown) {
   const side = (view, label) => {
     const on = shown === view;
     return div().id(`ph-${view}-${pane}`).h(18).px(7).flex().items_center().rounded(5)
@@ -145,7 +139,6 @@ function swapSwitch(t, pane, shown, hidden) {
       .child(label);
   };
   return h_flex().id(`ph-switch-${pane}`).flex_none().h(22).p(2).gap(2).items_center().rounded(7)
-    .when(hidden, (el) => el.invisible())
     .border_1().border_color(t.dim + "40").text_size(11).font_medium()
     .child(side("chat", "Chat"))
     .child(side("terminal", "Terminal"));
@@ -163,7 +156,6 @@ export default class Pane extends View {
       .id(id)
       .p(3)
       .rounded(4)
-      .when(!this.hovered, (el) => el.invisible())
       .text_color(t.dim)
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click((_e, cx) => {
@@ -190,7 +182,7 @@ export default class Pane extends View {
     const st = statusOf(p, all, pairs);
     const side = sideOf(p, pairs, terms);
     const at = switchAt();
-    const sw = side && swapSwitch(t, pane, side, !this.hovered && switchShown() === "hover");
+    const sw = this.hovered && side && swapSwitch(t, pane, side);
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()
@@ -215,7 +207,7 @@ export default class Pane extends View {
       .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
       .when(st === "done", el => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
       .when(Boolean(sw) && at === "right", (el) => el.child(sw))
-      .when(this.hovered || (Boolean(sw) && at === "right"), el => el
+      .when(this.hovered, el => el
         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
         .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
         .child(this.button(t, `ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", "pane.zoom", { pane }))
