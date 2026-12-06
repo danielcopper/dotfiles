@@ -151,8 +151,8 @@ const HEAD_LINES = [
   ["+", "      .when(Boolean(sw) && at === \"left\", (el) => el.child(sw))"],
   ["-", "        .child(`Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`)))"],
   ["+", "        .child(`Zoomed · ${shownCount(all, p.tab, pairs)} panes`)))"],
-  ["+", "      .when(Boolean(sw) && at === \"right\", (el) => el.child(sw))"],
   ["-", "      .when(this.hovered, el => el"],
+  ["+", "      .when(Boolean(sw) && at === \"right\", (el) => el.child(sw))"],
   ["+", "      .when(this.hovered || (Boolean(sw) && at === \"right\"), el => el"],
 ];
 
@@ -263,7 +263,7 @@ const isButton = (el) => /^ph-[rdzx]-p1$/.test(idOf(el) ?? "");
 const buttonsOf = (tree) => tree.kids.filter(isButton);
 const shown = (el) => (typeof el === "string" || !el ? el : { ...el, calls: el.calls.filter((c) => c[0] !== "invisible"), kids: el.kids.map(shown) });
 
-test("UI: the switch stands where the layout option switch_position says, read at each draw: left right after the session's name, right after the folder; an unknown value, the dropped centre, or none is left; the header is otherwise herdr's", async () => {
+test("UI: the switch stands where the layout option switch_position says, read at each draw: left right after the session's name, right after the folder and the session's state mark; an unknown value, the dropped centre, or none is left; the header is otherwise herdr's", async () => {
   const host = fakeHost();
   const { tree: herdrs } = await header(fakeHost(), join(headDir, "upstream/main.js"));
   const { view } = await header(host);
@@ -279,7 +279,8 @@ test("UI: the switch stands where the layout option switch_position says, read a
   }
   const right = draw("right");
   const at = switchIndex(right);
-  assert.ok(texts(right.kids[at - 1]).includes("~/proj · main"), "right: after the folder");
+  assert.ok(texts(right.kids[at - 2]).includes("~/proj · main"), "right: after the folder");
+  assert.ok(right.kids[at - 1].kind === "svg" && right.kids[at - 1].with.spin, "right: after the state mark");
   assert.deepEqual(plain(right).kids.filter((_, i) => i !== at && !isButton(right.kids[i])), plain(herdrs).kids, "right: otherwise herdr's, the hidden buttons aside");
 });
 
@@ -322,6 +323,18 @@ test("UI: the header of a pair's chat shows its terminal's state, as the termina
     own.paneList[0].status = status;
     assert.equal(stateIn((await header(own)).tree), mark, `${status}: the terminal`);
   }
+});
+
+test("UI: on the right the state mark stands before the switch, so a change of state does not move it: the switch and what follows it are the same whatever the state", async () => {
+  const rows = [];
+  for (const status of ["working", "blocked", "done", null]) {
+    const host = fakeHost();
+    host.optionsValue = { switch_position: "right" };
+    host.paneList[0].status = status;
+    const tree = sized((await header(host)).view.render());
+    rows.push([status, plain(tree).kids.slice(switchIndex(tree))]);
+  }
+  for (const [status, row] of rows) assert.deepEqual(row, rows[3][1], `${status}`);
 });
 
 test("UI: a pane outside a pair keeps its own state: a chat no terminal names, and a shell beside a pair", async () => {
