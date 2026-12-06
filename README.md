@@ -263,7 +263,7 @@ herdr's Agents list gets a warning toast), the layout
 `layouts/personal.json` (herdr's `main`, cloned, with its rounded sheet,
 square panes inside it, the panel beside them and its options Pane gaps,
 Sidebar button, Space marks and Helpers under Settings > Look, with
-herdr's defaults: Off, Fold to rail, Color and Show, and Switch position,
+herdr's defaults: Off, Fold to rail, Color and Show, and Chat switch position,
 where the pane header's switch stands (below), Left by default; in its
 sidebar
 herdr's sheet-side top block (its "Search or run" field and its fold
@@ -763,7 +763,7 @@ by that run. Which files of the package git tracks is set in the root
   of sheet-pane. Not hovered, it is herdr's header and keeps no room for
   anything of its own. Hovered, it adds a Chat and Terminal switch beside
   herdr's hover buttons, the shown side lit in the accent colour, where the
-  layout's Switch position says, read at each draw: Left (the default, and
+  layout's Chat switch position says, read at each draw: Left (the default, and
   for a value it does not know, as the dropped Centre) right after the
   session's name, or Right after the folder and the session's state mark,
   before the buttons. The switch appears with the buttons, so it appears

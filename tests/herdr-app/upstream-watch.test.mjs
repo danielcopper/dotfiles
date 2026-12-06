@@ -112,7 +112,7 @@ const PANE_CORNERS = {
 
 const SWITCH_POSITION = {
   kind: "choice",
-  label: "Switch position",
+  label: "Chat switch position",
   description: "Where the Chat and Terminal switch stands in a pane's header.",
   default: "left",
   choices: [{ value: "left", label: "Left" }, { value: "right", label: "Right" }],

@@ -169,7 +169,7 @@ test("the pane header is herdr's sheet-pane mod as upstream/main.js holds it, wi
 test("the personal layout offers the switch's position in Settings > Look: left or right, left by default; when the switch shows is no option", () => {
   const { options } = JSON.parse(readFileSync(join(appDir, "layouts/personal.json"), "utf8"));
   const option = options?.switch_position;
-  assert.deepEqual([option?.kind, option?.label, option?.default, option?.choices?.map((c) => c.value)], ["choice", "Switch position", "left", ["left", "right"]]);
+  assert.deepEqual([option?.kind, option?.label, option?.default, option?.choices?.map((c) => c.value)], ["choice", "Chat switch position", "left", ["left", "right"]]);
   assert.equal(options.show_switch, undefined);
 });
 
