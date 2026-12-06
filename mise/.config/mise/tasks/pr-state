@@ -9,7 +9,7 @@
 # repo, both of which az detects from the directory's origin.
 #
 # With --platform it prints only the platform of origin: github, azure, or
-# none for an origin without pull requests to read.
+# other for any other origin.
 #
 # Usage: ~/.config/mise/tasks/pr-state <dir> <pr>   (dir: any directory of the
 #        repo; pr: the PR number, or its source branch)
@@ -27,21 +27,23 @@ platform_of() {
   case "$1" in
     *github.com[:/]*) echo github ;;
     *dev.azure.com[:/]* | *.visualstudio.com[:/]*) echo azure ;;
-    *) echo none ;;
+    *) echo other ;;
   esac
 }
 
+mode=state
 if [ "${1:-}" = --platform ]; then
-  dir="${2:?$usage}"
-  url="$(git -C "$dir" remote get-url origin 2>/dev/null)" || die "no remote origin in $dir"
+  mode=platform
+  shift
+fi
+dir="${1:?$usage}"
+[ "$mode" = platform ] || pr="${2:?$usage}"
+
+url="$(git -C "$dir" remote get-url origin 2>/dev/null)" || die "no remote origin in $dir"
+if [ "$mode" = platform ]; then
   platform_of "$url"
   exit 0
 fi
-
-dir="${1:?$usage}"
-pr="${2:?$usage}"
-
-url="$(git -C "$dir" remote get-url origin 2>/dev/null)" || die "no remote origin in $dir"
 cd "$dir"
 case "$(platform_of "$url")" in
   github)

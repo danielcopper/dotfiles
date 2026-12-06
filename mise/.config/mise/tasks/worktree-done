@@ -1,15 +1,23 @@
 #!/usr/bin/env bash
-# Global mise task: close out the branch of a merged pull request.
+# Global mise task: close out a merged branch: the branch of a merged pull
+# request, or, in a repo that lands branches by fast-forward (below), a branch
+# origin's default branch contains.
+#
+# A repo lands by fast-forward when its git config says so,
+# `git config worktree-done.landing fast-forward`, and its origin is neither
+# GitHub nor Azure DevOps (pr-state --platform: other). Every other repo goes
+# through its pull request.
 #
 # It refuses, changing nothing, when:
 #   - the path given is not a worktree of this repo, or has no branch checked out
 #   - the branch is checked out in the main checkout
-#   - pr-state cannot read the state of the branch's PR, or the PR is not merged;
-#     on an origin without pull requests (pr-state --platform: none), the
-#     local branch is missing, origin's default branch cannot be read or
-#     fetched, or it does not contain the branch
+#   - pr-state cannot read the state of the branch's PR, or the PR is not merged
+#   - landing by fast-forward: the local branch is missing, origin's default
+#     branch cannot be read or fetched, or it does not contain the branch
 #   - the PR's head commit is not in the repo and fetching it from origin by
-#     its SHA fails (a fetched head is the one change a later refusal keeps)
+#     its SHA fails
+#   A fetched PR head, or origin's default branch fetched when landing by
+#   fast-forward, is the one change a later refusal keeps.
 #   - the local branch holds commits that head lacks; a branch behind it is
 #     closed out
 #   - the worktree has uncommitted or untracked files
@@ -24,7 +32,7 @@
 # fails, it names what is done and what is left; running it again with the
 # branch finishes the rest.
 #
-# Without pull requests, "merged" in the archive line is the day of the run.
+# Landing by fast-forward, "merged" in the archive line is the day of the run.
 #
 # Usage: mise run worktree-done <branch | absolute worktree path>
 #   run from any directory of the repo
@@ -35,6 +43,17 @@ target="${1:?usage: mise run worktree-done <branch | absolute worktree path>}"
 refuse() {
   echo "worktree-done: $*; nothing removed" >&2
   exit 1
+}
+
+# cause_of <git output>: its first "fatal:" line, else its last line.
+cause_of() {
+  awk '/^fatal:/ && !first { first = $0 } NF { last = $0 } END { print first ? first : last }' <<<"$1"
+}
+
+# fetch_or_refuse <ref> <what>: fetch ref from origin, or refuse naming what and git's cause.
+fetch_or_refuse() {
+  local err
+  err="$(git -C "$repo_root" fetch -q origin "$1" 2>&1)" || refuse "could not fetch $2 from origin: $(cause_of "$err")"
 }
 
 tasks="$(dirname "$(readlink -f "$0")")"
@@ -57,25 +76,24 @@ else
 fi
 [ "$wt" != "$repo_root" ] || refuse "$branch is checked out in the main checkout $repo_root"
 
-platform="$(bash "$tasks/pr-state" --platform "$repo_root")" || refuse "could not read the origin of $repo_root"
-if [ "$platform" = none ]; then
+platform="$(bash "$tasks/pr-state" --platform "$repo_root" 2>/dev/null)" || platform=""
+landing="$(git -C "$repo_root" config --get worktree-done.landing)" || landing=""
+if [ "$platform" = other ] && [ "$landing" = fast-forward ]; then
   git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch" ||
-    refuse "origin has no pull requests, and there is no local branch $branch to look for in it"
-  default="$(git -C "$repo_root" ls-remote --symref origin HEAD 2>/dev/null |
-    awk '$1 == "ref:" && $3 == "HEAD" { sub("^refs/heads/", "", $2); print $2; exit }')" || true
-  [ -n "$default" ] || refuse "could not read the default branch of origin"
-  if ! fetch_err="$(git -C "$repo_root" fetch -q origin "$default" 2>&1)"; then
-    cause="$(awk '/^fatal:/ && !first { first = $0 } NF { last = $0 } END { print first ? first : last }' <<<"$fetch_err")"
-    refuse "could not fetch $default from origin: $cause"
-  fi
+    refuse "there is no local branch $branch to look for in origin"
+  ls_out="$(git -C "$repo_root" ls-remote --symref origin HEAD 2>&1)" || true
+  default="$(awk '$1 == "ref:" && $3 == "HEAD" { sub("^refs/heads/", "", $2); print $2; exit }' <<<"$ls_out")"
+  [ -n "$default" ] || refuse "could not read the default branch of origin: $(cause_of "$ls_out")"
+  fetch_or_refuse "$default" "$default"
   git -C "$repo_root" merge-base --is-ancestor "refs/heads/$branch" FETCH_HEAD ||
     refuse "$branch is not in origin's $default, not merged"
-  state="merged $(date +%F) $(git -C "$repo_root" rev-parse "refs/heads/$branch")"
+  merged_on="$(date +%F)"
+  pr_head="$(git -C "$repo_root" rev-parse "refs/heads/$branch")"
 else
   state="$(bash "$tasks/pr-state" "$repo_root" "$branch")" || refuse "could not read the state of the PR for $branch"
+  [[ $state == merged\ * ]] || refuse "the PR for $branch is $state, not merged"
+  read -r _ merged_on pr_head <<<"$state"
 fi
-[[ $state == merged\ * ]] || refuse "the PR for $branch is $state, not merged"
-read -r _ merged_on pr_head <<<"$state"
 
 local_head="" behind=false
 if git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch"; then
@@ -83,10 +101,7 @@ if git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch"; then
   if [ "$local_head" != "$pr_head" ]; then
     if ! git -C "$repo_root" cat-file -e "$pr_head^{commit}" 2>/dev/null; then
       # GitHub keeps a merged PR's head reachable through refs/pull/<N>/head after its branch is deleted.
-      if ! fetch_err="$(git -C "$repo_root" fetch -q origin "$pr_head" 2>&1)"; then
-        cause="$(awk '/^fatal:/ && !first { first = $0 } NF { last = $0 } END { print first ? first : last }' <<<"$fetch_err")"
-        refuse "could not fetch the PR's head ${pr_head:0:12} from origin: $cause"
-      fi
+      fetch_or_refuse "$pr_head" "the PR's head ${pr_head:0:12}"
     fi
     git -C "$repo_root" merge-base --is-ancestor "$local_head" "$pr_head" ||
       refuse "$branch is at ${local_head:0:12}, the PR's head is ${pr_head:0:12}: commits not in the PR would be lost"
