@@ -132,6 +132,7 @@ Three homes, laid out in `repo-config.md`: the global defaults (`merge_policy`, 
 | `block_ai_attribution.py` | global (`settings.json`)                          | `git commit`, `gh pr`/`issue`/`release`, `gh api` and `az repos pr` commands whose message or published text carries AI attribution markers |
 | `block_commit_on_main.py` | global (`settings.json`)                          | `git commit`, `rebase`, `cherry-pick` and `revert` while a protected branch (main/master, develop, release/*) is checked out, unless the repo is listed in `~/.githooks/commit-on-main-allowed` — denied; a line that only names one in quoted text it hands `echo`, `cat`, a `gh pr`/`issue`/`release` publishing verb or `az repos pr create`/`update`, runs nothing else but `cd` or a bare assignment, and carries no backtick, `${`, `$$` or `$'` outside single quotes passes |
 | `block_pr_merge.py`       | global (`settings.json`)                          | Merging or completing a pull request from a session — see [Merge hook](#merge-hook) below |
+| `block_dictation_trigger.py` | global (`settings.json`)                       | `copper-dictate toggle` or `retry` (any path, behind wrappers, or `cargo run -- …`) as a command: they record from the owner's microphone or paste into their window; the owner triggers dictations, a session reads logs. Heredoc bodies and quoted mentions pass |
 
 #### Merge hook
 
