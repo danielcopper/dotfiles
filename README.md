@@ -761,24 +761,25 @@ by that run. Which files of the package git tracks is set in the root
   of sheet-pane. It draws as herdr's, and adds a Chat and Terminal switch,
   the shown side lit in the accent colour, where the layout's Switch
   position says, read at each draw: Left (the default, and for a value it
-  does not know) right after the session's name, Centre laid over the
-  middle of the header on its colour, a click on it reaching nothing
-  beneath, Right after the folder with the room of herdr's four hover
-  buttons kept free while they are not shown; so the buttons never move
-  it. Terminal stands on a pair's terminal (the side
-  bar, above) and on every terminal whose label `campfire` is not empty
-  (the helper of a Claude Code session that runs with herdr-mods'
-  campfire-claude), Chat on a pair's chat. A click on the
-  other side gives the header's pane the keyboard (`pane.focus`) and opens
+  does not know, as the dropped Centre) right after the session's name,
+  where herdr's hover buttons come after it as in herdr's header, or Right
+  after the folder, where the four buttons are always laid out and only
+  invisible while the header is not hovered (gpui does not draw an
+  invisible element, nor take its clicks or show its tooltip), so their
+  room is their own; either way the buttons never move the switch.
+  Terminal stands on a pair's terminal (the side bar, above) and on every
+  terminal whose label `campfire` is not empty (the helper of a Claude
+  Code session that runs with herdr-mods' campfire-claude), Chat on a
+  pair's chat. A click on the other side gives the header's pane the keyboard (`pane.focus`) and opens
   campfire with `mod.open`: that copy swaps the pair of the focused pane,
   or opens a chat for a terminal that has none, and closes; its size is
   campfire's `mod.json` alone. `Esc` closes a copy that is still open;
   without campfire, herdr says that `mod.open` failed. The header cannot
   see the copy, so it says nothing of one that stays open: campfire's copy
   bounds its own waits and says why it stopped in a toast. A zoomed pane's
-  "Zoomed · N panes" counts a pair as
-  one. The tab bar does not know the pairs: a tab whose only panes are a
-  pair gets no program's colour under its tab, as a tab of two panes. The
+  "Zoomed · N panes" counts a pair as one. The tab bar does not know the
+  pairs: a tab whose only panes are a pair gets no program's colour under
+  its tab, as a tab of two panes. The
   header reads nothing else of campfire. `upstream/main.js` is the herdr
   file it is based on, `cloned_from` in its `mod.json` that file's herdr
   version, and `LICENSE` is herdr's. Like the tab bar, the copy compares

@@ -115,7 +115,7 @@ const SWITCH_POSITION = {
   label: "Switch position",
   description: "Where the Chat and Terminal switch stands in a pane's header.",
   default: "left",
-  choices: [{ value: "left", label: "Left" }, { value: "centre", label: "Centre" }, { value: "right", label: "Right" }],
+  choices: [{ value: "left", label: "Left" }, { value: "right", label: "Right" }],
 };
 
 // What the personal layout makes of herdr's main layout: README, "herdr app".
