@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-PreToolUse Memory Injection Hook
+SessionStart Memory Injection Hook
 
-Injects the time- and place-bound memory slices into Claude's context on the
-first tool call of a session. The always-true slices no longer live here:
+Injects the time- and place-bound memory slices into Claude's context when a
+session starts. The always-true slices no longer live here:
 the global index loads natively via ~/.claude/CLAUDE.md (@import), which
 also reaches subagents — something this hook never could — and the routing
 rules are read on demand from ~/Memory/global/README.md.
@@ -24,11 +24,8 @@ characters it is moved to a file and only a 2 KB preview reaches the model.
 MAX_INJECTION_CHARS cuts below that, from the bottom, so the repo index goes
 first and a cut costs daily headings before it costs the index.
 
-Single-shot per session, keyed on the hook input's session_id (a resumed or
-cleared session gets a fresh id and therefore a fresh injection). Falls back
-to the parent pid if no session_id arrives.
-
-Failure mode: catch everything, exit 0, never block tool execution.
+A resumed session keeps its session_id, so its /tmp marker suppresses
+re-injection until /tmp is cleared (a reboot).
 """
 
 import json
@@ -62,9 +59,12 @@ def log_event(event_type, details):
         pass
 
 
+def marker_path(key):
+    return Path(f"/tmp/claude-memory-injected-{key}")
+
+
 def already_injected(key):
-    """Check + set marker. Returns True if marker already existed."""
-    marker = Path(f"/tmp/claude-memory-injected-{key}")
+    marker = marker_path(key)
     if marker.exists():
         return True
     try:
@@ -166,7 +166,8 @@ def main():
 
         print(json.dumps({
             "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
+                # Live settings.json files drift per machine: one may still wire this to PreToolUse.
+                "hookEventName": data.get("hook_event_name", "SessionStart"),
                 "additionalContext": text,
             }
         }))

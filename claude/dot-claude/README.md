@@ -76,7 +76,7 @@ Configured in `settings.json`.
 | ----------------------- | ---------------- | --------------------------------------------------- |
 | `block_pr_merge.py`     | PreToolUse (Bash) | Denies the explicit forms of merging or completing a pull request — see [Merge hook](#merge-hook) |
 | `block_disk_wipe.py`    | PreToolUse (Bash) | Denies mkfs, wipefs, dd onto a device node and redirects onto a block device — the one destruction the auto-mode classifier does not name. Every other deletion (`rm`, `git reset --hard`, `checkout -- path`, `branch -D`, force push) is the classifier's call |
-| `memory_inject.py`      | PreToolUse (`*`) | On a session's first tool call, inject the repo's memory index (`~/Memory/<repo>/MEMORY.md`) and the headings of today's and yesterday's daily notes |
+| `memory_inject.py`      | SessionStart     | At session start, inject the repo's memory index (`~/Memory/<repo>/MEMORY.md`) and the headings of today's and yesterday's daily notes |
 | `remote_settings_watch.py` | SessionStart  | Show what changed in `~/.claude/remote-settings.json` since the last session start. Redacted: every value at or below a key that names a secret (token, auth, secret, password, key, header, credential), and every value holding a token-shaped string: a known token prefix (`sk-`, `gh?_`, `github_pat_`, `xox?-`, a JWT) or a run of 32 or more token characters that mixes letters and digits |
 | `block_ai_attribution.py` | PreToolUse (Bash) | Block commits, PR/issue/release text, `gh api` writes and `az repos pr` text carrying AI attribution markers |
 | `lint_published_markdown.py` | PreToolUse (Bash) | Block PR/issue/comment/release text and `gh api` writes whose markdown GitHub would render differently than intended — so far an issue reference (`#N`, `owner/repo#N`, `GH-N`, an issue, PR or discussion URL) inside a list item, which renders as a large title card. Reads the text through `hooks/utils/published_text.py` |
@@ -178,7 +178,7 @@ Out of both layers' sight, and ruled out by `merge_policy` alone: a verb or endp
     ├── block_commit_on_main.py   # Commit guard: worktree branches only
     ├── block_pr_merge.py         # Merge guard: the owner merges every PR
     ├── merge_corpus.py           # Merge guard's acceptance run over the transcripts (repo only, not stowed)
-    ├── memory_inject.py          # Memory index and daily headings on the first tool call
+    ├── memory_inject.py          # Memory index and daily headings at session start
     ├── post_tool_use.py          # Error TTS
     ├── stop.py                   # Completion TTS
     ├── notification.py           # Input-needed TTS
