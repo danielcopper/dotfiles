@@ -21,10 +21,11 @@ characters it is moved to a file and only a 2 KB preview reaches the model.
 MAX_INJECTION_CHARS cuts below that, from the bottom, so the repo index goes
 first and a cut costs daily headings before it costs the index.
 
-A resumed session keeps its session_id, so its /tmp marker suppresses
-re-injection until /tmp is cleared (a reboot).
+A resumed session keeps its session_id, so its /tmp marker stops a resume
+from injecting again until /tmp is cleared (a reboot).
 """
 
+import contextlib
 import json
 import os
 import sys
@@ -60,48 +61,31 @@ def marker_path(key):
     return Path(f"/tmp/claude-memory-injected-{key}")
 
 
-def already_injected(key):
-    marker = marker_path(key)
-    if marker.exists():
-        return True
-    try:
-        marker.touch()
-    except Exception:
-        pass
-    return False
-
-
-def read_file(path, max_lines=None):
-    """Read file if it exists, optionally truncated. Returns str or None."""
-    p = Path(path)
-    if not p.is_file():
-        return None
-    try:
-        text = p.read_text()
-    except Exception:
-        return None
-    if max_lines:
-        lines = text.splitlines()
-        if len(lines) > max_lines:
-            text = "\n".join(lines[:max_lines]) + f"\n\n... ({len(lines) - max_lines} more lines truncated)"
-    return text
-
-
 def entry_headings(text):
     """The `## HH:MM — slug` headings of a daily, one per line."""
     return "\n".join(line[3:] for line in text.splitlines() if line.startswith("## "))
 
 
 def collect_sections(cwd):
-    """Return list of (header, content, path) tuples for available memory sources."""
     home = Path.home()
     memory_dir = home / "Memory" / "global"
-    sections = []
+    sections, unread = [], []
+
+    def read(path):
+        try:
+            return path.read_text()
+        except (FileNotFoundError, NotADirectoryError):
+            if not path.is_symlink():
+                return None
+            unread.append(str(path))
+        except (OSError, ValueError):
+            unread.append(str(path))
+        return None
 
     git_root = main_repo_root(cwd)
     if git_root:
         repo_tier = home / "Memory" / git_root.name
-        repo_mem = read_file(repo_tier / "MEMORY.md")
+        repo_mem = read(repo_tier / "MEMORY.md")
         if repo_mem:
             path = f"{repo_tier}/MEMORY.md"
             sections.append((f"Repo memory — `{path}`", repo_mem, path))
@@ -109,13 +93,13 @@ def collect_sections(cwd):
     today = datetime.now().strftime("%Y-%m-%d")
     yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
     for label, day in (("Today's", today), ("Yesterday's", yesterday)):
-        daily = read_file(memory_dir / "daily" / f"{day}.md")
+        daily = read(memory_dir / "daily" / f"{day}.md")
         headings = entry_headings(daily) if daily else ""
         if headings:
             path = f"~/Memory/global/daily/{day}.md"
             sections.append((f"{label} daily ({day}), headings only — read `{path}` for an entry", headings, path))
 
-    return sections
+    return sections, unread
 
 
 def assemble(sections):
@@ -136,43 +120,39 @@ def assemble(sections):
 def main():
     try:
         data = json.load(sys.stdin)
-    except json.JSONDecodeError:
-        sys.exit(0)
-
-    try:
         key = data.get("session_id") or f"ppid-{os.getppid()}"
-        if already_injected(key):
+        marker = marker_path(key)
+        if marker.exists() and data.get("source") != "compact":
             log_event("skip_already_injected", {"key": key})
             sys.exit(0)
 
         cwd = data.get("cwd") or os.getcwd()
-        sections = collect_sections(cwd)
-
-        if not sections:
-            log_event("nothing_to_inject", {"key": key, "cwd": cwd})
-            sys.exit(0)
-
-        text = assemble(sections)
-
-        log_event("injected", {
-            "key": key,
-            "cwd": cwd,
-            "section_count": len(sections),
-            "chars": len(text),
-        })
-
-        print(json.dumps({
-            "hookSpecificOutput": {
+        sections, unread = collect_sections(cwd)
+        output = {}
+        if sections:
+            text = assemble(sections)
+            log_event("injected", {"key": key, "cwd": cwd, "section_count": len(sections), "chars": len(text)})
+            output["hookSpecificOutput"] = {
                 # Live settings.json files drift per machine: one may still wire this to PreToolUse.
                 "hookEventName": data.get("hook_event_name", "SessionStart"),
                 "additionalContext": text,
             }
-        }))
-        sys.exit(0)
-
+        else:
+            log_event("nothing_to_inject", {"key": key, "cwd": cwd})
+        if unread:
+            log_event("unread", {"key": key, "paths": unread})
+            output["systemMessage"] = f"memory_inject: could not read {', '.join(unread)}"
+            with contextlib.suppress(OSError):
+                marker.unlink(missing_ok=True)
+        else:
+            with contextlib.suppress(OSError):
+                marker.touch()
+        if output:
+            print(json.dumps(output))
     except Exception as e:
         log_event("error", {"error": str(e)})
-        sys.exit(0)
+        print(json.dumps({"systemMessage": f"memory_inject: no memory injected after an error: {e!r}"}))
+    sys.exit(0)
 
 
 if __name__ == "__main__":

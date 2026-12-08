@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 import uuid
+from datetime import date
 from pathlib import Path
 
 HOOK = Path(__file__).with_name("memory_inject.py")
@@ -40,12 +41,21 @@ class MemoryInject(unittest.TestCase):
     def env(self):
         return {**os.environ, "HOME": str(self.home), "GIT_CONFIG_GLOBAL": os.devnull}
 
-    def run_hook(self, event):
-        payload = json.dumps({"hook_event_name": event, "session_id": self.session, "cwd": str(self.repo)})
+    def answer(self, payload):
         proc = subprocess.run(
             [sys.executable, str(HOOK)], input=payload, capture_output=True, text=True, check=True, env=self.env()
         )
-        return json.loads(proc.stdout)["hookSpecificOutput"] if proc.stdout.strip() else None
+        return json.loads(proc.stdout) if proc.stdout.strip() else {}
+
+    def event(self, **fields):
+        return self.answer(json.dumps({"session_id": self.session, "cwd": str(self.repo), **fields}))
+
+    def run_hook(self, event):
+        return self.event(hook_event_name=event).get("hookSpecificOutput")
+
+    def logged(self):
+        log = self.home / ".claude" / "hooks" / "logs" / "memory_injection.jsonl"
+        return [json.loads(line)["event"] for line in log.read_text().splitlines()]
 
     def injected(self, event):
         out = self.run_hook(event)
@@ -64,6 +74,79 @@ class MemoryInject(unittest.TestCase):
     def test_second_event_of_a_session_injects_nothing(self):
         self.injected("SessionStart")
         self.assertIsNone(self.run_hook("SessionStart"))
+
+    def test_a_compaction_injects_again_and_a_resume_does_not(self):
+        self.injected("SessionStart")
+        after = self.event(hook_event_name="SessionStart", source="compact")
+        self.assertIn(INDEX.strip(), after["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(self.event(hook_event_name="SessionStart", source="resume"), {})
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads a file whatever its mode")
+    def test_an_index_it_cannot_read_is_named_and_read_at_the_next_event(self):
+        index = self.home / "Memory" / "sample" / "MEMORY.md"
+        index.chmod(0)
+        self.addCleanup(index.chmod, 0o644)
+        said = self.event(hook_event_name="SessionStart")
+        self.assertEqual(list(said), ["systemMessage"])
+        self.assertIn(str(index), said["systemMessage"])
+        index.chmod(0o644)
+        self.injected("SessionStart")
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads a file whatever its mode")
+    def test_an_index_unread_at_a_compaction_is_read_at_the_next_event(self):
+        self.injected("SessionStart")
+        index = self.home / "Memory" / "sample" / "MEMORY.md"
+        index.chmod(0)
+        self.addCleanup(index.chmod, 0o644)
+        self.assertIn(str(index), self.event(hook_event_name="SessionStart", source="compact")["systemMessage"])
+        index.chmod(0o644)
+        after = self.event(hook_event_name="SessionStart", source="resume")
+        self.assertIn(INDEX.strip(), after["hookSpecificOutput"]["additionalContext"])
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads a file whatever its mode")
+    def test_what_it_could_read_is_injected_beside_the_warning(self):
+        daily = self.home / "Memory" / "global" / "daily" / f"{date.today().isoformat()}.md"
+        daily.parent.mkdir(parents=True)
+        daily.write_text("## 10:00 — a note\n")
+        daily.chmod(0)
+        self.addCleanup(daily.chmod, 0o644)
+        for _ in range(2):
+            said = self.event(hook_event_name="SessionStart")
+            self.assertIn(INDEX.strip(), said["hookSpecificOutput"]["additionalContext"])
+            self.assertIn(str(daily), said["systemMessage"])
+
+    @unittest.skipIf(os.geteuid() == 0, "root enters a directory whatever its mode")
+    def test_an_index_in_a_directory_it_cannot_enter_is_named(self):
+        tier = self.home / "Memory" / "sample"
+        tier.chmod(0)
+        self.addCleanup(tier.chmod, 0o755)
+        said = self.event(hook_event_name="SessionStart")
+        self.assertEqual(list(said), ["systemMessage"])
+        self.assertIn(str(tier / "MEMORY.md"), said["systemMessage"])
+
+    def test_an_index_that_is_a_link_to_nothing_is_named(self):
+        index = self.home / "Memory" / "sample" / "MEMORY.md"
+        index.unlink()
+        index.symlink_to(self.home / "gone.md")
+        self.assertIn(str(index), self.event(hook_event_name="SessionStart")["systemMessage"])
+
+    def test_a_memory_file_that_is_not_text_is_named(self):
+        index = self.home / "Memory" / "sample" / "MEMORY.md"
+        index.write_bytes(b"\xff\xfe")
+        self.assertIn(str(index), self.event(hook_event_name="SessionStart")["systemMessage"])
+
+    def test_an_error_inside_the_hook_is_shown(self):
+        for payload in ("[]", "not json"):
+            with self.subTest(payload=payload):
+                said = self.answer(payload)
+                self.assertEqual(list(said), ["systemMessage"])
+                self.assertIn("memory_inject", said["systemMessage"])
+
+    def test_a_session_with_nothing_to_inject_is_not_looked_at_twice(self):
+        (self.home / "Memory" / "sample" / "MEMORY.md").unlink()
+        self.assertEqual(self.event(hook_event_name="PreToolUse"), {})
+        self.assertEqual(self.event(hook_event_name="PreToolUse"), {})
+        self.assertEqual(self.logged(), ["nothing_to_inject", "skip_already_injected"])
 
 
 class ReferenceSettings(unittest.TestCase):
