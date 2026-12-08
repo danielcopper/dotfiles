@@ -81,6 +81,7 @@ Configured in `settings.json`.
 | `block_ai_attribution.py` | PreToolUse (Bash) | Block commits, PR/issue/release text, `gh api` writes and `az repos pr` text carrying AI attribution markers |
 | `lint_published_markdown.py` | PreToolUse (Bash) | Block PR/issue/comment/release text and `gh api` writes whose markdown GitHub would render differently than intended — so far an issue reference (`#N`, `owner/repo#N`, `GH-N`, an issue, PR or discussion URL) inside a list item, which renders as a large title card. Reads the text through `hooks/utils/published_text.py` |
 | `block_commit_on_main.py` | PreToolUse (Bash) | Refuses writes to a protected branch — see [Guard hooks](#guard-hooks) |
+| `when_mentioned.sh`     | PreToolUse (Bash) | In front of five of the guards: starts the guard only for a command that mentions what it guards against — see [Guard hooks](#guard-hooks) |
 | `worktree_create.sh`    | WorktreeCreate   | Creates worktrees at `<repo>/.worktrees/<name>` instead of `.claude/worktrees/`, with the mise ceiling in `.worktrees/.miserc.toml`; a `<type>/<slug>` name runs the `worktree-new` task script (branch + setup) |
 
 ### Debounce
@@ -134,6 +135,10 @@ Three homes, laid out in `repo-config.md`: the global defaults (`merge_policy`, 
 | `block_pr_merge.py`       | global (`settings.json`)                          | Merging or completing a pull request from a session — see [Merge hook](#merge-hook) below |
 | `block_dictation_trigger.py` | global (`settings.json`)                       | `copper-dictate toggle` or `retry` (any path, behind wrappers, or `cargo run -- …`) as a command: they record from the owner's microphone or paste into their window; the owner triggers dictations, a session reads logs. Heredoc bodies and quoted mentions pass |
 
+Every guard but `block_disk_wipe.py` starts through `hooks/when_mentioned.sh`, which starts the Python hook only for a command that meets one of the word groups its `settings.json` entry lists. How it reads a command, and when it starts the hook regardless, is in the script's header. A call that meets no group costs a bash and a jq start instead of a Python start.
+
+A command that meets no group never reaches its guard, so the groups have to name every command the guard acts on. `test_when_mentioned.py` holds them to that: no guard may say anything about a string from the guards' own test files that meets none of its groups, and a few commands that only a single group catches (a merge that lies in a file, each write to a protected branch) must be refused. `mention_corpus.py` runs the first check over the Bash commands of the local transcripts. Lost on the way is the note a guard prints about a command it could not check, when that command meets none of its groups. `block_disk_wipe.py` starts for every Bash call, since a miss of that guard cannot be undone. `fj` is listed for the Forgejo CLI, which no hook reads yet.
+
 #### Merge hook
 
 The owner merges every PR, as `merge_policy` in `repo-config.md` says. Two layers stop a session that merges by mistake; against a command built to get past them they promise nothing.
@@ -178,6 +183,8 @@ Out of both layers' sight, and ruled out by `merge_policy` alone: a verb or endp
     ├── block_commit_on_main.py   # Commit guard: worktree branches only
     ├── block_pr_merge.py         # Merge guard: the owner merges every PR
     ├── merge_corpus.py           # Merge guard's acceptance run over the transcripts (repo only, not stowed)
+    ├── when_mentioned.sh         # Starts a guard only for a command that mentions what it guards against
+    ├── mention_corpus.py         # Its word groups against the transcripts' Bash commands (repo only, not stowed)
     ├── memory_inject.py          # Memory index and daily headings at session start
     ├── post_tool_use.py          # Error TTS
     ├── stop.py                   # Completion TTS

@@ -4,3 +4,4 @@ __pycache__
 ^settings\.json$
 ^memory$
 ^merge_corpus\.py$
+^mention_corpus\.py$

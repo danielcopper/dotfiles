@@ -138,17 +138,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 $HOME/.claude/hooks/block_ai_attribution.py",
+            "command": "bash $HOME/.claude/hooks/when_mentioned.sh $HOME/.claude/hooks/block_ai_attribution.py 'git commit' gh az fj",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "python3 $HOME/.claude/hooks/lint_published_markdown.py",
+            "command": "bash $HOME/.claude/hooks/when_mentioned.sh $HOME/.claude/hooks/lint_published_markdown.py gh az fj",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "python3 $HOME/.claude/hooks/block_commit_on_main.py",
+            "command": "bash $HOME/.claude/hooks/when_mentioned.sh $HOME/.claude/hooks/block_commit_on_main.py 'git commit' 'git rebase' 'git cherry-pick' 'git revert'",
             "timeout": 10
           },
           {
@@ -158,12 +158,12 @@
           },
           {
             "type": "command",
-            "command": "python3 $HOME/.claude/hooks/block_pr_merge.py",
+            "command": "bash $HOME/.claude/hooks/when_mentioned.sh $HOME/.claude/hooks/block_pr_merge.py gh az curl wget fj merge complet enqueue",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "python3 $HOME/.claude/hooks/block_dictation_trigger.py",
+            "command": "bash $HOME/.claude/hooks/when_mentioned.sh $HOME/.claude/hooks/block_dictation_trigger.py 'copper-dictate toggle' 'copper-dictate retry' 'cargo toggle' 'cargo retry'",
             "timeout": 10
           }
         ]
