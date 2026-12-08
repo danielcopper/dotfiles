@@ -1540,10 +1540,27 @@ refusing origins are small python servers there.
 Without mise, run `tests/memex-sync/scenarios.sh` and
 `python3 tests/memex-sync/mutants.py` from the repo.
 
+## load-report
+
+`mise run load-report [seconds]` measures for 30 seconds, or the seconds
+given, what loads this machine, and prints three views of that time: how
+busy the CPUs were and how long some task waited for one; the processes by
+CPU time; and the processes that started meanwhile, grouped under the
+already running process they descend from, with the CPU time they had used
+when last seen. The last view shows what a process list hides: a cheap
+command started a hundred times, such as a hook that runs on every tool
+call. `--top N` sets the rows per table (10).
+
+It reads `/proc` only, so it runs on Linux. The script's header,
+`tests/load-report/load-report.py`, says what the polling misses, what a
+name in brackets means and why names carry no arguments. `mise run
+load-report --test` runs its tests, one of them against the real `/proc`.
+
 ## Tests
 
-Ten runners are described beside what they check: `mise run
-memex-sync-test` under "memex sync", in its "Tests" part, and `mise run
+Eleven runners are described beside what they check: `mise run
+memex-sync-test` under "memex sync", in its "Tests" part, `mise run
+load-report --test` under "load-report", and `mise run
 herdr-app-check`, `mise run herdr-tab-bar-test`, `mise run
 herdr-side-bar-test`, `mise run herdr-pane-header-test`, `mise run
 herdr-status-bar-test`, `mise run
