@@ -3,10 +3,7 @@
 SessionStart Memory Injection Hook
 
 Injects the time- and place-bound memory slices into Claude's context when a
-session starts. The always-true slices no longer live here:
-the global index loads natively via ~/.claude/CLAUDE.md (@import), which
-also reaches subagents — something this hook never could — and the routing
-rules are read on demand from ~/Memory/global/README.md.
+session starts.
 
 Sections, in order:
   1. ~/Memory/<repo-name>/MEMORY.md        per-repo index, in full (repo-name =
