@@ -5,7 +5,7 @@ Personal dotfiles, managed with [GNU Stow](https://www.gnu.org/software/stow/).
 ## Layout
 
 - Regular git repo at `~/dotfiles/`. Remote: `origin` (`git remote get-url origin` to check).
-- **Single-branch workflow** — commit directly on `main`; per-host differences live in `host-<class>/` packages. (This is the one repo where the `worktree` skill's "always create a worktree" rule does not apply.)
+- **Worktree workflow** — work happens in a worktree (`mise run worktree-new`), fast-forwarded into the local `main` and pushed from there; no pull requests. Per-host differences live in `host-<class>/` packages.
 - Top-level dirs are stow packages, one per app: `bash/`, `git/`, `tmux/`, `claude/`, `nvim/`, `starship/`, … .
 - `host-<class>/` packages carry per-host addenda (`.bashrc.local`, `.gitconfig.local`) and class-specific overrides where merge isn't possible. Claude `settings.json` is not one of them: it is seeded once from a reference copy and then drifts per machine ("Claude config lives here" below).
 - Files in `$HOME` are symlinks into the repo — edit anywhere; `cd ~/dotfiles && git diff` surfaces the change. Exception `herdr-app`: the running app only reloads after `touch -h` on the link (README, "herdr app").
@@ -28,3 +28,14 @@ The `claude/` package stows `~/.claude/` (`CLAUDE.md`, `skills/`, `hooks/`) from
 - **Pull with `mise run dotfiles-pull`, never a bare `git pull`.** It pulls and runs `dotfiles-relink` in the same command. A new hook script has no symlink yet while the live `settings.json` may already wire it, and a deleted one may still be wired there; either breaks the next Bash call, a deleted one Edit and Write too. The relink stows and then removes, with a backup and a printout, every live hook entry whose script the repo has deleted from `claude/dot-claude/hooks/`, or from `claude/.claude/hooks/` where the package lived before; any other missing path in a hook command, such as a script another tool installed into `~/.claude/hooks/` (sonar-secrets) or an argument, is only reported, and the task fails. A `claude/.claude` left beside `claude/dot-claude`, holding what git does not track, stops `stow-packages.sh` before it changes anything; its message lists what is there and what to do. The pull has already removed the hook scripts by then, so their links dangle and the next tool call fails: clear what is left and relink in the same command as the pull, or from a terminal. When the local branch has diverged, the `--ff-only` pull stops; rebase by hand and run `mise run dotfiles-relink` in the same command. Pass package names to relink others: `mise run dotfiles-pull nvim tmux`.
 
 Context-specific guidance is kept out of the always-loaded `claude/dot-claude/CLAUDE.md` and lives in skills instead (`worktree`, `azure-devops-boards`, `local-sql-server`, …).
+
+## Pipeline
+
+- **Gate**: the test task of every area the change touches — `mise run shell-test` (shell scripts, mise tasks), `mise run herdr-<mod>-test` (a herdr mod; plus `mise run herdr-app-check` when mods or `keys.json` change), `mise run install-dotfiles-test`, `mise run memex-sync-test`; `mise run skill-trigger-test` only when a skill description changes (README, "Tests"). No CI.
+- **Review checks**: none configured.
+- **Worktree task**: `mise run worktree-new`
+- **Agent rules**:
+  - Tests run under `env -u TMUX -u TMUX_PANE -u HC_TERMINAL_ID`.
+  - One heavy run at a time, under `flock /var/tmp/claude-1000/herdr-tests.lock`.
+  - Never start herdr-app, never run `hc` or `herdr-app do` against the owner's session, never open a window on the owner's display.
+  - The real HOME is read-only; tests isolate HOME.
