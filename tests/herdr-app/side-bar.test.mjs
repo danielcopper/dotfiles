@@ -1796,6 +1796,18 @@ test("the personal layout shows the side bar's spaces and agents parts in herdr'
 const FIGURE_SETTINGS = "/fake-home/side-bar/settings.json";
 const AGENT_KEYS = { claude: 6, codex: 5, pi: 4, opencode: 6 };
 const programOf = (key) => ({ ...prog(key, key, { agent: true }), tint: false });
+// Beside herdr's spaces mod's 250 ms and 15 s and its agents mod's 30 s.
+const figureTimers = (cx) => cx.timers.map((t) => t.ms).filter((ms) => ![250, 15000, 30000].includes(ms));
+const settingsNotes = (host) => host.notes.filter((n) => n.title === "Side bar: settings unusable");
+
+function assertSettingsNotice(host, name, said, held) {
+  const notes = settingsNotes(host);
+  if (!said) return assert.deepEqual(notes, [], name);
+  assert.equal(notes.length, 1, name);
+  assert.ok(notes[0].body.startsWith(`${FIGURE_SETTINGS}: ${said}`), `${name}: ${notes[0].body}`);
+  assert.ok(notes[0].body.endsWith(held), `${name}: ${notes[0].body}`);
+  assert.equal(notes[0].level, "error", name);
+}
 
 // What a logo cell shows: a GIF's path, "loop:<properties>", "frames" or "icon:<path>".
 function logoOf(row) {
@@ -2025,8 +2037,6 @@ test("UI: a figure follows its pane's program: another agent there while it work
 });
 
 test("UI: the interval comes from side-bar/settings.json, hand-edited; without it 45 s; a file it cannot use is said once a start and 45 s hold; it is never written; under herdr-app check it reads nothing and starts no timer", async () => {
-  // Beside herdr's spaces mod's 250 ms and 15 s and its agents mod's 30 s.
-  const timers = (cx) => cx.timers.map((t) => t.ms).filter((ms) => ![250, 15000, 30000].includes(ms));
   for (const [name, text, ms, said] of [
     ["missing", undefined, 45000, null],
     ["hand-edited", '{ "rotation": 50 }\n', 50000, null],
@@ -2043,18 +2053,11 @@ test("UI: the interval comes from side-bar/settings.json, hand-edited; without i
     const host = fakeHost();
     if (text !== undefined) host.files[FIGURE_SETTINGS] = text;
     const { cx } = await sideBar({ host });
-    assert.deepEqual(timers(cx), [ms], name);
-    const notes = host.notes.filter((n) => n.title === "Side bar: settings unusable");
-    if (!said) assert.deepEqual(notes, [], name);
-    else {
-      assert.equal(notes.length, 1, name);
-      assert.ok(notes[0].body.startsWith(`${FIGURE_SETTINGS}: ${said}`), `${name}: ${notes[0].body}`);
-      assert.ok(notes[0].body.endsWith(ms === 45000 ? "the figures change every 45 s." : 'pane rows show the context as "c".'), notes[0].body);
-      assert.equal(notes[0].level, "error");
-    }
+    assert.deepEqual(figureTimers(cx), [ms], name);
+    assertSettingsNotice(host, name, said, ms === 45000 ? "the figures change every 45 s." : 'pane rows show the context as "c".');
     assert.deepEqual(host.writes, [], `${name}: never written`);
   }
-  const unusable = (host) => host.notes.filter((n) => n.title === "Side bar: settings unusable").length;
+  const unusable = (host) => settingsNotes(host).length;
   const broken = () => Object.assign(fakeHost(), { files: { ...UNCHANGED, [FIGURE_SETTINGS]: "[45]" } });
   const Side = await sideModule();
   const [one, two, next] = [broken(), broken(), broken()];
@@ -2065,7 +2068,29 @@ test("UI: the interval comes from side-bar/settings.json, hand-edited; without i
   const host = fakeHost();
   host.checking = () => true;
   const { cx } = await sideBar({ host });
-  assert.deepEqual([timers(cx), host.reads], [[], []]);
+  assert.deepEqual([figureTimers(cx), host.reads], [[], []]);
+});
+
+test('UI: "figures": false in side-bar/settings.json shows a working agent its logo and starts no change of figures; true and a missing key show figures; another value is said and figures show; an interval it cannot use beside false is said and the figures stay off', async () => {
+  const LOGO = /^icon:icons\/claude\.svg$/, FIGURE = /^mods\/side-bar\/figures\/c-.*\.gif$/;
+  for (const [name, text, logo, ms, said, held] of [
+    ["off", '{ "figures": false }', LOGO, [], null],
+    ["off beside an interval", '{ "figures": false, "rotation": 50 }', LOGO, [], null],
+    ["off beside an interval it cannot use", '{ "figures": false, "rotation": 0 }', LOGO, [], '"rotation" is not a number of seconds, 1 or more', "the figures stay off."],
+    ["on", '{ "figures": true }', FIGURE, [45000], null],
+    ["missing", "{}", FIGURE, [45000], null],
+    ["no boolean", '{ "figures": "off" }', FIGURE, [45000], '"figures" is not true or false', "working agents show their figures."],
+  ]) {
+    const host = agentsHost();
+    host.files[FIGURE_SETTINGS] = text;
+    const { render, cx } = await sideBar({ host });
+    clickOf(byId(render(), "agents-head"))({}, cx);
+    const bar = render();
+    assert.match(logoOf(byId(bar, "pane-p1")), logo, `${name}: in the tree`);
+    assert.match(logoOf(byId(bar, "ag-a1")), logo, `${name}: in the agents list`);
+    assert.deepEqual(figureTimers(cx), ms, name);
+    assertSettingsNotice(host, name, said, held);
+  }
 });
 
 // ---- Context and worktree of a pane whose terminal has usage labels ----

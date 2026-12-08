@@ -721,8 +721,8 @@ by that run. Which files of the package git tracks is set in the root
   exactly an interval (45 s by default) after it came, each figure on its
   own clock, never the same twice in a row; while the window is not seen,
   none changes. They move natively: 20 are GIFs through `image()`, pixel
-  art without seams, and OpenCode's O pulses with `loop()`; only the
-  change of figure renders. The GIFs in `mods/side-bar/figures/` come from
+  art without seams, and OpenCode's O pulses with `loop()`; the side
+  bar's own `render()` runs only for the change of figure. The GIFs in `mods/side-bar/figures/` come from
   `tests/herdr-app/side-bar-figures.py` (`uv run --no-project --with
   pillow python tests/herdr-app/side-bar-figures.py` writes them,
   `--check` compares): one a figure, or a `-dark` and a `-light` where it
@@ -730,7 +730,12 @@ by that run. Which files of the package git tracks is set in the root
   the shown theme is dark; a figure that swings a part takes its frames
   from the swing herdr's `loop()` runs. No figure leaves its cell empty
   but Claude Code's waddle: Clawd walks out to the right, the cell stays
-  empty for a frame, and he walks in from the left.
+  empty for a frame, and he walks in from the left. While a GIF shows,
+  herdr draws the side bar anew with every frame of the display, whatever
+  the GIF's own pace (GPUI asks for the next frame for as long as an
+  animated image is drawn in the active window), and that costs processor
+  time for as long as an agent works; the side bar's setting `figures`
+  (below) turns the figures off.
 - **A pane row shows its agent's context and worktree.** Where the pane's
   terminal has usage labels (below), its row shows how full the context is,
   in the colour of its level: under 50 % done's, under 80 % working's, else
@@ -748,9 +753,11 @@ by that run. Which files of the package git tracks is set in the root
   stays right before the mark. Rows without usage labels and the agents list stay as they are.
 - **The side bar's settings are this machine's alone.** They live in
   `~/.config/herdr-app/side-bar/settings.json`, outside the dotfiles, and
-  are edited by hand: `{ "rotation": 60, "context": "a" }`. `rotation` sets
-  the seconds between two figures, 1 or more, 45 s without it; `context`
-  is `"a"`, `"b"` or `"c"`, `"c"` without it. A file the side bar cannot
+  are edited by hand: `{ "rotation": 60, "context": "a", "figures": false }`.
+  `rotation` sets the seconds between two figures, 1 or more, 45 s without
+  it; `context` is `"a"`, `"b"` or `"c"`, `"c"` without it; `figures` is
+  `true` or `false`, `true` without it, and with `false` a working agent's
+  row keeps its logo and no figure is drawn or changed. A file the side bar cannot
   use (no JSON, an unknown key) is named in one notice a start and the
   defaults hold; a value it cannot use is named the same way and only that
   setting's default holds. The side bar reads it at its start and never

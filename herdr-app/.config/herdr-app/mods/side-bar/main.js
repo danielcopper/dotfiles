@@ -1166,6 +1166,7 @@ function agentCounts(t, counts) {
 // pulses with loop(), as AGENTS.md wants: never on a timer.
 
 const ROTATION = 45;
+const SHOW_FIGURES = true;
 const PX = 2;
 const FIGURES = {
   claude: ["c-hop", "c-look", "c-star", "c-tap", "c-coin", "c-waddle"],
@@ -1218,13 +1219,15 @@ function startFigures(view, cx) {
   view.turnsSeen = SHOWN.turns;
   view.rotation = ROTATION;
   view.context = CONTEXT;
+  view.showFigures = SHOW_FIGURES;
   if (checking()) return;
   cx.spawn(async (cx) => {
     const read = await readSettings();
     view.rotation = read.rotation;
     view.context = read.context;
+    view.showFigures = read.figures;
     cx.notify();
-    rotateAfter(view, cx, view.rotation * 1000);
+    if (view.showFigures) rotateAfter(view, cx, view.rotation * 1000);
   });
 }
 
@@ -1271,7 +1274,7 @@ const LOGO = 20;
 const logoCell = () => h_flex().w(22).h(20).flex_none().items_center().justify_center();
 
 function figureCell(view, address, program, status, t) {
-  if (status !== "working" || !address || !FIGURES[program?.key]) return null;
+  if (!view.showFigures || status !== "working" || !address || !FIGURES[program?.key]) return null;
   return logoCell().child(figure(figureFor(view, address, program.key, Date.now()), t));
 }
 
@@ -1284,10 +1287,11 @@ function programCell(view, address, program, status, t, logo) {
 // The side bar's settings.json; README, "herdr app", says what it holds.
 
 const SETTINGS = "side-bar/settings.json";
+const SETTING_KEYS = ["context", "figures", "rotation"];
 
 export function parseSettings(text) {
   if (text === null) return { value: {}, problems: [], dropped: [] };
-  const rejectAll = (problem) => ({ value: {}, problems: [problem], dropped: ["context", "rotation"] });
+  const rejectAll = (problem) => ({ value: {}, problems: [problem], dropped: SETTING_KEYS });
   let v;
   try {
     v = JSON.parse(text);
@@ -1295,13 +1299,18 @@ export function parseSettings(text) {
     return rejectAll(`not valid JSON (${String(e?.message ?? e).split("\n")[0]})`);
   }
   if (!v || typeof v !== "object" || Array.isArray(v)) return rejectAll("not a JSON object");
-  const unknown = Object.keys(v).filter((k) => k !== "rotation" && k !== "context");
+  const unknown = Object.keys(v).filter((k) => !SETTING_KEYS.includes(k));
   if (unknown.length) return rejectAll(`unknown key ${unknown.map((k) => `"${k}"`).join(", ")}`);
   const value = { ...v }, problems = [], dropped = [];
   if (v.context !== undefined && !CONTEXTS.includes(v.context)) {
     problems.push(`"context" is not ${CONTEXTS.map((c) => `"${c}"`).join(", ").replace(/, ([^,]*)$/, " or $1")}`);
     dropped.push("context");
     delete value.context;
+  }
+  if (v.figures !== undefined && typeof v.figures !== "boolean") {
+    problems.push('"figures" is not true or false');
+    dropped.push("figures");
+    delete value.figures;
   }
   if (v.rotation !== undefined && !(Number.isFinite(v.rotation) && v.rotation >= 1)) {
     problems.push('"rotation" is not a number of seconds, 1 or more');
@@ -1319,17 +1328,18 @@ async function readSettings() {
   try {
     read = parseSettings(await readTextFile(path));
   } catch (e) {
-    read = { value: {}, problems: [`cannot be read (${String(e?.message ?? e).split("\n")[0]})`], dropped: ["context", "rotation"] };
+    read = { value: {}, problems: [`cannot be read (${String(e?.message ?? e).split("\n")[0]})`], dropped: SETTING_KEYS };
   }
   if (read.problems.length && !settingsSaid) {
     settingsSaid = true;
     const held = [
       ...(read.dropped.includes("context") ? [`pane rows show the context as "${CONTEXT}"`] : []),
-      ...(read.dropped.includes("rotation") ? [`the figures change every ${ROTATION} s`] : []),
+      ...(read.dropped.includes("figures") ? ["working agents show their figures"] : []),
+      ...(read.dropped.includes("rotation") ? [read.value.figures === false ? "the figures stay off" : `the figures change every ${ROTATION} s`] : []),
     ];
     notify({ title: "Side bar: settings unusable", body: `${path}: ${read.problems.join("; ")}. Until it is fixed and the side bar starts again, ${held.join(" and ")}.`, level: "error" });
   }
-  return { rotation: read.value.rotation ?? ROTATION, context: read.value.context ?? CONTEXT };
+  return { rotation: read.value.rotation ?? ROTATION, context: read.value.context ?? CONTEXT, figures: read.value.figures ?? SHOW_FIGURES };
 }
 // ---- end settings ----
 
