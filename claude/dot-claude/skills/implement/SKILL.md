@@ -23,6 +23,9 @@ whether this is a convention repo, and the issue's handoff, if any, read.
 `gh issue view <N> --comments`, plus its parent epic and its edges as `repo-config.md`, "Blocking edges", says.
 *(convention)* Read its `## To decide`, `## Decisions` and `## Done when`, and the epic's `## Decisions` when it says
 "See epic #N". Read the area's docs, ADRs and glossary, and explore the code far enough to know the blast radius.
+Check each claim the issue makes about an invariant against the code and the place the repo records it (an invariant
+register, an ADR); one that does not hold goes to the user in step 3, since an implementer copies it into docstrings
+and docs.
 
 *Done when:* you can state the change, its done criteria, every area it touches and its open blockers.
 
