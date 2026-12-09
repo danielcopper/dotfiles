@@ -2,7 +2,8 @@ vim.pack.add({ "https://github.com/3rd/image.nvim" })
 
 -- image.nvim: image display via terminal graphics protocol.
 -- Only set up if terminal + ImageMagick are available. The TMUX clause lets it
--- run inside tmux (outer term is WezTerm, allow-passthrough is on).
+-- run inside tmux (the outer terminal speaks the kitty graphics protocol,
+-- allow-passthrough is on).
 local supported_term = vim.env.TERM_PROGRAM == "WezTerm"
   or vim.env.TERM == "xterm-kitty"
   or vim.env.TERM_PROGRAM == "ghostty"
