@@ -9,6 +9,8 @@
 # every prompt. PS0 carries systemd's matching per-command hook.
 unset PROMPT_COMMAND PS0
 
+export TERMINAL="ghostty"
+
 # SSH agent socket fallback for nested non-login shells
 export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent.socket"
 
