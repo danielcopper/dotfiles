@@ -133,7 +133,23 @@ function fakeHost() {
     },
     exec: async () => ({ code: 1, stdout: "", stderr: "not a git repository" }),
     hc: async () => ({ code: 1, stdout: "", stderr: "" }),
-    watchFolder: () => Object.assign(new Promise(() => {}), { cancel() {} }),
+    // Each watch is pending until a test ends it with paths or fails it, or cancel() ends it with none.
+    watches: [],
+    watchFolder: (path) => {
+      const watch = { path, done: false };
+      const pending = new Promise((resolve, reject) => {
+        watch.end = (paths) => {
+          watch.done = true;
+          resolve(paths);
+        };
+        watch.fail = (error) => {
+          watch.done = true;
+          reject(error);
+        };
+      });
+      host.watches.push(watch);
+      return Object.assign(pending, { cancel: () => watch.end([]) });
+    },
     appHome: () => "/fake-home",
     home: () => "/home/u",
     checking: () => false,
@@ -179,6 +195,11 @@ async function settle() {
   for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
 }
 
+function cancellable(timers, timer) {
+  timers.push(timer);
+  return { cancel: () => (timer.cancelled = true) };
+}
+
 // focus_handle() has the keyboard from focus() until a test sets focused = false.
 function fakeCx() {
   const cx = { stopped: 0, notified: 0, timers: [] };
@@ -195,8 +216,8 @@ function fakeCx() {
       cx.stopped++;
     },
     timer: {
-      every: (ms, fn) => (cx.timers.push({ ms, fn: AsyncLocalStorage.bind(fn) }), { cancel() {} }),
-      after: (ms, fn) => (cx.timers.push({ ms, fn: AsyncLocalStorage.bind(fn), once: true }), { cancel() {} }),
+      every: (ms, fn) => cancellable(cx.timers, { ms, fn: AsyncLocalStorage.bind(fn) }),
+      after: (ms, fn) => cancellable(cx.timers, { ms, fn: AsyncLocalStorage.bind(fn), once: true }),
     },
   });
 }
@@ -2269,6 +2290,162 @@ test("the rings: a track and an arc a 5 % step from 5 to 100, each a stroke on a
   }
   const dir = join(sideDir, "rings");
   assert.deepEqual(Object.fromEntries(readdirSync(dir).sort().map((f) => [f, readFileSync(join(dir, f), "utf8")])), Object.fromEntries(Object.entries(want).sort()));
+});
+
+// ---- The settings read again when they change ----
+
+const SETTINGS_FOLDER = "/fake-home/side-bar";
+const settingsWatches = (host) => host.watches.filter((w) => w.path === SETTINGS_FOLDER);
+const settingsReads = (host) => host.reads.filter((p) => p === FIGURE_SETTINGS).length;
+const pendingFigureTimers = (cx) => figureTimers({ timers: cx.timers.filter((t) => !t.cancelled) });
+
+// The file changes (undefined: it is removed) and its folder's pending watch ends with its path.
+async function changeSettings(host, text) {
+  if (text === undefined) delete host.files[FIGURE_SETTINGS];
+  else host.files[FIGURE_SETTINGS] = text;
+  for (const watch of settingsWatches(host).filter((w) => !w.done)) watch.end([FIGURE_SETTINGS]);
+  await settle();
+}
+
+const contextShown = (bar) => {
+  if (all(bar, (e) => e.with.path?.[0]?.startsWith("mods/side-bar/rings/")).length) return "c";
+  if (texts(byId(bar, "pane-p1")).includes("61%")) return "a";
+  return "neither";
+};
+
+test("UI: figures turned off in side-bar/settings.json while the side bar runs show a working agent its logo in the tree and the agents list and cancel the change of figures; turned on again they show figures and schedule one change, never a second beside it; off after a change of figure fired cancels the change that one scheduled", async () => {
+  const host = agentsHost();
+  const { render, cx } = await sideBar({ host });
+  clickOf(byId(render(), "agents-head"))({}, cx);
+  const logos = () => {
+    const bar = render();
+    return [logoOf(byId(bar, "pane-p1")), logoOf(byId(bar, "ag-a1"))];
+  };
+  const FIGURE = /^mods\/side-bar\/figures\/c-.*\.gif$/;
+  assert.ok(logos().every((l) => FIGURE.test(l)), "on at the start");
+  assert.deepEqual(pendingFigureTimers(cx), [45000]);
+  const drawn = cx.notified;
+  await changeSettings(host, '{ "figures": false }');
+  assert.ok(cx.notified > drawn, "drawn again");
+  assert.deepEqual(logos(), ["icon:icons/claude.svg", "icon:icons/claude.svg"], "off");
+  assert.deepEqual(pendingFigureTimers(cx), [], "off: no change of figure scheduled");
+  await changeSettings(host, '{ "figures": true }');
+  assert.ok(logos().every((l) => FIGURE.test(l)), "on again");
+  assert.deepEqual(pendingFigureTimers(cx), [45000], "on again: one change scheduled");
+  await changeSettings(host, '{ "figures": true, "rotation": 50 }');
+  assert.deepEqual(pendingFigureTimers(cx), [45000], "on while on: still the one");
+  const fired = cx.timers.find((t) => t.once && !t.cancelled);
+  const tickCx = fakeCx();
+  fired.fn(tickCx);
+  const next = tickCx.timers.find((t) => t.once);
+  const pending = () => figureTimers({ timers: [...cx.timers, ...tickCx.timers].filter((t) => t !== fired && !t.cancelled) });
+  assert.deepEqual(pending(), [next.ms], "the change of figure fired and scheduled the next");
+  await changeSettings(host, '{ "figures": false }');
+  assert.ok(next.cancelled, "off after a change of figure: the change it scheduled is cancelled");
+  assert.deepEqual(pending(), [], "off after a change of figure: none pending");
+  await changeSettings(host, '{ "figures": true }');
+  assert.deepEqual(pending(), [45000], "on again: one change pending");
+  assert.deepEqual(settingsNotes(host), []);
+});
+
+test("UI: a rotation and a context changed in side-bar/settings.json while the side bar runs hold from then on, the rotation from the next change of figure; a removed file brings the defaults back", async () => {
+  const now = Date.now;
+  try {
+    let clock = 100000;
+    Date.now = () => clock;
+    const host = usageHost();
+    host.files[FIGURE_SETTINGS] = '{ "rotation": 50 }';
+    const { render, cx } = await sideBar({ host });
+    assert.equal(contextShown(render()), "c");
+    let timer = cx.timers.find((t) => t.once);
+    assert.equal(timer.ms, 50000);
+    await changeSettings(host, '{ "rotation": 20, "context": "a" }');
+    assert.equal(contextShown(render()), "a", "the context changed");
+    assert.deepEqual(pendingFigureTimers(cx), [50000], "the pending change stays");
+    const fire = (at) => {
+      assert.ok(!timer.cancelled, `the timer at ${at} is pending`);
+      clock = at;
+      const tickCx = fakeCx();
+      timer.fn(tickCx);
+      timer = tickCx.timers.find((t) => t.once);
+      return [tickCx.notified, timer?.ms];
+    };
+    assert.deepEqual(fire(150000), [1, 20000], "the pending change comes as scheduled, the next 20 s after it");
+    await changeSettings(host, undefined);
+    assert.equal(contextShown(render()), "c", "removed: the default context");
+    assert.deepEqual(fire(170000), [0, 25000], "removed: 45 s after the last change");
+    assert.deepEqual(settingsNotes(host), []);
+  } finally {
+    Date.now = now;
+  }
+});
+
+test("UI: a side-bar/settings.json that becomes unusable while the side bar runs is said once; the same problem found again is not said, another problem is, and after a usable file the same problem is said again", async () => {
+  const host = fakeHost();
+  await sideBar({ host });
+  const said = () => settingsNotes(host).map((n) => n.body.slice(FIGURE_SETTINGS.length + 2));
+  await changeSettings(host, "[45]");
+  assert.deepEqual(said(), ["not a JSON object. Until it is fixed, pane rows show the context as \"c\" and working agents show their figures and the figures change every 45 s."]);
+  await changeSettings(host, "[50]");
+  assert.equal(said().length, 1, "the same problem");
+  await changeSettings(host, '{ "rotation": 0 }');
+  assert.deepEqual(said().slice(1), ['"rotation" is not a number of seconds, 1 or more. Until it is fixed, the figures change every 45 s.'], "another problem");
+  await changeSettings(host, "{}");
+  assert.equal(said().length, 2, "a usable file");
+  await changeSettings(host, '{ "rotation": 0 }');
+  assert.equal(said().length, 3, "the same problem after a usable file");
+  assert.deepEqual(host.writes, [], "never written");
+});
+
+test("UI: a watch on the settings folder that ends without paths is started again and the file read again; a refused watch or a missing folder gets the file read once more at the start and those settings hold, with no notice, no error and no second watch", async () => {
+  const host = agentsHost();
+  const { render } = await sideBar({ host });
+  assert.deepEqual([settingsWatches(host).length, settingsReads(host)], [1, 1], "one watch, one read at the start");
+  host.files[FIGURE_SETTINGS] = '{ "figures": false }';
+  settingsWatches(host)[0].end([]);
+  await settle();
+  assert.deepEqual([settingsWatches(host).length, settingsWatches(host).filter((w) => !w.done).length, settingsReads(host)], [2, 1, 2], "watched and read again");
+  assert.equal(logoOf(byId(render(), "pane-p1")), "icon:icons/claude.svg", "what it read holds");
+  for (const [name, error] of [
+    ["refused", "already watching 64 folders"],
+    ["missing folder", `${SETTINGS_FOLDER}: No such file or directory (os error 2)`],
+  ]) {
+    const host = fakeHost();
+    host.files[FIGURE_SETTINGS] = '{ "rotation": 50 }';
+    const asked = [];
+    host.watchFolder = (path) => (asked.push(path), Object.assign(Promise.reject(new Error(error)), { cancel() {} }));
+    const { cx } = await sideBar({ host });
+    host.files[FIGURE_SETTINGS] = '{ "rotation": 20 }';
+    await settle();
+    assert.deepEqual(asked, [SETTINGS_FOLDER], `${name}: asked once`);
+    assert.deepEqual([settingsReads(host), pendingFigureTimers(cx)], [2, [50000]], `${name}: read once more, those settings hold`);
+    assert.deepEqual(host.notes, [], `${name}: no notice`);
+  }
+});
+
+test("UI: a settings folder removed while the side bar runs, its watch failing, gets the file read once more: the defaults hold, with no notice, no error and no further watch", async () => {
+  const host = usageHost();
+  host.files[FIGURE_SETTINGS] = '{ "figures": false, "context": "a" }';
+  const { render } = await sideBar({ host });
+  const shown = () => {
+    const bar = render();
+    return [contextShown(bar), logoOf(byId(bar, "pane-p1"))];
+  };
+  assert.deepEqual(shown(), ["a", "icon:icons/claude.svg"]);
+  delete host.files[FIGURE_SETTINGS];
+  settingsWatches(host)[0].fail(new Error("stopped watching"));
+  await settle();
+  const [context, logo] = shown();
+  assert.deepEqual([context, /^mods\/side-bar\/figures\/c-.*\.gif$/.test(logo)], ["c", true], "the defaults hold");
+  assert.deepEqual([settingsWatches(host).length, settingsReads(host)], [1, 2], "read once more, no further watch");
+  assert.deepEqual(host.notes, []);
+});
+
+test("UI: under herdr-app check the side bar watches no settings folder", async () => {
+  const host = fakeHost();
+  host.checking = () => true;
+  await sideBar({ host });
+  assert.deepEqual(settingsWatches(host), []);
 });
 
 // ---- The side bar by keyboard ----

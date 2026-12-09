@@ -758,10 +758,18 @@ by that run. Which files of the package git tracks is set in the root
   it; `context` is `"a"`, `"b"` or `"c"`, `"c"` without it; `figures` is
   `true` or `false`, `true` without it, and with `false` a working agent's
   row keeps its logo and no figure is drawn or changed. A file the side bar cannot
-  use (no JSON, an unknown key) is named in one notice a start and the
-  defaults hold; a value it cannot use is named the same way and only that
-  setting's default holds. The side bar reads it at its start and never
-  writes it. `mise run herdr-side-bar-test` tests the side bar, its
+  use (no JSON, an unknown key) is named in one notice and the defaults
+  hold; a value it cannot use is named the same way and only that
+  setting's default holds. A problem is named once, and again when the
+  problems change, after a usable file came between, or at the next
+  start. The side bar reads the file at its start and again whenever it
+  changes, is created or removed, by watching the folder
+  `~/.config/herdr-app/side-bar/`, so a change takes effect without a
+  restart, a new `rotation` from the next change of figure on; it never
+  writes it. Where that folder is missing or removed, or herdr refuses or
+  ends the watch, the file is read once more and the settings read then
+  hold until the side bar starts again; a folder created later is not
+  picked up before that. `mise run herdr-side-bar-test` tests the side bar, its
   settings, its keys, its two parts, its pairs, the rings, its comparisons with herdr's mods, its
   marks and helpers beside herdr's sheet-side, that the tab bar and the
   leader hold its `sidebar` block, that each line

@@ -1220,15 +1220,20 @@ function startFigures(view, cx) {
   view.rotation = ROTATION;
   view.context = CONTEXT;
   view.showFigures = SHOW_FIGURES;
+  view.rotating = null;
   if (checking()) return;
-  cx.spawn(async (cx) => {
-    const read = await readSettings();
-    view.rotation = read.rotation;
-    view.context = read.context;
-    view.showFigures = read.figures;
-    cx.notify();
-    if (view.showFigures) rotateAfter(view, cx, view.rotation * 1000);
-  });
+  cx.spawn((cx) => followSettings((read) => applySettings(view, cx, read)));
+}
+
+function applySettings(view, cx, read) {
+  view.rotation = read.rotation;
+  view.context = read.context;
+  view.showFigures = read.figures;
+  if (!view.showFigures) {
+    view.rotating?.cancel();
+    view.rotating = null;
+  } else if (!view.rotating) rotateAfter(view, cx, view.rotation * 1000);
+  cx.notify();
 }
 
 function pickFigure(key, not) {
@@ -1247,7 +1252,7 @@ function figureFor(view, address, key, now) {
 
 // Mod timers keep running while the window is not seen; a change then would render for nobody.
 function rotateAfter(view, cx, ms) {
-  cx.timer.after(ms, (cx) => {
+  view.rotating = cx.timer.after(ms, (cx) => {
     const now = Date.now(), interval = view.rotation * 1000;
     for (const at of view.figures.values()) {
       if (now - at.since < interval) continue;
@@ -1286,7 +1291,8 @@ function programCell(view, address, program, status, t, logo) {
 // ---- settings: side-bar/main.js alone ----
 // The side bar's settings.json; README, "herdr app", says what it holds.
 
-const SETTINGS = "side-bar/settings.json";
+const SETTINGS_DIR = "side-bar";
+const SETTINGS = `${SETTINGS_DIR}/settings.json`;
 const SETTING_KEYS = ["context", "figures", "rotation"];
 
 export function parseSettings(text) {
@@ -1320,7 +1326,18 @@ export function parseSettings(text) {
   return { value, problems, dropped };
 }
 
-let settingsSaid = false;
+let settingsSaid = "";
+
+// A watch ends with [] only when cancelled: watch and read again all the same.
+// herdr rejects one for a missing folder, past 64 folders and when the folder goes.
+async function followSettings(apply) {
+  for (let watching = true; watching; ) {
+    const changed = watchFolder(`${appHome()}/${SETTINGS_DIR}`).then(() => true, () => false);
+    apply(await readSettings());
+    watching = await changed;
+  }
+  apply(await readSettings());
+}
 
 async function readSettings() {
   const path = `${appHome()}/${SETTINGS}`;
@@ -1330,15 +1347,16 @@ async function readSettings() {
   } catch (e) {
     read = { value: {}, problems: [`cannot be read (${String(e?.message ?? e).split("\n")[0]})`], dropped: SETTING_KEYS };
   }
-  if (read.problems.length && !settingsSaid) {
-    settingsSaid = true;
+  const problems = read.problems.join("; ");
+  if (problems && problems !== settingsSaid) {
     const held = [
       ...(read.dropped.includes("context") ? [`pane rows show the context as "${CONTEXT}"`] : []),
       ...(read.dropped.includes("figures") ? ["working agents show their figures"] : []),
       ...(read.dropped.includes("rotation") ? [read.value.figures === false ? "the figures stay off" : `the figures change every ${ROTATION} s`] : []),
     ];
-    notify({ title: "Side bar: settings unusable", body: `${path}: ${read.problems.join("; ")}. Until it is fixed and the side bar starts again, ${held.join(" and ")}.`, level: "error" });
+    notify({ title: "Side bar: settings unusable", body: `${path}: ${problems}. Until it is fixed, ${held.join(" and ")}.`, level: "error" });
   }
+  settingsSaid = problems;
   return { rotation: read.value.rotation ?? ROTATION, context: read.value.context ?? CONTEXT, figures: read.value.figures ?? SHOW_FIGURES };
 }
 // ---- end settings ----
