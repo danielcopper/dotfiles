@@ -1830,16 +1830,19 @@ function assertSettingsNotice(host, name, said, held) {
   assert.equal(notes[0].level, "error", name);
 }
 
-// What a logo cell shows: a GIF's path, "loop:<properties>", "frames" or "icon:<path>".
+// What a logo cell shows: a still's path, "loop:<properties>", "frames" or "icon:<path>".
 function logoOf(row) {
   const cell = row.kids.find((k) => typeof k !== "string" && (k.with.w?.[0] === 22 || k.with.mr?.[0] === 8));
-  const gif = all(cell, (e) => e.kind === "image" && e.with.path[0].startsWith("mods/side-bar/figures/"))[0];
-  if (gif) return gif.with.path[0];
+  const still = all(cell, (e) => e.kind === "image" && e.with.path[0].startsWith("mods/side-bar/figures/"))[0];
+  if (still) return still.with.path[0];
   if (all(cell, (e) => e.with.frames).length) return "frames";
   const loops = all(cell, (e) => e.calls.some((c) => c[0] === "loop")).flatMap((e) => e.calls.filter((c) => c[0] === "loop").map((c) => c[1]));
   if (loops.length) return `loop:${[...new Set(loops)].join(",")}`;
   return `icon:${all(cell, (e) => e.kind === "svg" || e.kind === "image")[0]?.with.path[0]}`;
 }
+
+// The figure a logo cell shows, whatever its frame: "mods/side-bar/figures/c-hop-dark" for c-hop-dark-3.png.
+const figureOf = (row) => logoOf(row).replace(/-\d+\.png$/, "");
 
 async function withRandom(value, fn) {
   const random = Math.random;
@@ -1856,9 +1859,9 @@ test("UI: a working agent's row shows a figure in place of its logo, in the tree
   const { render, cx } = await sideBar({ host });
   clickOf(byId(render(), "agents-head"))({}, cx);
   const bar = render();
-  assert.match(logoOf(byId(bar, "pane-p1")), /^mods\/side-bar\/figures\/c-.*\.gif$/, "Claude Code working in the tree");
-  assert.match(logoOf(byId(bar, "ag-a1")), /^mods\/side-bar\/figures\/c-.*\.gif$/, "and in the agents list");
-  assert.equal(logoOf(byId(bar, "ag-a1")), logoOf(byId(bar, "pane-p1")), "the same figure in both");
+  assert.match(logoOf(byId(bar, "pane-p1")), /^mods\/side-bar\/figures\/c-.*-\d+\.png$/, "Claude Code working in the tree");
+  assert.match(logoOf(byId(bar, "ag-a1")), /^mods\/side-bar\/figures\/c-.*-\d+\.png$/, "and in the agents list");
+  assert.equal(figureOf(byId(bar, "ag-a1")), figureOf(byId(bar, "pane-p1")), "the same figure in both");
   assert.equal(logoOf(byId(bar, "ag-a6")), "icon:icons/claude.svg", "blocked");
   assert.equal(logoOf(byId(bar, "ag-a7")), "icon:icons/claude.svg", "done");
   for (const status of ["idle", "done", "blocked", null]) {
@@ -1952,7 +1955,7 @@ test("UI: a pane whose program has no logo, or that has no program, holds herdr'
   assert.deepEqual([labelX(byId(bar, "pane-p2")), labelX(byId(bar, "pane-p3"))], [39 + 13 + 22 + 9, 35 + 22 + 9]);
 });
 
-test("UI: the figures: 21 across Claude Code, Codex, Pi and OpenCode, 20 as GIFs that are in the mod's figures folder (one a theme where it needs one, picked by the theme's darkness), OpenCode's O pulsing with loop() every 4.8 s", async () => {
+test("UI: the figures: 21 across Claude Code, Codex, Pi and OpenCode, 20 as stills that are in the mod's figures folder (one set a theme where it needs one, picked by the theme's darkness), OpenCode's O pulsing with loop() every 4.8 s", async () => {
   const files = new Set(readdirSync(join(sideDir, "figures")));
   const seen = new Set(), looks = new Set(), periods = new Set();
   for (const [key, n] of Object.entries(AGENT_KEYS)) {
@@ -1966,35 +1969,36 @@ test("UI: the figures: 21 across Claude Code, Codex, Pi and OpenCode, 20 as GIFs
         const shown = logoOf(row);
         if (dark) looks.add(`${key}:${JSON.stringify(drawn(row))}`);
         for (const call of all(row, (e) => e.calls.some((c) => c[0] === "loop")).flatMap((e) => e.calls.filter((c) => c[0] === "loop"))) periods.add(call[2].period);
-        seen.add(`${key}:${i}:${shown.replace(/-(dark|light)\.gif$/, ".gif")}`);
-        if (shown.endsWith(".gif")) {
+        seen.add(`${key}:${i}:${shown.replace(/(-(dark|light))?-\d+\.png$/, ".png")}`);
+        if (shown.endsWith(".png")) {
           assert.ok(files.has(shown.split("/").at(-1)), `${shown} is in figures/`);
-          if (/-(dark|light)\.gif$/.test(shown)) assert.ok(shown.endsWith(dark ? "-dark.gif" : "-light.gif"), shown);
+          if (/-(dark|light)-\d+\.png$/.test(shown)) assert.match(shown, dark ? /-dark-\d+\.png$/ : /-light-\d+\.png$/);
         }
       }
     }
   }
-  const kinds = [...seen].map((s) => s.split(":").slice(2).join(":").replace(/^mods\/side-bar\/figures\/.*\.gif$/, "gif"));
+  const kinds = [...seen].map((s) => s.split(":").slice(2).join(":").replace(/^mods\/side-bar\/figures\/.*\.png$/, "still"));
   assert.equal(looks.size, 21, "21 figures, each drawn differently");
   assert.equal(seen.size, 21, [...seen].join("\n"));
-  assert.deepEqual([kinds.filter((k) => k === "gif").length, kinds.filter((k) => k === "frames").length, kinds.filter((k) => k.startsWith("loop:")).length], [20, 0, 1]);
+  assert.deepEqual([kinds.filter((k) => k === "still").length, kinds.filter((k) => k === "frames").length, kinds.filter((k) => k.startsWith("loop:")).length], [20, 0, 1]);
   assert.deepEqual([...periods], [4800], "the O's pulse");
   assert.ok([...seen].some((x) => x.startsWith("opencode:") && x.endsWith(":loop:width,height,opacity")), "the O pulses: it grows, shrinks and fades");
   const used = new Set([...seen].map((s) => s.split("/").at(-1)));
-  for (const f of files) if (f.endsWith(".gif")) assert.ok(used.has(f.replace(/-(dark|light)\.gif$/, ".gif")), `${f} is drawn`);
+  for (const f of files) if (f !== "opencode-o.svg") assert.ok(used.has(f.replace(/(-(dark|light))?-\d+\.png$/, ".png")), `${f} is drawn`);
 });
 
-test("the side bar draws its figures at the generator's sizes: each GIF's size and which come a theme", async () => {
+test("the side bar draws its figures at the generator's sizes: each still's size, which come a theme, and figures/ holds the stills STILLS names and no other", async () => {
   const side = await import(`${pathToFileURL(join(sideDir, "main.js")).href}?start=${++imports}`);
   const py = readFileSync(join(here, "side-bar-figures.py"), "utf8");
   const scale = Number(py.match(/^SCALE = (\d+)$/m)[1]);
-  const gifs = readdirSync(join(sideDir, "figures")).filter((f) => f.endsWith(".gif"));
-  const sizes = Object.fromEntries(gifs.map((f) => {
+  const files = readdirSync(join(sideDir, "figures")).filter((f) => f !== "opencode-o.svg");
+  const sizes = Object.fromEntries(files.map((f) => {
     const bytes = readFileSync(join(sideDir, "figures", f));
-    return [f, { w: bytes.readUInt16LE(6) / scale, h: bytes.readUInt16LE(8) / scale }];
+    return [f, { png: bytes.subarray(1, 4).toString() === "PNG", w: bytes.readUInt32BE(16) / scale, h: bytes.readUInt32BE(20) / scale }];
   }));
-  const drawn = Object.entries(side.GIFS).flatMap(([id, { w, h, themed }]) => (themed ? ["-dark", "-light"] : [""]).map((theme) => [`${id}${theme}.gif`, { w, h }]));
-  assert.deepEqual(sizes, Object.fromEntries(drawn));
+  const named = Object.entries(side.STILLS).flatMap(([id, { w, h, themed, order }]) =>
+    (themed ? ["-dark", "-light"] : [""]).flatMap((theme) => [...new Set(order)].map((n) => [`${id}${theme}-${n}.png`, { png: true, w, h }])));
+  assert.deepEqual(sizes, Object.fromEntries(named));
 });
 
 test("UI: an agent that starts working draws its figure at random; it changes to another exactly an interval (45 s at first) after it came, on its own clock, never the same twice in a row, with one render a change and none while the window is not seen; working again later draws anew", async () => {
@@ -2003,9 +2007,9 @@ test("UI: an agent that starts working draws its figure at random; it changes to
     let clock = 100000;
     Date.now = () => clock;
     const { host, render, cx } = await withRandom(0, () => sideBar());
-    const shown = (pane = "pane-p1") => logoOf(byId(render(), pane));
+    const shown = (pane = "pane-p1") => figureOf(byId(render(), pane));
     const first = await withRandom(0.99, () => shown());
-    assert.equal(first, "mods/side-bar/figures/c-waddle.gif", "the last of Claude Code's six");
+    assert.equal(first, "mods/side-bar/figures/c-waddle", "the last of Claude Code's six");
     let timer = cx.timers.find((t) => t.once);
     assert.equal(timer?.ms, 45000, "the first look an interval after the start");
     // The timer fired at `at`: the renders it asks for, and in how many ms it looks again.
@@ -2042,7 +2046,7 @@ test("UI: an agent that starts working draws its figure at random; it changes to
     host.paneList[0].status = "idle";
     render();
     host.paneList[0].status = "working";
-    assert.equal(await withRandom(0, () => shown()), "mods/side-bar/figures/c-hop-light.gif", "working again: a new draw, the first of the six here");
+    assert.equal(await withRandom(0, () => shown()), "mods/side-bar/figures/c-hop-light", "working again: a new draw, the first of the six here");
     assert.deepEqual(await fire(600000), [0, 20000], "the new draw's interval starts anew");
   } finally {
     Date.now = now;
@@ -2093,7 +2097,7 @@ test("UI: the interval comes from side-bar/settings.json, hand-edited; without i
 });
 
 test('UI: "figures": false in side-bar/settings.json shows a working agent its logo and starts no change of figures; true and a missing key show figures; another value is said and figures show; an interval it cannot use beside false is said and the figures stay off', async () => {
-  const LOGO = /^icon:icons\/claude\.svg$/, FIGURE = /^mods\/side-bar\/figures\/c-.*\.gif$/;
+  const LOGO = /^icon:icons\/claude\.svg$/, FIGURE = /^mods\/side-bar\/figures\/c-.*-\d+\.png$/;
   for (const [name, text, logo, ms, said, held] of [
     ["off", '{ "figures": false }', LOGO, [], null],
     ["off beside an interval", '{ "figures": false, "rotation": 50 }', LOGO, [], null],
@@ -2252,7 +2256,8 @@ test("UI: with context b a pane with usage labels has a 2 px bar under its label
 });
 
 test("UI: usage labels change no row without them, nor the row of a terminal whose program is no agent (a shell a Claude left them in), nor anything in the agents list", async () => {
-  await withRandom(0, async () => {
+  // A figure's frame comes from the clock: the two renders compared are drawn at one time.
+  await withClock(() => withRandom(0, async () => {
     const plain = await sideBar({ host: agentsHost() });
     clickOf(byId(plain.render(), "agents-head"))({}, plain.cx);
     for (const context of ["a", "b", "c"]) {
@@ -2261,7 +2266,7 @@ test("UI: usage labels change no row without them, nor the row of a terminal who
       const [one, two] = [plain.render(), labelled.render()];
       for (const id of ["pane-p3", "pane-p4", "pane-p5", "tab-t1", "ag-list"]) assert.deepEqual(drawn(byId(two, id)), drawn(byId(one, id)), `${context}: ${id}`);
     }
-  });
+  }));
 });
 
 test("UI: a render reads the terminals once for their usage labels, however many spaces show their panes", async () => {
@@ -2321,7 +2326,7 @@ test("UI: figures turned off in side-bar/settings.json while the side bar runs s
     const bar = render();
     return [logoOf(byId(bar, "pane-p1")), logoOf(byId(bar, "ag-a1"))];
   };
-  const FIGURE = /^mods\/side-bar\/figures\/c-.*\.gif$/;
+  const FIGURE = /^mods\/side-bar\/figures\/c-.*-\d+\.png$/;
   assert.ok(logos().every((l) => FIGURE.test(l)), "on at the start");
   assert.deepEqual(pendingFigureTimers(cx), [45000]);
   const drawn = cx.notified;
@@ -2436,7 +2441,7 @@ test("UI: a settings folder removed while the side bar runs, its watch failing, 
   settingsWatches(host)[0].fail(new Error("stopped watching"));
   await settle();
   const [context, logo] = shown();
-  assert.deepEqual([context, /^mods\/side-bar\/figures\/c-.*\.gif$/.test(logo)], ["c", true], "the defaults hold");
+  assert.deepEqual([context, /^mods\/side-bar\/figures\/c-.*-\d+\.png$/.test(logo)], ["c", true], "the defaults hold");
   assert.deepEqual([settingsWatches(host).length, settingsReads(host)], [1, 2], "read once more, no further watch");
   assert.deepEqual(host.notes, []);
 });
@@ -2446,6 +2451,208 @@ test("UI: under herdr-app check the side bar watches no settings folder", async 
   host.checking = () => true;
   await sideBar({ host });
   assert.deepEqual(settingsWatches(host), []);
+});
+
+// ---- The figures' stills, stepped from the clock ----
+
+const { STILLS } = await import(`${pathToFileURL(join(sideDir, "main.js")).href}?stills`);
+
+// The still a figure shows `now`, and in how many ms the next one comes: its frames end to end since the clock's 0.
+function stillAt(id, now) {
+  const { order, ms } = STILLS[id];
+  let t = now % ms.reduce((a, b) => a + b, 0);
+  for (let i = 0; ; i++) {
+    if (t < ms[i]) return { still: order[i], left: ms[i] - t };
+    t -= ms[i];
+  }
+}
+
+// The side bar's 250 ms tick and its step timers, each run on a cx of its own; pending: the step timers not yet run.
+function stepping(bar) {
+  const cxs = [], ran = new Set();
+  const pending = () => cxs.flatMap((c) => c.timers).filter((t) => t.once && !t.cancelled && !ran.has(t));
+  const run = (fn) => {
+    const c = fakeCx();
+    cxs.push(c);
+    fn(c);
+    return c.notified;
+  };
+  return {
+    pending,
+    tick: () => run((c) => { for (const t of bar.cx.timers.filter((t) => t.ms === 250 && !t.once)) t.fn(c); }),
+    step: () => {
+      const [timer, ...more] = pending();
+      assert.deepEqual(more, [], "one step timer");
+      ran.add(timer);
+      return run((c) => timer.fn(c));
+    },
+  };
+}
+
+// withRandom for a render, whose element answers then() as every property.
+function drawnWith(value, render) {
+  const random = Math.random;
+  Math.random = () => value;
+  try {
+    return render();
+  } finally {
+    Math.random = random;
+  }
+}
+
+async function withClock(fn) {
+  const now = Date.now;
+  const clock = { at: 1000000 };
+  Date.now = () => clock.at;
+  try {
+    return await fn(clock);
+  } finally {
+    Date.now = now;
+  }
+}
+
+test("UI: a working agent's row shows a still of its figure, the frame the clock gives, the same in the tree and in the agents list; no animated image is drawn anywhere in the side bar", async () => {
+  await withClock(async (clock) => {
+    const host = agentsHost();
+    host.settingsValue = { dark: true };
+    const { render, cx } = await sideBar({ host });
+    clickOf(byId(drawnWith(0, render), "agents-head"))({}, cx);
+    const { order, ms } = STILLS["c-hop"];
+    const round = ms.reduce((a, b) => a + b, 0);
+    const starts = ms.map((_, i) => ms.slice(0, i).reduce((a, b) => a + b, 0));
+    const shown = [];
+    for (const at of [...starts.map((t) => 3 * round + t), ...starts.map((t, i) => 3 * round + t + ms[i] - 1)]) {
+      clock.at = at;
+      const bar = drawnWith(0, render);
+      shown.push([logoOf(byId(bar, "pane-p1")), logoOf(byId(bar, "ag-a1"))]);
+      assert.deepEqual(all(bar, (e) => e.kind === "image" && !/\.(png|svg)$/.test(e.with.path[0])), [], "no image but stills and icons");
+      assert.equal(stillAt("c-hop", at).still, shown.at(-1)[0].match(/-(\d+)\.png$/)[1] * 1);
+    }
+    const want = [...order, ...order].map((n) => `mods/side-bar/figures/c-hop-dark-${n}.png`);
+    assert.deepEqual(shown, want.map((path) => [path, path]), "each frame in turn, from its first ms to its last, in both");
+  });
+});
+
+test("UI: with a figure drawn the 250 ms tick starts one step timer for the copy, due at the figure's next frame change; its step asks for one redraw and schedules the next; with two figures drawn it is due at the nearer change; a second chain never runs beside it", async () => {
+  await withClock(async (clock) => {
+    const host = fakeHost();
+    const bar = await withRandom(0, () => sideBar({ host }));
+    const steps = stepping(bar);
+    const draw = () => drawnWith(0, bar.render);
+    draw();
+    assert.equal(figureOf(byId(bar.render(), "pane-p1")), "mods/side-bar/figures/c-hop-light");
+    steps.tick();
+    assert.deepEqual(steps.pending().map((t) => t.ms), [stillAt("c-hop", clock.at).left], "due at the next frame change");
+    steps.tick();
+    assert.equal(steps.pending().length, 1, "the tick again: still the one");
+    clock.at += steps.pending()[0].ms;
+    assert.equal(steps.step(), 1, "one redraw");
+    assert.deepEqual(steps.pending().map((t) => t.ms), [stillAt("c-hop", clock.at).left], "the next step");
+    draw();
+    steps.tick();
+    assert.equal(steps.pending().length, 1, "no second chain");
+    clock.at += steps.pending()[0].ms;
+    steps.step();
+    while (stillAt("x-type", clock.at).left >= stillAt("c-hop", clock.at).left) clock.at += 20;
+    host.paneList[1] = { ...host.paneList[1], status: "working", program: programOf("codex") };
+    draw();
+    assert.equal(figureOf(byId(bar.render(), "pane-p2")), "mods/side-bar/figures/x-type");
+    steps.tick();
+    assert.deepEqual(steps.pending().map((t) => t.ms), [stillAt("x-type", clock.at).left], "the nearer change of the two");
+    clock.at += steps.pending()[0].ms;
+    assert.equal(steps.step(), 1);
+    assert.deepEqual(steps.pending().map((t) => t.ms), [Math.min(stillAt("x-type", clock.at).left, stillAt("c-hop", clock.at).left)]);
+  });
+});
+
+test('UI: no step timer runs while no figure is drawn, after the last figure went, while the window is not seen and with "figures": false', async () => {
+  await withClock(async (clock) => {
+    const idle = fakeHost();
+    idle.paneList[0].status = "idle";
+    const quiet = await sideBar({ host: idle });
+    const none = stepping(quiet);
+    quiet.render();
+    none.tick();
+    assert.deepEqual(none.pending(), [], "no figure drawn");
+
+    const host = fakeHost();
+    const bar = await sideBar({ host });
+    const steps = stepping(bar);
+    bar.render();
+    steps.tick();
+    assert.equal(steps.pending().length, 1, "a figure drawn");
+    clock.at += steps.pending()[0].ms;
+    assert.equal(steps.step(), 1);
+    host.paneList[0].status = "idle";
+    bar.render();
+    clock.at += steps.pending()[0].ms;
+    assert.equal(steps.step(), 0, "the figure went: no redraw");
+    assert.deepEqual(steps.pending(), [], "the chain ended");
+    steps.tick();
+    assert.deepEqual(steps.pending(), [], "and starts no more");
+
+    host.paneList[0].status = "working";
+    bar.render();
+    steps.tick();
+    assert.equal(steps.pending().length, 1);
+    host.windowValue = { ...host.windowValue, visible: false };
+    clock.at += steps.pending()[0].ms;
+    assert.equal(steps.step(), 0, "not seen: no redraw");
+    steps.tick();
+    assert.deepEqual(steps.pending(), [], "not seen: no step");
+    host.windowValue = { ...host.windowValue, visible: true };
+    steps.tick();
+    assert.equal(steps.pending().length, 1, "seen again: the figure steps");
+
+    await changeSettings(host, '{ "figures": false }');
+    assert.deepEqual(steps.pending(), [], "turned off: the step is cancelled");
+    bar.render();
+    steps.tick();
+    assert.deepEqual(steps.pending(), [], "off: none starts");
+    const off = fakeHost();
+    off.files[FIGURE_SETTINGS] = '{ "figures": false }';
+    const offBar = await sideBar({ host: off });
+    const offSteps = stepping(offBar);
+    offBar.render();
+    offSteps.tick();
+    assert.deepEqual(offSteps.pending(), [], "off from the start");
+  });
+});
+
+test("UI: rotation still changes a working agent's figure, and the new figure steps from then on", async () => {
+  await withClock(async (clock) => {
+    const host = fakeHost();
+    const bar = await withRandom(0, () => sideBar({ host }));
+    const steps = stepping(bar);
+    const draw = () => drawnWith(0, bar.render);
+    const start = clock.at;
+    draw();
+    steps.tick();
+    clock.at = start + 44000;
+    steps.step();
+    draw();
+    const rotation = bar.cx.timers.find((t) => t.once && t.ms === 45000);
+    clock.at = start + 45000;
+    const turned = fakeCx();
+    await withRandom(0.99, () => rotation.fn(turned));
+    assert.equal(turned.notified, 1, "the change of figure redraws");
+    draw();
+    assert.equal(figureOf(byId(bar.render(), "pane-p1")), "mods/side-bar/figures/c-waddle", "a new figure");
+    for (let i = 0; i < 2; i++) {
+      steps.tick();
+      clock.at += steps.pending()[0].ms;
+      steps.step();
+      draw();
+    }
+    for (let i = 0; i < 12; i++) {
+      steps.tick();
+      assert.deepEqual(steps.pending().map((t) => t.ms), [stillAt("c-waddle", clock.at).left], `step ${i}: due at the new figure's next change`);
+      assert.equal(logoOf(byId(bar.render(), "pane-p1")), `mods/side-bar/figures/c-waddle-${stillAt("c-waddle", clock.at).still}.png`, `step ${i}: its frame from the clock`);
+      clock.at += steps.pending()[0].ms;
+      assert.equal(steps.step(), 1);
+      draw();
+    }
+  });
 });
 
 // ---- The side bar by keyboard ----
@@ -3172,7 +3379,7 @@ test("UI: both parts draw a working agent with the same figure, and a figure's c
     forget();
     partStore("agents").set("agents-open", "true");
     const { spaces, agents } = await parts(agentsKeysHost(), { keep: true });
-    const figureIn = (bar, id) => logoOf(byId(bar.render(), id));
+    const figureIn = (bar, id) => figureOf(byId(bar.render(), id));
     assert.equal(figureIn(spaces, "pane-p1"), figureIn(agents, "ag-a1"));
     const before = figureIn(agents, "ag-a1");
     const now = Date.now;

@@ -1,29 +1,35 @@
-"""Draw the side bar's animated agent figures as GIFs from their pixel grids.
+"""Draw the side bar's agent figures as still images from their pixel grids.
 
 The side bar (herdr-app/.config/herdr-app/mods/side-bar/) shows a working
-agent's figure in place of its logo; README, "herdr app". A grid pixel is
-SCALE GIF pixels; the mod draws it at 2 px. opencode-o.svg is the O the mod
-pulses with loop().
+agent's figure in place of its logo; README, "herdr app". This script writes
+each figure's stills, <figure>[-dark|-light]-<n>.png, into figures/, and
+main.js's STILLS table. A grid pixel is SCALE image pixels; the mod draws it
+at 2 px. opencode-o.svg is the O the mod pulses with loop().
 
 Usage: uv run --no-project --with pillow python tests/herdr-app/side-bar-figures.py [--check]
-       Without --check it writes the files. With --check it writes nothing:
-       it compares the files in figures/ with what it would write, frame by
-       frame and their durations, checks that no figure leaves its cell
-       empty for more frames in a row than MAY_EMPTY allows (none but the
-       waddle's 2), prints each problem as it finds it and exits 1 on one.
+       Without --check it writes every file of figures/ (the stills and
+       opencode-o.svg), removes any other file there and writes the STILLS
+       table into main.js. With --check it writes nothing: it compares
+       the files in figures/ and main.js's table with what it would write,
+       checks that no figure leaves its cell empty for more frames in a row
+       than MAY_EMPTY allows (none but the waddle's 2), prints each problem
+       as it finds it and exits 1 on one.
 """
 
 import io
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageSequence
+from PIL import Image
 
 REPO = Path(__file__).resolve().parents[2]
 APP = REPO / "herdr-app/.config/herdr-app"
 OUT = APP / "mods/side-bar/figures"
+MAIN = APP / "mods/side-bar/main.js"
+TABLE = re.compile(r"^export const STILLS = \{\n.*?^\};\n", re.M | re.S)
 SCALE = 4
 STEP_MS = 60
 SAMPLE_MS = 20
@@ -582,49 +588,41 @@ def rgba_frame(grid, colours):
     return im
 
 
-def gif_bytes(frames, colours):
-    used = sorted({colours[ch] for grid, _ in frames for row in grid for ch in row if ch != "."})
-    index = {c: i + 1 for i, c in enumerate(used)}
-    flat = [0, 0, 0] + [v for c in used for v in c]
-    images = []
-    for grid, _ in frames:
-        im = Image.new("P", (len(grid[0]) * SCALE, len(grid) * SCALE), 0)
-        im.putpalette(flat)
-        for y, row in enumerate(grid):
-            for x, ch in enumerate(row):
-                if ch != ".":
-                    im.paste(index[colours[ch]], (x * SCALE, y * SCALE, (x + 1) * SCALE, (y + 1) * SCALE))
-        im.info["transparency"] = 0
-        if not im.getbbox():
-            # Pillow writes a frame equal to the background as a second GIF header:
-            # fill it with a colour this frame alone makes transparent.
-            im.paste(1, (0, 0, *im.size))
-            im.info["transparency"] = 1
-        images.append(im)
+def png_bytes(grid, colours):
     out = io.BytesIO()
-    images[0].save(
-        out,
-        "GIF",
-        save_all=True,
-        append_images=images[1:],
-        duration=[ms for _, ms in frames],
-        loop=0,
-        disposal=2,
-        optimize=False,
-    )
+    rgba_frame(grid, colours).save(out, "PNG")
     return out.getvalue()
 
 
+def stills(name):
+    """A figure's stills, in the order they first show, and for each frame its still and ms.
+
+    Frames in a row that show the same picture are one, the last and the first too.
+    """
+    frames = []
+    for grid, ms in FIGURES[name]:
+        if frames and frames[-1][0] == grid:
+            frames[-1] = (grid, frames[-1][1] + ms * PACE)
+        else:
+            frames.append((grid, ms * PACE))
+    if len(frames) > 1 and frames[0][0] == frames[-1][0]:
+        frames[0] = (frames[0][0], frames[0][1] + frames.pop()[1])
+    grids = []
+    for grid, _ in frames:
+        if grid not in grids:
+            grids.append(grid)
+    return grids, [grids.index(grid) for grid, _ in frames], [ms for _, ms in frames]
+
+
 def outputs():
-    """{file name: (frames, colours) or SVG text} for every file figures/ holds."""
+    """{file name: (grid, colours) or SVG text} for every file figures/ holds."""
     files = {}
     for name, frames in FIGURES.items():
-        frames = [(grid, ms * PACE) for grid, ms in frames]
-        if themed(name, frames):
-            for theme in ("dark", "light"):
-                files[f"{name}-{theme}.gif"] = (frames, palette(name, theme))
-        else:
-            files[f"{name}.gif"] = (frames, palette(name, None))
+        themes = ("-dark", "-light") if themed(name, frames) else ("",)
+        for theme in themes:
+            colours = palette(name, theme[1:] or None)
+            for n, grid in enumerate(stills(name)[0]):
+                files[f"{name}{theme}-{n}.png"] = (grid, colours)
     rects = "".join(
         f'<rect x="{x}" y="{y}" width="1" height="1"/>'
         for y, row in enumerate(oc())
@@ -636,25 +634,20 @@ def outputs():
     return files
 
 
-def timeline(images):
-    """(RGBA bytes, ms) per shown picture, a picture held over frames counted once."""
-    out = []
-    for im, ms in images:
-        raw = im.tobytes()
-        px = b"".join(raw[i : i + 4] if raw[i + 3] else bytes(4) for i in range(0, len(raw), 4))
-        if out and out[-1][0] == px:
-            out[-1] = (px, out[-1][1] + ms)
-        else:
-            out.append((px, ms))
-    return out
+def table():
+    js = lambda values: "[" + ", ".join(str(v) for v in values) + "]"
+    rows = []
+    for name, frames in FIGURES.items():
+        grids, order, ms = stills(name)
+        size = f"w: {len(grids[0][0])}, h: {len(grids[0])}"
+        rows.append(f'  "{name}": {{ {size}, themed: {str(themed(name, frames)).lower()}, order: {js(order)}, ms: {js(ms)} }},\n')
+    return "export const STILLS = {\n" + "".join(rows) + "};\n"
 
 
-def read_gif(path):
-    with Image.open(path) as im:
-        frames = []
-        for frame in ImageSequence.Iterator(im):
-            frames.append((frame.convert("RGBA"), frame.info.get("duration", 0)))
-        return frames, im.info.get("loop")
+def pixels(im):
+    """An image's size and RGBA pixels, every transparent pixel the same."""
+    raw = im.convert("RGBA").tobytes()
+    return im.size, b"".join(raw[i : i + 4] if raw[i + 3] else bytes(4) for i in range(0, len(raw), 4))
 
 
 def empty_run(frames):
@@ -669,7 +662,7 @@ def empty_run(frames):
     return longest
 
 
-def check(out=OUT):
+def check(out=OUT, main=MAIN):
     problems = []
 
     def fail(problem):
@@ -692,27 +685,47 @@ def check(out=OUT):
             if path.read_text() != want:
                 fail(f"{name}: differs")
         else:
-            frames, colours = want
             try:
-                got, loop = read_gif(path)
+                with Image.open(path) as im:
+                    got = pixels(im) if im.format == "PNG" else None
             except (OSError, ValueError, EOFError, SyntaxError, Image.DecompressionBombError) as e:
                 fail(f"{name}: cannot be read ({e})")
                 continue
-            if loop != 0:
-                fail(f"{name}: does not loop for ever (loop {loop})")
-            if timeline(got) != timeline([(rgba_frame(g, colours), ms) for g, ms in frames]):
-                fail(f"{name}: its frames or durations differ")
+            if got is None:
+                fail(f"{name}: not a PNG")
+            elif got != pixels(rgba_frame(*want)):
+                fail(f"{name}: its picture differs")
+    found = TABLE.search(main.read_text())
+    if not found:
+        fail(f"{main.name}: no STILLS table")
+    elif found[0] != table():
+        fail(f"{main.name}: its STILLS table differs from what this script writes")
     if not problems:
-        print(f"PASS {len(expected)} files in {out.relative_to(REPO) if out.is_relative_to(REPO) else out}")
+        print(f"PASS {len(expected)} files in {shown(out)} and {main.name}'s table")
     return 1 if problems else 0
 
 
-def write():
-    OUT.mkdir(exist_ok=True)
-    for name, want in outputs().items():
-        data = want.encode() if isinstance(want, str) else gif_bytes(*want)
-        (OUT / name).write_bytes(data)
-        print(f"wrote {(OUT / name).relative_to(REPO)}")
+def shown(path):
+    return path.relative_to(REPO) if path.is_relative_to(REPO) else path
+
+
+def write(out=OUT, main=MAIN):
+    text = main.read_text()
+    if not TABLE.search(text):
+        print(f"{shown(main)}: no STILLS table to write over", file=sys.stderr)
+        return 1
+    expected = outputs()
+    out.mkdir(exist_ok=True)
+    for path in sorted(out.iterdir()):
+        if path.name not in expected:
+            path.unlink()
+            print(f"removed {shown(path)}")
+    for name, want in expected.items():
+        data = want.encode() if isinstance(want, str) else png_bytes(*want)
+        (out / name).write_bytes(data)
+    print(f"wrote {len(expected)} files in {shown(out)}")
+    main.write_text(TABLE.sub(lambda _: table(), text, count=1))
+    print(f"wrote the STILLS table in {shown(main)}")
     return 0
 
 

@@ -1162,8 +1162,8 @@ function agentCounts(t, counts) {
 
 // ---- figures: side-bar/main.js alone ----
 // A working agent's row shows a moving figure in place of its logo; README,
-// "herdr app". tests/herdr-app/side-bar-figures.py draws the GIFs; the O
-// pulses with loop(), as AGENTS.md wants: never on a timer.
+// "herdr app". tests/herdr-app/side-bar-figures.py draws the stills and
+// writes STILLS.
 
 const ROTATION = 45;
 const SHOW_FIGURES = true;
@@ -1174,31 +1174,31 @@ const FIGURES = {
   pi: ["p-hop", "p-run", "p-dots", "p-stack"],
   opencode: ["o-scan", "o-trail", "o-eyes", "o-breathe", "o-type", "o-build"],
 };
-// w and h in grid pixels; themed: the GIF comes in a -dark and a -light.
-export const GIFS = {
-  "c-hop": { w: 11, h: 10, themed: true },
-  "c-look": { w: 11, h: 10, themed: false },
-  "c-star": { w: 9, h: 9, themed: false },
-  "c-tap": { w: 11, h: 10, themed: false },
-  "c-coin": { w: 11, h: 10, themed: true },
-  "c-waddle": { w: 11, h: 10, themed: false },
-  "x-type": { w: 11, h: 10, themed: false },
-  "x-face": { w: 11, h: 10, themed: false },
-  "x-keys": { w: 11, h: 10, themed: false },
-  "x-run": { w: 11, h: 10, themed: false },
-  "x-think": { w: 11, h: 10, themed: false },
-  "p-hop": { w: 8, h: 10, themed: true },
-  "p-run": { w: 8, h: 10, themed: true },
-  "p-dots": { w: 8, h: 10, themed: true },
-  "p-stack": { w: 8, h: 10, themed: true },
-  "o-scan": { w: 9, h: 11, themed: true },
-  "o-trail": { w: 9, h: 11, themed: true },
-  "o-eyes": { w: 9, h: 11, themed: true },
-  "o-type": { w: 9, h: 11, themed: true },
-  "o-build": { w: 9, h: 11, themed: true },
+// w and h in grid pixels; themed: a -dark and a -light still; order: the still of each frame in turn, ms: how long it shows.
+export const STILLS = {
+  "c-hop": { w: 11, h: 10, themed: true, order: [0, 1, 2, 3, 4, 5, 4], ms: [200, 200, 400, 200, 1000, 240, 800] },
+  "c-tap": { w: 11, h: 10, themed: false, order: [0, 1, 0, 1, 0, 1, 2, 3, 4, 3], ms: [240, 240, 240, 240, 120, 120, 360, 1200, 120, 720] },
+  "c-coin": { w: 11, h: 10, themed: true, order: [0, 1, 2, 3, 4, 5, 4, 3, 6, 1, 7, 8, 9, 10, 9], ms: [240, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 1440, 360, 720] },
+  "c-waddle": { w: 11, h: 10, themed: false, order: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 11, 10, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23], ms: [240, 240, 240, 240, 240, 240, 240, 240, 240, 240, 360, 1440, 120, 480, 360, 240, 240, 240, 240, 240, 240, 240, 240, 240, 240, 240] },
+  "c-look": { w: 11, h: 10, themed: false, order: [0, 1, 2, 1], ms: [1880, 520, 1880, 520] },
+  "c-star": { w: 9, h: 9, themed: false, order: [0, 1, 2, 3, 4, 5, 4, 3, 2, 1], ms: [480, 240, 240, 240, 240, 480, 240, 240, 240, 240] },
+  "x-type": { w: 11, h: 10, themed: false, order: [0, 1, 2, 3, 0, 1], ms: [240, 240, 240, 240, 240, 440] },
+  "x-run": { w: 11, h: 10, themed: false, order: [0, 1, 2, 1, 0, 1, 2, 1], ms: [240, 240, 240, 240, 240, 240, 240, 440] },
+  "x-face": { w: 11, h: 10, themed: false, order: [0, 1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1], ms: [920, 200, 120, 80, 80, 80, 120, 200, 920, 200, 120, 80, 80, 80, 120, 200] },
+  "x-keys": { w: 11, h: 10, themed: false, order: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1], ms: [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40] },
+  "x-think": { w: 11, h: 10, themed: false, order: [0, 1, 2, 3, 0, 1], ms: [300, 300, 300, 300, 300, 560] },
+  "p-run": { w: 8, h: 10, themed: true, order: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], ms: [160, 160, 160, 160, 160, 160, 160, 160, 160, 160] },
+  "p-dots": { w: 8, h: 10, themed: true, order: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], ms: [160, 160, 160, 160, 160, 160, 160, 160, 160, 160] },
+  "p-stack": { w: 8, h: 10, themed: true, order: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28], ms: [140, 140, 140, 140, 140, 140, 140, 140, 140, 140, 140, 140, 140, 140, 140, 140, 140, 140, 140, 1940, 280, 280, 280, 280, 280, 280, 280, 280, 400] },
+  "p-hop": { w: 8, h: 10, themed: true, order: [0, 1, 2, 1], ms: [440, 80, 440, 80] },
+  "o-trail": { w: 9, h: 11, themed: true, order: [0, 1, 2, 3, 4, 5, 6, 7], ms: [180, 180, 180, 180, 180, 180, 180, 180] },
+  "o-eyes": { w: 9, h: 11, themed: true, order: [0, 1, 0, 2, 0, 3], ms: [1800, 1200, 320, 800, 800, 240] },
+  "o-type": { w: 9, h: 11, themed: true, order: [0, 1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 8, 9], ms: [800, 600, 800, 220, 220, 220, 440, 220, 220, 220, 600, 800, 1000] },
+  "o-build": { w: 9, h: 11, themed: true, order: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23], ms: [160, 160, 160, 160, 160, 160, 160, 160, 160, 160, 160, 160, 1800, 160, 160, 160, 160, 160, 160, 160, 160, 160, 160, 320] },
+  "o-scan": { w: 9, h: 11, themed: true, order: [0, 1, 2, 3, 4, 3, 2, 1], ms: [680, 160, 120, 120, 720, 120, 120, 160] },
 };
 
-function figure(id, t) {
+function figure(view, id, t) {
   if (id === "o-breathe") {
     const breath = (from, to) => ({ from, to, period: 4800 });
     return svg("mods/side-bar/figures/opencode-o.svg").w(18).h(22).flex_none().text_color(t.foreground)
@@ -1206,9 +1206,34 @@ function figure(id, t) {
       .loop("height", breath(22, 18.7))
       .loop("opacity", breath(1, 0.35));
   }
-  const gif = GIFS[id];
-  const theme = gif.themed ? (settings()?.dark ? "-dark" : "-light") : "";
-  return image(`mods/side-bar/figures/${id}${theme}.gif`).w(gif.w * PX).h(gif.h * PX).flex_none();
+  const still = STILLS[id];
+  const theme = still.themed ? (settings()?.dark ? "-dark" : "-light") : "";
+  view.stillsDrawn.add(id);
+  const n = still.order[frameAt(still, Date.now()).frame];
+  return image(`mods/side-bar/figures/${id}${theme}-${n}.png`).w(still.w * PX).h(still.h * PX).flex_none();
+}
+
+// From the clock, so every copy and row shows a figure at the same frame.
+function frameAt(still, now) {
+  let t = now % still.ms.reduce((a, b) => a + b, 0), frame = 0;
+  while (t >= still.ms[frame]) t -= still.ms[frame++];
+  return { frame, left: still.ms[frame] - t };
+}
+
+// Called from keysTick past its visibility check.
+function stepStills(view, cx) {
+  if (!view.stillsDrawn.size) return;
+  const now = Date.now();
+  const due = now + Math.min(...[...view.stillsDrawn].map((id) => frameAt(STILLS[id], now).left));
+  if (view.stepping && view.stepping.due <= due) return;
+  view.stepping?.timer.cancel();
+  view.stepping = { due, timer: cx.timer.after(due - now, (cx) => {
+    view.stepping = null;
+    if (!window()?.visible || !view.stillsDrawn.size) return;
+    stepStills(view, cx);
+    view.stillsDrawn = new Set();
+    cx.notify();
+  }) };
 }
 
 // Module code is shared by copies: both parts draw an agent with the same figure.
@@ -1221,6 +1246,8 @@ function startFigures(view, cx) {
   view.context = CONTEXT;
   view.showFigures = SHOW_FIGURES;
   view.rotating = null;
+  view.stillsDrawn = new Set();
+  view.stepping = null;
   if (checking()) return;
   cx.spawn((cx) => followSettings((read) => applySettings(view, cx, read)));
 }
@@ -1232,6 +1259,9 @@ function applySettings(view, cx, read) {
   if (!view.showFigures) {
     view.rotating?.cancel();
     view.rotating = null;
+    view.stepping?.timer.cancel();
+    view.stepping = null;
+    view.stillsDrawn.clear();
   } else if (!view.rotating) rotateAfter(view, cx, view.rotation * 1000);
   cx.notify();
 }
@@ -1280,7 +1310,7 @@ const logoCell = () => h_flex().w(22).h(20).flex_none().items_center().justify_c
 
 function figureCell(view, address, program, status, t) {
   if (!view.showFigures || status !== "working" || !address || !FIGURES[program?.key]) return null;
-  return logoCell().child(figure(figureFor(view, address, program.key, Date.now()), t));
+  return logoCell().child(figure(view, figureFor(view, address, program.key, Date.now()), t));
 }
 
 function programCell(view, address, program, status, t, logo) {
@@ -1390,6 +1420,7 @@ function startKeys(view, cx) {
 // herdr tells no mod it lost the keyboard; a popup over it closing sends "focus" again.
 function keysTick(view, cx) {
   if (!window()?.visible) return;
+  stepStills(view, cx);
   if (view.keys && !view.keyHandle.is_focused() && !shared("leader.state")) return leaveKeys(view, cx);
   if (!view.redraw) return;
   view.redraw = false;

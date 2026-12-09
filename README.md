@@ -720,22 +720,33 @@ by that run. Which files of the package git tracks is set in the root
   of its figures at random, and while it works it changes to another
   exactly an interval (45 s by default) after it came, each figure on its
   own clock, never the same twice in a row; while the window is not seen,
-  none changes. They move natively: 20 are GIFs through `image()`, pixel
-  art without seams, and OpenCode's O pulses with `loop()`; the side
-  bar's own `render()` runs only for the change of figure. The GIFs in `mods/side-bar/figures/` come from
-  `tests/herdr-app/side-bar-figures.py` (`uv run --no-project --with
-  pillow python tests/herdr-app/side-bar-figures.py` writes them,
-  `--check` compares): one a figure, or a `-dark` and a `-light` where it
-  uses a theme colour, in the copper themes' colours, picked by whether
-  the shown theme is dark; a figure that swings a part takes its frames
-  from the swing herdr's `loop()` runs. No figure leaves its cell empty
-  but Claude Code's waddle: Clawd walks out to the right, the cell stays
-  empty for a frame, and he walks in from the left. While a GIF shows,
-  herdr draws the side bar anew with every frame of the display, whatever
-  the GIF's own pace (GPUI asks for the next frame for as long as an
-  animated image is drawn in the active window), and that costs processor
-  time for as long as an agent works; the side bar's setting `figures`
-  (below) turns the figures off.
+  none changes. 20 of them are still images, pixel art without seams, one
+  for each picture a figure shows, that a timer swaps at each frame's own
+  delay; OpenCode's O pulses natively with `loop()`. The frame comes from
+  the clock, so an agent shows the same frame in the tree and the agents
+  list, as do two agents with the same figure. Each copy of the side bar
+  runs one timer chain for all the figures it draws: its 250 ms tick
+  starts the chain when a figure is drawn, each step redraws the side bar
+  once and waits for the nearest frame change of the figures drawn, and
+  the chain ends when no figure was drawn since the last step or the
+  window is not seen. That costs one redraw of the side bar per frame
+  change of a figure shown (under 1 to about 6 a second, Codex's keys 25),
+  in place of one per frame of the display while an animated GIF is drawn
+  (GPUI asks for the next frame for as long as one shows in the active
+  window). The stills in `mods/side-bar/figures/` and the table `STILLS`
+  in `main.js` (each figure's size, whether it comes in a dark and a light
+  set, the still of each frame in turn and how long it shows) come from
+  `tests/herdr-app/side-bar-figures.py`: `uv run --no-project --with
+  pillow python tests/herdr-app/side-bar-figures.py` writes them and
+  removes any other file in that folder, `--check` compares. Frames of a
+  figure that show the same picture are one still; a figure has one set,
+  or a `-dark` and a `-light` set where it uses a theme colour, in the
+  copper themes' colours, picked by whether the shown theme is dark; a
+  figure that swings a part takes its frames from the swing herdr's
+  `loop()` runs. No figure leaves its cell empty but Claude Code's waddle:
+  Clawd walks out to the right, the cell stays empty for a frame, and he
+  walks in from the left. The side bar's setting `figures` (below) turns
+  the figures off.
 - **A pane row shows its agent's context and worktree.** Where the pane's
   terminal has usage labels (below), its row shows how full the context is,
   in the colour of its level: under 50 % done's, under 80 % working's, else
@@ -757,27 +768,28 @@ by that run. Which files of the package git tracks is set in the root
   `rotation` sets the seconds between two figures, 1 or more, 45 s without
   it; `context` is `"a"`, `"b"` or `"c"`, `"c"` without it; `figures` is
   `true` or `false`, `true` without it, and with `false` a working agent's
-  row keeps its logo and no figure is drawn or changed. A file the side bar cannot
-  use (no JSON, an unknown key) is named in one notice and the defaults
-  hold; a value it cannot use is named the same way and only that
-  setting's default holds. A problem is named once, and again when the
-  problems change, after a usable file came between, or at the next
-  start. The side bar reads the file at its start and again whenever it
-  changes, is created or removed, by watching the folder
+  row keeps its logo and no figure is drawn, stepped or changed. A file
+  the side bar cannot use (no JSON, an unknown key) is named in one notice
+  and the defaults hold; a value it cannot use is named the same way and
+  only that setting's default holds. A problem is named once, and again
+  when the problems change, after a usable file came between, or at the
+  next start. The side bar reads the file at its start and again whenever
+  it changes, is created or removed, by watching the folder
   `~/.config/herdr-app/side-bar/`, so a change takes effect without a
   restart, a new `rotation` from the next change of figure on; it never
   writes it. Where that folder is missing or removed, or herdr refuses or
   ends the watch, the file is read once more and the settings read then
   hold until the side bar starts again; a folder created later is not
-  picked up before that. `mise run herdr-side-bar-test` tests the side bar, its
-  settings, its keys, its two parts, its pairs, the rings, its comparisons with herdr's mods, its
-  marks and helpers beside herdr's sheet-side, that the tab bar and the
-  leader hold its `sidebar` block, that each line
-  the recent spaces popup took from it is still there and the popup holds
-  the same folder block, and the scroll height of every side bar it draws
-  ("A scroll area needs a definite height" above), checks its figures
-  with `side-bar-figures.py --check` and runs that script's tests
-  (`tests/herdr-app/side-bar-figures-test.py`); it needs node and uv.
+  picked up before that. `mise run herdr-side-bar-test` tests the side
+  bar, its settings, its keys, its two parts, its pairs, the rings, its
+  comparisons with herdr's mods, its marks and helpers beside herdr's
+  sheet-side, that the tab bar and the leader hold its `sidebar` block,
+  that each line the recent spaces popup took from it is still there and
+  the popup holds the same folder block, and the scroll height of every
+  side bar it draws ("A scroll area needs a definite height" above),
+  checks its figures with `side-bar-figures.py --check` and runs that
+  script's tests (`tests/herdr-app/side-bar-figures-test.py`); it needs
+  node and uv.
 - **The pane header (`mods/pane-header/`) is a copy of herdr's sheet-pane
   mod.** The personal layout shows it as the header of every pane, in place
   of sheet-pane. Not hovered, it is herdr's header and keeps no room for

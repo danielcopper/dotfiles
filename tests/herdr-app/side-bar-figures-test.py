@@ -1,8 +1,9 @@
 """Tests for side-bar-figures.py: the frames of the figures that take
 blocks off, walk out, swing a part or turn through the star's glyphs, and
 each figure's round, written out here rather than drawn with the script's
-own helpers, and what --check says about a figure that empties its cell and
-about a GIF it cannot read.
+own helpers, the stills it writes and main.js's table of them, and what
+--check says about a figure that empties its cell, a still that differs or
+that it cannot read, a table that differs and a GIF left in figures/.
 
 Usage: uv run --no-project --with pillow python -I tests/herdr-app/side-bar-figures-test.py
        (mise run herdr-side-bar-test runs it)
@@ -11,11 +12,14 @@ Usage: uv run --no-project --with pillow python -I tests/herdr-app/side-bar-figu
 import contextlib
 import importlib.util
 import io
+import re
 import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+from PIL import Image
 
 SCRIPT = Path(__file__).resolve().with_name("side-bar-figures.py")
 # Loading the script would leave a __pycache__ in the repo.
@@ -75,9 +79,8 @@ class Rounds(unittest.TestCase):
             "o-trail": 720, "o-eyes": 2580, "o-type": 3180, "o-build": 2820, "o-scan": 1100,
         }
         self.assertEqual({name: sum(ms for _, ms in frames) for name, frames in fig.FIGURES.items()}, mockup)
-        written = {name: sum(ms for _, ms in want[0]) for name, want in fig.outputs().items() if not isinstance(want, str)}
-        figure = lambda file: file.removesuffix(".gif").removesuffix("-dark").removesuffix("-light")
-        self.assertEqual(written, {file: 2 * mockup[figure(file)] for file in written})
+        written = {name: sum(fig.stills(name)[2]) for name in fig.FIGURES}
+        self.assertEqual(written, {name: 2 * ms for name, ms in mockup.items()})
 
 
 class Swings(unittest.TestCase):
@@ -154,28 +157,111 @@ class TakingOff(unittest.TestCase):
             self.assertLess(filled(after, "f"), filled(before, "f"), "only taken off")
 
 
+def picture(path):
+    with Image.open(path) as im:
+        return fig.pixels(im)
+
+
+def slots(frames, slot):
+    """What shows in each `slot` ms of a round."""
+    return [shown for shown, ms in frames for _ in range(ms // slot)]
+
+
+class Stills(unittest.TestCase):
+    def test_the_stills_and_main_js_s_table_replay_each_figure_s_round_with_each_picture_written_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, main = Path(tmp) / "figures", Path(tmp) / "main.js"
+            shutil.copyfile(fig.MAIN, main)
+            with contextlib.redirect_stdout(io.StringIO()):
+                fig.write(out, main)
+            files = {p.name for p in out.iterdir()}
+            self.assertEqual({f for f in files if not f.endswith(".png")}, {"opencode-o.svg"})
+            table = main.read_text()
+            for name, frames in fig.FIGURES.items():
+                row = re.search(rf'^  "{name}": \{{ w: (\d+), h: (\d+), themed: (true|false), order: \[([\d, ]+)\], ms: \[([\d, ]+)\] \}},$', table, re.M)
+                assert row is not None, name
+                order = [int(n) for n in row[4].split(", ")]
+                ms = [int(n) for n in row[5].split(", ")]
+                self.assertEqual((int(row[1]), int(row[2])), (len(frames[0][0][0]), len(frames[0][0])), name)
+                themes = ["-dark", "-light"] if row[3] == "true" else [""]
+                for theme in themes:
+                    mine = sorted(f for f in files if re.fullmatch(rf"{name}{theme}-\d+\.png", f))
+                    self.assertEqual(mine, sorted(f"{name}{theme}-{k}.png" for k in range(max(order) + 1)), f"{name}{theme}")
+                    pictures = [picture(out / f"{name}{theme}-{k}.png") for k in range(max(order) + 1)]
+                    self.assertEqual(len(set(pictures)), len(pictures), f"{name}{theme}: each picture once")
+                    colours = fig.palette(name, theme[1:] or None)
+                    want = slots([(fig.pixels(fig.rgba_frame(g, colours)), 2 * n) for g, n in frames], 20)
+                    got = slots([(pictures[k], n) for k, n in zip(order, ms, strict=True)], 20)
+                    self.assertEqual(len(got), len(want), f"{name}{theme}: the round")
+                    self.assertTrue(any(got == want[i:] + want[:i] for i in range(len(want))), f"{name}{theme}: the round's pictures in turn")
+                self.assertTrue(all(a != b for a, b in zip(order, order[1:] + order[:1])) or len(order) == 1, f"{name}: no frame shows the picture of the one before it")
+
+
 class Check(unittest.TestCase):
     def run_check(self, mutate):
-        """--check over a copy of figures/ that `mutate(folder)` changed; returns (exit, FAIL lines)."""
+        """--check over a copy of figures/ and main.js that `mutate(folder, main)` changed; returns (exit, FAIL lines)."""
         kept = dict(fig.FIGURES)
         with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "figures"
+            out, main = Path(tmp) / "figures", Path(tmp) / "main.js"
             shutil.copytree(fig.OUT, out)
-            mutate(out)
+            shutil.copyfile(fig.MAIN, main)
+            mutate(out, main)
             printed = io.StringIO()
             try:
                 with contextlib.redirect_stdout(printed):
-                    code = fig.check(out)
+                    code = fig.check(out, main)
             finally:
                 fig.FIGURES.clear()
                 fig.FIGURES.update(kept)
         return code, [line for line in printed.getvalue().splitlines() if line.startswith("FAIL ")]
 
     def test_the_figures_as_committed_pass(self):
-        self.assertEqual(self.run_check(lambda _out: None), (0, []))
+        self.assertEqual(self.run_check(lambda _out, _main: None), (0, []))
+
+    def test_no_gif_is_left_in_figures_and_one_put_there_fails(self):
+        self.assertEqual([p.name for p in fig.OUT.iterdir() if p.suffix == ".gif"], [])
+        code, fails = self.run_check(lambda out, _main: (out / "c-hop-dark.gif").write_bytes(b"GIF89a"))
+        self.assertEqual((code, fails), (1, ["FAIL c-hop-dark.gif: not drawn by this script"]))
+
+    def test_a_still_that_differs_fails(self):
+        def repaint(out, _main):
+            with Image.open(out / "c-hop-dark-0.png") as im:
+                im = im.convert("RGBA")
+            im.putpixel((0, 0), (255, 0, 0, 255))
+            im.save(out / "c-hop-dark-0.png")
+
+        self.assertEqual(self.run_check(repaint), (1, ["FAIL c-hop-dark-0.png: its picture differs"]))
+
+    def test_a_table_in_main_js_that_differs_fails(self):
+        def retime(_out, main):
+            text = main.read_text()
+            row = next(line for line in text.splitlines() if line.startswith('  "c-hop": {'))
+            main.write_text(text.replace(row, row.replace("ms: [", "ms: [1")))
+
+        self.assertEqual(self.run_check(retime), (1, ["FAIL main.js: its STILLS table differs from what this script writes"]))
+
+    def test_main_js_without_a_table_fails_and_is_not_written(self):
+        def untable(_out, main):
+            main.write_text(fig.TABLE.sub("", main.read_text()))
+
+        self.assertEqual(self.run_check(untable), (1, ["FAIL main.js: no STILLS table"]))
+        with tempfile.TemporaryDirectory() as tmp:
+            main = Path(tmp) / "main.js"
+            main.write_text("export const OTHER = {};\n")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(fig.write(Path(tmp) / "figures", main), 1)
+            self.assertEqual(main.read_text(), "export const OTHER = {};\n")
+            self.assertFalse((Path(tmp) / "figures").exists(), "nothing written")
+
+    def test_a_still_that_is_no_png_fails_though_its_picture_is_the_same(self):
+        def as_gif(out, _main):
+            with Image.open(out / "c-hop-dark-0.png") as im:
+                im.convert("RGBA").save(out / "c-hop-dark-0.png", "GIF")
+
+        self.assertEqual(self.run_check(as_gif), (1, ["FAIL c-hop-dark-0.png: not a PNG"]))
 
     def test_an_empty_frame_fails_any_figure_but_the_waddle_and_the_waddle_past_two_in_a_row(self):
-        def empty_frames(_out):
+        def empty_frames(_out, _main):
             blank = [fig.E(11)] * 10
             fig.FIGURES["c-tap"] = [*fig.FIGURES["c-tap"], (blank, 60)]
             fig.FIGURES["c-waddle"] = [*fig.FIGURES["c-waddle"], (blank, 60), (blank, 60)]
@@ -186,7 +272,7 @@ class Check(unittest.TestCase):
         self.assertEqual(guard, ["FAIL c-tap: frames [10] leave the logo cell empty", "FAIL c-waddle: frames [25, 26, 27] leave the logo cell empty"])
 
     def test_the_waddle_s_empty_frames_at_its_end_and_its_start_count_as_one_run(self):
-        def empty_at_both_ends(_out):
+        def empty_at_both_ends(_out, _main):
             blank = [fig.E(11)] * 10
             fig.FIGURES["c-waddle"] = [(blank, 60), *fig.FIGURES["c-waddle"], (blank, 60)]
 
@@ -195,19 +281,19 @@ class Check(unittest.TestCase):
         guard = [line for line in fails if "leave the logo cell empty" in line]
         self.assertEqual(guard, ["FAIL c-waddle: frames [0, 26, 27] leave the logo cell empty"])
 
-    def test_a_gif_it_cannot_read_is_one_fail_line_and_the_rest_is_still_checked(self):
-        def broken(out):
-            (out / "x-run.gif").write_bytes(b"GIF89a not a picture")
-            (out / "x-type.gif").unlink()
+    def test_a_still_it_cannot_read_is_one_fail_line_and_the_rest_is_still_checked(self):
+        def broken(out, _main):
+            (out / "x-run-0.png").write_bytes(b"\x89PNG not a picture")
+            (out / "x-type-0.png").unlink()
             fig.FIGURES["c-tap"] = [*fig.FIGURES["c-tap"], ([fig.E(11)] * 10, 60)]
 
         code, fails = self.run_check(broken)
         self.assertEqual(code, 1)
         self.assertIn("FAIL c-tap: frames [10] leave the logo cell empty", fails)
-        unread = [line for line in fails if line.startswith("FAIL x-run.gif: ")]
+        unread = [line for line in fails if line.startswith("FAIL x-run-0.png: ")]
         self.assertEqual(len(unread), 1, fails)
-        self.assertTrue(unread[0].startswith("FAIL x-run.gif: cannot be read ("), unread[0])
-        self.assertIn("FAIL x-type.gif: missing", fails, "checked on after it")
+        self.assertTrue(unread[0].startswith("FAIL x-run-0.png: cannot be read ("), unread[0])
+        self.assertIn("FAIL x-type-0.png: missing", fails, "checked on after it")
 
 
 if __name__ == "__main__":
