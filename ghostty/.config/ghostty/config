@@ -1,0 +1,17 @@
+theme = Catppuccin Mocha
+
+font-family = GeistMono Nerd Font
+font-family = JetBrainsMono Nerd Font
+font-size = 13
+
+window-decoration = server
+background-opacity = 0.95
+confirm-close-surface = false
+window-padding-x = 5
+window-padding-y = 5,0
+
+# The remote hosts have no xterm-ghostty terminfo.
+shell-integration-features = ssh-env
+
+# TUIs like Claude Code insert a newline on LF and submit on CR.
+keybind = shift+enter=text:\n

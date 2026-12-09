@@ -14,7 +14,7 @@ Where `<class>` is one of `arch`, `debian`, `steamdeck`, `wsl-arch`. A `debian` 
 
 The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-side-bar-test`, `herdr-pane-header-test`, `herdr-status-bar-test`, `herdr-usage-check`, `herdr-leader-test`, `herdr-file-popup-test`, `herdr-recent-spaces-test`, `herdr-upstream-watch-test`, `memex-sync-test`, `install-dotfiles-test`, `load-report`, `claude-hooks-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
 
-`bootstrap.sh` is the only command needed — same call on a fresh machine and after pulling changes. The whole pipeline is idempotent: pacman runs with `--needed`, apt leaves installed packages alone unless a newer version is available, brew skips already-installed packages and `upgrade`s new versions, flatpak's `--noninteractive` is a no-op on installed apps, and stow re-links while moving what is in the way of a package file into a timestamped backup under `~/.dotfiles-pre-stow.<ts>/`, as below.
+`bootstrap.sh` is the only command needed — same call on a fresh machine and after pulling changes. The whole pipeline is idempotent: pacman runs with `--needed`, apt leaves installed packages alone unless a newer version is available, brew skips already-installed packages and `upgrade`s new versions, flatpak's `--noninteractive` is a no-op on installed apps, the Ghostty AppImage is downloaded only when the installed file does not match its pinned SHA-256, and stow re-links while moving what is in the way of a package file into a timestamped backup under `~/.dotfiles-pre-stow.<ts>/`, as below.
 
 Some directories have to be real directories in `$HOME`, never one link into this repo: each one that more than one of the stowed packages fills, such as `~/.config/environment.d` (`mise` and, on arch and debian, the class's host package), every directory of `herdr-app`, and a few more, listed with their reasons in `stow-packages.sh`. Once a second package fills a directory that an earlier run folded into one link, `stow -R` aborts; the header of `stow-packages.sh` says why. So `stow-packages.sh`, which `install-dotfiles.sh` and `mise run dotfiles-relink` stow through, makes each of them real before it stows:
 
@@ -36,13 +36,13 @@ A `mise install` that fails does not stop the steps after it: the run ends with 
 
 | path | purpose |
 |---|---|
-| `bash/`, `git/`, `nvim/`, `tmux/`, `wezterm/`, … | Stow packages — one per app. Each mirrors the target tree under `$HOME`. |
+| `bash/`, `git/`, `nvim/`, `tmux/`, `ghostty/`, `wezterm/`, … | Stow packages — one per app. Each mirrors the target tree under `$HOME`. |
 | `host-<class>/` | Per-host packages holding `.local` addenda (`.bashrc.local`, `.gitconfig.local`) and class-specific overrides where merge isn't possible (e.g. the NVIDIA wireplumber tweak on arch). Claude Code's `settings.json` is not among them: the `claude` package keeps a reference copy that `stow-packages.sh` seeds into `~/.claude/settings.json` once, and that live file then drifts per machine (`CLAUDE.md`, "Claude config lives here"). |
 | `packages/common.pkglist`, `packages/arch.pkglist`, `packages/wsl-arch.pkglist` | Pacman lists: `common.pkglist` plus the class's own, for the arch and wsl-arch classes. Blank lines and `#` comments ignored. |
 | `packages/debian.pkglist` | Apt list for the debian class, used instead of `common.pkglist`, whose names are Arch's. |
 | `packages/steamdeck.brewlist` | Linuxbrew list — SteamOS root is read-only, so steamdeck uses brew instead of pacman. `install-packages.sh` bootstraps brew if missing. |
 | `packages/steamdeck.flatpaklist` | Flatpak app list for steamdeck — for apps that ship as macOS-only Homebrew Casks (wezterm) and need a Linux install path. Installed user-scope from flathub. |
-| `install-packages.sh <class>` | Install / update OS packages (pacman on arch / wsl-arch, apt on debian, brew + flatpak on steamdeck). |
+| `install-packages.sh <class>` | Install / update OS packages (pacman on arch / wsl-arch, apt on debian, brew + flatpak + the Ghostty AppImage on steamdeck). |
 | `install-dotfiles.sh <class>` | Symlink the relevant stow packages into `$HOME`. Worktree-aware; backs up real conflicts. |
 | `stow-packages.sh [--backup] <pkg>…` | Makes the directories real that must be ("Install / update"), stows the given packages and seeds missing live files of reference copies; with `--backup` it first moves conflicting files into the backup. `install-dotfiles.sh` and `mise run dotfiles-relink` stow through it. |
 | `bootstrap.sh <class>` | Wrapper that runs both `install-packages.sh` and `install-dotfiles.sh`. |
@@ -112,7 +112,7 @@ the others at the end of `bash/.bashrc`.
 ## Debian server
 
 The `debian` class is for a headless Debian 13 server: a shell, git, mise and
-the terminal tools, without the GUI packages `wezterm` and `herdr-app`. Its
+the terminal tools, without the GUI packages `ghostty`, `wezterm` and `herdr-app`. Its
 packages come from apt (`packages/debian.pkglist`), mise from mise's own apt
 repository, which `install-packages.sh` enables. Neovim and the tree-sitter
 CLI come from mise, as Debian ships both too old for the nvim config;
@@ -208,6 +208,25 @@ installer into `~/.local/bin/claude`; `claude` then signs in.
 ```bash
 curl -fsSL https://claude.ai/install.sh | bash
 ```
+
+## Ghostty
+
+Ghostty is the terminal on the arch and steamdeck classes. wsl-arch keeps
+WezTerm on the Windows side (`host-wsl-arch/windows/wezterm.lua`), as Ghostty
+has no Windows build. The `ghostty` package holds its config; `ghostty
++validate-config` checks it, and `ghostty +show-config --default --docs`
+lists every option with its documentation.
+
+On arch it comes from pacman (`packages/arch.pkglist`). The Steam Deck has
+neither a Homebrew formula (the cask is macOS-only) nor a Flathub app, so
+`install-packages.sh steamdeck` installs the community AppImage that
+Ghostty's install docs point to as `~/.local/bin/ghostty`, with a desktop
+entry and its icon under `~/.local/share`. Version and SHA-256 are pinned in
+`install_ghostty_appimage`; to update, set the new release's version and the
+digest of its x86_64 asset (`gh api
+repos/pkgforge-dev/ghostty-appimage/releases/tags/v<version>`) and run the
+script again. A run whose download does not match the digest stops before it
+replaces anything.
 
 ## herdr app
 

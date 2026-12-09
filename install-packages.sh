@@ -6,6 +6,7 @@
 #                       reads packages/steamdeck.brewlist
 #                       plus flatpak for apps unavailable as Linux brew formulae,
 #                       reads packages/steamdeck.flatpaklist
+#                       plus the Ghostty AppImage (install_ghostty_appimage)
 #   debian           -> apt, reads packages/debian.pkglist
 set -euo pipefail
 
@@ -99,6 +100,56 @@ install_flatpak() {
   fi
 }
 
+install_ghostty_appimage() {
+  local version=1.4.0
+  local sha256=50ad4f8b54a01e7d41426e7d12ffae9c88aa1c516ac140755e2bca596e1d2ae6
+  local url="https://github.com/pkgforge-dev/ghostty-appimage/releases/download/v$version/Ghostty-$version-x86_64.AppImage"
+  local bin="$HOME/.local/bin/ghostty"
+  local data="${XDG_DATA_HOME:-$HOME/.local/share}"
+
+  if [ "$(uname -m)" != x86_64 ]; then
+    echo "ghostty: no AppImage for $(uname -m) pinned here; skipping" >&2
+    return 0
+  fi
+
+  # Global, not local: when set -e aborts inside the function, bash drops its
+  # locals before the EXIT trap runs.
+  ghostty_tmp="$(mktemp -d)"
+  trap 'rm -rf -- "$ghostty_tmp"' EXIT
+  if [ -f "$bin" ] && echo "$sha256  $bin" | sha256sum --check --status -; then
+    echo "ghostty $version already installed"
+  else
+    echo "installing ghostty $version"
+    curl -fsSL -o "$ghostty_tmp/ghostty" "$url"
+    if ! echo "$sha256  $ghostty_tmp/ghostty" | sha256sum --check --quiet -; then
+      echo "ghostty: $url does not match the pinned SHA-256; run again, or pin the release anew (README, \"Ghostty\")" >&2
+      exit 1
+    fi
+    install -Dm755 "$ghostty_tmp/ghostty" "$bin"
+  fi
+
+  (cd "$ghostty_tmp" && "$bin" --appimage-extract com.mitchellh.ghostty.png >/dev/null)
+  install -Dm644 "$ghostty_tmp/squashfs-root/com.mitchellh.ghostty.png" \
+    "$data/icons/hicolor/256x256/apps/com.mitchellh.ghostty.png"
+  # The file name and StartupWMClass match Ghostty's app id, so the desktop
+  # puts its windows under this entry.
+  mkdir -p "$data/applications"
+  cat >"$data/applications/com.mitchellh.ghostty.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Ghostty
+Comment=A terminal emulator
+Exec=$bin --gtk-single-instance=true
+Icon=com.mitchellh.ghostty
+Terminal=false
+Categories=System;TerminalEmulator;
+StartupNotify=true
+StartupWMClass=com.mitchellh.ghostty
+EOF
+  rm -rf -- "$ghostty_tmp"
+  trap - EXIT
+}
+
 install_apt() {
   if ! command -v apt-get >/dev/null 2>&1; then
     echo "apt-get not found; cannot install packages on this system" >&2
@@ -132,7 +183,7 @@ install_apt() {
 case "$CLASS" in
   arch|wsl-arch)  install_pacman ;;
   debian)         install_apt ;;
-  steamdeck)      install_brew; install_flatpak ;;
+  steamdeck)      install_brew; install_flatpak; install_ghostty_appimage ;;
   *)
     echo "unknown class: $CLASS" >&2
     echo "supported: arch, debian, steamdeck, wsl-arch" >&2

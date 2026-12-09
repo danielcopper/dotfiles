@@ -21,9 +21,8 @@ common_pkgs=(
   opencode
 )
 
-# Config of GUI apps: the wezterm terminal and the herdr desktop app. A
-# headless class leaves them out.
 desktop_pkgs=(
+  ghostty
   wezterm
   herdr-app
 )
