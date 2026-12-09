@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Black-box tests for block_dictation_trigger.py: feed it hook input, assert the decision.
 
-Run: python3 claude/.claude/hooks/test_block_dictation_trigger.py
+Run: python3 claude/dot-claude/hooks/test_block_dictation_trigger.py
 """
 
 import json
