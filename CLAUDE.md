@@ -5,7 +5,7 @@ Personal dotfiles, managed with [GNU Stow](https://www.gnu.org/software/stow/).
 ## Layout
 
 - Regular git repo at `~/dotfiles/`. Remote: `origin` (`git remote get-url origin` to check).
-- **Worktree workflow** — work happens in a worktree (`mise run worktree-new`), fast-forwarded into the local `main` and pushed from there; no pull requests. Per-host differences live in `host-<class>/` packages.
+- **Worktree workflow** — work happens in a worktree (`mise run worktree-new`), fast-forwarded into the local `main` and pushed from there; no pull requests. Once origin's `main` holds the branch, `mise run worktree-done <branch>` closes it out; with no pull request to ask for, that needs `git config worktree-done.landing fast-forward` in the clone. Per-host differences live in `host-<class>/` packages.
 - Top-level dirs are stow packages, one per app: `bash/`, `git/`, `tmux/`, `claude/`, `nvim/`, `starship/`, … .
 - `host-<class>/` packages carry per-host addenda (`.bashrc.local`, `.gitconfig.local`) and class-specific overrides where merge isn't possible. Claude `settings.json` is not one of them: it is seeded once from a reference copy and then drifts per machine ("Claude config lives here" below).
 - Files in `$HOME` are symlinks into the repo — edit anywhere; `cd ~/dotfiles && git diff` surfaces the change. Exception `herdr-app`: the running app only reloads after `touch -h` on the link (README, "herdr app").

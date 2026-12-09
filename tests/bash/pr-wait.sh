@@ -107,10 +107,14 @@
 #       an origin whose HEAD names no branch; a fetch of main that fails (a
 #       git stand-in ahead on PATH), git's line named
 #   d21 the same origin without the config: refused through pr-state (its
-#       cause, then the refusal), untouched; the config on a GitHub origin
-#       with an open PR: refused as open, untouched
-#   d22 a repo with the config and no origin: pr-state's line and the
-#       refusal once each, untouched
+#       cause, then the refusal), untouched
+#   d22 a repo with the config and no origin: exit 1, one stderr line with
+#       git's "fatal:" line, untouched, no gh or az call
+#   d23 the config on a GitHub origin: with a merged PR and a main that does
+#       not hold the branch, refused as not in origin's main; with an open
+#       PR and a main that holds it, closed out; no gh call either time
+#   d24 the config in the user's git config only, on a GitHub origin whose
+#       main holds the branch, the PR open: refused as open, untouched
 #   p13 pr-state --platform: github, azure (dev.azure.com, visualstudio.com)
 #       and other for another origin, each exit 0; no origin: exit 1 with
 #       pr-state's line; no gh or az call
@@ -133,7 +137,8 @@ CASES=(p1_merged p2_closed p3_timeout p4_persistent_error p5_errors_recover p6_f
   d8_archive_clash_refused d9_azure_branch d10_unpushed_commit_refused d11_no_worktree d12_partial_failure_rerun
   d13_path_refusals d14_behind_pr_head d15_head_fetched d16_diverged_refused d17_fetch_failure_refused
   d18_no_worktree_behind d19_landed_by_fast_forward d20_fast_forward_refusals
-  d21_other_origin_without_landing_refused d22_no_origin_refused_through_pr_state p12_https_origin p13_platform
+  d21_other_origin_without_landing_refused d22_no_origin_refused d23_fast_forward_on_a_github_origin
+  d24_landing_config_outside_the_clone p12_https_origin p13_platform
   m1_archive_by_hand m2_missing_file_refused m3_check_only)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
@@ -812,11 +817,11 @@ m3_check_only() {
   check "nothing moved or created (got: $(entries "$memory"))" eq "$(entries "$memory")" brief-30.md
 }
 
-# forge_origin: origin becomes a bare repository at a path with no platform in
-# it, its main the scratch repository's main, and the repo lands by
-# fast-forward.
+# forge_origin [bare path]: origin becomes a bare repository, by default at a
+# path with no platform in it, its main the scratch repository's main, and
+# the repo lands by fast-forward.
 forge_origin() {
-  local bare=$ROOT/forge/o/repo.git
+  local bare=${1:-$ROOT/forge/o/repo.git}
   git_clean init -q --bare -b main "$bare"
   git_clean -C "$ROOT/repo" push -q "$bare" main
   git_clean -C "$ROOT/repo" remote set-url origin "$bare"
@@ -891,25 +896,48 @@ d21_other_origin_without_landing_refused() {
     "pr-state: origin is neither GitHub nor Azure DevOps: $ROOT/forge/o/repo.git" \
     "worktree-done: could not read the state of the PR for feat/12-x; nothing removed")"
   check "nothing changed" eq "$(snapshot)" "$before"
-  git_clean -C "$ROOT/repo" config worktree-done.landing fast-forward
-  git_clean -C "$ROOT/repo" remote set-url origin "$ROOT/github.com/o/repo.git"
-  states gh OPEN
-  done_task "$ROOT/repo" feat/12-x
-  expect_untouched "worktree-done: the PR for feat/12-x is open, not merged; nothing removed" "$before"
 }
 
-d22_no_origin_refused_through_pr_state() {
+d22_no_origin_refused() {
   local before
   forge_origin
   staged_feat
   git_clean -C "$ROOT/repo" remote remove origin
   before=$(snapshot)
   done_task "$ROOT/repo" feat/12-x
-  check "exit 1 (got $RC)" eq "$RC" 1
-  check "pr-state's line and the refusal, once each (got: $(err))" eq "$(err)" "$(printf '%s\n' \
-    "pr-state: no remote origin in $ROOT/repo" \
-    "worktree-done: could not read the state of the PR for feat/12-x; nothing removed")"
-  check "nothing changed" eq "$(snapshot)" "$before"
+  expect_untouched "worktree-done: could not read the default branch of origin: fatal: 'origin' does not appear to be a git repository; nothing removed" "$before"
+  check "no gh or az call" eq "$(calls gh)/$(calls az)" 0/0
+}
+
+d23_fast_forward_on_a_github_origin() {
+  local before
+  forge_origin "$ROOT/github.com/o/repo.git"
+  staged_feat
+  states gh "MERGED $MERGED_AT"
+  before=$(snapshot)
+  done_task "$ROOT/repo" feat/12-x
+  expect_untouched "worktree-done: feat/12-x is not in origin's main, not merged; nothing removed" "$before"
+  git_clean -C "$ROOT/repo" push -q origin feat/12-x:main
+  states gh OPEN
+  done_task "$ROOT/repo" feat/12-x
+  check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
+  check "the worktree is gone" test ! -e "$ROOT/repo/.worktrees/feat"
+  check "the branch is gone" eq "$(git_clean -C "$ROOT/repo" branch --format='%(refname:short)')" main
+  check "no gh or az call" eq "$(calls gh)/$(calls az)" 0/0
+}
+
+d24_landing_config_outside_the_clone() {
+  local before
+  forge_origin "$ROOT/github.com/o/repo.git"
+  git_clean -C "$ROOT/repo" config --unset worktree-done.landing
+  git_clean config --global worktree-done.landing fast-forward
+  staged_feat
+  git_clean -C "$ROOT/repo" push -q origin feat/12-x:main
+  states gh OPEN
+  before=$(snapshot)
+  done_task "$ROOT/repo" feat/12-x
+  git_clean config --global --unset worktree-done.landing
+  expect_untouched "worktree-done: the PR for feat/12-x is open, not merged; nothing removed" "$before"
 }
 
 p13_platform() {

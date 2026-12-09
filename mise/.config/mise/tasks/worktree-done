@@ -3,15 +3,17 @@
 # request, or, in a repo that lands branches by fast-forward (below), a branch
 # origin's default branch contains.
 #
-# A repo lands by fast-forward when its git config says so,
-# `git config worktree-done.landing fast-forward`, and its origin is neither
-# GitHub nor Azure DevOps (pr-state --platform: other). Every other repo goes
+# A repo lands by fast-forward when its own git config says so,
+# `git config worktree-done.landing fast-forward` in the clone, whatever
+# platform its origin is on: no pull request is asked for then. The setting in
+# the user's or the system's git config does not count. Every other repo goes
 # through its pull request.
 #
 # It refuses, changing nothing, when:
 #   - the path given is not a worktree of this repo, or has no branch checked out
 #   - the branch is checked out in the main checkout
-#   - pr-state cannot read the state of the branch's PR, or the PR is not merged
+#   - without the fast-forward landing: pr-state cannot read the state of the
+#     branch's PR, or the PR is not merged
 #   - landing by fast-forward: the local branch is missing, origin's default
 #     branch cannot be read or fetched, or it does not contain the branch
 #   - the PR's head commit is not in the repo and fetching it from origin by
@@ -77,12 +79,8 @@ else
 fi
 [ "$wt" != "$repo_root" ] || refuse "$branch is checked out in the main checkout $repo_root"
 
-landing="$(git -C "$repo_root" config --get worktree-done.landing)" || landing=""
-platform=""
+landing="$(git -C "$repo_root" config --local --get worktree-done.landing)" || landing=""
 if [ "$landing" = fast-forward ]; then
-  platform="$(bash "$tasks/pr-state" --platform "$repo_root" 2>/dev/null)" || platform=""
-fi
-if [ "$platform" = other ]; then
   git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch" ||
     refuse "there is no local branch $branch to look for in origin"
   if ls_out="$(LC_ALL=C git -C "$repo_root" ls-remote --symref origin HEAD 2>&1)"; then
@@ -171,7 +169,7 @@ else
   echo "no worktree has $branch checked out; none removed"
 fi
 if [ -n "$local_head" ]; then
-  # -D: a squash merge is not in main's history, and -d accepts the branch only while its upstream ref remains.
+  # -D: a squash merge is not in main's history.
   git -C "$repo_root" branch -q -D "$branch"
   echo "deleted branch $branch"
   done_steps=$((done_steps + 1))

@@ -1617,10 +1617,12 @@ changes, closes out a branch behind the PR's head, fetching that head from
 a scratch origin by its SHA where the repository lacks it, and otherwise
 removes the worktree, its branch and empty directories and archives the
 issue's working files. In a repo that lands branches by fast-forward
-(`git config worktree-done.landing fast-forward`, an origin on neither
-platform) it checks that `worktree-done` closes out a branch the origin's
-default branch holds and refuses one it does not, and that without that
-config such an origin is refused through pr-state.
+(`git config worktree-done.landing fast-forward`) it checks that
+`worktree-done` closes out a branch the origin's default branch holds and
+refuses one it does not, on a GitHub origin too and without asking for a
+pull request, that the same setting in the user's git config does not
+count, and that without that config an origin on neither platform is
+refused through pr-state.
 Each file's header lists its cases, `--list` prints their names, and naming
 cases runs only those. It needs git, jq, timeout, flock, setsid, python3 and
 nvim.
