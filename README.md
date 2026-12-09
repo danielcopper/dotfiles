@@ -978,44 +978,50 @@ by that run. Which files of the package git tracks is set in the root
     `usage.limits.at`, else the newest `usage.at`.
 
   Nothing secret goes into a label: no token, key, session id or account.
-  Claude Code's supplier is the status bar: every 5 s while the window is
-  seen, for each terminal on this computer whose program is Claude Code,
-  it asks `hc get` for the terminal's foreground process and takes the
-  session and its folder from that process's
-  `~/.claude/sessions/<pid>.json`; from the session's transcript under
-  `~/.claude/projects/` (its folder's name, else the one file of that
-  session there) the end with `tail`, from 256 KiB up to 2 MiB until a reply
-  is in it: the newest reply of the session itself (not a sub-agent's, a
-  synthetic one or an API error) gives the model and the context (its input,
-  cache creation and cache read tokens), the newest record the folder and
-  branch, which count as the worktree where that folder's git dir holds
-  `commondir`. `grep` counts the compactions and finds the last line `mise
-  run worktree-new` printed in a tool result of the session, a sub-agent's
-  in the same transcript too (`✓ worktree ready: <path>  (branch <branch>,
-  base <base>)`, at the start of a line and with an absolute path: a `grep`
-  hit or a file read that quotes the line does not count); outside a linked
-  worktree, or where git cannot tell, that branch is the worktree while
-  `test -d` finds its folder. The window's size is the one Claude Code's
-  model-config documents for the model (1M for Fable, Sonnet 5 and later,
-  Haiku 5.5 and Opus 4.7 and later, and a `[1m]` model; 200k for the
-  others), 200k where `CLAUDE_CODE_DISABLE_1M_CONTEXT=1` is in the process's
-  environment, and a guessed 200k for a model it does not know. The
-  transcript names no window: a context past 200k on a 200k window counts as
-  a guessed 1M. A transcript whose size has not changed is not read again.
-  A Claude terminal on another machine (`minisforum/t9`) gets its labels the
-  same way, read on that machine, while herdr has the machine connected
-  (`machines()` says `ready`): every 10 s one `sh -c` run there for all its
-  Claude terminals (`POLL` in `main.js`) prints each one's `hc get` and the
+  Claude Code's supplier is the status bar. Every 5 s while the window is
+  seen, one `sh -c` run (`POLL` in `main.js`) asks for the terminals on this
+  computer whose program is Claude Code that are due: one whose session
+  works (its status in `terminals()` is `working`) at every tick, any other
+  every 60 s, one whose status changed since it was last asked, or that was
+  never asked, at the next tick; a tick with none due starts no poll. It
+  prints each one's `hc get` (the terminal's foreground process) and the
   session file of the process read last, each with the first line it wrote
   to stderr, the size and inode of its transcript and whether the worktree
-  folder the session made is there; what changed is then read there on its
-  own (`exec` with `on` and a 10 s timeout, git too; files with `cat`, as
-  `readTextFile` has no timeout). Paths start at the home `printenv HOME`
-  names there, asked once. The transcript is read once from its end as here
-  (with `dd`, up to the size the poll gave), its compactions and ready line
-  with `grep` up to its last whole line read, then only what was added after
-  that line; it is read from its end again when it shrank, another file took
-  its place (another inode) or it grew by more than 2 MiB. One poll runs at
+  folder the session made is there; what changed is then read on its own.
+  The session and its folder come from the process's
+  `~/.claude/sessions/<pid>.json`. The session's transcript under
+  `~/.claude/projects/` (its folder's name, else the one file of that
+  session there) is read once from its end with `dd`, from 256 KiB up to 2
+  MiB until a reply is in it, then only what was added after its last whole
+  line read; it is read from its end again when it shrank, another file took
+  its place (another inode) or it grew by more than 2 MiB, and not at all
+  while its size stays the same. The newest reply of the session itself (not
+  a sub-agent's, a synthetic one or an API error) gives the model and the
+  context (its input, cache creation and cache read tokens), the newest
+  record the folder and branch, which count as the worktree where that
+  folder's git dir holds `commondir`. The compactions and the last line
+  `mise run worktree-new` printed in a tool result of the session, a
+  sub-agent's in the same transcript too (`✓ worktree ready: <path>  (branch
+  <branch>, base <base>)`, at the start of a line and with an absolute path:
+  a `grep` hit or a file read that quotes the line does not count), are
+  found with `grep` up to the byte read first, then in the lines added as
+  they are read; outside a linked worktree, or where git cannot tell, that
+  branch is the worktree while its folder is there (`test -d`, then the
+  poll). The window's size is the one Claude Code's model-config documents
+  for the model (1M for Fable, Sonnet 5 and later, Haiku 5.5 and Opus 4.7
+  and later, and a `[1m]` model; 200k for the others), 200k where
+  `CLAUDE_CODE_DISABLE_1M_CONTEXT=1` is in the process's environment, and a
+  guessed 200k for a model it does not know. The transcript names no window:
+  a context past 200k on a 200k window counts as a guessed 1M. A poll of
+  this computer that fails writes no label: the terminals keep the last ones
+  until a poll works; it is said once on the console and asked again at the
+  next tick a terminal is due. A Claude terminal on another machine
+  (`minisforum/t9`) gets its labels the same way, read on that machine,
+  while herdr has the machine connected (`machines()` says `ready`): every
+  10 s one run of `POLL` there for all its Claude terminals, what changed
+  then read there on its own (`exec` with `on` and a 10 s timeout, git too;
+  files with `cat`, as `readTextFile` has no timeout). Paths start at the
+  home `printenv HOME` names there, asked once. One poll runs at
   a time on each machine; one that fails or cannot reach the machine (no
   `hc` on the PATH there, a read there that gets no answer) stops there and
   writes no further label, is said once on the console for the machine and

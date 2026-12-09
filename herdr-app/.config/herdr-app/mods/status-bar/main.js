@@ -129,11 +129,11 @@ async function repoFilter(cwd, on) {
 // reads for them.
 // claude-resume's label is not read: it is not tied to the Claude Code that runs.
 
-const SUPPLY_EVERY = 5000;
+const SUPPLY_EVERY = 5000, RESTING_EVERY = 60000;
 const REMOTE_EVERY = 10000, REMOTE_TIMEOUT = 10000;
 const BACKOFF = [30, 60, 120, 300];
 const LIMITS_EVERY = 180, LIMITS_LEAST = 60;
-// readTextFile stops at 1 MiB; tail reads the end of a longer transcript.
+// readTextFile stops at 1 MiB, so a transcript's end is read with dd.
 export const TAILS = [256 * 1024, 512 * 1024, 1024 * 1024, 2 * 1024 * 1024];
 export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const COMPACTION = '"subtype":"compact_boundary"';
@@ -348,8 +348,9 @@ function sessionLabels(s) {
 }
 
 function startSupply(view, cx) {
-  view.reading = new Set();
   view.sessions = new Map();
+  view.asked = new Map();
+  view.pollingHere = false;
   view.noMillion = new Map();
   view.trees = new Map();
   view.supplySaid = new Set();
@@ -364,31 +365,54 @@ function sayOnce(view, key, text) {
   console.warn(`status-bar: ${text}`);
 }
 
-const HERE = { on: null, home: null, polled: null };
-
 function supply(view, cx) {
+  const claudes = terminals().filter(suppliedBy);
+  const here = new Set(claudes.filter((t) => machineOf(t.address) === null).map((t) => t.address));
+  for (const address of view.asked.keys()) if (!here.has(address)) view.asked.delete(address);
   if (!window()?.visible) return;
   const ready = new Set(machines().filter((m) => m.name && m.layout === "ready").map((m) => m.name));
   const by = new Map();
-  for (const t of terminals().filter(suppliedBy)) {
+  for (const t of claudes) {
     const on = machineOf(t.address);
     if (on === null || ready.has(on)) by.set(on, [...(by.get(on) ?? []), t]);
   }
-  for (const t of by.get(null) ?? []) {
-    if (view.reading.has(t.address)) continue;
-    view.reading.add(t.address);
-    cx.spawn(async () => {
-      try {
-        await supplyOne(view, t.address, HERE);
-      } finally {
-        view.reading.delete(t.address);
-      }
-    });
-  }
   for (const [on, list] of by) {
-    if (on === null) askLimits(view, cx, null);
-    else pollMachine(view, cx, on, list);
+    if (on !== null) pollMachine(view, cx, on, list);
+    else {
+      pollHere(view, cx, list);
+      askLimits(view, cx, null);
+    }
   }
+}
+
+// Half a tick of slack, as for a machine's poll.
+const due = (asked, t, now) => !asked || asked.status !== (t.status ?? null) || t.status === "working" || now - asked.at >= RESTING_EVERY - SUPPLY_EVERY / 2;
+
+function pollHere(view, cx, list) {
+  if (view.pollingHere) return;
+  const now = Date.now();
+  const ask = list.filter((t) => due(view.asked.get(t.address), t, now));
+  if (!ask.length) return;
+  for (const t of ask) view.asked.set(t.address, { at: now, status: t.status ?? null });
+  view.pollingHere = true;
+  cx.spawn(async () => {
+    try {
+      await pollSite(view, { on: null, home: null }, ask);
+      view.supplySaid.delete("here");
+    } catch (e) {
+      sayOnce(view, "here", `cannot read Claude Code's sessions on this computer: ${firstLine(e)}`);
+    } finally {
+      view.pollingHere = false;
+    }
+  });
+}
+
+async function pollSite(view, site, list) {
+  const known = list.map((t) => view.sessions.get(t.address));
+  const given = known.map((k) => [k?.pid ?? "", k?.file ?? "", k?.read?.made?.path ?? ""]);
+  const r = await execAt(site, "sh", ["-c", POLL, "sh", ...list.flatMap((t, i) => [idOn(t.address), String(given[i][0]), given[i][1], given[i][2]])]);
+  const polled = polledFrom(r, list.length);
+  for (const [i, t] of list.entries()) await supplyOne(view, t.address, { ...site, polled: { ...polled[i], dirPath: given[i][2] } });
 }
 
 async function supplyOne(view, address, site) {
@@ -413,12 +437,7 @@ function pollMachine(view, cx, on, list) {
   p.at = now;
   cx.spawn(async () => {
     try {
-      const home = await homeOn(view, on);
-      const known = list.map((t) => view.sessions.get(t.address));
-      const asked = known.map((k) => [k?.pid ?? "", k?.file ?? "", k?.read?.made?.path ?? ""]);
-      const r = await execOn(on, "sh", ["-c", POLL, "sh", ...list.flatMap((t, i) => [idOn(t.address), String(asked[i][0]), asked[i][1], asked[i][2]])]);
-      const polled = polledFrom(r, list.length);
-      for (const [i, t] of list.entries()) await supplyOne(view, t.address, { on, home, polled: { ...polled[i], dirPath: asked[i][2] } });
+      await pollSite(view, { on, home: await homeOn(view, on) }, list);
       p.failures = 0;
       p.until = 0;
       view.supplySaid.delete(`machine ${on}`);
@@ -510,10 +529,9 @@ async function writeLabels(view, address, want) {
   else view.supplySaid.delete(`label ${address}`);
 }
 
-// On another machine site.polled holds what POLL printed for the terminal.
 async function readSession(view, address, site) {
   const polled = site.polled;
-  const got = polled?.got ?? (await hc(["get", address, "--json"]));
+  const got = polled.got;
   const g = got.code === 0 ? parsed(got.stdout) : null;
   if (!g || typeof g !== "object") throw new Error(`hc get ${address} ${got.code === 0 ? "gave no JSON" : `failed with ${got.code}${got.stderr.trim() ? `: ${firstLine(got.stderr.trim())}` : ""}`}`);
   const fg = g.foreground;
@@ -522,18 +540,16 @@ async function readSession(view, address, site) {
   if (!Number.isInteger(fg.pid)) throw new Error(`hc get ${address} names no pid for Claude Code`);
   const pid = fg.pid;
   const known = view.sessions.get(address);
-  const same = Boolean(polled) && known?.pid === pid;
+  const same = known?.pid === pid;
   const session = same ? sessionIn(polled.session, pid) : await sessionOf(pid, site);
   const kept = same && polled.stat !== null && known.session === session.sessionId && known.cwd === session.cwd;
   const file = kept ? known.file : await transcriptOf(session, site);
   if (!file) return null;
-  const stat = file === known?.file && polled?.stat ? { code: 0, stdout: polled.stat } : await execAt(site, "stat", ["-c", site.on === null ? "%s" : "%s %i", "--", file]);
+  const stat = file === known?.file && polled.stat ? { code: 0, stdout: polled.stat } : await execAt(site, "stat", ["-c", "%s %i", "--", file]);
   if (stat.code !== 0) throw new Error(`stat failed with ${stat.code}`);
   const [size, inode] = stat.stdout.trim().split(" ").map(Number);
   const fresh = !known || known.file !== file || known.inode !== inode;
-  let now;
-  if (site.on !== null) now = await followTranscript(view, site, pid, file, size, inode, fresh ? null : known);
-  else now = !fresh && known.size === size ? known : { file, size, read: await readTranscript(view, site, pid, file, size) };
+  const now = await followTranscript(view, site, pid, file, size, inode, fresh ? null : known);
   view.sessions.set(address, { ...now, pid, session: session.sessionId, cwd: session.cwd });
   if (!now.read) return null;
   let worktree = null;
@@ -550,22 +566,8 @@ async function readSession(view, address, site) {
 }
 
 async function dirThere(site, path) {
-  if (site.polled?.dirPath === path && site.polled.dir !== null) return site.polled.dir;
+  if (site.polled.dirPath === path && site.polled.dir !== null) return site.polled.dir;
   return (await execAt(site, "test", ["-d", path])).code === 0;
-}
-
-async function readTranscript(view, site, pid, file, size) {
-  let records = null;
-  for (const bytes of TAILS) {
-    const r = await execAt(site, "tail", ["-c", String(bytes), "--", file]);
-    if (r.code !== 0) throw new Error(`tail failed with ${r.code}`);
-    records = lastRecords(r.stdout);
-    if (records.reply || size <= bytes) break;
-  }
-  if (!records.reply) return null;
-  const marks = await execAt(site, "grep", ["-F", "--", COMPACTION, file]);
-  const ready = await execAt(site, "grep", ["-F", "--", READY, file]);
-  return summary(view, site, pid, { ...records, compactions: marks.code === 0 ? compactionsIn(marks.stdout) : null, made: ready.code === 0 ? madeWorktree(ready.stdout) : null });
 }
 
 async function followTranscript(view, site, pid, file, size, inode, known) {

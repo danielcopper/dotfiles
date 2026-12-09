@@ -93,36 +93,29 @@ const WEEKLY = [
 ];
 const USAGE_OUT = [{ type: "system", subtype: "init" }, usageReport(WEEKLY), { type: "result", subtype: "success", total_cost_usd: 0 }].map((r) => JSON.stringify(r)).join("\n") + "\n";
 
-// The commands the supplier reads files with, over `host.disk`.
-function onDisk(host, cmd, args) {
+// The commands the supplier reads files with, over a machine's `disk`.
+function onDisk(m, cmd, args) {
   const file = args.at(-1);
-  const text = host.disk[file];
+  const text = m.disk[file];
   const no = { code: 1, stdout: "", stderr: "" };
   if (cmd === "test") return text === undefined ? no : { code: 0, stdout: "", stderr: "" };
-  if (cmd === "stat") return text === undefined ? { code: 1, stdout: "", stderr: "stat: cannot stat" } : { code: 0, stdout: `${Buffer.byteLength(text)}\n`, stderr: "" };
-  if (cmd === "tail") return { code: 0, stdout: Buffer.from(text).subarray(-Number(args[1])).toString(), stderr: "" };
   if (cmd === "find") {
-    if (host.findRun) return host.findRun;
-    const found = Object.keys(host.disk).filter((f) => f.startsWith(`${args[0]}/`) && f.split("/").at(-1) === args.at(-1));
+    if (m.findRun) return m.findRun;
+    const found = Object.keys(m.disk).filter((f) => f.startsWith(`${args[0]}/`) && f.split("/").at(-1) === args.at(-1));
     return { code: 0, stdout: found.map((f) => `${f}\n`).join(""), stderr: "" };
   }
-  if (cmd === "grep" && args[0] === "-qzx") return host.environ[file]?.includes(args[1]) ? { code: 0, stdout: "", stderr: "" } : no;
-  if (cmd === "grep") {
-    const lines = (text ?? "").split("\n").filter((l) => l.includes(args[2]));
-    return lines.length ? { code: 0, stdout: lines.map((l) => `${l}\n`).join(""), stderr: "" } : no;
-  }
+  if (cmd === "grep" && args[0] === "-qzx") return m.environ[file]?.includes(args[1]) ? { code: 0, stdout: "", stderr: "" } : no;
   throw new Error(`no stand-in for ${cmd}`);
 }
 
 const ok = (stdout) => ({ code: 0, stdout, stderr: "" });
 
-// The commands run with `on`, over `host.remotes[on]`: its home, files
-// (cat), disk (dd and the commands above), inodes, hc get answers, git and
-// claude; POLL as its script prints. A machine that is `down` rejects, as
-// exec does when it cannot reach one; one not in `remotes` answers from the
-// host's own stand-ins.
-async function onMachine(host, on, cmd, args) {
-  const m = host.remotes[on];
+// The commands run with `on`, over `host.remotes[on]`, and those run here,
+// over the host's own (`hereOf`): its home, files (cat), disk (dd and the
+// commands above), inodes, hc get answers, git and claude; POLL as its script
+// prints. A machine that is `down` rejects, as exec does when it cannot
+// reach one.
+async function onMachine(m, cmd, args) {
   if (m.down) throw new Error(m.down);
   if (m.hold && cmd === "sh" && args[1] === supplier.POLL) await m.hold;
   const bytes = (file) => Buffer.from(m.disk[file] ?? "");
@@ -148,11 +141,16 @@ async function onMachine(host, on, cmd, args) {
     return lines.length ? ok(lines.map((l) => `${l}\n`).join("")) : { code: 1, stdout: "", stderr: "" };
   }
   if (cmd === "tail" && args[1].startsWith("+")) return ok(bytes(args.at(-1)).subarray(Number(args[1].slice(1)) - 1).toString());
-  if (cmd === "stat") return m.disk[args.at(-1)] === undefined ? { code: 1, stdout: "", stderr: "stat: cannot stat" } : ok(`${bytes(args.at(-1)).length} ${m.inodes[args.at(-1)] ?? 1}\n`);
+  if (cmd === "stat") return m.disk[args.at(-1)] === undefined ? { code: 1, stdout: "", stderr: "stat: cannot stat" } : ok(`${args[1].replace("%s", bytes(args.at(-1)).length).replace("%i", m.inodes[args.at(-1)] ?? 1)}\n`);
   if (cmd === "claude") return args[0] === "-p" ? m.usageRun : m.auth;
   if (cmd === "git" || cmd === "env") return m.git[(cmd === "env" ? args.slice(2) : args)[HARDENED.length]];
   return onDisk(m, cmd, args);
 }
+
+const hereOf = (host) => ({
+  home: host.home(), files: host.files, disk: host.disk, inodes: host.inodes, environ: host.environ, findRun: host.findRun, hold: host.hold,
+  hcGot: host.hcGot, git: host.git, usageRun: host.usageRun, auth: host.auth,
+});
 
 function fakeHost() {
   const w = world();
@@ -177,6 +175,7 @@ function fakeHost() {
     auth: { code: 0, stdout: '{"loggedIn":true,"authMethod":"claude.ai","email":"someone@example.com"}', stderr: "" },
     usageRun: { code: 0, stdout: USAGE_OUT, stderr: "" },
     disk: {},
+    inodes: {},
     environ: {},
     remotes: {},
     hcCalls: [],
@@ -206,10 +205,8 @@ function fakeHost() {
     window: () => host.windowValue,
     exec: async (cmd, args, opts) => {
       host.execs.push([cmd, args, opts ?? null]);
-      if (host.remotes[opts?.on]) return onMachine(host, opts.on, cmd, args);
-      if (cmd === "claude") return args[0] === "-p" ? host.usageRun : host.auth;
-      if (cmd === "git" || cmd === "env") return host.git[(cmd === "env" ? args.slice(2) : args)[HARDENED.length]];
-      return onDisk(host, cmd, args);
+      if (host.remotes[opts?.on]) return onMachine(host.remotes[opts.on], cmd, args);
+      return onMachine(hereOf(host), cmd, args);
     },
     readTextFile: async (path, opts) => {
       host.reads.push([path, opts?.on ?? null]);
@@ -1434,13 +1431,13 @@ const TURNS = [
 ];
 const transcript = (lines) => `${lines.join("\n")}\n`;
 
-// A Claude Code session in t1 (pid 4242) in a linked worktree of dotfiles;
-// a shell, a Codex and a Claude on a machine not connected beside it.
+// A Claude Code session in t1 (pid 4242) that works, in a linked worktree of
+// dotfiles; a shell, a Codex and a Claude on a machine not connected beside it.
 function supplyHost() {
   const host = fakeHost();
   host.machineList = [{ name: null, layout: "ready" }, { name: "vps", layout: "unavailable" }];
   host.terminalList = [
-    { address: "t1", program: CLAUDE, labels: { "herdr.space": "s1" } },
+    { address: "t1", program: CLAUDE, status: "working", labels: { "herdr.space": "s1" } },
     { address: "t3", program: SHELL, labels: { "herdr.space": "s1" } },
     { address: "t6", program: prog("codex"), labels: { "herdr.space": "s1" } },
     { address: "vps/t8", program: CLAUDE, labels: { "herdr.space": "s2" } },
@@ -1454,6 +1451,8 @@ function supplyHost() {
 }
 
 const supplyTimer = (cx) => cx.timers.find((t) => t.ms === 5000);
+const shown = ([cmd, args]) => (cmd !== "sh" ? [cmd, ...args] : args[1] === supplier.POLL ? ["POLL", ...args.slice(3)] : args[1] === supplier.PINNED_GREP ? ["grep up to", ...args.slice(3)] : [cmd, ...args]);
+const herePolls = (host) => host.execs.filter(([cmd, args, o]) => cmd === "sh" && args[1] === supplier.POLL && !o?.on);
 async function supplyTick(cx, at = NOW) {
   await withClock(at, async () => {
     supplyTimer(cx).fn(cx);
@@ -1525,26 +1524,26 @@ test("supplier: /usage's report gives the limits: the 5-hour window as 5h where 
   assert.equal(limitsIn(line({ type: "result" })), null);
 });
 
-test("supplier: every 5 s while the window is seen, a Claude terminal on this computer gets its session's labels from its transcript: model, context, window, compactions and the worktree's branch; what it reads: hc get, sessions/<pid>.json, the transcript's path (test), size (stat), tail, compactions and mise run worktree-new's ready line (grep), the process's environment for the 1M switch, git rev-parse and commondir for the worktree; nothing else", async () => {
+test("supplier: while the window is seen, a Claude terminal on this computer gets its session's labels from its transcript: model, context, window, compactions and the worktree's branch; what it reads at first: hc get in POLL, sessions/<pid>.json, the transcript's path (test), size and inode (stat), its end (dd), compactions and mise run worktree-new's ready line (grep up to the byte read), the process's environment for the 1M switch, git rev-parse and commondir for the worktree; nothing else", async () => {
   const host = supplyHost();
   const { cx } = await statusBar({ host });
   assert.ok(supplyTimer(cx), "a 5 s timer");
   const warned = await consoleWarnings(() => supplyTick(cx));
   assert.deepEqual(contextOf(host, "t1"), { ...SESSION_LABELS, "usage.at": String(NOW) });
-  assert.deepEqual(host.hcCalls.filter((a) => a[0] === "get"), [["get", "t1", "--json"]], "only the local Claude");
+  assert.deepEqual(host.hcCalls.filter((a) => a[0] === "get"), [], "hc get runs in POLL");
   assert.deepEqual(["t3", "t6", "vps/t8"].map((a) => usageOf(host, a)), [{}, {}, {}], "a shell, a Codex, a Claude on a machine not connected: nothing");
   assert.deepEqual(host.reads.map(([path]) => path).filter((p) => !p.startsWith("/fake-home/")), [SESSION_FILE, `${TREE_DIR}/commondir`], "no credential, no ~/.claude.json");
-  assert.deepEqual(host.execs.filter(([cmd]) => !["claude"].includes(cmd)).map(([cmd, args]) => [cmd, ...args.slice(0, 2)]), [
+  const size = String(Buffer.byteLength(host.disk[TRANSCRIPT]));
+  assert.deepEqual(host.execs.filter(([cmd]) => !["claude"].includes(cmd)).map(shown), [
+    ["POLL", "t1", "", "", ""],
     ["test", "-f", TRANSCRIPT],
-    ["stat", "-c", "%s"],
-    ["tail", "-c", "262144"],
-    ["grep", "-F", "--"],
-    ["grep", "-F", "--"],
-    ["grep", "-qzx", "CLAUDE_CODE_DISABLE_1M_CONTEXT=1"],
-    ["env", "LC_ALL=C", "git"],
+    ["stat", "-c", "%s %i", "--", TRANSCRIPT],
+    ["dd", `if=${TRANSCRIPT}`, "iflag=skip_bytes,count_bytes", "skip=0", `count=${size}`, "bs=1M", "status=none"],
+    ["grep up to", size, TRANSCRIPT, '"subtype":"compact_boundary"'],
+    ["grep up to", size, TRANSCRIPT, "✓ worktree ready: "],
+    ["grep", "-qzx", "CLAUDE_CODE_DISABLE_1M_CONTEXT=1", "/proc/4242/environ"],
+    ["env", "LC_ALL=C", "git", ...HARDENED, "rev-parse", "--absolute-git-dir"],
   ]);
-  assert.deepEqual(host.execs.filter(([cmd, args]) => cmd === "grep" && args[0] === "-F").map(([, args]) => args), [["-F", "--", '"subtype":"compact_boundary"', TRANSCRIPT], ["-F", "--", "✓ worktree ready: ", TRANSCRIPT]]);
-  assert.deepEqual(host.execs.find(([cmd, args]) => cmd === "grep" && args[0] === "-qzx")[1].at(-1), "/proc/4242/environ");
   assert.deepEqual(gitAsks(host), [["git", ["rev-parse", "--absolute-git-dir"], { cwd: "/home/u/dotfiles/.worktrees/feat", on: null }]]);
   assert.deepEqual(warned, [], "nothing said, no transcript text anywhere");
 });
@@ -1554,7 +1553,7 @@ test("supplier: labels are written only when a value changed, with usage.at; an 
   const { cx } = await statusBar({ host });
   await supplyTick(cx);
   assert.equal(labelCalls(host).length, 1);
-  const tails = () => host.execs.filter(([cmd]) => cmd === "tail").length;
+  const tails = () => host.execs.filter(([cmd]) => cmd === "tail" || cmd === "dd").length;
   await supplyTick(cx, NOW + 5);
   assert.deepEqual([labelCalls(host).length, tails()], [1, 1], "the same size: no tail, no write");
   host.disk[TRANSCRIPT] = transcript([...TURNS, reply("m5", "claude-opus-5-5", [1000, 3000, 596000])]);
@@ -1565,19 +1564,20 @@ test("supplier: labels are written only when a value changed, with usage.at; an 
   assert.equal(labelCalls(host).length, 2, "grown, but the same values");
 });
 
-test("supplier: a reply farther back than 256 KiB is looked for in a tail twice as long, up to 2 MiB", async () => {
+test("supplier: a reply farther back than 256 KiB is looked for in an end twice as long, up to 2 MiB", async () => {
   const host = supplyHost();
   const long = line({ type: "user", isSidechain: false, cwd: "/home/u/dotfiles", message: { content: "x".repeat(400 * 1024) } });
   host.disk[TRANSCRIPT] = transcript([...TURNS, long]);
   const { cx } = await statusBar({ host });
   await supplyTick(cx);
-  assert.deepEqual(host.execs.filter(([cmd]) => cmd === "tail").map(([, args]) => args[1]), ["262144", "524288"]);
+  const ends = (h) => h.execs.filter(([cmd]) => cmd === "dd").map(([, args]) => args[3]);
+  assert.deepEqual(ends(host), ["count=262144", `count=${Buffer.byteLength(host.disk[TRANSCRIPT])}`]);
   assert.equal(contextOf(host, "t1")["usage.context.percent"], "49");
   const far = supplyHost();
   far.disk[TRANSCRIPT] = transcript([...TURNS, line({ type: "user", isSidechain: false, message: { content: "x".repeat(2100 * 1024) } })]);
   const second = await statusBar({ host: far });
   await supplyTick(second.cx);
-  assert.deepEqual(far.execs.filter(([cmd]) => cmd === "tail").map(([, args]) => args[1]), ["262144", "524288", "1048576", "2097152"]);
+  assert.deepEqual(ends(far), ["count=262144", "count=524288", "count=1048576", "count=2097152"]);
   assert.deepEqual(contextOf(far, "t1"), { "usage.provider": "claude", "usage.at": String(NOW) }, "no reply within 2 MiB: the provider alone");
 });
 
@@ -1647,7 +1647,7 @@ test("supplier: outside a linked worktree the worktree is the one the session's 
   const { cx } = await statusBar({ host });
   await supplyTick(cx);
   assert.equal(contextOf(host, "t1")["usage.worktree"], "feature/b-c", "the last one made, a sub-agent's too");
-  assert.deepEqual(host.execs.filter(([cmd, args]) => cmd === "grep" && args[2] === "✓ worktree ready: ").map(([, args]) => args), [["-F", "--", "✓ worktree ready: ", TRANSCRIPT]]);
+  assert.deepEqual(host.execs.filter(([cmd, args]) => cmd === "sh" && args.at(-1) === "✓ worktree ready: ").map(shown), [["grep up to", String(Buffer.byteLength(host.disk[TRANSCRIPT])), TRANSCRIPT, "✓ worktree ready: "]]);
   assert.deepEqual(host.execs.filter(([cmd]) => cmd === "test").map(([, args]) => args).at(-1), ["-d", two]);
   delete host.disk[two];
   await supplyTick(cx, NOW + 5);
@@ -1847,7 +1847,7 @@ test("supplier: a Claude terminal whose hc get fails, or whose session file is m
     });
     assert.deepEqual(warned, [`status-bar: cannot read Claude Code's session in t1: ${said}`], name);
     assert.deepEqual(contextOf(host, "t1"), { "usage.provider": "claude", "usage.at": String(NOW) }, name);
-    assert.deepEqual(host.execs.filter(([cmd]) => cmd !== "claude"), [], `${name}: no path built, nothing run`);
+    assert.deepEqual(host.execs.filter(([cmd]) => cmd !== "claude").map(shown), Array(2).fill(["POLL", "t1", "", "", ""]), `${name}: no path built, nothing run but POLL`);
   }
 });
 
@@ -1864,14 +1864,14 @@ test("supplier: a read that fails after one that worked is said again", async ()
     delete host.files[SESSION_FILE];
     await supplyTick(cx, NOW + 10);
   });
-  assert.deepEqual(warned, Array(2).fill("status-bar: cannot read Claude Code's session in t1: no ~/.claude/sessions/4242.json"));
+  assert.deepEqual(warned, ["status-bar: cannot read Claude Code's session in t1: no ~/.claude/sessions/4242.json", "status-bar: cannot read Claude Code's session in t1: no ~/.claude/sessions/4242.json: cat: /home/u/.claude/sessions/4242.json: No such file or directory"]);
 });
 
 test("supplier: a git that cannot tell whether the session's folder is a linked worktree leaves the worktree out, said once on the console, and is asked again on the next tick, the transcript not read again; a definite answer is kept", async () => {
   const host = supplyHost();
   host.git["rev-parse"] = { code: 128, stdout: "", stderr: "fatal: detected dubious ownership in repository\nmore" };
   const { cx } = await statusBar({ host });
-  const transcriptReads = () => host.execs.filter(([cmd]) => cmd === "tail" || cmd === "grep").length;
+  const transcriptReads = () => host.execs.filter(([cmd, args]) => ["tail", "dd", "grep"].includes(cmd) || (cmd === "sh" && args[1] === supplier.PINNED_GREP)).length;
   const warned = await consoleWarnings(async () => {
     await supplyTick(cx);
     await supplyTick(cx, NOW + 5);
@@ -1879,7 +1879,7 @@ test("supplier: a git that cannot tell whether the session's folder is a linked 
   assert.deepEqual(warned, ["status-bar: cannot tell whether Claude Code's session in t1 works in a linked worktree: fatal: detected dubious ownership in repository"]);
   const { "usage.worktree": _tree, ...noTree } = SESSION_LABELS;
   assert.deepEqual(contextOf(host, "t1"), { ...noTree, "usage.at": String(NOW) });
-  assert.deepEqual([gitAsks(host).length, transcriptReads()], [2, 4], "not kept: git asked again; the tail and the three greps once");
+  assert.deepEqual([gitAsks(host).length, transcriptReads()], [2, 4], "not kept: git asked again; the end, the two greps up to it and the environment's grep once");
   host.git["rev-parse"] = { code: 0, stdout: `${TREE_DIR}\n`, stderr: "" };
   await supplyTick(cx, NOW + 10);
   assert.deepEqual([contextOf(host, "t1")["usage.worktree"], transcriptReads()], ["feat/x", 4], "the answer comes without a read of the transcript");
@@ -1959,6 +1959,151 @@ test("supplier: one /usage run at a time; one still out 5 s after its timeout co
   assert.equal(usageOf(host, "t1")["usage.limit.weekly_all.percent"], "31", "the late answer is dropped");
 });
 
+test("supplier: on this computer one sh run of POLL a tick asks for every Claude terminal due, with no hc get, test or stat of its own once their transcripts are known; the labels as before", async () => {
+  const host = supplyHost();
+  const sid = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
+  const other = `/home/u/.claude/projects/-home-u-dotfiles/${sid}.jsonl`;
+  host.terminalList.push({ address: "t9", program: CLAUDE, status: "working", labels: { "herdr.space": "s1" } });
+  host.hcGot.t9 = ok(JSON.stringify({ address: "t9", pid: 101, foreground: { pid: 4343, name: "claude" } }));
+  host.files["/home/u/.claude/sessions/4343.json"] = JSON.stringify({ pid: 4343, sessionId: sid, cwd: "/home/u/dotfiles" });
+  host.disk[other] = transcript([reply("n1", "claude-opus-5-5", [1000, 2000, 97000])]);
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  assert.deepEqual(herePolls(host).map(shown), [["POLL", "t1", "", "", "", "t9", "", "", ""]]);
+  const t9 = { "usage.provider": "claude", "usage.model": "Opus 5.5", "usage.context.percent": "10", "usage.context.tokens": "100000", "usage.context.size": "1000000", "usage.worktree": "feat/x", "usage.at": String(NOW) };
+  assert.deepEqual([contextOf(host, "t1"), contextOf(host, "t9")], [{ ...SESSION_LABELS, "usage.at": String(NOW) }, t9]);
+  const seen = host.execs.length, written = labelCalls(host).length;
+  await supplyTick(cx, NOW + 5);
+  assert.deepEqual(host.execs.slice(seen).map(shown), [["POLL", "t1", "4242", TRANSCRIPT, "", "t9", "4343", other, ""]], "one exec for both");
+  assert.deepEqual([host.hcCalls.filter((a) => a[0] !== "label"), labelCalls(host).length], [[], written], "no hc get of its own; nothing changed, nothing written");
+  assert.deepEqual([contextOf(host, "t1"), contextOf(host, "t9")], [{ ...SESSION_LABELS, "usage.at": String(NOW) }, t9]);
+});
+
+test("supplier: on this computer a transcript that grew is read from the byte after the last whole line read, with no grep over the whole file; compactions and a worktree made in the added lines count as before", async () => {
+  const host = supplyHost();
+  delete host.files[`${TREE_DIR}/commondir`];
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  const size = Buffer.byteLength(host.disk[TRANSCRIPT]);
+  const seen = host.execs.length;
+  const tree = "/home/u/dotfiles/.worktrees/fix/a";
+  host.disk[tree] = "";
+  host.disk[TRANSCRIPT] += `${compact("auto", 500000, 30000)}\n${made(tree, "fix/a")}\n${reply("m5", "claude-opus-5-5", [1000, 3000, 596000])}\n`;
+  await supplyTick(cx, NOW + 5);
+  assert.deepEqual(host.execs.slice(seen).map(shown), [["POLL", "t1", "4242", TRANSCRIPT, ""], ["tail", "-c", `+${size + 1}`, "--", TRANSCRIPT], ["test", "-d", tree]], "the added bytes alone");
+  assert.deepEqual(host.execs.filter(([cmd, args]) => cmd === "grep" && args[0] !== "-qzx"), [], "no grep over the whole file");
+  const of = (...keys) => keys.map((k) => contextOf(host, "t1")[k]);
+  assert.deepEqual(of("usage.context.percent", "usage.compactions", "usage.compaction.pre", "usage.worktree"), ["60", "3", "500000", "fix/a"]);
+});
+
+test("supplier: on this computer a Claude terminal whose session does not work is asked again once 60 s have passed, less half a tick, a working one every tick, one whose status changed at the next tick; a tick with none due starts no poll", async () => {
+  const host = supplyHost();
+  host.terminalList[0].status = "idle";
+  host.terminalList.push({ address: "t9", program: CLAUDE, status: "working", labels: { "herdr.space": "s1" } });
+  host.hcGot.t9 = host.hcGot.t1;
+  const { cx } = await statusBar({ host });
+  const asked = async (at) => {
+    const execs = host.execs.length, hcs = host.hcCalls.length;
+    await supplyTick(cx, NOW + at);
+    const polled = herePolls(host).filter((x) => host.execs.indexOf(x) >= execs).map(([, args]) => args.slice(3).filter((_, i) => i % 4 === 0));
+    return polled.length ? polled : [host.execs.length - execs, host.hcCalls.length - hcs];
+  };
+  assert.deepEqual(await asked(0), [["t1", "t9"]], "never asked");
+  assert.deepEqual(await asked(5), [["t9"]], "working");
+  host.terminalList.at(-1).status = "idle";
+  assert.deepEqual(await asked(10), [["t9"]], "its status changed");
+  assert.deepEqual(await asked(15), [0, 0], "none due: no poll started");
+  assert.deepEqual(await asked(57.4), [0, 0], "57.4 s after t1 was asked");
+  assert.deepEqual(await asked(57.5), [["t1"]], "57.5 s after t1 was asked: a tick that comes early counts");
+  assert.deepEqual(await asked(65), [0, 0]);
+  assert.deepEqual(await asked(67.4), [0, 0], "57.4 s after t9 was asked");
+  assert.deepEqual(await asked(67.5), [["t9"]], "57.5 s after t9 was asked");
+  host.terminalList[0].status = "blocked";
+  assert.deepEqual(await asked(70), [["t1"]], "its status changed");
+});
+
+test("supplier: a Claude in a terminal of this computer that quits and one started there later counts as never asked, also when no other Claude terminal is left meanwhile", async () => {
+  const host = supplyHost();
+  host.terminalList[0].status = "idle";
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  Object.assign(host.terminalList[0], { program: SHELL, status: null });
+  await supplyTick(cx, NOW + 5);
+  Object.assign(host.terminalList[0], { program: CLAUDE, status: "idle" });
+  await supplyTick(cx, NOW + 10);
+  assert.equal(herePolls(host).length, 2, "the new Claude asked at once");
+});
+
+test("supplier: one poll of this computer at a time: one still out holds the next back, and the next due tick after it polls again", async () => {
+  const host = supplyHost();
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  let free;
+  host.hold = new Promise((resolve) => (free = resolve));
+  await supplyTick(cx, NOW + 5);
+  await supplyTick(cx, NOW + 10);
+  assert.equal(herePolls(host).length, 2, "the one at 5 s still out at 10 s");
+  delete host.hold;
+  free();
+  await settle();
+  await supplyTick(cx, NOW + 15);
+  assert.equal(herePolls(host).length, 3);
+});
+
+test("supplier: on this computer a transcript another file replaced (another inode), longer than the one read, is read again from its end", async () => {
+  const host = supplyHost();
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  host.disk[TRANSCRIPT] = transcript([...TURNS, reply("m5", "claude-opus-5-5", [1000, 3000, 596000]), reply("m6", "claude-opus-5-5", [1000, 3000, 696000])]);
+  host.inodes[TRANSCRIPT] = 2;
+  const seen = host.execs.length;
+  await supplyTick(cx, NOW + 5);
+  const n = String(Buffer.byteLength(host.disk[TRANSCRIPT]));
+  assert.deepEqual(host.execs.slice(seen).map(shown), [
+    ["POLL", "t1", "4242", TRANSCRIPT, ""],
+    ["dd", `if=${TRANSCRIPT}`, "iflag=skip_bytes,count_bytes", "skip=0", `count=${n}`, "bs=1M", "status=none"],
+    ["grep up to", n, TRANSCRIPT, '"subtype":"compact_boundary"'],
+    ["grep up to", n, TRANSCRIPT, "✓ worktree ready: "],
+  ]);
+  assert.deepEqual(["usage.context.percent", "usage.compactions"].map((k) => contextOf(host, "t1")[k]), ["70", "2"]);
+});
+
+test("supplier: a poll of this computer that fails writes no label, the terminals keeping the last ones, is said once on the console and asked again at the next tick its terminal is due, with no back-off; a later good poll clears it", async () => {
+  const failing = (host, answer) => {
+    const exec = host.exec;
+    host.failing = true;
+    host.exec = async (cmd, args, opts) => (host.failing && cmd === "sh" && args[1] === supplier.POLL && !opts?.on ? (host.execs.push([cmd, args, opts ?? null]), answer()) : exec(cmd, args, opts));
+  };
+  const host = supplyHost();
+  failing(host, () => ({ code: 127, stdout: "", stderr: "sh: 1: hc: not found\nmore" }));
+  const { cx } = await statusBar({ host });
+  const said = "status-bar: cannot read Claude Code's sessions on this computer: the poll exited with 127: sh: 1: hc: not found";
+  const warned = await consoleWarnings(async () => {
+    await supplyTick(cx);
+    await supplyTick(cx, NOW + 5);
+    assert.deepEqual([herePolls(host).length, labelCalls(host)], [2, []], "a working terminal: asked again at the next tick; nothing written");
+    host.failing = false;
+    await supplyTick(cx, NOW + 10);
+    assert.deepEqual(contextOf(host, "t1"), { ...SESSION_LABELS, "usage.at": String(NOW + 10) });
+    host.failing = true;
+    await supplyTick(cx, NOW + 15);
+    assert.deepEqual(contextOf(host, "t1"), { ...SESSION_LABELS, "usage.at": String(NOW + 10) }, "the labels the good poll wrote stay");
+  });
+  assert.deepEqual(warned, [said, said], "once, and again after a poll that worked");
+  const idle = supplyHost();
+  idle.terminalList[0].status = "idle";
+  failing(idle, () => Promise.reject(new Error("spawn sh ENOENT\nmore")));
+  const second = await statusBar({ host: idle });
+  const polled = [];
+  const warnedIdle = await consoleWarnings(async () => {
+    for (const at of [0, 30, 60]) {
+      await supplyTick(second.cx, NOW + at);
+      polled.push(herePolls(idle).length);
+    }
+  });
+  assert.deepEqual([polled, warnedIdle], [[1, 1, 2], ["status-bar: cannot read Claude Code's sessions on this computer: spawn sh ENOENT"]], "an idle terminal: again after 60 s");
+});
+
 // ---- Claude Code on another machine ----
 
 const R_HOME = "/home/d";
@@ -1989,7 +2134,6 @@ function remoteHost() {
 
 const there = (host, on = "minisforum") => host.execs.filter(([, , o]) => o?.on === on);
 const polls = (host) => there(host).filter(([cmd, args]) => cmd === "sh" && args[1] === supplier.POLL);
-const shown = ([cmd, args]) => (cmd !== "sh" ? [cmd, ...args] : args[1] === supplier.POLL ? ["POLL", ...args.slice(3)] : args[1] === supplier.PINNED_GREP ? ["grep up to", ...args.slice(3)] : [cmd, ...args]);
 const usageRuns = (host) => host.execs.filter(([cmd, args]) => cmd === "claude" && args[0] === "-p");
 
 test("supplier: a Claude terminal on a connected machine gets its session's labels from that machine, written with hc label <machine>/<terminal>: its home from printenv HOME there, every read there with a 10 s timeout, the transcript's end with dd and its compactions and ready line with grep up to the byte read; hc get, the session file and the transcript's size come in one run of POLL there every 10 s", async () => {
@@ -2015,7 +2159,7 @@ test("supplier: a Claude terminal on a connected machine gets its session's labe
   assert.ok(there(host).filter(([cmd]) => cmd !== "claude").every(([, , o]) => o.timeout === 10000), "a 10 s timeout");
   assert.deepEqual(host.reads.filter(([, on]) => on), [], "no readTextFile there, which has no timeout");
   assert.ok(!JSON.stringify(there(host)).includes("/home/u"), "no path from this computer's home");
-  assert.deepEqual(host.hcCalls.filter((a) => a[0] === "get").map((a) => a[1]), ["t1"], "minisforum's hc get runs there, in POLL");
+  assert.deepEqual(host.hcCalls.filter((a) => a[0] === "get"), [], "hc get runs in POLL, here and there");
   assert.deepEqual(labelCalls(host).map((a) => a[1]).sort(), ["minisforum/t9", "t1"]);
   const asked = there(host).length, written = labelCalls(host).length;
   await supplyTick(cx, NOW + 5);
@@ -2167,7 +2311,7 @@ test("supplier: a POLL that fails or prints other than six lines a terminal fail
   assert.throws(() => supplier.polledFrom({ code: 0, stdout: "0 {}\n\n\n\n\n\n\n", stderr: "" }, 1), { message: "the poll gave 7 lines for 1 terminals" });
   const host = remoteHost();
   const exec = host.exec;
-  host.exec = async (cmd, args, opts) => (cmd === "sh" && args[1] === supplier.POLL ? (host.execs.push([cmd, args, opts]), { code: 127, stdout: "", stderr: "sh: 2: hc: not found\nmore" }) : exec(cmd, args, opts));
+  host.exec = async (cmd, args, opts) => (cmd === "sh" && args[1] === supplier.POLL && opts?.on ? (host.execs.push([cmd, args, opts]), { code: 127, stdout: "", stderr: "sh: 2: hc: not found\nmore" }) : exec(cmd, args, opts));
   const { cx } = await statusBar({ host });
   const warned = await consoleWarnings(() => supplyTick(cx));
   assert.deepEqual(warned, ["status-bar: cannot read Claude Code's sessions on minisforum: the poll exited with 127: sh: 2: hc: not found"]);
@@ -2184,7 +2328,7 @@ test("supplier: one poll at a time on each machine: one still out holds the next
   await supplyTick(cx, NOW + 10);
   await supplyTick(cx, NOW + 20);
   assert.equal(polls(host).length, 2);
-  assert.equal(host.hcCalls.filter((a) => a[0] === "get" && a[1] === "t1").length, 3, "t1 read on each tick");
+  assert.equal(herePolls(host).length, 3, "t1 asked on each tick");
   delete m.hold;
   free();
   await settle();
