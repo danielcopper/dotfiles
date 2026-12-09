@@ -128,24 +128,13 @@ install_ghostty_appimage() {
     install -Dm755 "$ghostty_tmp/ghostty" "$bin"
   fi
 
-  (cd "$ghostty_tmp" && "$bin" --appimage-extract com.mitchellh.ghostty.png >/dev/null)
+  (cd "$ghostty_tmp" && "$bin" --appimage-extract com.mitchellh.ghostty.png >/dev/null &&
+    "$bin" --appimage-extract com.mitchellh.ghostty.desktop >/dev/null)
   install -Dm644 "$ghostty_tmp/squashfs-root/com.mitchellh.ghostty.png" \
     "$data/icons/hicolor/256x256/apps/com.mitchellh.ghostty.png"
-  # The file name and StartupWMClass match Ghostty's app id, so the desktop
-  # puts its windows under this entry.
-  mkdir -p "$data/applications"
-  cat >"$data/applications/com.mitchellh.ghostty.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=Ghostty
-Comment=A terminal emulator
-Exec=$bin --gtk-single-instance=true
-Icon=com.mitchellh.ghostty
-Terminal=false
-Categories=System;TerminalEmulator;
-StartupNotify=true
-StartupWMClass=com.mitchellh.ghostty
-EOF
+  sed -e "s|^Exec=ghostty|Exec=$bin|" -e "s|^TryExec=ghostty|TryExec=$bin|" \
+    "$ghostty_tmp/squashfs-root/com.mitchellh.ghostty.desktop" >"$ghostty_tmp/ghostty.desktop"
+  install -Dm644 "$ghostty_tmp/ghostty.desktop" "$data/applications/com.mitchellh.ghostty.desktop"
   rm -rf -- "$ghostty_tmp"
   trap - EXIT
 }
