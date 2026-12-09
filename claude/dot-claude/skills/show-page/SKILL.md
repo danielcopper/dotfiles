@@ -17,6 +17,7 @@ A page the user looks at gets the craft of a Claude Artifact: written after the 
 
 **Mockups and other pages** are written by hand, after the design pass:
 
+- A mockup asked for as the design of a whole UI (design mockups, the look of an app's elements) starts as a design language: the inventory of the elements, the rules they share, the foundations (what each colour means and how much of it, type roles, spacing, marks), every building block in each of its uses, and what moves. Whole screens come last and follow from those; alternatives stand side by side only where a rule is itself the choice. A prototype's page of variants follows the `prototype` skill.
 - Only a design canvas stacks its screens one below the other, as it cannot scroll sideways, not even with Shift+scroll: there every artboard takes the same `x`, and `y` steps by the artboard's height plus 120 px.
 - A mockup is a specification, and an implementer takes measurements from it. So every string, value and width in it comes from the code that produces it (the formatter, the registration call, the API field), read before you draw. A width that matters is measured from the font tables or the live DOM. A page drawn inside another program takes the host's styles and its real viewport: measure the live page first.
 

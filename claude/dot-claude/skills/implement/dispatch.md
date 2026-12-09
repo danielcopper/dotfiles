@@ -25,6 +25,11 @@ A change to a guard — a hook, a filter, a permission or deny rule, a lint — 
 convention repo its `## Done when`) a count of the false denials the change causes on real recent work (session
 transcripts, CI logs), beside the gaps it closes.
 
+Where the exemplar is a mockup, the Extras give each shape its CSS draws beyond a box with a radius (a shadow or a
+border on a rounded box, a bar clipped by `overflow`) as geometry: its path, radii and offsets, worked out from that
+CSS and compared with the mockup in a browser. Elements that look alike are named with the CSS mechanism that draws
+each.
+
 ## Implementer dispatch
 
 Spawn `implementer` with the brief path and any session constraint the user added. End the prompt with: *"Send your
