@@ -1717,9 +1717,51 @@ sudo systemctl set-property user@1000.service MemoryLow=4G
 
 4G is the sum of the two user drop-ins; raise all three together when either
 grows. `set-property` applies the value at once and writes it under
-`/etc/systemd/system.control/`, which lives in SteamOS's `/etc` overlay and
-survives OS updates. To check that the protection holds, read `memory.low` of
-`/sys/fs/cgroup/user.slice` and of each cgroup below it down to `app.slice`.
+`/etc/systemd/system.control/`. That survives a reboot but not an OS update:
+SteamOS removes what was changed in `/etc` at every update, except the paths
+its keep list names (`/usr/lib/rauc/atomic-update-keep.conf`; a backup goes to
+`/var/lib/steamos-atomupd/etc_backup`). A drop-in in
+`/etc/atomic-update.conf.d/` adds paths to the keep list; `deck-desktop.conf`
+adds the three files that hold these values, written once with root:
+
+```bash
+printf '%s\n' '/etc/systemd/system.control/*.d/50-MemoryLow.conf' \
+  | sudo tee /etc/atomic-update.conf.d/deck-desktop.conf
+```
+
+To check that the protection holds, after an OS update too, read `memory.low`
+of `/sys/fs/cgroup/user.slice` and of each cgroup below it down to `app.slice`.
+
+## The VRAM booster on the Steam Deck
+
+SteamOS 3.9 ships `dmemcg-booster` (a system and a user service) and
+`plasma-foreground-booster` (a user service). Together they protect the video
+memory of the program in front: `dmem.low` is set to the whole VRAM on
+`user.slice` and on every cgroup down to that program's. On the desktop, with
+more programs asking for video memory than the Deck's 1 GiB holds, that stalls
+whatever draws: a program's render thread spends its time in the kernel,
+looking for a buffer to evict and working out every cgroup's protection for
+each one (`dmem_cgroup_calculate_protection`, `__ttm_bo_lru_cursor_next` and
+`ttm_bo_evict_cb` in a kernel profile). A browser lags, a screenshot tool is
+slow to start, and restarting the program changes nothing.
+
+All three services are masked on this Deck, and the protection already set is
+cleared once; a reboot clears it too:
+
+```bash
+systemctl --user mask --now plasma-foreground-booster.service dmemcg-booster-user.service
+sudo systemctl mask --now dmemcg-booster-system.service
+echo "$(cut -d' ' -f1 /sys/fs/cgroup/dmem.capacity) 0" | sudo tee /sys/fs/cgroup/user.slice/dmem.low
+```
+
+Masking `plasma-foreground-booster` alone is not enough: the system service
+sets `user.slice` again, and the values written further down stay. The two
+user masks are links in `~/.config/systemd/user/` and survive an OS update;
+the system mask lives in `/etc`, where SteamOS's own keep list keeps it
+(`/etc/systemd/system/*.service`). The price is that a game in Gaming Mode no
+longer gets its video memory before the rest. To check:
+`cat /sys/fs/cgroup/user.slice/dmem.low` ends in ` 0`, and
+`systemctl is-enabled dmemcg-booster-system.service` says `masked`.
 
 ## Recovery
 
