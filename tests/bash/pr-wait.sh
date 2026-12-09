@@ -35,8 +35,8 @@
 #   p8  an Azure DevOps origin: active then completed is exit 0, abandoned is
 #       exit 2, az is asked for PR 12; a visualstudio.com origin is Azure
 #       DevOps too; no gh call
-#   p9  no PR: exit 1 with the usage line; an origin on neither platform:
-#       exit 1 with the line naming it, no gh or az call
+#   p9  no PR: exit 1 with the usage line; an origin on neither platform and
+#       no origin: each exit 1 with the line naming it, no gh or az call
 #   p10 a first check that ends in pr-state's error, each exit 1 with one
 #       line naming it: gh's unknown state, merged without a merge date, an
 #       unreadable merge date, merged without a head commit (gh and az), az
@@ -115,9 +115,6 @@
 #       PR and a main that holds it, closed out; no gh call either time
 #   d24 the config in the user's git config only, on a GitHub origin whose
 #       main holds the branch, the PR open: refused as open, untouched
-#   p13 pr-state --platform: github, azure (dev.azure.com, visualstudio.com)
-#       and other for another origin, each exit 0; no origin: exit 1 with
-#       pr-state's line; no gh or az call
 #   m1  memory-archive by hand on a note not named <kind>-<N>, with a header
 #       of the caller's: the note moves to the archive with that header after
 #       its front matter, one line names the count and the directory
@@ -138,7 +135,7 @@ CASES=(p1_merged p2_closed p3_timeout p4_persistent_error p5_errors_recover p6_f
   d13_path_refusals d14_behind_pr_head d15_head_fetched d16_diverged_refused d17_fetch_failure_refused
   d18_no_worktree_behind d19_landed_by_fast_forward d20_fast_forward_refusals
   d21_other_origin_without_landing_refused d22_no_origin_refused d23_fast_forward_on_a_github_origin
-  d24_landing_config_outside_the_clone p12_https_origin p13_platform
+  d24_landing_config_outside_the_clone p12_https_origin
   m1_archive_by_hand m2_missing_file_refused m3_check_only)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
@@ -361,6 +358,11 @@ p9_bad_input() {
   check "other origin: exit 1 (got $RC)" eq "$RC" 1
   check "other origin: one line naming it (got: $OUT)" eq "$OUT" \
     "pr-wait: PR 12: the state check failed: pr-state: origin is neither GitHub nor Azure DevOps: https://git.example.org/o/repo.git"
+  git_clean -C "$ROOT/repo" remote remove origin
+  pr_wait "$ROOT/repo" 12
+  check "no origin: exit 1 (got $RC)" eq "$RC" 1
+  check "no origin: one line naming it (got: $OUT)" eq "$OUT" \
+    "pr-wait: PR 12: the state check failed: pr-state: no remote origin in $ROOT/repo"
   check "no gh or az call" eq "$(calls gh)/$(calls az)" 0/0
 }
 
@@ -938,23 +940,6 @@ d24_landing_config_outside_the_clone() {
   done_task "$ROOT/repo" feat/12-x
   git_clean config --global --unset worktree-done.landing
   expect_untouched "worktree-done: the PR for feat/12-x is open, not merged; nothing removed" "$before"
-}
-
-p13_platform() {
-  local url expected
-  for url in "$ROOT/github.com/o/repo.git:github" "https://dev.azure.com/org/p/_git/repo:azure" \
-    "https://org.visualstudio.com/p/_git/repo:azure" "https://git.example.org/o/repo.git:other"; do
-    expected=${url##*:}
-    git_clean -C "$ROOT/repo" remote set-url origin "${url%:*}"
-    run_task pr-state "$ROOT/repo" --platform "$ROOT/repo"
-    check "${url%:*}: exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
-    check "${url%:*}: $expected (got: $OUT)" eq "$OUT" "$expected"
-  done
-  git_clean -C "$ROOT/repo" remote remove origin
-  run_task pr-state "$ROOT/repo" --platform "$ROOT/repo"
-  check "no origin: exit 1 (got $RC)" eq "$RC" 1
-  check "no origin: the line (got: $(err))" eq "$(err)" "pr-state: no remote origin in $ROOT/repo"
-  check "no gh or az call" eq "$(calls gh)/$(calls az)" 0/0
 }
 
 in_cases() {
