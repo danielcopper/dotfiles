@@ -294,8 +294,9 @@ function startTree(view) {
 
 // Which pane of a pair is hidden only herdr's layout document says.
 const LAYOUT_DOC = "herdr-app";
-const PAIRS_SETTLED_MS = 5000;
+const PAIRS_SETTLED_MS = 60000;
 const PAIRS_UNSETTLED_MS = 1000;
+const LAYOUT_RETRY_MS = 5000;
 const HELLO = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "hello", params: { generation: 1 } });
 // hc connect takes its requests on stdin, which exec does not give a program.
 const PIPED = String.raw`printf "%s\n%s\n" "$1" "$2" | hc connect`;
@@ -350,7 +351,7 @@ function watchPairs(view, cx) {
   const key = JSON.stringify([pairs, focused()?.pane ?? null]);
   const every = pairs.every((pair) => hiddenOf(pair, view.layoutHidden)) ? PAIRS_SETTLED_MS : PAIRS_UNSETTLED_MS;
   const since = Date.now() - view.layoutAt;
-  if (view.layoutFailed ? since < PAIRS_SETTLED_MS : key === view.layoutKey && since < every) return;
+  if (view.layoutFailed ? since < LAYOUT_RETRY_MS : key === view.layoutKey && since < every) return;
   view.readingLayout = true;
   cx.spawn(async (cx) => {
     try {
@@ -715,6 +716,7 @@ class Agents {
     this.changed = readAges();
     this.migratingPins = new Set();
     cx.timer.every(30000, (cx) => {
+      if (window()?.visible === false) return;
       if ((shows(this.side, "agents") && this.open) || (shows(this.side, "spaces") && spaces().some((w) => isOpen(this.side, w)))) cx.notify();
     });
   }
@@ -1816,7 +1818,7 @@ export default class Spaces extends View {
     } catch { this.reconnecting = {}; }
     if (!shows(this, "spaces")) return;
     this.refreshMachines(cx);
-    cx.timer.every(15000, cx => this.refreshMachines(cx));
+    cx.timer.every(15000, () => (this.machinesOwed = true));
     // Refresh only when the refs could have changed (see `due`).
     cx.timer.every(250, (cx) => this.checkNew(cx));
   }
@@ -1832,6 +1834,10 @@ export default class Spaces extends View {
     const due = this.due(now, sp, panes());
     if (due.size) this.refreshGit(due, cx);
     if (sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now)) cx.notify();
+    if (this.machinesOwed && window()?.visible !== false) {
+      this.machinesOwed = false;
+      this.refreshMachines(cx);
+    }
     watchPairs(this, cx);
   }
 

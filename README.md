@@ -564,9 +564,9 @@ by that run. Which files of the package git tracks is set in the root
   space shows an agent's pane, every pane row keeps that cell, empty where
   its terminal is no agent's, so rings, percents, ages and marks stand in
   columns down the tree; with none shown, no row has the cell. While the
-  agents list or any space is unfolded the side bar draws again every
-  30 s, so these ages move on (the spaces part while a space is
-  unfolded, the agents part while its list is). The focused
+  agents list or any space is unfolded and the window is seen, the side
+  bar draws again every 30 s, so these ages move on (the spaces part while
+  a space is unfolded, the agents part while its list is). The focused
   pane's row is raised.
   A pair is one pane row: a Claude Code session's terminal and its chat from
   herdr-mods' campfire mod, where the terminal's label `campfire.chat`
@@ -586,11 +586,12 @@ by that run. Which files of the package git tracks is set in the root
   goes by the spaces part's last read. `panes()` lists the
   hidden pane too and does not say which one is hidden, so while a label
   `campfire.chat` names a pane that is there the spaces part reads herdr's
-  layout document (`doc.get` over `hc connect`, as campfire does): when a
-  pair or the focused pane changes (a swap gives the shown pane the
-  keyboard), else every 5 s, and every second while a pair hides neither or
-  both of its two, and not while the window is not seen; after a read that
-  failed, or a document without spaces, only 5 s later, whatever changed.
+  layout document (`doc.get` over `hc connect`, as campfire does): at the
+  next tick when a pair or the focused pane changes (a swap gives the shown
+  pane the keyboard), else once a minute, and every second while a pair
+  hides neither or both of its two, and not while the window is not seen;
+  after a read that failed, or a document without spaces, only 5 s later,
+  whatever changed.
   Until it has read the document, where a read fails (said once on the
   console, until a read works) and where the document hides both, each
   pane has its row; there and where it hides neither, the agents list

@@ -316,10 +316,16 @@ const SIDE_LINES = [
   ["+", "    });"],
   ["-", "    try { this.folded = new Set(JSON.parse(localStorage.getItem(\"machines.folded\") ?? \"[]\")); } catch { this.folded = new Set(); }"],
   ["+", "    if (!shows(this, \"spaces\")) return;"],
+  ["-", "    cx.timer.every(15000, cx => this.refreshMachines(cx));"],
+  ["+", "    cx.timer.every(15000, () => (this.machinesOwed = true));"],
   ["+", "  async close() {"],
   ["+", "    leavePart(this);"],
   ["+", "  }"],
   ["+", ""],
+  ["+", "    if (this.machinesOwed && window()?.visible !== false) {"],
+  ["+", "      this.machinesOwed = false;"],
+  ["+", "      this.refreshMachines(cx);"],
+  ["+", "    }"],
   ["+", "    watchPairs(this, cx);"],
   ["-", "        exec(\"git\", [\"rev-parse\", \"--path-format=absolute\", \"--show-toplevel\"], { cwd, on }),"],
   ["-", "        exec(\"git\", [\"rev-parse\", \"--path-format=absolute\", \"--git-common-dir\"], { cwd, on }),"],
@@ -470,6 +476,7 @@ const AGENTS_LINES = [
   ["+", "    this.changed = readAges();"],
   ["-", "    cx.timer.every(30000, (cx) => cx.notify());"],
   ["+", "    cx.timer.every(30000, (cx) => {"],
+  ["+", "      if (window()?.visible === false) return;"],
   ["+", "      if ((shows(this.side, \"agents\") && this.open) || (shows(this.side, \"spaces\") && spaces().some((w) => isOpen(this.side, w)))) cx.notify();"],
   ["+", "    });"],
   ["+", "  load() {"],
@@ -1648,12 +1655,9 @@ test("UI: an agents row keeps its age cell, empty where the agent has no age; wh
 });
 
 test("UI: every 30 s the side bar draws again while the agents list or any space is unfolded, so the ages move on; with the list and every space folded it does not", async () => {
-  const { render, cx } = await sideBar({ host: agentsHost() });
-  const tick = () => {
-    const tickCx = fakeCx();
-    for (const t of cx.timers.filter((t) => t.ms === 30000 && !t.once)) t.fn(tickCx);
-    return tickCx.notified;
-  };
+  const bar = await sideBar({ host: agentsHost() });
+  const { render, cx } = bar;
+  const tick = () => timerTick(bar, 30000);
   assert.equal(tick(), 1, "the spaces unfolded, the list folded");
   clickOf(byId(render(), "space-mode"))({}, cx);
   assert.equal(tick(), 0, "every space and the list folded");
@@ -2696,6 +2700,12 @@ function tick(bar) {
   return tickCx;
 }
 
+function timerTick(bar, ms) {
+  const tickCx = fakeCx();
+  for (const t of bar.cx.timers.filter((t) => t.ms === ms && !t.once)) t.fn(tickCx);
+  return tickCx.notified;
+}
+
 const lastOf = (el, name) => el.calls.filter((c) => c[0] === name).at(-1)?.[1];
 const cursorRows = (tree) => all(tree, (e) => lastOf(e, "border_color") === "#accent").map(idOf);
 const cursor = (bar) => {
@@ -3401,15 +3411,49 @@ test("UI: both parts draw a working agent with the same figure, and a figure's c
 
 test("UI: every 30 s the spaces part draws again while a space is unfolded, the agents part while its list is", async () => {
   const { spaces, agents } = await parts();
-  const tick30 = (bar) => {
-    const tickCx = fakeCx();
-    for (const t of bar.cx.timers.filter((t) => t.ms === 30000 && !t.once)) t.fn(tickCx);
-    return tickCx.notified;
-  };
+  const tick30 = (bar) => timerTick(bar, 30000);
   assert.deepEqual([tick30(spaces), tick30(agents)], [1, 0], "the spaces unfolded, the agents folded");
   clickOf(byId(agents.render(), "agents-head"))({}, agents.cx);
   clickOf(byId(spaces.render(), "space-mode"))({}, spaces.cx);
   assert.deepEqual([tick30(spaces), tick30(agents)], [0, 1], "every space folded, the agents unfolded");
+});
+
+test("UI: while the window is not seen the spaces part asks for no machine list at its 15 s tick and neither part draws at its 30 s tick; seen again, the next tick asks for the list skipped, once, and a tick with none skipped asks for none, the window seen throughout or seen again", async () => {
+  forget();
+  partStore("agents").set("agents-open", "true");
+  const host = agentsKeysHost();
+  const asked = [];
+  host.hc = async (args) => (asked.push(args.join(" ")), { code: 1, stdout: "", stderr: "" });
+  const { spaces, agents } = await parts(host, { keep: true });
+  const lists = () => asked.filter((a) => a === "machine ls --json").length;
+  const beat = async (bar) => {
+    tick(bar);
+    await settle();
+  };
+  assert.equal(lists(), 1, "at the start");
+  await beat(spaces);
+  assert.equal(lists(), 1, "seen, none skipped: the tick asks for none");
+  timerTick(spaces, 15000);
+  await beat(spaces);
+  assert.equal(lists(), 2, "seen: the tick after the 15 s timer");
+  host.windowValue = { ...host.windowValue, visible: false };
+  timerTick(spaces, 15000);
+  await settle();
+  assert.equal(lists(), 2, "not seen: the 15 s timer asks for none");
+  assert.deepEqual([timerTick(spaces, 30000), timerTick(agents, 30000)], [0, 0], "not seen: the 30 s ticks draw nothing");
+  await beat(spaces);
+  assert.equal(lists(), 2, "not seen: the tick asks for none");
+  host.windowValue = { ...host.windowValue, visible: true };
+  await beat(spaces);
+  assert.equal(lists(), 3, "seen again: the next tick asks for the list skipped");
+  await beat(spaces);
+  assert.equal(lists(), 3, "once");
+  host.windowValue = { ...host.windowValue, visible: false };
+  await beat(spaces);
+  host.windowValue = { ...host.windowValue, visible: true };
+  await beat(spaces);
+  assert.equal(lists(), 3, "not seen and seen again with no 15 s timer between: the tick asks for none");
+  assert.deepEqual([timerTick(spaces, 30000), timerTick(agents, 30000)], [1, 1], "seen again: the 30 s ticks draw");
 });
 
 test("UI: j past the spaces part's last row gives the keyboard to the agents part, its cursor on the agents head; k there gives it back, on the spaces' last row; k on the spaces' first row stays; each part draws its cursor and takes keys only while it has the keyboard", async () => {
@@ -3885,7 +3929,7 @@ test("UI: a pair's session in the agents list is raised while its chat or its te
   check(host, agents.render, "the agents part");
 });
 
-test("the spaces part reads herdr's layout document again when the pairs or the focus change, every 5 s while each pair hides one of its two, every 1 s while one does not, never while the window is not seen; the agents part never reads it", async () => {
+test("the spaces part reads herdr's layout document again when the pairs or the focus change, every 60 s while each pair hides one of its two and nothing changes, every 1 s while one does not, never while the window is not seen; the agents part never reads it", async () => {
   const now = Date.now;
   let clock = 1000;
   Date.now = () => clock;
@@ -3915,17 +3959,21 @@ test("the spaces part reads herdr's layout document again when the pairs or the 
     host.paneList.pop();
     await tick();
     assert.equal(host.docReads.length, 4, "the second pair gone");
-    await tick(4000);
-    assert.equal(host.docReads.length, 4, "4.25 s after the last read");
-    await tick(1000);
-    assert.equal(host.docReads.length, 5, "5 s after it");
+    await tick(5000);
+    assert.equal(host.docReads.length, 4, "5 s after the last read, nothing changed");
+    await tick(54750);
+    assert.equal(host.docReads.length, 4, "59.75 s after it");
+    await tick(250);
+    assert.equal(host.docReads.length, 5, "60 s after it");
     host.hidden = [];
-    await tick(5000);
+    await tick(60000);
     assert.equal(host.docReads.length, 6);
-    await tick(1000);
-    assert.equal(host.docReads.length, 7, "neither hidden: 1 s after the last read");
+    await tick(750);
+    assert.equal(host.docReads.length, 6, "neither hidden: 0.75 s after the last read");
+    await tick(250);
+    assert.equal(host.docReads.length, 7, "neither hidden: 1 s after it");
     host.windowValue.visible = false;
-    await tick(5000);
+    await tick(60000);
     assert.equal(host.docReads.length, 7, "the window not seen");
     const agents = pairHost();
     const part = await partBar("agents", agents);
