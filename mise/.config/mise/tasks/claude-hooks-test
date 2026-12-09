@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Global mise task: run the tests that stand beside the Claude Code hooks in
+# the dotfiles repo; what each file checks is in its header.
+#
+# Usage: mise run claude-hooks-test [test file name...]   (defaults to every test_*.py)
+set -euo pipefail
+
+dotfiles="${DOTFILES_DIR:-$HOME/dotfiles}"
+hooks="$dotfiles/claude/dot-claude/hooks"
+[ -d "$hooks" ] || { echo "claude-hooks-test: no such directory: $hooks" >&2; exit 1; }
+
+if [ $# -gt 0 ]; then
+  files=("${@/#/$hooks/}")
+else
+  files=("$hooks"/test_*.py)
+fi
+
+failed=()
+for file in "${files[@]}"; do
+  echo "== ${file##*/}"
+  env -u TMUX -u TMUX_PANE -u HC_TERMINAL_ID python3 "$file" || failed+=("${file##*/}")
+done
+[ ${#failed[@]} -eq 0 ] || { echo "claude-hooks-test: failed: ${failed[*]}" >&2; exit 1; }

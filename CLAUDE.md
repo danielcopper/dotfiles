@@ -31,7 +31,7 @@ Context-specific guidance is kept out of the always-loaded `claude/dot-claude/CL
 
 ## Pipeline
 
-- **Gate**: the test task of every area the change touches — `mise run shell-test` (shell scripts, mise tasks), `mise run herdr-<mod>-test` (a herdr mod; plus `mise run herdr-app-check` when mods or `keys.json` change), `mise run install-dotfiles-test`, `mise run memex-sync-test`; `mise run skill-trigger-test` only when a skill description changes (README, "Tests"). No CI.
+- **Gate**: the test task of every area the change touches — `mise run shell-test` (shell scripts, mise tasks), `mise run claude-hooks-test` (the Claude Code hooks with a `test_*.py` beside them), `mise run herdr-<mod>-test` (a herdr mod; plus `mise run herdr-app-check` when mods or `keys.json` change), `mise run install-dotfiles-test`, `mise run memex-sync-test`; `mise run skill-trigger-test` only when a skill description changes (README, "Tests"). No CI.
 - **Review checks**: none configured.
 - **Worktree task**: `mise run worktree-new`
 - **Agent rules**:

@@ -12,7 +12,7 @@ cd ~/dotfiles
 
 Where `<class>` is one of `arch`, `debian`, `steamdeck`, `wsl-arch`. A `debian` host clones over HTTPS and has steps of its own ("Debian server" below).
 
-The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-side-bar-test`, `herdr-pane-header-test`, `herdr-status-bar-test`, `herdr-usage-check`, `herdr-leader-test`, `herdr-file-popup-test`, `herdr-recent-spaces-test`, `herdr-upstream-watch-test`, `memex-sync-test`, `install-dotfiles-test`, `load-report`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
+The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-side-bar-test`, `herdr-pane-header-test`, `herdr-status-bar-test`, `herdr-usage-check`, `herdr-leader-test`, `herdr-file-popup-test`, `herdr-recent-spaces-test`, `herdr-upstream-watch-test`, `memex-sync-test`, `install-dotfiles-test`, `load-report`, `claude-hooks-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set.
 
 `bootstrap.sh` is the only command needed — same call on a fresh machine and after pulling changes. The whole pipeline is idempotent: pacman runs with `--needed`, apt leaves installed packages alone unless a newer version is available, brew skips already-installed packages and `upgrade`s new versions, flatpak's `--noninteractive` is a no-op on installed apps, and stow re-links while moving what is in the way of a package file into a timestamped backup under `~/.dotfiles-pre-stow.<ts>/`, as below.
 
@@ -1647,6 +1647,15 @@ says how it is isolated and authenticated and lists the options.
 `mise run skill-trigger-test --test` (without mise, `python3 -I
 tests/skill-triggers/run-test.py`) runs the runner's own tests, which make no
 model call. It needs python3 (3.11 or later), bwrap and claude.
+
+`mise run claude-hooks-test` (without mise, `python3` on each
+`claude/dot-claude/hooks/test_*.py`) runs the tests that stand beside the
+Claude Code hooks, one file after the other, and ends by naming the files
+that failed. Name files to run only those, as in `mise run
+claude-hooks-test test_block_pr_merge.py`. What a file checks is in its
+header. The `WorktreeCreate` hook's tests are not among them: they run under
+`shell-test`. It needs python3 (3.12 or later), git and, for
+`test_when_mentioned.py`, jq.
 
 ## Memory protection on the Steam Deck
 
