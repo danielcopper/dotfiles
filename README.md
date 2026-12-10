@@ -42,7 +42,7 @@ A `mise install` that fails does not stop the steps after it: the run ends with 
 | `packages/debian.pkglist` | Apt list for the debian class, used instead of `common.pkglist`, whose names are Arch's. |
 | `packages/steamdeck.brewlist` | Linuxbrew list — SteamOS root is read-only, so steamdeck uses brew instead of pacman. `install-packages.sh` bootstraps brew if missing. |
 | `packages/steamdeck.flatpaklist` | Flatpak app list for steamdeck — for apps that ship as macOS-only Homebrew Casks (wezterm) and need a Linux install path. Installed user-scope from flathub. |
-| `install-packages.sh <class>` | Install / update OS packages (pacman on arch / wsl-arch, apt on debian, brew + flatpak + the Ghostty AppImage on steamdeck). |
+| `install-packages.sh <class>` | Install / update OS packages (pacman on arch / wsl-arch, apt on debian, brew + flatpak + the Ghostty AppImage on steamdeck); on arch and steamdeck it also takes Ctrl+Alt+T from Konsole for Ghostty. |
 | `install-dotfiles.sh <class>` | Symlink the relevant stow packages into `$HOME`. Worktree-aware; backs up real conflicts. |
 | `stow-packages.sh [--backup] <pkg>…` | Makes the directories real that must be ("Install / update"), stows the given packages and seeds missing live files of reference copies; with `--backup` it first moves conflicting files into the backup. `install-dotfiles.sh` and `mise run dotfiles-relink` stow through it. |
 | `bootstrap.sh <class>` | Wrapper that runs both `install-packages.sh` and `install-dotfiles.sh`. |
@@ -227,6 +227,11 @@ digest of its x86_64 asset (`gh api
 repos/pkgforge-dev/ghostty-appimage/releases/tags/v<version>`) and run the
 script again. A run whose download does not match the digest stops before it
 replaces anything.
+
+Ghostty's desktop entry claims Ctrl+Alt+T, and so does Konsole's, which
+already held it. On arch and steamdeck `install-packages.sh` takes the shortcut
+from Konsole: through the running kglobalaccel over D-Bus, else in
+`~/.config/kglobalshortcutsrc` for its next start.
 
 ## herdr app
 

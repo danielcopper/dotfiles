@@ -8,6 +8,7 @@
 #                       reads packages/steamdeck.flatpaklist
 #                       plus the Ghostty AppImage (install_ghostty_appimage)
 #   debian           -> apt, reads packages/debian.pkglist
+# arch and steamdeck then take Ctrl+Alt+T from Konsole (release_konsole_shortcut).
 set -euo pipefail
 
 CLASS=${1:?usage: $0 <arch|debian|steamdeck|wsl-arch>}
@@ -139,6 +140,33 @@ install_ghostty_appimage() {
   trap - EXIT
 }
 
+# A running kglobalaccel holds its shortcuts in memory; kglobalshortcutsrc reaches it only at its next start.
+release_konsole_shortcut() {
+  local konsole=(org.kde.konsole.desktop _launch Konsole Konsole)
+  local ctrl_alt_t=201326676 keys
+  if busctl --user status org.kde.kglobalaccel >/dev/null 2>&1; then
+    keys="$(busctl --user call org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel \
+      shortcut as 4 "${konsole[@]}")"
+    if [[ " $keys " != *" $ctrl_alt_t "* ]]; then
+      echo "Konsole does not hold Ctrl+Alt+T"
+      return 0
+    fi
+    busctl --user call org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel \
+      setForeignShortcutKeys 'asa(ai)' 4 "${konsole[@]}" 0
+    echo "Ctrl+Alt+T released from Konsole"
+  elif command -v kwriteconfig6 >/dev/null 2>&1; then
+    keys="$(kreadconfig6 --file kglobalshortcutsrc --group services --group org.kde.konsole.desktop --key _launch)"
+    if [ -n "$keys" ] && [[ "$keys" != *Ctrl+Alt+T* ]]; then
+      echo "Konsole does not hold Ctrl+Alt+T"
+      return 0
+    fi
+    kwriteconfig6 --file kglobalshortcutsrc --group services --group org.kde.konsole.desktop --key _launch none
+    echo "Ctrl+Alt+T released from Konsole in kglobalshortcutsrc"
+  else
+    echo "no KDE found; Konsole's Ctrl+Alt+T left alone"
+  fi
+}
+
 install_apt() {
   if ! command -v apt-get >/dev/null 2>&1; then
     echo "apt-get not found; cannot install packages on this system" >&2
@@ -170,9 +198,10 @@ install_apt() {
 }
 
 case "$CLASS" in
-  arch|wsl-arch)  install_pacman ;;
+  arch)           install_pacman; release_konsole_shortcut ;;
+  wsl-arch)       install_pacman ;;
   debian)         install_apt ;;
-  steamdeck)      install_brew; install_flatpak; install_ghostty_appimage ;;
+  steamdeck)      install_brew; install_flatpak; install_ghostty_appimage; release_konsole_shortcut ;;
   *)
     echo "unknown class: $CLASS" >&2
     echo "supported: arch, debian, steamdeck, wsl-arch" >&2
