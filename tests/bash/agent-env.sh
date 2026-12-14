@@ -244,10 +244,14 @@ l1_shipped_lists() {
   done
   agent_env -- codex child
   check "codex: exit 0 (got $RC)" eq "$RC" 0
+  check "codex: org passed" has SONARQUBE_CLI_ORG org-dummy-1
   check "codex: token passed" has SONARQUBE_CLI_TOKEN tok-dummy-1
+  check "codex: SQL password passed" has SQLCMDPASSWORD sql-dummy-1
+  check "codex: Azure DevOps PAT passed" has AZURE_DEVOPS_EXT_PAT azure-dummy-1
   check "codex: Forgejo token passed" has FORGEJO_TOKEN forgejo-dummy-1
   check "codex: OpenAI key not passed" lacks OPENAI_API_KEY
   check "codex: OTHER_TOKEN not passed" lacks OTHER_TOKEN
+  check "codex: PLAIN_SECRET not passed" lacks PLAIN_SECRET
   check "codex: nothing on stderr (got: $(err))" eq "$(err)" ""
 }
 

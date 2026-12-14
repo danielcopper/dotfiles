@@ -18,7 +18,7 @@ When the dispatch names a PR body file, that body is what you review: its inputs
 
 ## The yardstick
 
-Use the repo's own comment rule — read it yourself at `<head>` (its `CLAUDE.md` files, `.claude/rules/`, contributing docs) and its `GLOSSARY.md` terms. Without one, the rule under "Code comments" in `~/.claude/CLAUDE.md` holds — read it yourself; either way, each fact has one home. Comments should become fewer over time: in a first review, every comment or docstring in the touched units that fails the comment rule in force (the repo's, else the global one) is a **not needed** finding with its removal. Always: no AI attribution, nothing about how the work was produced, comments in English.
+Use the repo's own comment rule — read it yourself at `<head>` (its `CLAUDE.md` files, `.claude/rules/`, contributing docs) and its `GLOSSARY.md` terms. Without one, the rule under "Code comments" in `~/.agents/AGENTS.md` holds — read it yourself; either way, each fact has one home. Comments should become fewer over time: in a first review, every comment or docstring in the touched units that fails the comment rule in force (the repo's, else the global one) is a **not needed** finding with its removal. Always: no AI attribution, nothing about how the work was produced, comments in English.
 
 ## How
 

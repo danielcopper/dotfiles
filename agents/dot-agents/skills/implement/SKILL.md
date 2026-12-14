@@ -31,7 +31,7 @@ and docs.
 
 ## 3. Align
 
-State approach, scope and what stays untouched; ask open questions up to three at a time, as `CLAUDE.md` says; start on
+State approach, scope and what stays untouched; ask open questions up to three at a time, as the global `AGENTS.md` says; start on
 the user's go. Two cases go straight on, that statement still opening the first message so the user can stop it there:
 `--go` (or a standing grant) with no open question, and an issue the user typed `/implement` for that is fully specified
 — `## Decisions` recorded, no open `## To decide` item (what counts as open: `repo-config.md`, "Questions and decisions
@@ -43,7 +43,7 @@ asks the user only when the work cannot go on without the answer; every other qu
 ([`review-agents.md`](../../review-agents.md), "Routing the findings").
 
 When the issue still has open `## To decide` items, or its answers would coin a glossary term or meet the ADR criteria,
-offer a `/grill-with-docs` pass before aligning, and on the user's yes read `~/.claude/skills/grill-with-docs/SKILL.md`
+offer a `/grill-with-docs` pass before aligning, and on the user's yes read `~/.agents/skills/grill-with-docs/SKILL.md`
 and follow it. The offer is a question, so both straight-on cases stop for it too.
 
 *(convention)* The answers go into the issue before step 4, as `repo-config.md`, "Questions and decisions in an issue",

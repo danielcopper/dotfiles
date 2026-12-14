@@ -76,7 +76,7 @@ Configured in `settings.json`.
 | ----------------------- | ---------------- | --------------------------------------------------- |
 | `block_pr_merge.py`     | PreToolUse (Bash) | Denies the explicit forms of merging or completing a pull request — see [Merge hook](#merge-hook) |
 | `block_disk_wipe.py`    | PreToolUse (Bash) | Denies mkfs, wipefs, dd onto a device node and redirects onto a block device — the one destruction the auto-mode classifier does not name. Every other deletion (`rm`, `git reset --hard`, `checkout -- path`, `branch -D`, force push) is the classifier's call |
-| `memory_inject.py`      | SessionStart     | At session start, and again after a compaction, inject the repo's memory index (`~/Memory/<repo>/MEMORY.md`) and the headings of today's and yesterday's daily notes. A memory file it cannot read and an error of its own reach the user as a warning; the file is tried again at the session's next event |
+| `memory_inject.py`      | SessionStart     | At session start, and again after a compaction, inject the repo's memory index (`~/Memory/<repo>/MEMORY.md`) and the headings of today's and yesterday's daily notes; Codex runs it with `--global-index` (the global index first, since Codex cannot import it) and `--max-chars` (its own cap). A memory file it cannot read and an error of its own reach the user as a warning; the file is tried again at the session's next event |
 | `remote_settings_watch.py` | SessionStart  | Show what changed in `~/.claude/remote-settings.json` since the last session start. Redacted: every value at or below a key that names a secret (token, auth, secret, password, key, header, credential), and every value holding a token-shaped string: a known token prefix (`sk-`, `gh?_`, `github_pat_`, `xox?-`, a JWT) or a run of 32 or more token characters that mixes letters and digits |
 | `block_ai_attribution.py` | PreToolUse (Bash) | Block commits, PR/issue/release text, `gh api` writes and `az repos pr` text carrying AI attribution markers |
 | `lint_published_markdown.py` | PreToolUse (Bash) | Block PR/issue/comment/release text and `gh api` writes whose markdown GitHub would render differently than intended — so far an issue reference (`#N`, `owner/repo#N`, `GH-N`, an issue, PR or discussion URL) inside a list item, which renders as a large title card. Reads the text through `hooks/utils/published_text.py` |
@@ -90,15 +90,15 @@ TTS calls are debounced (2s) to prevent overlapping announcements when multiple 
 
 ## Workflow system
 
-GitHub-issue work runs through skills (user-invoked, except where the table says otherwise) backed by custom agents, per-repo config, and guard hooks. Everything global lives in this package (stowed); the per-repo facts live where "Per-repo config" below says.
+GitHub-issue work runs through skills (user-invoked, except where the table says otherwise) backed by custom agents, per-repo config, and guard hooks. Everything global lives in this package (stowed), except the global rules and the skills, which live in the `agents` package (`~/.agents/AGENTS.md`, `~/.agents/skills`); the per-repo facts live where "Per-repo config" below says.
 
 ### Skills (`skills/`)
 
 | Skill                    | Invocation                     | Does                                                                                                                                              |
 | ------------------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **implement**            | `/implement <issue#> [--go]`, or offered when issue work starts in a chat (`CLAUDE.md`) | One issue end-to-end: read (and its handoff, if any) → align (every question asked here; `--go` skips the go when nothing is unclear, a typed `/implement` on a fully specified issue too) → worktree + board → implementer → review agents loop → gate evidence → PR (prose-reviewed body) → watch CI to green → user gate → hand-over to the owner → a background `pr-wait` until the merge → close-out through `worktree-done` |
+| **implement**            | `/implement <issue#> [--go]`, or offered when issue work starts in a chat (`~/.agents/AGENTS.md`) | One issue end-to-end: read (and its handoff, if any) → align (every question asked here; `--go` skips the go when nothing is unclear, a typed `/implement` on a fully specified issue too) → worktree + board → implementer → review agents loop → gate evidence → PR (prose-reviewed body) → watch CI to green → user gate → hand-over to the owner → a background `pr-wait` until the merge → close-out through `worktree-done` |
 | **epic**                 | `/epic <epic#>` or `/epic <topic>` | Guidance, never code: orders an epic's sub-issues, or the open issues on a topic, with the owner (what waits on what, what runs in parallel, why), keeps the order in `~/Memory/<repo>/epic-<slug>.md`, and on a later call shows what is done, next and unblocked; the owner starts each `/implement` |
-| **wayfinder**            | `/wayfinder [map]`, or offered when a chat turns into planning (`CLAUDE.md`) | Planning only, never code, for an effort larger than one session: a private map under `~/Memory/<repo>/` of open questions resolved one per call, handed to `/to-prd` → `/to-issues` once clear |
+| **wayfinder**            | `/wayfinder [map]`, or offered when a chat turns into planning (`~/.agents/AGENTS.md`) | Planning only, never code, for an effort larger than one session: a private map under `~/Memory/<repo>/` of open questions resolved one per call, handed to `/to-prd` → `/to-issues` once clear |
 | **writing-for-agents**   | model-invoked                  | Vendored from [mattpocock/skills](https://github.com/mattpocock/skills): how to write documents agents consume (skills, CLAUDE.md)                 |
 | **toolbox**              | `/toolbox`                     | Router: names the skills to reach for and when — the entry point when unsure which skill fits                                                  |
 | **setup-repo**           | `/setup-repo`                  | Decides own or foreign repo, detects gate, worktree task and board, asks the rest; drafts the `CLAUDE.md` `## Pipeline` section (own repo) and writes `~/Memory/<repo>/repo-profile.md`; safe to run again |
@@ -166,7 +166,7 @@ Out of both layers' sight, and ruled out by `merge_policy` alone: a verb or endp
 
 ```
 ~/.claude/
-├── CLAUDE.md                     # Global instructions (always loaded)
+├── CLAUDE.md                     # Imports ~/.agents/AGENTS.md, plus Claude-only rules (always loaded)
 ├── README.md                     # This file
 ├── setup.sh                      # New machine setup script
 ├── requirements.txt              # Python dependencies
@@ -175,7 +175,7 @@ Out of both layers' sight, and ruled out by `merge_policy` alone: a verb or endp
 ├── review-agents.md              # Which review agents run, fix rounds, finding routing
 ├── repo-config.md                # Global defaults, ## Pipeline shape, repo-profile schema, board commands
 ├── agents/                       # Custom subagents (Workflow system → Agents)
-├── skills/                       # User-invoked skills (implement, epic, wayfinder, …)
+├── skills/                       # Link to ~/.agents/skills (implement, epic, wayfinder, …)
 └── hooks/
     ├── config.toml               # Hook toggles, TTS config
     ├── block_ai_attribution.py   # Commit guard: no AI attribution

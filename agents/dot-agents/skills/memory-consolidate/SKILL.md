@@ -23,7 +23,7 @@ global store, there's nothing repo-local to dream over.
 
 ## Phase 1 — Dream pass (dailies → durable, plus archive)
 
-Do everything `/memory-dream` does — read `~/.claude/skills/memory-dream/SKILL.md` and follow it.
+Do everything `/memory-dream` does — read `~/.agents/skills/memory-dream/SKILL.md` and follow it.
 
 ## Phase 2 — Durable sweep
 

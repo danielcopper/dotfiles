@@ -198,9 +198,13 @@
 #       Claude Code keeps there
 #   s101 the same for another package's .x beside dot-x, without the line on
 #       Claude Code
-#   s102 a fresh home on debian: ~/.codex is a real directory; its AGENTS.md,
-#       ~/.claude/skills and ~/.agents/skills all lead to the agents package;
-#       hooks.json is linked and the reference config.toml seeded, not linked
+#   s102 a fresh home on debian: ~/.codex is a real directory; ~/.agents/AGENTS.md,
+#       its links from ~/.codex and ~/.config/opencode, ~/.claude/skills and
+#       ~/.agents/skills all lead to the agents package; hooks.json is linked
+#       and the reference config.toml seeded as a copy, not linked; the
+#       claude.ai account skills below the agents package are ignored by git
+#   s103 dotfiles-relink without packages on a home where only claude was
+#       stowed links ~/.agents/AGENTS.md, which ~/.claude/CLAUDE.md imports
 #   a1  run again from a directory holding a file named
 #       s41_trailing_slash_accepted, the suite takes that name for the case
 #       s41, not for the installer
@@ -262,7 +266,7 @@ CASES=(s1_fold_undone_on_debian s2_fold_undone_on_arch s3_fold_elsewhere_kept s4
   s96_dot_dir_of_no_folding_package_made_real s97_backup_takes_file_below_dot_dir
   s98_stage_beside_missing_dot_dir_settled s99_relink_drops_hook_entry_of_deleted_script
   s100_leftover_beside_dot_dir_refused s101_leftover_beside_dot_dir_of_other_package_refused
-  s102_fresh_codex_shares_the_agent_rules_and_skills
+  s102_fresh_codex_shares_the_agent_rules_and_skills s103_relink_default_stows_agents
   a1_shared_dirs_case_beside_file)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
@@ -664,7 +668,7 @@ s20_folded_claude_keeps_live_settings() {
   check "names the copy" grep -qxF "  settings.json" <<<"$OUT"
   check "reports no change" eq "$(grep -c 'settings.json changed' <<<"$OUT")" 0
   check "the repo's reference copy still there" test -f "$COPY/claude/dot-claude/settings.json"
-  check "nothing seeded" eq "$(grep -c '^seeded ' <<<"$OUT")" 0
+  check "claude settings not seeded" eq "$(grep -c '^seeded ~/.claude/' <<<"$OUT")" 0
   check "nothing backed up" eq "$(find "$HOME" -maxdepth 1 -name '.dotfiles-pre-stow.*')" ""
 }
 
@@ -1614,12 +1618,27 @@ s102_fresh_codex_shares_the_agent_rules_and_skills() {
   run_install debian
   check "exit 0 (got $RC)" eq "$RC" 0
   check ".codex is a real directory" test -d "$HOME/.codex" -a ! -L "$HOME/.codex"
+  check "agents AGENTS.md linked" linked_to .agents/AGENTS.md "$COPY/agents/dot-agents/AGENTS.md"
   check "codex AGENTS.md is the neutral one" linked_to .codex/AGENTS.md "$COPY/agents/dot-agents/AGENTS.md"
+  check "opencode AGENTS.md is the neutral one" linked_to .config/opencode/AGENTS.md "$COPY/agents/dot-agents/AGENTS.md"
   check "claude skills are the neutral ones" linked_to .claude/skills "$COPY/agents/dot-agents/skills"
   check "agents skills are the neutral ones" linked_to .agents/skills "$COPY/agents/dot-agents/skills"
   check "hooks.json linked" linked_to .codex/hooks.json "$COPY/codex/dot-codex/hooks.json"
   check "config.toml seeded as a file" test -f "$HOME/.codex/config.toml" -a ! -L "$HOME/.codex/config.toml"
+  check "config.toml is the reference" cmp -s "$HOME/.codex/config.toml" "$COPY/codex/dot-codex/config.toml"
+  check "names the seed" grep -qxF "seeded ~/.codex/config.toml from the repo reference" <<<"$OUT"
   check "no dot-codex or dot-agents in the home" eq "$(find "$HOME" -name 'dot-*')" ""
+  check "synced account skills ignored" git -C "$COPY" check-ignore -q agents/dot-agents/skills/synced/x/SKILL.md
+  check "set-aside account skills ignored" git -C "$COPY" check-ignore -q agents/dot-agents/skills/.trash/x/SKILL.md
+}
+
+s103_relink_default_stows_agents() {
+  run_relink claude
+  check "claude stowed: exit 0 (got $RC)" eq "$RC" 0
+  check "no agents yet" test ! -e "$HOME/.agents"
+  run_relink
+  check "exit 0 (got $RC)" eq "$RC" 0
+  check "agents AGENTS.md linked" linked_to .agents/AGENTS.md "$COPY/agents/dot-agents/AGENTS.md"
 }
 
 s93_links_into_dot_claude_after_move() {

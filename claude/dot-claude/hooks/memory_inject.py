@@ -2,7 +2,7 @@
 """
 SessionStart Memory Injection Hook
 
-Injects the time- and place-bound memory slices into Claude's context when a
+Injects the memory indexes and daily headings into the agent's context when a
 session starts.
 
 Sections, in order:
@@ -20,8 +20,8 @@ etc. on demand by matching the user's prompt against the index entries.
 
 The output stays under Claude Code's limit for hook context: above 10,000
 characters it is moved to a file and only a 2 KB preview reaches the model.
-MAX_INJECTION_CHARS cuts below that, from the bottom, so the repo index goes
-first and a cut costs daily headings before it costs the index. --max-chars N
+MAX_INJECTION_CHARS cuts below that, from the bottom, so the indexes go
+first and a cut costs daily headings before an index. --max-chars N
 moves the cap for a harness with another limit.
 
 A resumed session keeps its session_id, so its /tmp marker stops a resume
@@ -113,9 +113,7 @@ def collect_sections(cwd, global_index=False):
 
 
 def assemble(sections, max_chars=MAX_INJECTION_CHARS):
-    """Concat sections with headers, hard-cap total length.
-
-    The cut note names every source, because the cut can remove a section
+    """The cut note names every source, because the cut can remove a section
     together with the header that named its file.
     """
     parts = [f"## {header}\n\n{content}" for header, content, _ in sections]

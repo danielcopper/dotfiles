@@ -21,7 +21,7 @@ Scan the directory the ADR goes to for the highest existing number and increment
 
 ## When to offer an ADR
 
-Only for a decision meeting the three ADR criteria in the global `CLAUDE.md`; [SKILL.md](./SKILL.md) ("Offer ADRs sparingly") explains them.
+Only for a decision meeting the three ADR criteria in the global `AGENTS.md`; [SKILL.md](./SKILL.md) ("Offer ADRs sparingly") explains them.
 
 ### What qualifies
 

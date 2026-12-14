@@ -201,7 +201,7 @@ done
 # - claude:.claude: Claude Code's own files, and the live settings.json would
 #   be the public reference.
 # - codex:.codex: Codex's own files (login, sessions, logs), and the live
-#   config.toml, where Codex records trusted projects and hooks.
+#   config.toml, where Codex records trusted projects and the hooks it trusts.
 # - opencode:.config/opencode: OpenCode's node_modules and package files, and
 #   the sidebar plugin install-dotfiles.sh links into plugins/.
 # - tmux:.config/tmux: the plugins TPM clones into plugins/.

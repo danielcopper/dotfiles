@@ -39,7 +39,7 @@ If $ARGUMENTS is empty, ask for both source and destination.
 
 3. **Validate** against the routing rules:
    - Scope: repo by default; a global destination the owner has not named as global gets a warning (global
-     `CLAUDE.md`, "Memory").
+     `AGENTS.md`, "Memory").
    - **Trust ladder**: only user-confirmed or repeatedly-observed facts get promoted — for a single observation, warn
      and suggest it stay in the daily.
    - Wiki destination: reference knowledge only; warn if the entry is an agent operating rule or still provisional.

@@ -16,7 +16,7 @@ to run it.
 ## Own or foreign
 
 The profile's `ownership` is `/setup-repo`'s verdict. Without a profile, a skill that needs only the verdict runs
-`~/.claude/skills/setup-repo/ownership.sh <root>` and reads it as `setup-repo`, step 2, says; no verdict → ask the
+`~/.agents/skills/setup-repo/ownership.sh <root>` and reads it as `setup-repo`, step 2, says; no verdict → ask the
 owner. Before a skill writes about a repo, it states **"own repo"** or **"foreign repo, writing only to
 ~/Memory/<repo>/"**.
 

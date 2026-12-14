@@ -61,7 +61,7 @@ Create files lazily, where the verdict puts them — only when you have somethin
 
 ### Where they are written
 
-The repo's own glossary and ADRs are read in every repo and written only in an own repo, by the verdict `~/.claude/repo-config.md`, "Own or foreign", sets out. In a foreign repo a term goes to `~/Memory/<repo>/GLOSSARY.md` and an ADR to `~/Memory/<repo>/adr/`, in the same formats (an ADR there numbered as `~/.claude/skills/grill-with-docs/ADR-FORMAT.md` says), and both places are read: the repo's and these. An ADR under `~/Memory/` is linked from no issue, since the issue's readers cannot reach private notes; where the issue has `## Decisions`, the decision stands there.
+The repo's own glossary and ADRs are read in every repo and written only in an own repo, by the verdict `~/.claude/repo-config.md`, "Own or foreign", sets out. In a foreign repo a term goes to `~/Memory/<repo>/GLOSSARY.md` and an ADR to `~/Memory/<repo>/adr/`, in the same formats (an ADR there numbered as `~/.agents/skills/grill-with-docs/ADR-FORMAT.md` says), and both places are read: the repo's and these. An ADR under `~/Memory/` is linked from no issue, since the issue's readers cannot reach private notes; where the issue has `## Decisions`, the decision stands there.
 
 ## During the session
 
@@ -93,6 +93,6 @@ In a repo whose `CLAUDE.md` has the section `## Where decisions live`, and when 
 
 ### Offer ADRs sparingly
 
-Only offer to create an ADR for a decision meeting the three ADR criteria in the global `CLAUDE.md`. If any of the three is missing, skip the ADR: if a decision shapes only its own issue, that issue's `## Decisions` holds it. If it's not surprising, nobody will wonder why. If there was no real alternative, there's nothing to record beyond "we did the obvious thing." Use the format in [ADR-FORMAT.md](./ADR-FORMAT.md). When the decision belongs to an issue, its line under `## Decisions` links the ADR where "Where they are written" above allows it.
+Only offer to create an ADR for a decision meeting the three ADR criteria in the global `AGENTS.md`. If any of the three is missing, skip the ADR: if a decision shapes only its own issue, that issue's `## Decisions` holds it. If it's not surprising, nobody will wonder why. If there was no real alternative, there's nothing to record beyond "we did the obvious thing." Use the format in [ADR-FORMAT.md](./ADR-FORMAT.md). When the decision belongs to an issue, its line under `## Decisions` links the ADR where "Where they are written" above allows it.
 
 </supporting-info>

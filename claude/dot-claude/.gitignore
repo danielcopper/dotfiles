@@ -1,5 +1,4 @@
 # Claude Code - Sensitive and temporary files
-# Include this in your dotfiles to avoid committing sensitive data
 
 # Credentials and API keys
 .credentials.json
@@ -23,13 +22,7 @@ statsig/
 # Hook logs (these contain session data)
 hooks/logs/
 
-# Keep these (configuration and custom code)
-# settings.json
-# README.md
-# hooks/*.py (but not logs/)
-# skills/
-
-# Memory: track machinery (README, .gitkeep) and ignore personal content (general.md, tools/*.md, domain/*.md, daily/**)
+# Safety net: memory notes must never reach this public repo
 memory/**/*.md
 !memory/README.md
 __pycache__/
