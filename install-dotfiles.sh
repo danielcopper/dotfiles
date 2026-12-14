@@ -58,8 +58,8 @@ printf '  %s\n' "${all_pkgs[@]}"
 echo
 
 # Makes the directories real that must be (README, "Install / update"), moves
-# a conflicting file in $HOME aside, stows and seeds the live Claude and herdr
-# settings from their reference copies.
+# a conflicting file in $HOME aside, stows and seeds each missing live file
+# from its reference copy.
 "$DIR/stow-packages.sh" --backup "${all_pkgs[@]}"
 
 # The user's tmpfiles timer is what applies ~/.config/user-tmpfiles.d/claude.conf;

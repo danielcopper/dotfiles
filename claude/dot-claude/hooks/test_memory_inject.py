@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for memory_inject.py and its wiring in the reference settings.json.
+"""Tests for memory_inject.py and its wiring in the reference settings.json and Codex's hooks.json.
 
 Run: python3 claude/dot-claude/hooks/test_memory_inject.py
 """
@@ -189,6 +189,7 @@ class ReferenceCodexHooks(unittest.TestCase):
             ["python3", "$HOME/.claude/hooks/memory_inject.py", "--global-index", "--max-chars", "40000"],
         )
         self.assertEqual(handlers[0]["additionalContextLimit"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

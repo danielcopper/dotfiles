@@ -1528,7 +1528,7 @@ package. Not `reenable`: its disable step also removes the stowed link to the
 unit file.
 
 ```bash
-mise run dotfiles-pull claude memex
+mise run dotfiles-pull claude agents opencode memex
 systemctl --user daemon-reload
 systemctl --user enable memex-sync.timer memex-watch.service
 ```

@@ -39,7 +39,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "utils"))
 from repo import main_repo_root  # noqa: E402
 
-MAX_INJECTION_CHARS = 9_500  # hard cap (see the docstring)
+MAX_INJECTION_CHARS = 9_500
 
 
 def log_event(event_type, details):
