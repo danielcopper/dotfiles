@@ -199,12 +199,14 @@
 #   s101 the same for another package's .x beside dot-x, without the line on
 #       Claude Code
 #   s102 a fresh home on debian: ~/.codex is a real directory; ~/.agents/AGENTS.md,
-#       its links from ~/.codex and ~/.config/opencode, ~/.claude/skills and
-#       ~/.agents/skills all lead to the agents package; hooks.json is linked
+#       which ~/.claude/CLAUDE.md imports, its links from ~/.codex and
+#       ~/.config/opencode, ~/.claude/skills and ~/.agents/skills all lead to
+#       the agents package; hooks.json is linked
 #       and the reference config.toml seeded as a copy, not linked; the
 #       claude.ai account skills below the agents package are ignored by git
 #   s103 dotfiles-relink without packages on a home where only claude was
-#       stowed links ~/.agents/AGENTS.md, which ~/.claude/CLAUDE.md imports
+#       stowed links ~/.agents/AGENTS.md, which ~/.claude/CLAUDE.md imports,
+#       and ~/.config/opencode/AGENTS.md, which leads to it
 #   a1  run again from a directory holding a file named
 #       s41_trailing_slash_accepted, the suite takes that name for the case
 #       s41, not for the installer
@@ -1619,6 +1621,7 @@ s102_fresh_codex_shares_the_agent_rules_and_skills() {
   check "exit 0 (got $RC)" eq "$RC" 0
   check ".codex is a real directory" test -d "$HOME/.codex" -a ! -L "$HOME/.codex"
   check "agents AGENTS.md linked" linked_to .agents/AGENTS.md "$COPY/agents/dot-agents/AGENTS.md"
+  check "claude imports it" grep -qxF '@~/.agents/AGENTS.md' "$HOME/.claude/CLAUDE.md"
   check "codex AGENTS.md is the neutral one" linked_to .codex/AGENTS.md "$COPY/agents/dot-agents/AGENTS.md"
   check "opencode AGENTS.md is the neutral one" linked_to .config/opencode/AGENTS.md "$COPY/agents/dot-agents/AGENTS.md"
   check "claude skills are the neutral ones" linked_to .claude/skills "$COPY/agents/dot-agents/skills"
@@ -1639,6 +1642,7 @@ s103_relink_default_stows_agents() {
   run_relink
   check "exit 0 (got $RC)" eq "$RC" 0
   check "agents AGENTS.md linked" linked_to .agents/AGENTS.md "$COPY/agents/dot-agents/AGENTS.md"
+  check "opencode AGENTS.md linked" linked_to .config/opencode/AGENTS.md "$COPY/agents/dot-agents/AGENTS.md"
 }
 
 s93_links_into_dot_claude_after_move() {

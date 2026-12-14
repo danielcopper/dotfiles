@@ -17,7 +17,6 @@ from pathlib import Path
 
 HOOK = Path(__file__).with_name("memory_inject.py")
 SETTINGS = Path(__file__).parent.parent / "settings.json"
-CLAUDE_MD = Path(__file__).parent.parent / "CLAUDE.md"
 CODEX_HOOKS = Path(__file__).parents[3] / "codex" / "dot-codex" / "hooks.json"
 _spec = importlib.util.spec_from_file_location("memory_inject", HOOK)
 assert _spec and _spec.loader
@@ -190,12 +189,6 @@ class ReferenceCodexHooks(unittest.TestCase):
             ["python3", "$HOME/.claude/hooks/memory_inject.py", "--global-index", "--max-chars", "40000"],
         )
         self.assertEqual(handlers[0]["additionalContextLimit"], 0)
-
-
-class ReferenceClaudeMd(unittest.TestCase):
-    def test_imports_the_shared_rules(self):
-        self.assertIn("@~/.agents/AGENTS.md", CLAUDE_MD.read_text().splitlines())
-
 
 if __name__ == "__main__":
     unittest.main()

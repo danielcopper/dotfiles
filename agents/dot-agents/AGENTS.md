@@ -22,4 +22,4 @@
 
 All memory lives under `~/Memory/` (auto memory is off); how it is laid out, where a note goes and its format: `~/Memory/global/README.md` — read it before writing a note. Never write to `~/.claude/projects/*/memory/` or `~/Notes/`. Before researching from scratch, search memex (or `~/memex/daniel/wiki/_master-index.md`).
 
-Global memory index: `~/Memory/global/MEMORY.md`, loaded into every session.
+Global memory index: `~/Memory/global/MEMORY.md`; read it at session start where the harness has not loaded it.

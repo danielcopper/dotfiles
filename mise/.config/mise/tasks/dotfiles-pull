@@ -6,8 +6,8 @@
 # disagree until dotfiles-relink has run, and the next Bash, Edit or Write call
 # fails. Pulling and re-linking in one command leaves no call in between.
 #
-# Usage: mise run dotfiles-pull [package...]   (packages go to dotfiles-relink;
-#                                               defaults to claude)
+# Usage: mise run dotfiles-pull [package...]   (packages go to dotfiles-relink,
+#                                               which names its default)
 set -euo pipefail
 
 dotfiles="${DOTFILES_DIR:-$HOME/dotfiles}"

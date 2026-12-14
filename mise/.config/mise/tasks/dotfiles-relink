@@ -3,8 +3,9 @@
 # repo, then take the live hook entries out whose script the repo deleted; why
 # and what else it reports: the dotfiles CLAUDE.md, "Claude config lives here".
 #
-# Usage: mise run dotfiles-relink [package...]   (defaults to claude and agents,
-# whose AGENTS.md ~/.claude/CLAUDE.md imports)
+# Usage: mise run dotfiles-relink [package...]   (defaults to claude, agents and
+# opencode: ~/.claude/CLAUDE.md imports the AGENTS.md of agents, and opencode
+# links to it)
 set -euo pipefail
 
 dotfiles="${DOTFILES_DIR:-$HOME/dotfiles}"
@@ -12,7 +13,7 @@ dotfiles="${DOTFILES_DIR:-$HOME/dotfiles}"
 cd "$dotfiles"
 
 packages=("$@")
-[ ${#packages[@]} -eq 0 ] && packages=(claude agents)
+[ ${#packages[@]} -eq 0 ] && packages=(claude agents opencode)
 
 ./stow-packages.sh "${packages[@]}"
 echo "✓ relinked: ${packages[*]}"
