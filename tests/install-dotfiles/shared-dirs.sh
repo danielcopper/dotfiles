@@ -198,6 +198,9 @@
 #       Claude Code keeps there
 #   s101 the same for another package's .x beside dot-x, without the line on
 #       Claude Code
+#   s102 a fresh home on debian: ~/.codex is a real directory; its AGENTS.md,
+#       ~/.claude/skills and ~/.agents/skills all lead to the agents package;
+#       hooks.json is linked and the reference config.toml seeded, not linked
 #   a1  run again from a directory holding a file named
 #       s41_trailing_slash_accepted, the suite takes that name for the case
 #       s41, not for the installer
@@ -259,6 +262,7 @@ CASES=(s1_fold_undone_on_debian s2_fold_undone_on_arch s3_fold_elsewhere_kept s4
   s96_dot_dir_of_no_folding_package_made_real s97_backup_takes_file_below_dot_dir
   s98_stage_beside_missing_dot_dir_settled s99_relink_drops_hook_entry_of_deleted_script
   s100_leftover_beside_dot_dir_refused s101_leftover_beside_dot_dir_of_other_package_refused
+  s102_fresh_codex_shares_the_agent_rules_and_skills
   a1_shared_dirs_case_beside_file)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
@@ -743,7 +747,7 @@ expect_program_dirs_real() {
     check "$d is a real directory" test -d "$HOME/$d" -a ! -L "$HOME/$d"
   done
 }
-program_dirs=(.claude .config/opencode .config/tmux .config/systemd/user .config/systemd/user/default.target.wants)
+program_dirs=(.claude .codex .config/opencode .config/tmux .config/systemd/user .config/systemd/user/default.target.wants)
 s27_fresh_debian() { expect_program_dirs_real debian "${program_dirs[@]}"; }
 s28_fresh_arch() { expect_program_dirs_real arch "${program_dirs[@]}"; }
 s29_fresh_steamdeck() {
@@ -1604,6 +1608,18 @@ s92_fresh_dot_claude_linked() {
   check "skills linked" linked_to .claude/skills "$COPY/claude/dot-claude/skills"
   check "settings.json seeded as a file" test -f "$HOME/.claude/settings.json" -a ! -L "$HOME/.claude/settings.json"
   check "no dot-claude in the home" eq "$(find "$HOME" -name 'dot-*')" ""
+}
+
+s102_fresh_codex_shares_the_agent_rules_and_skills() {
+  run_install debian
+  check "exit 0 (got $RC)" eq "$RC" 0
+  check ".codex is a real directory" test -d "$HOME/.codex" -a ! -L "$HOME/.codex"
+  check "codex AGENTS.md is the neutral one" linked_to .codex/AGENTS.md "$COPY/agents/dot-agents/AGENTS.md"
+  check "claude skills are the neutral ones" linked_to .claude/skills "$COPY/agents/dot-agents/skills"
+  check "agents skills are the neutral ones" linked_to .agents/skills "$COPY/agents/dot-agents/skills"
+  check "hooks.json linked" linked_to .codex/hooks.json "$COPY/codex/dot-codex/hooks.json"
+  check "config.toml seeded as a file" test -f "$HOME/.codex/config.toml" -a ! -L "$HOME/.codex/config.toml"
+  check "no dot-codex or dot-agents in the home" eq "$(find "$HOME" -name 'dot-*')" ""
 }
 
 s93_links_into_dot_claude_after_move() {

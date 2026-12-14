@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 $HOME/.claude/hooks/memory_inject.py --global-index --max-chars 40000",
+            "statusMessage": "Loading memory",
+            "additionalContextLimit": 0
+          }
+        ]
+      }
+    ]
+  }
+}

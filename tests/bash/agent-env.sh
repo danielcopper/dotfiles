@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Tests for bash/.local/bin/agent-env, which starts an agent harness with the
 # secrets its list declares, read afresh from ~/.bashrc.secrets, and for the
-# claude, opencode and pi functions bash/.bashrc defines on top of it. Each
+# claude, opencode, pi and codex functions bash/.bashrc defines on top of it. Each
 # case runs in a clean environment (env -i) whose HOME is a directory of the
 # test and whose PATH holds only bash and stand-ins:
-#   child, claude, opencode, pi  one stand-in under four names: it writes the
+#   child, claude, opencode, pi, codex  one stand-in under five names: it writes the
 #     name it was called by to $ROOT/child.name, its arguments to
 #     $ROOT/child.args and `declare -px` to $ROOT/child.env, and exits with
 #     CHILD_EXIT (0)
@@ -16,7 +16,7 @@
 #   l1  the shipped lists of claude, opencode and pi pass SONARQUBE_CLI_ORG,
 #       SONARQUBE_CLI_TOKEN, SQLCMDPASSWORD, AZURE_DEVOPS_EXT_PAT,
 #       FORGEJO_TOKEN and OPENAI_API_KEY, nothing else of the file, and no
-#       stderr
+#       stderr; codex's the same without OPENAI_API_KEY
 #   f1  an interactive shell on bash/.bashrc that sourced the file, which is
 #       then rewritten: `claude` in that shell gets the new value, the shell
 #       held the old one when it started
@@ -60,8 +60,8 @@
 #       child, also where the path it makes leads to a list
 #   u3  a list line that is no variable name: exit 1, the line named, no
 #       child, and the $(...) in it not run
-#   b1  each of claude, opencode and pi installed alone: .bashrc makes it a
-#       function through agent-env and the other two none; it passes its
+#   b1  each of claude, opencode, pi and codex installed alone: .bashrc makes
+#       it a function through agent-env and the other three none; it passes its
 #       arguments unchanged; the cc alias runs through claude's function
 #   b2  claude installed but agent-env not: no function, claude runs as
 #       before
@@ -185,7 +185,7 @@ no_value_on_stderr() { absent dummy "$ROOT/stderr"; }
 # removed.
 install() {
   local h
-  rm -f "$ROOT/bin/claude" "$ROOT/bin/opencode" "$ROOT/bin/pi" "$ROOT/bin/systemd-run"
+  rm -f "$ROOT/bin/claude" "$ROOT/bin/opencode" "$ROOT/bin/pi" "$ROOT/bin/codex" "$ROOT/bin/systemd-run"
   for h in "$@"; do ln -s "$ROOT/stand-in/child" "$ROOT/bin/$h"; done
 }
 list() { printf '%s\n' "$@" >"$HOME/.config/agent-env/t"; } # list <line>...: the list of harness t
@@ -242,6 +242,13 @@ l1_shipped_lists() {
     check "$h: PLAIN_SECRET not passed" lacks PLAIN_SECRET
     check "$h: nothing on stderr (got: $(err))" eq "$(err)" ""
   done
+  agent_env -- codex child
+  check "codex: exit 0 (got $RC)" eq "$RC" 0
+  check "codex: token passed" has SONARQUBE_CLI_TOKEN tok-dummy-1
+  check "codex: Forgejo token passed" has FORGEJO_TOKEN forgejo-dummy-1
+  check "codex: OpenAI key not passed" lacks OPENAI_API_KEY
+  check "codex: OTHER_TOKEN not passed" lacks OTHER_TOKEN
+  check "codex: nothing on stderr (got: $(err))" eq "$(err)" ""
 }
 
 f1_fresh_read() {
@@ -466,13 +473,13 @@ u3_bad_list_line() {
 b1_bashrc_functions() {
   local h other
   with_agent_env
-  for h in claude opencode pi; do
+  for h in claude opencode pi codex; do
     install "$h"
     # shellcheck disable=SC2016 # expanded by the inner bash
-    shell 'for h in claude opencode pi; do printf "%s=%s\n" "$h" "$(type -t "$h")"; done; "$1" a "b c" ""' "$h"
+    shell 'for h in claude opencode pi codex; do printf "%s=%s\n" "$h" "$(type -t "$h")"; done; "$1" a "b c" ""' "$h"
     check "$h: exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
     check "$h: a function (got: $OUT)" grep -qx "$h=function" <<<"$OUT"
-    for other in claude opencode pi; do
+    for other in claude opencode pi codex; do
       [ "$other" = "$h" ] && continue
       check "$h: $other no function (got: $OUT)" grep -qx "$other=" <<<"$OUT"
     done
@@ -594,7 +601,7 @@ for CASE in "${all[@]}"; do
   FAILED=0
   rm -rf "$HOME"
   mkdir -p "$HOME/.config/agent-env" "$HOME/.local/bin"
-  cp "$LISTS/claude" "$LISTS/opencode" "$LISTS/pi" "$HOME/.config/agent-env/"
+  cp "$LISTS/claude" "$LISTS/opencode" "$LISTS/pi" "$LISTS/codex" "$HOME/.config/agent-env/"
   printf '%s' "$SECRETS" >"$HOME/.bashrc.secrets"
   install
   if in_cases "$CASE"; then

@@ -1,0 +1,8 @@
+# Secrets agent-env hands to codex, one name per line; the values come from
+# ~/.bashrc.secrets (bash/.local/bin/agent-env). No OPENAI_API_KEY: Codex signs
+# in with the ChatGPT plan.
+SONARQUBE_CLI_ORG
+SONARQUBE_CLI_TOKEN
+SQLCMDPASSWORD
+AZURE_DEVOPS_EXT_PAT
+FORGEJO_TOKEN

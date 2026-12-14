@@ -1,0 +1,7 @@
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"
+approvals_reviewer = "auto_review"
+project_doc_fallback_filenames = ["CLAUDE.md"]
+
+[features]
+omit_skill_descriptions = false

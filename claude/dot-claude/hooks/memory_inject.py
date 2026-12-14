@@ -6,6 +6,8 @@ Injects the time- and place-bound memory slices into Claude's context when a
 session starts.
 
 Sections, in order:
+  0. ~/Memory/global/MEMORY.md             global index, only with --global-index,
+       for harnesses that cannot import it from their instruction file (Codex)
   1. ~/Memory/<repo-name>/MEMORY.md        per-repo index, in full (repo-name =
        basename of the MAIN repository root, so worktrees resolve to the same tier)
   2. ~/Memory/global/daily/<today>.md      today's entry headings (if any)
@@ -19,12 +21,14 @@ etc. on demand by matching the user's prompt against the index entries.
 The output stays under Claude Code's limit for hook context: above 10,000
 characters it is moved to a file and only a 2 KB preview reaches the model.
 MAX_INJECTION_CHARS cuts below that, from the bottom, so the repo index goes
-first and a cut costs daily headings before it costs the index.
+first and a cut costs daily headings before it costs the index. --max-chars N
+moves the cap for a harness with another limit.
 
 A resumed session keeps its session_id, so its /tmp marker stops a resume
 from injecting again until /tmp is cleared (a reboot).
 """
 
+import argparse
 import contextlib
 import json
 import os
@@ -66,7 +70,7 @@ def entry_headings(text):
     return "\n".join(line[3:] for line in text.splitlines() if line.startswith("## "))
 
 
-def collect_sections(cwd):
+def collect_sections(cwd, global_index=False):
     home = Path.home()
     memory_dir = home / "Memory" / "global"
     sections, unread = [], []
@@ -81,6 +85,12 @@ def collect_sections(cwd):
         except (OSError, ValueError):
             unread.append(str(path))
         return None
+
+    if global_index:
+        global_mem = read(memory_dir / "MEMORY.md")
+        if global_mem:
+            path = "~/Memory/global/MEMORY.md"
+            sections.append((f"Global memory index — `{path}`", global_mem, path))
 
     git_root = main_repo_root(cwd)
     if git_root:
@@ -102,7 +112,7 @@ def collect_sections(cwd):
     return sections, unread
 
 
-def assemble(sections):
+def assemble(sections, max_chars=MAX_INJECTION_CHARS):
     """Concat sections with headers, hard-cap total length.
 
     The cut note names every source, because the cut can remove a section
@@ -110,14 +120,18 @@ def assemble(sections):
     """
     parts = [f"## {header}\n\n{content}" for header, content, _ in sections]
     text = "\n\n---\n\n".join(parts)
-    if len(text) > MAX_INJECTION_CHARS:
+    if len(text) > max_chars:
         sources = ", ".join(f"`{path}`" for _, _, path in sections)
         note = f"\n\n... (cut at the size cap — read the rest in {sources})"
-        text = text[:MAX_INJECTION_CHARS - len(note)] + note
+        text = text[:max_chars - len(note)] + note
     return text
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--global-index", action="store_true")
+    parser.add_argument("--max-chars", type=int, default=MAX_INJECTION_CHARS)
+    args = parser.parse_args()
     try:
         data = json.load(sys.stdin)
         key = data.get("session_id") or f"ppid-{os.getppid()}"
@@ -127,10 +141,10 @@ def main():
             sys.exit(0)
 
         cwd = data.get("cwd") or os.getcwd()
-        sections, unread = collect_sections(cwd)
+        sections, unread = collect_sections(cwd, args.global_index)
         output = {}
         if sections:
-            text = assemble(sections)
+            text = assemble(sections, args.max_chars)
             log_event("injected", {"key": key, "cwd": cwd, "section_count": len(sections), "chars": len(text)})
             output["hookSpecificOutput"] = {
                 # Live settings.json files drift per machine: one may still wire this to PreToolUse.

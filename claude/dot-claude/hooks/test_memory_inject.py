@@ -17,6 +17,7 @@ from pathlib import Path
 
 HOOK = Path(__file__).with_name("memory_inject.py")
 SETTINGS = Path(__file__).parent.parent / "settings.json"
+CODEX_HOOKS = Path(__file__).parents[3] / "codex" / "dot-codex" / "hooks.json"
 _spec = importlib.util.spec_from_file_location("memory_inject", HOOK)
 assert _spec and _spec.loader
 hook = importlib.util.module_from_spec(_spec)
@@ -41,14 +42,14 @@ class MemoryInject(unittest.TestCase):
     def env(self):
         return {**os.environ, "HOME": str(self.home), "GIT_CONFIG_GLOBAL": os.devnull}
 
-    def answer(self, payload):
+    def answer(self, payload, *args):
         proc = subprocess.run(
-            [sys.executable, str(HOOK)], input=payload, capture_output=True, text=True, check=True, env=self.env()
+            [sys.executable, str(HOOK), *args], input=payload, capture_output=True, text=True, check=True, env=self.env()
         )
         return json.loads(proc.stdout) if proc.stdout.strip() else {}
 
-    def event(self, **fields):
-        return self.answer(json.dumps({"session_id": self.session, "cwd": str(self.repo), **fields}))
+    def event(self, *args, **fields):
+        return self.answer(json.dumps({"session_id": self.session, "cwd": str(self.repo), **fields}), *args)
 
     def run_hook(self, event):
         return self.event(hook_event_name=event).get("hookSpecificOutput")
@@ -142,6 +143,21 @@ class MemoryInject(unittest.TestCase):
                 self.assertEqual(list(said), ["systemMessage"])
                 self.assertIn("memory_inject", said["systemMessage"])
 
+    def test_the_global_index_comes_first_only_when_asked_for(self):
+        (self.home / "Memory" / "global").mkdir()
+        (self.home / "Memory" / "global" / "MEMORY.md").write_text("# global index\n")
+        context = self.event("--global-index", hook_event_name="SessionStart")["hookSpecificOutput"]["additionalContext"]
+        self.assertLess(context.index("# global index"), context.index(INDEX.strip()))
+        self.session = f"test-{uuid.uuid4()}"
+        self.addCleanup(hook.marker_path(self.session).unlink, missing_ok=True)
+        self.assertNotIn("# global index", self.injected("SessionStart")["additionalContext"])
+
+    def test_max_chars_moves_the_cap(self):
+        (self.home / "Memory" / "sample" / "MEMORY.md").write_text(INDEX + "x" * 20_000)
+        context = self.event("--max-chars", "15000", hook_event_name="SessionStart")["hookSpecificOutput"]["additionalContext"]
+        self.assertEqual(len(context), 15_000)
+        self.assertIn("cut at the size cap", context)
+
     def test_a_session_with_nothing_to_inject_is_not_looked_at_twice(self):
         (self.home / "Memory" / "sample" / "MEMORY.md").unlink()
         self.assertEqual(self.event(hook_event_name="PreToolUse"), {})
@@ -157,6 +173,15 @@ class ReferenceSettings(unittest.TestCase):
     def test_wires_the_hook_to_session_start_only(self):
         self.assertTrue(any(command.endswith("/memory_inject.py") for command in self.commands("SessionStart")))
         self.assertFalse(any("memory_inject.py" in command for command in self.commands("PreToolUse")))
+
+
+class ReferenceCodexHooks(unittest.TestCase):
+    def test_wires_the_hook_to_session_start_with_the_global_index_uncut(self):
+        groups = json.loads(CODEX_HOOKS.read_text())["hooks"]["SessionStart"]
+        handlers = [handler for group in groups for handler in group["hooks"] if "memory_inject.py" in handler["command"]]
+        self.assertEqual(len(handlers), 1)
+        self.assertIn("--global-index", handlers[0]["command"])
+        self.assertEqual(handlers[0]["additionalContextLimit"], 0)
 
 
 if __name__ == "__main__":

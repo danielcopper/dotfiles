@@ -11,6 +11,8 @@ common_pkgs=(
   git
   inputrc
   claude
+  agents
+  codex
   mise
   nvim
   sesh

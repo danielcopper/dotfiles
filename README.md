@@ -28,7 +28,7 @@ Some directories have to be real directories in `$HOME`, never one link into thi
 
 Before any of this, a package that holds both `.<name>` and `dot-<name>` at one level, such as a `claude/.claude` that a pull moving it to `claude/dot-claude` left behind with what git does not track, stops the run: it lists what the old directory holds, says what to move and to remove the directory, and changes nothing.
 
-After stow, the live file of each reference copy that has none yet is seeded from the repo, as Claude Code's `settings.json` and herdr's are. `install-dotfiles.sh` passes `--backup`, so what is in the way of a package file, a file or a link that does not lead into this repo, goes into the backup, unless it is a top-level link with a staging directory beside it; `mise run dotfiles-relink` does not, and stow's conflict stops it there, the run saying to remove or move such a top-level link.
+After stow, the live file of each reference copy that has none yet is seeded from the repo, as Claude Code's `settings.json`, Codex's `config.toml` and herdr's are. `install-dotfiles.sh` passes `--backup`, so what is in the way of a package file, a file or a link that does not lead into this repo, goes into the backup, unless it is a top-level link with a staging directory beside it; `mise run dotfiles-relink` does not, and stow's conflict stops it there, the run saying to remove or move such a top-level link.
 
 A `mise install` that fails does not stop the steps after it: the run ends with exit 1 and names it.
 
@@ -38,6 +38,8 @@ A `mise install` that fails does not stop the steps after it: the run ends with 
 |---|---|
 | `bash/`, `git/`, `nvim/`, `tmux/`, `ghostty/`, `wezterm/`, … | Stow packages — one per app. Each mirrors the target tree under `$HOME`. |
 | `host-<class>/` | Per-host packages holding `.local` addenda (`.bashrc.local`, `.gitconfig.local`) and class-specific overrides where merge isn't possible (e.g. the NVIDIA wireplumber tweak on arch). Claude Code's `settings.json` is not among them: the `claude` package keeps a reference copy that `stow-packages.sh` seeds into `~/.claude/settings.json` once, and that live file then drifts per machine (`CLAUDE.md`, "Claude config lives here"). |
+| `agents/` | What every agent harness shares: the global rules in `~/.agents/AGENTS.md` and the skills in `~/.agents/skills`. `~/.claude/CLAUDE.md` imports the rules, `~/.claude/skills` is a link to the skills, and `~/.codex/AGENTS.md` is a link to the rules (`CLAUDE.md`, "Claude config lives here"). |
+| `codex/` | Codex CLI: the link to the shared rules, `hooks.json` (the memory index at session start, through Claude's `memory_inject.py --global-index`), and `config.toml`, a reference copy that `stow-packages.sh` seeds into `~/.codex/config.toml` once, since Codex records trusted projects and hooks in the live file. |
 | `packages/common.pkglist`, `packages/arch.pkglist`, `packages/wsl-arch.pkglist` | Pacman lists: `common.pkglist` plus the class's own, for the arch and wsl-arch classes. Blank lines and `#` comments ignored. |
 | `packages/debian.pkglist` | Apt list for the debian class, used instead of `common.pkglist`, whose names are Arch's. |
 | `packages/steamdeck.brewlist` | Linuxbrew list — SteamOS root is read-only, so steamdeck uses brew instead of pacman. `install-packages.sh` bootstraps brew if missing. |
@@ -83,7 +85,7 @@ and the harness functions.
 An agent harness does not take its secrets from the shell it starts in, which
 holds the values the file had when that shell started.
 `~/.local/bin/agent-env` (`bash` package) reads the file afresh at each start
-instead: `.bashrc` makes `claude`, `opencode` and `pi` functions that run
+instead: `.bashrc` makes `claude`, `opencode`, `pi` and `codex` functions that run
 `agent-env <harness> <harness> "$@"`, each only where agent-env and that
 harness are installed and no function of that name exists yet: the Deck's
 `claude` in `host-steamdeck/.bashrc.local` starts its slice through agent-env
@@ -1672,7 +1674,7 @@ nvim.
 
 `mise run skill-trigger-test` (without mise, `python3 -I
 tests/skill-triggers/run.py`) checks that the skills under
-`claude/dot-claude/skills` that Claude may start on its own, those without
+`agents/dot-agents/skills` that Claude may start on its own, those without
 `disable-model-invocation: true`, start on the prompts in
 `tests/skill-triggers/cases.toml` and stay quiet on the ones meant for
 another skill; the header of `cases.toml` says what a case holds and what

@@ -188,7 +188,7 @@ no_folding_pkgs=(herdr-app)
 # Reference copies: tracked, but not stowed (each package's
 # .stow-local-ignore). The app writes into the live file (CLAUDE.md, "Claude
 # config lives here"; README, "herdr app").
-reference_copies=(claude/dot-claude/settings.json herdr-app/.config/herdr-app/settings.json)
+reference_copies=(claude/dot-claude/settings.json codex/dot-codex/config.toml herdr-app/.config/herdr-app/settings.json)
 reference_lives=()
 for ref in "${reference_copies[@]}"; do
   to_home rel "${ref#*/}"
@@ -200,6 +200,8 @@ done
 # its package is stowed:
 # - claude:.claude: Claude Code's own files, and the live settings.json would
 #   be the public reference.
+# - codex:.codex: Codex's own files (login, sessions, logs), and the live
+#   config.toml, where Codex records trusted projects and hooks.
 # - opencode:.config/opencode: OpenCode's node_modules and package files, and
 #   the sidebar plugin install-dotfiles.sh links into plugins/.
 # - tmux:.config/tmux: the plugins TPM clones into plugins/.
@@ -212,6 +214,7 @@ done
 #   README, "Memory protection on the Steam Deck".
 program_dirs=(
   claude:.claude
+  codex:.codex
   opencode:.config/opencode
   tmux:.config/tmux
   systemd:.config/systemd/user/default.target.wants

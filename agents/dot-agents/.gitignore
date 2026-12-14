@@ -1,0 +1,4 @@
+# claude.ai account skills, which Claude Code caches through ~/.claude/skills on each sync (carry account ids)
+skills/synced/
+# claude.ai account skills Claude Code set aside on a sync
+skills/.trash/

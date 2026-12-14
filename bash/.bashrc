@@ -138,4 +138,7 @@ if command -v agent-env >/dev/null; then
   if ! declare -F pi >/dev/null && command -v pi >/dev/null; then
     pi() { agent-env pi pi "$@"; }
   fi
+  if ! declare -F codex >/dev/null && command -v codex >/dev/null; then
+    codex() { agent-env codex codex "$@"; }
+  fi
 fi
