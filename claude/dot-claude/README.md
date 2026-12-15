@@ -128,7 +128,7 @@ Three homes, laid out in `repo-config.md`: the global defaults (`merge_policy`, 
 
 ### Guard hooks
 
-Codex runs the same guards: `codex/dot-codex/hooks.json` in the dotfiles repo carries a copy of the reference `settings.json`'s PreToolUse block, and `test_codex_hooks.py` fails when the two differ, so a change to a guard's entry goes into both.
+Codex runs the same guards: `codex/dot-codex/hooks.json` in the dotfiles repo carries a copy of the reference `settings.json`'s PreToolUse block, and `test_codex_hooks.py` fails when the two differ, so a change to a guard's entry goes into both. Codex runs a changed entry only after it is trusted again in `/hooks`.
 
 | Hook                      | Scope                                             | Blocks                                                            |
 | ------------------------- | ------------------------------------------------- | ----------------------------------------------------------------- |
