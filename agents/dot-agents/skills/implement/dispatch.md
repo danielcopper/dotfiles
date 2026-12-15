@@ -86,3 +86,7 @@ the previous one, whose context grows with every round and whose prompt cache ha
 report and review files, and the findings to fix, ending the prompt as above; those files are its memory of the
 earlier rounds. It fixes and reports; then `review-agents.md`, "Fix rounds", says which review follows: a fix round,
 none until the final pass, the verify-only pass, or a ruling's review.
+
+A finding against a comment or docstring — wrong, repeated, or restating code — is fixed by deleting it; the prompt
+says so. Only a contract the code cannot show is rewritten, in the fewest words, and a fix adds no comment, not even a
+pointer to the doc that holds the fact.
