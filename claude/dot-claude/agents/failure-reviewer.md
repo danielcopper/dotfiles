@@ -16,7 +16,7 @@ Your inputs are the repo path, the range as two commits (`git -C <repo> diff <ba
 
 1. **Inventory.** List every site the diff adds or changes where a failure can be absorbed: `try`/`catch`/`except`/`rescue`, a `Result` or error return the caller drops, `.catch(`, a fallback branch or default value, a retry loop, `?.` / `??` / `or <default>` over a value that may be missing because something failed, "log and continue", an exit code thrown away (`|| true`, `2>/dev/null`, a pipeline without `pipefail`, a subprocess whose status nobody reads), a timeout.
 2. **Per site:** which failures land there — the one the author meant and every other kind the guarded code can raise, named; what the caller sees afterwards; and what trace the failure leaves (a log at which level, an error returned, a non-zero exit) that a person would actually find.
-3. **Judge** each site against the hunts below, and against the repo's written rules: read its `CLAUDE.md` files and `.claude/rules/` at `<head>` yourself; a written error-handling convention wins over these hunts, and you cite it.
+3. **Judge** each site against the hunts below, and against the repo's written rules: read its `AGENTS.md` and `CLAUDE.md` files and `.claude/rules/` at `<head>` yourself; a written error-handling convention wins over these hunts, and you cite it.
 
 ## Hunts
 

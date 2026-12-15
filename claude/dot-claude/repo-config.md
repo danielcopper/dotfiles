@@ -1,12 +1,15 @@
-# Repo config — the global defaults, the repo's `CLAUDE.md`, and `repo-profile.md`
+# Repo config — the global defaults, the repo's `AGENTS.md` or `CLAUDE.md`, and `repo-profile.md`
 
 The facts the pipeline needs about a repository have three homes, by kind:
 
 | Kind | Home | Holds |
 |---|---|---|
 | Policies that hold everywhere | this file, "Global defaults" | `merge_policy`, `green_definition`, `public_text_drafts` |
-| Facts about the repository | the repo's own `CLAUDE.md`, section `## Pipeline` | gate, review checks, worktree task, agent rules |
+| Facts about the repository | the repo's own `AGENTS.md` (else `CLAUDE.md`), section `## Pipeline` | gate, review checks, worktree task, agent rules |
 | The owner's own facts per repo | `~/Memory/<repo>/repo-profile.md` | ownership, board, user gate, departures from a global default — and, for a foreign repo, the repository facts too |
+
+In the owner's repos that have moved, and in an own repo that had neither file, the root `CLAUDE.md` is only
+`@AGENTS.md`, since Claude Code reads no `AGENTS.md` beside a `CLAUDE.md`; the facts live in `AGENTS.md`.
 
 `<repo>` is the basename of the main checkout's root
 (`basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"`), the name the memory tier uses.
@@ -43,7 +46,7 @@ Each holds in every repo unless its profile departs from it under `defaults`.
 
 ## Questions and decisions in an issue
 
-In a repo whose `CLAUDE.md` has `## Where decisions live`, the issue's `## Decisions` is the home of each change's decisions, and an ADR in the repo is linked from that issue.
+In a repo whose `AGENTS.md` (else `CLAUDE.md`) has `## Where decisions live`, the issue's `## Decisions` is the home of each change's decisions, and an ADR in the repo is linked from that issue.
 
 - **In an issue someone else opened, their text stays as they wrote it.** The questions and decisions go into a section appended below it: a `---` line, then `> [!NOTE]` / `> Added by the maintainer.`, then the sections. Checking off their own `## To decide` items is the only change to their text.
 - **`## To decide` is a checkbox list, one question each.** An answered question is checked off and points to its decision (`- [x] … → D1`); the question stays.
@@ -56,10 +59,10 @@ An issue's **edges** are the issues it is blocked by, in the two places `/to-iss
 dependencies (`gh api 'repos/{owner}/{repo}/issues/<n>/dependencies/blocked_by' --jq 'map(.number)'`) and, where the
 endpoint was unavailable, the `Blocked by #<n>` lines in its body; both are read. An edge to an open issue blocks it.
 
-## The `## Pipeline` section of the repo's `CLAUDE.md`
+## The `## Pipeline` section of the repo's `AGENTS.md` (else `CLAUDE.md`)
 
 In the owner's repos the repository facts live there; the lead copies the gate and the agent rules into every brief
-([`skills/implement/dispatch.md`](skills/implement/dispatch.md)). Where another section of the `CLAUDE.md` already
+([`skills/implement/dispatch.md`](skills/implement/dispatch.md)). Where another section of that file already
 states a fact, the entry points there.
 
 ```markdown

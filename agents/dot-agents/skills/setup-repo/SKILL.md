@@ -1,6 +1,6 @@
 ---
 name: setup-repo
-description: "Set up a repository for the issue pipeline — decide own or foreign, detect gate, worktree task and board, ask the rest, then draft the CLAUDE.md `## Pipeline` section and write ~/Memory/<repo>/repo-profile.md. Safe to run again."
+description: "Set up a repository for the issue pipeline — decide own or foreign, detect gate, worktree task and board, ask the rest, then draft the `## Pipeline` section of the repo's `AGENTS.md` (else `CLAUDE.md`) and write ~/Memory/<repo>/repo-profile.md. Safe to run again."
 disable-model-invocation: true
 ---
 
@@ -26,7 +26,7 @@ State the verdict before writing anything, as `repo-config.md`, "Own or foreign"
 
 Read what is already there, then look for the rest:
 
-- **Existing facts**: the profile, when step 1 found one; the root's `CLAUDE.md` — a `## Pipeline` section, or a gate, review command or worktree task stated in another section.
+- **Existing facts**: the profile, when step 1 found one; the root's `AGENTS.md` (else `CLAUDE.md`) — a `## Pipeline` section, or a gate, review command or worktree task stated in another section.
 - **Gate**: the task runner (`mise tasks ls`, `package.json` scripts, a `Makefile` or `justfile`) and its task that mirrors CI (`gate`, `ci`, `check`), held against `.github/workflows/` or the CI file the repo has, so the gate covers what CI enforces.
 - **Review checks**: the linters and type checkers the repo configures (`pyproject.toml`, `eslint.config.*`, `deno.json`, …), as their changed-files commands.
 - **Worktree task**: a task that creates a worktree (`worktree-new`).
@@ -43,7 +43,7 @@ Ask the owner only what step 3 left open, one question at a time: typically the 
 
 ## 5. Write
 
-- **Own repo**: draft the `## Pipeline` section — or, where one exists, the change to it — and show it to the owner. `CLAUDE.md` changes only when the owner asks, through the repo's own process (in a repo that takes changes by pull request, a worktree branch). Then write the profile without the repository facts.
+- **Own repo**: draft the `## Pipeline` section — or, where one exists, the change to it — and show it to the owner. The repo's `AGENTS.md` (else `CLAUDE.md`; in a repo with neither, a new `AGENTS.md` and a `CLAUDE.md` that is `@AGENTS.md`, as `repo-config.md` says) changes only when the owner asks, through the repo's own process (in a repo that takes changes by pull request, a worktree branch). Then write the profile without the repository facts.
 - **Foreign repo**: write the profile with the repository facts too; nothing is written into the repo's tree.
 
 The profile: a new one is written; an existing one is shown as the change this run would make and rewritten on the owner's OK; with no change, say so and write nothing. Give a new profile its entry in `~/Memory/<repo>/MEMORY.md`, and refresh that entry when a run rewrites the profile, as `~/Memory/global/README.md` says.

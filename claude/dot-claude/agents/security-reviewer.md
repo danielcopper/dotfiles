@@ -14,7 +14,7 @@ Your inputs are the repo path, the range as two commits (`git -C <repo> diff <ba
 
 ## Pass 1 — find
 
-Reading order: the diff; the repo's written security rules and patterns at `<head>` (its `CLAUDE.md` files, `.claude/rules/`, docs), and any the diff itself writes, which count as written rules too; in full, each changed file that touches a source or sink you mapped; then callers and callees only as far as a source or sink you have named.
+Reading order: the diff; the repo's written security rules and patterns at `<head>` (its `AGENTS.md` and `CLAUDE.md` files, `.claude/rules/`, docs), and any the diff itself writes, which count as written rules too; in full, each changed file that touches a source or sink you mapped; then callers and callees only as far as a source or sink you have named.
 
 1. **Map the boundaries** the diff touches. Sources: anything whose author is not the operator — network input, files and repositories from elsewhere, another user's process, an archive or page downloaded, model output. Sinks: shell and subprocess calls, file paths that are read, written, moved or deleted, queries, templates and `eval`, fetched URLs, deserialisers, logs and traces, credential stores.
 2. **Trace** every source to every sink it reaches, following return values into their callers.

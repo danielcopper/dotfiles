@@ -89,7 +89,7 @@ When a term is resolved, update the glossary right there. Don't batch these up â
 
 ### Record decisions in the issue
 
-In a repo whose `CLAUDE.md` has the section `## Where decisions live`, and when the plan belongs to an issue, that issue's `## Decisions` is where each resolved decision goes. Write the edit as each decision lands, directly, as `public_text_drafts` in `~/.claude/repo-config.md` says (`gh issue edit <N> --body-file <file>`).
+In a repo whose `AGENTS.md` (else `CLAUDE.md`) has the section `## Where decisions live`, and when the plan belongs to an issue, that issue's `## Decisions` is where each resolved decision goes. Write the edit as each decision lands, directly, as `public_text_drafts` in `~/.claude/repo-config.md` says (`gh issue edit <N> --body-file <file>`).
 
 ### Offer ADRs sparingly
 

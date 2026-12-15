@@ -10,7 +10,7 @@ The lead writes `~/Memory/<repo>/brief-<N>.md` before dispatching — paste noth
 
 - **Issue** — `#<N>`, plus the epic `#<E>` when the issue says "See epic #E"
 - **Worktree** — the absolute path, and the **base SHA**
-- **Gate** and **agent rules** — verbatim from the `CLAUDE.md`'s `## Pipeline`, or the profile in a foreign repo
+- **Gate** and **agent rules** — verbatim from the `## Pipeline` of `AGENTS.md` (else `CLAUDE.md`), or the profile in a foreign repo
   ([`~/.claude/repo-config.md`](../../repo-config.md))
 - **Extras** — task-specific only: files to read first, an exemplar to match, verification specifics, an ADR to write
 

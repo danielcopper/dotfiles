@@ -10,7 +10,7 @@ Read the diff (`git diff --name-status <range>`, and `git diff <range>` for cont
 and start every agent whose trigger hits, in parallel in one message. The table alone decides; there are no size tiers.
 
 - **Code** — production code, a changed test file, or a changed instruction file (agent definition, skill,
-  `CLAUDE.md`, `.claude/rules/`, this file).
+  `AGENTS.md`, `CLAUDE.md`, `.claude/rules/`, this file).
 - **Production code** — a changed source file outside tests, docs and config, and an instruction file the diff adds a
   rule, section or skill to. A change to an instruction file's existing rules is only code.
 - **Prose** — a comment, docstring, doc page, README, ADR or invariant register the diff adds or changes, and an

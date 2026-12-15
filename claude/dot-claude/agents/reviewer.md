@@ -38,7 +38,7 @@ Is anything missing, extra (unrequested; a small by-catch fix in its own commit 
 
 ## Part 2 — Quality
 
-Judge the code as a senior engineer would. You don't load the repo's CLAUDE.md, so read its rules at the reviewed head yourself — the root `CLAUDE.md`, any nearer one, and the `.claude/rules/` files that cover the changed files; identifiers are English everywhere. Breaking a written rule is at least Important; a style preference no rule names is no finding. Hunt interface hazards too: adjacent parameters of the same type a caller can swap, and a 0, empty, negative or null value standing for more than one meaning.
+Judge the code as a senior engineer would. You don't load the repo's `AGENTS.md` or `CLAUDE.md`, so read its rules at the reviewed head yourself — the root `AGENTS.md` and `CLAUDE.md`, any nearer one, and the `.claude/rules/` files that cover the changed files; identifiers are English everywhere. Breaking a written rule is at least Important; a style preference no rule names is no finding. Hunt interface hazards too: adjacent parameters of the same type a caller can swap, and a 0, empty, negative or null value standing for more than one meaning.
 
 ## Weakened bar
 

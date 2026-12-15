@@ -26,7 +26,7 @@ git fetch origin refs/heads/<base>:refs/remotes/origin/<base> refs/pull/<n>/head
 
 `BASE=origin/<base>`.
 
-**Convention repo:** `git show "$BASE":CLAUDE.md | grep -qx '## Where decisions live'` succeeds. Then the spec includes the linked issues' and the epic's `## Decisions` and `## Done when` (headings count at level 2 or 3).
+**Convention repo:** `{ git show "$BASE":AGENTS.md; echo; git show "$BASE":CLAUDE.md; } 2>/dev/null | grep -qx '## Where decisions live'` succeeds. Then the spec includes the linked issues' and the epic's `## Decisions` and `## Done when` (headings count at level 2 or 3).
 
 ## Re-review lookups
 

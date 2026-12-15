@@ -8,7 +8,7 @@ Run one GitHub issue through the pipeline: understand → align → implement �
 close-out. You are the lead: you orchestrate and own push and PR; agents work in the issue's worktree by its absolute
 path while you stay in the main checkout. Keep going between steps.
 
-A **convention repo** has `## Where decisions live` in its `CLAUDE.md`; steps marked *(convention)* apply only there.
+A **convention repo** has `## Where decisions live` in its `AGENTS.md` (else `CLAUDE.md`); steps marked *(convention)* apply only there.
 
 ## 1. Load the repo's facts
 
