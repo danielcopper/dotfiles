@@ -30,6 +30,16 @@ border on a rounded box, a bar clipped by `overflow`) as geometry: its path, rad
 CSS and compared with the mockup in a browser. Elements that look alike are named with the CSS mechanism that draws
 each.
 
+## Division of work
+
+The lead tracks the agreed scope, takes open decisions to the owner, dispatches agents, verifies findings and runs
+the final gate. When the runtime does not load a role definition automatically, tell the agent to read
+`~/.claude/agents/<role>.md` before starting. A Codex task name alone does not load that file.
+The implementer owns technical investigation, the change and its tests. While implementation is underway, inspect
+the live diff only to resolve a concrete blocker. Keep implementation and test edits with the implementer.
+Reviewers inspect the completed change independently. Check their findings at the affected lines and use the saved
+reports to avoid repeating the full review. These roles apply to Claude Code and Codex.
+
 ## Implementer dispatch
 
 Spawn `implementer` with the brief path and any session constraint the user added. End the prompt with: *"Send your

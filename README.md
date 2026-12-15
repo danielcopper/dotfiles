@@ -52,6 +52,13 @@ A `mise install` that fails does not stop the steps after it: the run ends with 
 | `tests/` | Tests for scripts in this repo (`tests/memex-sync/`, `tests/install-dotfiles/`), the bash startup (`tests/bash/startup.sh`), `preview-serve` (`tests/bash/preview-serve.sh`), `image-page` (`tests/bash/image-page.sh`) and `agent-env` (`tests/bash/agent-env.sh`), for the herdr app's command check and mods (`tests/herdr-app/`), and whether the Claude Code skills fire on the right prompts (`tests/skill-triggers/`); `tests/run-listed.sh` hands each named case to the test file that lists it. Not a stow package: `install-dotfiles.sh` stows only the packages it lists. |
 | `.stowrc` | Default stow flags (`--target=~`, `--dotfiles`, ignores `install-*.sh`, `bootstrap.sh`, `packages/`, `samples/`, `host-*/`). `stow-packages.sh` passes `--dotfiles` too: a `dot-<name>` file or directory in a package is linked as `.<name>`. |
 
+Codex starts subagents without parent history. Trust the two `agent_history.py` hooks in `/hooks` after installation.
+The `PreToolUse` hook adds `fork_turns="none"` when omitted and rejects full history by default. To allow one
+exception, start a message with `fork_turns=all review` on its own line, replacing `review` with the task name.
+The `UserPromptSubmit` hook saves an empty file under `~/.cache/codex-agent-history/` keyed by a hash of the
+session, turn and task. The first matching full-history request consumes it. Unused grants cannot apply to later
+turns. Neither hook stores the prompt.
+
 ## Adding or changing a file
 
 **Shared across all hosts:**

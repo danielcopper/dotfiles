@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Run: python3 claude/dot-claude/hooks/test_codex_hooks.py"""
-
 import json
 import os
 import shutil
@@ -16,7 +14,74 @@ CODEX_CONFIG = CODEX_HOOKS.with_name("config.toml")
 
 
 def pre_tool_use(path, key):
-    return json.loads(path.read_text())[key]["PreToolUse"]
+    return [group for group in json.loads(path.read_text())[key]["PreToolUse"] if group["matcher"] == "Bash"]
+
+
+class AgentHistory(unittest.TestCase):
+    def setUp(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        self.home = Path(home.name)
+        (self.home / ".codex").symlink_to(CODEX_HOOKS.parent)
+        self.events = json.loads(CODEX_HOOKS.read_text())["hooks"]
+
+    def invoke(self, event, **fields):
+        groups = [g for g in self.events[event] if g.get("matcher") in (None, "spawn_agent")]
+        handler, = [h for group in groups for h in group["hooks"]]
+        payload = {"hook_event_name": event, "session_id": "s", "turn_id": "t", **fields}
+        output = subprocess.check_output(
+            ["sh", "-c", handler["command"]], input=json.dumps(payload), stderr=subprocess.PIPE,
+            text=True, env={"PATH": os.environ["PATH"], "HOME": str(self.home)},
+        )
+        if not output:
+            return {}
+        decision = json.loads(output)["hookSpecificOutput"]
+        self.assertEqual(decision["hookEventName"], event)
+        return decision
+
+    def spawn(self, args, **fields):
+        return self.invoke("PreToolUse", tool_name="spawn_agent", tool_input=args, **fields)
+
+    def test_default_preserves_every_other_argument(self):
+        args = {"task_name": "review", "message": "Read the brief", "reasoning_effort": "high"}
+        decision = self.spawn(args)
+        self.assertEqual(decision["permissionDecision"], "allow")
+        self.assertEqual(decision["updatedInput"], {**args, "fork_turns": "none"})
+        self.assertEqual(self.spawn(decision["updatedInput"]), {})
+
+    def test_invalid_input_and_unavailable_cache_cannot_allow_history(self):
+        args = {"task_name": "review", "fork_turns": "all"}
+        self.assertEqual(self.invoke("UserPromptSubmit", prompt=None), {})
+        self.assertEqual(self.spawn(None)["permissionDecision"], "deny")
+        for missing in ("", None):
+            self.invoke("UserPromptSubmit", prompt="fork_turns=all review", turn_id=missing)
+            self.assertEqual(self.spawn(args, turn_id=missing)["permissionDecision"], "deny")
+        (self.home / ".cache").touch()
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            self.invoke("UserPromptSubmit", prompt="fork_turns=all review")
+        self.assertEqual(failure.exception.returncode, 2)
+        self.assertEqual(self.spawn(args)["permissionDecision"], "deny")
+
+    def test_child_cannot_create_or_consume_a_grant(self):
+        args = {"task_name": "review", "fork_turns": "all"}
+        self.invoke("UserPromptSubmit", prompt="fork_turns=all review", agent_id="child")
+        self.assertEqual(self.spawn(args)["permissionDecision"], "deny")
+        self.invoke("UserPromptSubmit", prompt="fork_turns=all review")
+        self.assertEqual(self.spawn(args, agent_id="child")["permissionDecision"], "deny")
+        self.assertEqual(self.spawn(args), {})
+
+    def test_exception_is_explicit_and_scoped(self):
+        args = {"task_name": "review", "message": "fork_turns=all review", "fork_turns": "all"}
+        for mode in ("all", None, "invalid"):
+            self.assertEqual(self.spawn({**args, "fork_turns": mode})["permissionDecision"], "deny")
+        self.invoke("UserPromptSubmit", prompt="Example: fork_turns=all review")
+        self.assertEqual(self.spawn(args)["permissionDecision"], "deny")
+        self.invoke("UserPromptSubmit", prompt="fork_turns=all review\nCheck the diff")
+        for fields in ({"turn_id": "later"}, {"session_id": "other"}):
+            self.assertEqual(self.spawn(args, **fields)["permissionDecision"], "deny")
+        self.assertEqual(self.spawn({**args, "task_name": "other"})["permissionDecision"], "deny")
+        self.assertEqual(self.spawn(args), {})
+        self.assertEqual(self.spawn(args)["permissionDecision"], "deny")
 
 
 class CodexGuards(unittest.TestCase):
