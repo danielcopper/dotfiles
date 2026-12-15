@@ -1157,7 +1157,8 @@ test("UI: a card stays open while the pointer is over its zone or over the card,
   on(limits(), "on_hover")(false, cx);
   assert.deepEqual([cx.timers.map((t) => [t.ms, Boolean(t.once)]), host.closed], [[[300, true]], []], "left: open until the grace has passed");
   const cardSide = Object.assign(cardHost(), { sharedValues: host.sharedValues });
-  const card = await (await openedCard({ card: true, provider: "claude", overlay: "overlay-1" }, cardSide)).render();
+  const popup = await openedCard({ card: true, provider: "claude", overlay: "overlay-1" }, cardSide);
+  const card = await popup.render();
   // The card runs as a copy of the mod with props of its own; shared values are common to both.
   const overCard = (over) => {
     globalThis.__barHost = cardSide;
@@ -1167,7 +1168,18 @@ test("UI: a card stays open while the pointer is over its zone or over the card,
   overCard(true);
   cx.timers.shift().fn(cx);
   assert.deepEqual([host.closed, cx.timers.map((t) => t.ms)], [[], [300]], "over the card: kept, and looked at again");
+  globalThis.__barHost = cardSide;
+  on(byId(card, "card-tab-codex"), "on_click")({}, fakeCx());
+  const changed = await popup.render();
+  assert.deepEqual(byId(changed, "card-tab-codex").with.bg, ["#raised"]);
   overCard(false);
+  assert.equal(host.sharedValues["status-bar.card-over"], null);
+  globalThis.__barHost = cardSide;
+  const move = on(changed, "on_window_mouse_move");
+  move({ local_position: { x: 10, y: 10 }, bounds: { width: 300, height: 150 } });
+  assert.equal(host.sharedValues["status-bar.card-over"], "overlay-1");
+  move({ local_position: { x: 300, y: 10 }, bounds: { width: 300, height: 150 } });
+  globalThis.__barHost = host;
   cx.timers.shift().fn(cx);
   assert.deepEqual([host.closed, cx.timers], [["overlay-1"], []], "left both: closed");
   hoverOver(limits());
@@ -2194,6 +2206,7 @@ test("supplier: Codex shares limits per machine, keeps each pane's context and s
   host.focusedValue.terminal = "t4";
   const bar = await render();
   assert.deepEqual(limitsLogo(bar).with.path, ["icons/codex.svg"]);
+  assert.deepEqual([limitsLogo(bar).kind, byId(bar, "pane-usage").kids[0].kind], ["image", "image"]);
   assert.deepEqual(texts(byId(bar, "pane-usage")), ["gpt-5.3-codex", "100k", "25%"]);
   assert.deepEqual(texts(byId(bar, "worktree")), ["feat/codex"]);
   assert.deepEqual(limitIds(bar), ["limit-session", "limit-weekly_all"]);
@@ -2206,6 +2219,16 @@ test("supplier: Codex shares limits per machine, keeps each pane's context and s
   assert.deepEqual(asked(), [null, "minisforum"]);
   await supplyTick(cx, NOW + 180);
   assert.deepEqual(asked(), [null, "minisforum", null, "minisforum"]);
+});
+
+test("supplier: Codex without a foreground record uses the live terminal title", async () => {
+  const host = codexOnly();
+  host.hcGot.t1 = ok(JSON.stringify({ pid: 321, title: "⠏ Current | repo" }));
+  host.codex.sessions[321] = codexRollout(321);
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  assert.equal(codexRuns(host, supplier.CODEX_SESSION)[0][1].at(-1), "⠏ Current | repo");
+  assert.equal(contextOf(host, "t1")["usage.context.percent"], "25");
 });
 
 test("supplier: Codex resumes at the last complete line, drops stale context on rotation and keeps account limits before the next rollout", async () => {

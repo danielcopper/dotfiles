@@ -170,7 +170,9 @@ from pathlib import Path
 signal.alarm(8)
 proc = Path("/proc")
 max_line = 2 * 1024 * 1024
-pid, previous, inode, offset = sys.argv[1:]
+pid, previous, inode, offset = sys.argv[1:5]
+title = sys.argv[5] if len(sys.argv) > 5 else ""
+home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 if not pid.isdecimal():
     sys.exit(1)
 root = proc / pid
@@ -207,16 +209,43 @@ def main_rollout(path, session=None):
     user = source in ("cli", "vscode") or (source == "exec" and meta.get("thread_source") == "user")
     return user and session in (meta.get("id"), meta.get("session_id"))
 
+def indexed():
+    if not title:
+        return set()
+    names = {}
+    try:
+        with (home / "session_index.jsonl").open("rb") as index:
+            for line in index:
+                try:
+                    row = mapping(json.loads(line))
+                except (ValueError, RecursionError):
+                    continue
+                key, name = row.get("id"), row.get("thread_name")
+                if isinstance(key, str) and isinstance(name, str):
+                    names[key] = name
+    except FileNotFoundError:
+        return set()
+    visible = re.sub(r"^[\u2800-\u28ff✓✗●◉✔✘]\s+", "", title)
+    thread = visible.rsplit(" | ", 1)[0]
+    return {key for key, name in names.items() if name and name in (visible, thread)}
+
 def resumed():
+    matches = indexed()
+    if matches:
+        if len(matches) == 1:
+            yield from named(matches.pop())
+        return
+
     if (root / "comm").read_text().strip() != "codex":
         return
     args = (root / "cmdline").read_bytes().split(b"\0", 3)
     if len(args) < 3 or args[1] != b"resume":
         return
-    session = os.fsdecode(args[2])
+    yield from named(os.fsdecode(args[2]))
+
+def named(session):
     if not re.fullmatch(${JSON.stringify(SESSION_ID.source)}, session):
         return
-    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     for path in (home / "sessions").glob(f"????/??/??/rollout-*-{session}.jsonl"):
         if main_rollout(path, session):
             yield str(path)
@@ -395,9 +424,9 @@ export function codexLimits(snapshot) {
   return limits.length ? { limits, extra } : null;
 }
 
-async function readCodex(view, address, site, pid) {
+async function readCodex(view, address, site, pid, title) {
   const known = view.codex.get(address);
-  const r = await execAt(site, "python3", ["-Ic", CODEX_SESSION, String(pid), known?.file ?? "", String(known?.inode ?? ""), String(known?.at ?? "")]);
+  const r = await execAt(site, "python3", ["-Ic", CODEX_SESSION, String(pid), known?.file ?? "", String(known?.inode ?? ""), String(known?.at ?? ""), ...(title ? [title] : [])]);
   checkCodex(r.code);
   const delta = parsed(r.stdout);
   if (!delta) throw new Error(`rollout reader failed (exit ${r.code})`);
@@ -805,8 +834,10 @@ async function readSession(view, address, site, provider) {
   if (!g || typeof g !== "object") throw new Error(`hc get ${address} ${got.code === 0 ? "gave no JSON" : `failed with ${got.code}${got.stderr.trim() ? `: ${firstLine(got.stderr.trim())}` : ""}`}`);
   const fg = g.foreground;
   if (provider === "codex") {
-    if (!Number.isInteger(fg?.pid) || fg.pid <= 0) return null;
-    const read = await readCodex(view, address, site, fg.pid);
+    const pid = fg?.pid ?? g.pid;
+    const title = g.title || terminals().find((t) => t.address === address)?.title;
+    if (!Number.isInteger(pid) || pid <= 0) return null;
+    const read = await readCodex(view, address, site, pid, title);
     return withWorktree(view, address, site, read, "Codex");
   }
   // On macOS the foreground's name is Claude's version; argv[0] is still "claude".
@@ -1238,6 +1269,7 @@ function gitParts(view, t, branch, use) {
 }
 
 function providerGlyph(t, key, size) {
+  if (key === "codex") return fullColorIcon(key, size);
   return ICONS.has(key) ? svg(`icons/${key}.svg`).size(size).flex_none() : svg("mods/workspace-chrome/square.svg").size(size).flex_none().text_color(t.dim);
 }
 
@@ -1454,9 +1486,20 @@ function sessionRows(use) {
   ].filter(Boolean);
 }
 
-const logo = (t, key, size) => (ICONS.has(key) ? image(`icons/${key}.svg`).w(size).h(size).flex_none() : providerGlyph(t, key, size));
+const fullColorIcon = (key, size) => image(`icons/${key}.svg`).w(size).h(size).flex_none();
+const logo = (t, key, size) => (ICONS.has(key) ? fullColorIcon(key, size) : providerGlyph(t, key, size));
 const cardFrame = (t) => v_flex().id("card").w(CARD.w).px(CARD.padX).py(CARD.padY).gap(CARD.gap).bg(t.popover).text_size(11.8).text_color(t.muted)
-  .on_hover((on) => setShared(CARD_OVER, on ? props().overlay : null));
+  .on_hover((on) => cardPointer(on))
+  .on_window_mouse_move(({ local_position: p, bounds: b }) => {
+    cardPointer(p.x >= 0 && p.y >= 0 && p.x < b.width && p.y < b.height);
+  });
+
+function cardPointer(inside) {
+  const id = props().overlay;
+  const over = shared(CARD_OVER);
+  if (inside && over !== id) setShared(CARD_OVER, id);
+  if (!inside && over === id) setShared(CARD_OVER, null);
+}
 const cardHead = (t, id, icon, title, meta) => h_flex().id(id).h(CARD.head).gap(8).items_center()
   .child(icon)
   .child(div().text_size(12.5).font_semibold().text_color(t.foreground).child(title))

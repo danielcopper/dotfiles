@@ -1099,9 +1099,11 @@ by that run. Which files of the package git tracks is set in the root
   For Codex the bar needs Linux, Python 3 and the Codex CLI on each
   machine running a Codex terminal. At the same polling intervals it
   checks the foreground process and its children for an open rollout
-  under `/proc`. If the app server runs separately, an explicit
-  `codex resume <uuid>` can identify the rollout by its filename and
-  session metadata. The bar never picks a session by working directory.
+  under `/proc`. If the app server runs separately, the bar matches the
+  terminal title against the latest names in `session_index.jsonl`.
+  Duplicate names leave the session unknown. With no title match the
+  bar can use an explicit `codex resume <uuid>`. It checks the rollout
+  filename and metadata and never picks a session by working directory.
   Without a unique match it shows only account limits. Python reads the rollout
   on that machine and resumes after the last complete line. It skips
   records larger than 2 MiB. The model

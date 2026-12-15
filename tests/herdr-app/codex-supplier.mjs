@@ -91,6 +91,14 @@ Path.iterdir = accessible
     unspecified = read(101, "", 0, 0)
     cmdline.write_bytes(b"codex\0resume\0" + session.encode() + b"\0")
     resume = read(101, "", 0, 0)
+    index = root / ".codex/session_index.jsonl"
+    index.write_text(json.dumps(dict(id=session, thread_name="Current")) + "\n")
+    assert read(999, "", 0, 0, "⠏ Current | release | repo") == {}
+    indexed = read(999, "", 0, 0, "⠏ Current | repo")
+    assert indexed.get("model") == "resumed" and indexed["file"] == str(resumed)
+    with index.open("a") as out:
+        out.write(json.dumps(dict(id="11111111-1234-4234-8234-123456789abc", thread_name="Current")) + "\n")
+    assert read(101, "", 0, 0, "⠏ Current | repo") == {}
     print(json.dumps([first, second, gone, ambiguous, denied, unspecified, resume]))
 `);
     const [first, second, gone, ambiguous, denied, unspecified, resume] = data;
