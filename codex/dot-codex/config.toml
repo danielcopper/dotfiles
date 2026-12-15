@@ -5,3 +5,67 @@ project_doc_fallback_filenames = ["CLAUDE.md"]
 
 [features]
 omit_skill_descriptions = false
+
+[[skills.config]]
+name = "android-widget-builder"
+enabled = false
+
+[[skills.config]]
+name = "artifact-emulator"
+enabled = false
+
+[[skills.config]]
+name = "built-in-browser"
+enabled = false
+
+[[skills.config]]
+name = "chrome-browser"
+enabled = false
+
+[[skills.config]]
+name = "computer-use"
+enabled = false
+
+[[skills.config]]
+name = "deep-research"
+enabled = false
+
+[[skills.config]]
+name = "docs"
+enabled = false
+
+[[skills.config]]
+name = "docx"
+enabled = false
+
+[[skills.config]]
+name = "google-workspace"
+enabled = false
+
+[[skills.config]]
+name = "import-memory"
+enabled = false
+
+[[skills.config]]
+name = "iphone-widget-builder"
+enabled = false
+
+[[skills.config]]
+name = "morning"
+enabled = false
+
+[[skills.config]]
+name = "pdf"
+enabled = false
+
+[[skills.config]]
+name = "pptx"
+enabled = false
+
+[[skills.config]]
+name = "skill-creator"
+enabled = false
+
+[[skills.config]]
+name = "xlsx"
+enabled = false
