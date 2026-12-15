@@ -12,7 +12,7 @@ cd ~/dotfiles
 
 Where `<class>` is one of `arch`, `debian`, `steamdeck`, `wsl-arch`. A `debian` host clones over HTTPS and has steps of its own ("Debian server" below).
 
-The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-side-bar-test`, `herdr-pane-header-test`, `herdr-status-bar-test`, `herdr-usage-check`, `herdr-leader-test`, `herdr-file-popup-test`, `herdr-recent-spaces-test`, `herdr-upstream-watch-test`, `memex-sync-test`, `install-dotfiles-test`, `load-report`, `claude-hooks-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set; all but the first two take the checkout they are called from instead when it is one of this repo, a worktree included (`mise run` still starts the installed task script, so a change to a task itself runs from its path in the worktree).
+The clone has to live at `~/dotfiles`: the commit-on-main allowlist (`git/.githooks/commit-on-main-allowed`) and, on wsl-arch, the personal git identity (`includeIf "gitdir:~/dotfiles/"` in `host-wsl-arch/.gitconfig.local`) match that path, and the mise tasks `dotfiles-pull`, `dotfiles-relink`, `herdr-app-check`, `herdr-tab-bar-test`, `herdr-side-bar-test`, `herdr-pane-header-test`, `herdr-status-bar-test`, `herdr-usage-check`, `herdr-leader-test`, `herdr-file-popup-test`, `herdr-recent-spaces-test`, `herdr-upstream-watch-test`, `memex-sync-test`, `install-dotfiles-test`, `load-report`, `claude-hooks-test`, `shell-test` and `skill-trigger-test` use it unless `DOTFILES_DIR` is set; all but the first two take the checkout they are called from instead when it is one of this repo, a worktree included, though `DOTFILES_DIR` still wins. `mise run` still starts the installed task script, so to try a change to a task itself, run it by its path in the worktree (`mise/.config/mise/tasks/<task>`).
 
 `bootstrap.sh` is the only command needed — same call on a fresh machine and after pulling changes. The whole pipeline is idempotent: pacman runs with `--needed`, apt leaves installed packages alone unless a newer version is available, brew skips already-installed packages and `upgrade`s new versions, flatpak's `--noninteractive` is a no-op on installed apps, the Ghostty AppImage is downloaded only when the installed file does not match its pinned SHA-256, and stow re-links while moving what is in the way of a package file into a timestamped backup under `~/.dotfiles-pre-stow.<ts>/`, as below.
 
@@ -1637,8 +1637,9 @@ names, and naming cases runs only those. It needs stow, git and tar.
 
 `mise run shell-test` (without mise, `tests/bash/startup.sh`,
 `tests/bash/preview-serve.sh`, `tests/bash/image-page.sh`,
-`tests/bash/agent-env.sh`, `tests/bash/worktree-new.sh` and
-`tests/bash/pr-wait.sh`) checks the startup of an interactive bash: the
+`tests/bash/agent-env.sh`, `tests/bash/worktree-new.sh`,
+`tests/bash/pr-wait.sh` and `tests/bash/task-checkout.sh`)
+checks the startup of an interactive bash: the
 greeter, the TMUX variables a herdr terminal unsets and, on wsl-arch, how a
 shell finds or starts the keyring daemon, and the one line it prints on
 stderr when the lock stays busy or the start fails. Stand-ins take the place
@@ -1667,7 +1668,9 @@ issue's working files. In a repo that lands branches by fast-forward
 refuses one it does not, on a GitHub origin too and without asking for a
 pull request, that the same setting in the user's git config does not
 count, and that without that config an origin on neither platform is
-refused through pr-state.
+refused through pr-state. It checks that the mise tasks reading this repo
+take the checkout they are called from, as "Install / update" says, and
+that `dotfiles-pull` and `dotfiles-relink` keep `~/dotfiles`.
 Each file's header lists its cases, `--list` prints their names, and naming
 cases runs only those. It needs git, jq, timeout, flock, setsid, python3 and
 nvim.

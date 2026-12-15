@@ -4,16 +4,18 @@
 # working directory) when it holds stow-packages.sh, else ~/dotfiles;
 # DOTFILES_DIR wins over both. claude-hooks-test stands in for all of them: it
 # runs claude/dot-claude/hooks/test_mark.py of the checkout it picked, which
-# prints that checkout's name. Each case runs in a clean environment (env -i)
-# whose HOME is a directory of the test, holding ~/dotfiles ("home") and two
-# scratch repositories, "wt" with stow-packages.sh and "other" without.
+# prints that checkout's name. Each task run is under env -i with HOME a
+# directory of the test holding ~/dotfiles ("home"), a repository with
+# stow-packages.sh; beside HOME are "wt", a linked worktree of it, and "other", a
+# repository without stow-packages.sh.
 #   t1  MISE_ORIGINAL_CWD a subdirectory of wt, run from HOME: wt
 #   t2  no MISE_ORIGINAL_CWD, run from a subdirectory of wt: wt
 #   t3  called from other: home
 #   t4  called from a directory outside any repository: home
 #   t5  DOTFILES_DIR names home, called from wt: home
-#   t6  every task that reads DOTFILES_DIR follows the checkout, except
-#       dotfiles-relink and dotfiles-pull, which act on ~/dotfiles
+#   t6  every task that reads DOTFILES_DIR carries claude-hooks-test's two
+#       lines that pick the checkout, except dotfiles-relink and dotfiles-pull,
+#       which keep ~/dotfiles
 set -uo pipefail
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -34,13 +36,19 @@ fail() {
   FAILED=1
 }
 
-checkout() {
+mark() {
   mkdir -p "$1/claude/dot-claude/hooks" "$1/sub" &&
-    printf 'print("%s")\n' "$2" >"$1/claude/dot-claude/hooks/test_mark.py" &&
-    git -C "$1" init -q
+    printf 'print("%s")\n' "$2" >"$1/claude/dot-claude/hooks/test_mark.py"
 }
 
-# run_task <dir> [VAR=value...]: claude-hooks-test from <dir>; prints what it picked.
+checkouts() {
+  local home=$HOME/dotfiles
+  mark "$home" home && touch "$home/stow-packages.sh" && git -C "$home" init -q &&
+    git -C "$home" add . && git -C "$home" -c user.name=t -c user.email=t@t commit -q -m init &&
+    git -C "$home" worktree add -q "$ROOT/wt" 2>/dev/null && mark "$ROOT/wt" wt &&
+    mark "$ROOT/other" other && git -C "$ROOT/other" init -q
+}
+
 run_task() {
   local dir=$1
   shift
@@ -60,7 +68,9 @@ t4() { WANT=home expect "$ROOT/plain"; }
 t5() { WANT=home expect "$ROOT/wt" DOTFILES_DIR="$HOME/dotfiles"; }
 
 t6() {
-  local task name
+  local task name top
+  top=$(grep -m1 '^top=' "$TASKS/claude-hooks-test")
+  [ -n "$top" ] || fail "claude-hooks-test has no top= line"
   for task in "$TASKS"/*; do
     name=${task##*/}
     grep -q DOTFILES_DIR "$task" || continue
@@ -68,7 +78,8 @@ t6() {
       dotfiles-relink | dotfiles-pull)
         grep -qF "dotfiles=\"\${DOTFILES_DIR:-\$HOME/dotfiles}\"" "$task" || fail "$name no longer acts on ~/dotfiles" ;;
       *)
-        grep -qF "dotfiles=\"\${DOTFILES_DIR:-\$top}\"" "$task" || fail "$name does not follow the checkout" ;;
+        { grep -qxF "$top" "$task" && grep -qF "dotfiles=\"\${DOTFILES_DIR:-\$top}\"" "$task"; } ||
+          fail "$name does not pick the checkout as claude-hooks-test does" ;;
     esac
   done
 }
@@ -82,8 +93,7 @@ for CASE in "${all[@]}"; do
   mkdir -p "$ROOT/plain"
   if ! declare -F "$CASE" >/dev/null; then
     fail "no such case"
-  elif ! { checkout "$HOME/dotfiles" home && touch "$HOME/dotfiles/stow-packages.sh" &&
-    checkout "$ROOT/wt" wt && touch "$ROOT/wt/stow-packages.sh" && checkout "$ROOT/other" other; }; then
+  elif ! checkouts; then
     fail "could not create the scratch checkouts"
   else
     "$CASE"
