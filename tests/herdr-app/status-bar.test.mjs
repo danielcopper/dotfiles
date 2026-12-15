@@ -1437,8 +1437,6 @@ const TURNS = [
 ];
 const transcript = (lines) => `${lines.join("\n")}\n`;
 
-// A Claude Code session in t1 (pid 4242) that works, in a linked worktree of
-// dotfiles; a shell, a Pi and a Claude on a machine not connected beside it.
 function supplyHost() {
   const host = fakeHost();
   host.machineList = [{ name: null, layout: "ready" }, { name: "vps", layout: "unavailable" }];
@@ -2118,8 +2116,6 @@ const R_SESSION = `${R_HOME}/.claude/sessions/777.json`;
 const R_TRANSCRIPT = `${R_HOME}/.claude/projects/-home-d-dotfiles/${R_SID}.jsonl`;
 const R_TREE = `${R_HOME}/dotfiles/.git/worktrees/feat`;
 
-// supplyHost's t1 here, and on the connected machine minisforum a Claude
-// Code session in t9 (pid 777) in a linked worktree, its home /home/d.
 function remoteHost() {
   const host = supplyHost();
   host.machineList = [...host.machineList, { name: "minisforum", layout: "ready" }];
@@ -2280,6 +2276,65 @@ test("supplier: a failed Codex rollout read clears old session data and warns on
   assert.doesNotMatch(warnings[0], /private/);
   assert.deepEqual(contextOf(host, "t1"), { "usage.provider": "codex", "usage.at": String(NOW + 5) });
   assert.equal(usageOf(host, "t1")["usage.limit.session.percent"], "29");
+});
+
+test("supplier: delayed Claude limits wait until the foreground is Claude", async () => {
+  const host = supplyHost();
+  let finish;
+  host.usageRun = new Promise((resolve) => (finish = resolve));
+  host.hcGot.t1 = ok(JSON.stringify({ foreground: { pid: 100, name: "bash" } }));
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  await withClock(NOW + 1, async () => {
+    finish(ok(USAGE_OUT));
+    await settle();
+  });
+  assert.deepEqual(usageOf(host, "t1"), {});
+  host.hcGot.t1 = supplyHost().hcGot.t1;
+  await supplyTick(cx, NOW + 5);
+  assert.equal(usageOf(host, "t1")["usage.provider"], "claude");
+  assert.equal(usageOf(host, "t1")["usage.limit.weekly_all.percent"], "31");
+});
+
+test("supplier: Codex limits arriving before the first session read cannot follow a terminal to Claude", async () => {
+  const host = codexOnly();
+  let finish;
+  host.codex.sessions[111] = new Promise((resolve) => (finish = resolve));
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  assert.equal(usageOf(host, "t1")["usage.limit.session.percent"], "29");
+  assert.equal(usageOf(host, "t1")["usage.provider"], "codex");
+  host.terminalList[0].program = CLAUDE;
+  host.hcGot.t1 = supplyHost().hcGot.t1;
+  host.usageRun = { code: 1, stdout: "", stderr: "offline" };
+  finish(codexRollout(111));
+  await settle();
+  await consoleWarnings(() => supplyTick(cx, NOW + 5));
+  assert.deepEqual(contextOf(host, "t1"), { ...SESSION_LABELS, "usage.at": String(NOW + 5) });
+  assert.equal(usageOf(host, "t1")["usage.limits"], undefined);
+});
+
+test("supplier: a new provider clears untagged limits and ignores untagged snapshots from its neighbours", async () => {
+  const host = codexOnly();
+  addCodex(host, "t2", 222);
+  Object.assign(host.terminalList[1].labels, limits(77, 88, NOW - 5));
+  host.codex.limits = { code: 1, stdout: "", stderr: "offline" };
+  const { cx } = await statusBar({ host });
+  await consoleWarnings(() => supplyTick(cx));
+  for (const id of ["t1", "t2"]) assert.deepEqual(Object.keys(usageOf(host, id)).filter(isLimitKey), []);
+});
+
+test("supplier: Codex failures report the cause without command output", async () => {
+  for (const [code, reason] of [[124, "timed out"], [127, "CLI not found"], [70, "RPC failed"]]) {
+    const host = codexOnly();
+    host.codex.limits = { code, stdout: "private", stderr: "private" };
+    const { cx } = await statusBar({ host });
+    assert.deepEqual(await consoleWarnings(() => supplyTick(cx)), [`status-bar: codex app-server failed: ${reason}`]);
+  }
+  const host = fakeHost();
+  host.remotes.vps = { codex: { account: { code: 70, stdout: "private", stderr: "private" } } };
+  const warnings = await consoleWarnings(() => openedCard({ card: true, machine: "vps", provider: "codex" }, host));
+  assert.deepEqual(warnings, ["status-bar: codex account/read on vps failed: RPC failed"]);
 });
 
 test("supplier: a reused Codex terminal gets no late account result when its foreground agent has become Claude", async () => {

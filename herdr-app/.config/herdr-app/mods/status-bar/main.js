@@ -174,11 +174,14 @@ pid, previous, inode, offset = sys.argv[1:]
 if not pid.isdecimal():
     sys.exit(1)
 root = proc / pid
+denied = False
 children = set()
 for task in (root / "task").glob("*/children"):
     try:
         children.update(task.read_text().split())
-    except OSError:
+    except PermissionError:
+        denied = True
+    except (FileNotFoundError, ProcessLookupError):
         pass
 
 def mapping(value):
@@ -193,7 +196,33 @@ def record(line):
         pass
     return None, {}, None
 
+def main_rollout(path, session=None):
+    with open(path, "rb") as f:
+        kind, meta, _ = record(f.readline(max_line))
+    if kind != "session_meta" or meta.get("parent_thread_id"):
+        return False
+    source = meta.get("source")
+    if session is None:
+        return source in ("cli", "vscode")
+    user = source in ("cli", "vscode") or (source == "exec" and meta.get("thread_source") == "user")
+    return user and session in (meta.get("id"), meta.get("session_id"))
+
+def resumed():
+    if (root / "comm").read_text().strip() != "codex":
+        return
+    args = (root / "cmdline").read_bytes().split(b"\0", 3)
+    if len(args) < 3 or args[1] != b"resume":
+        return
+    session = os.fsdecode(args[2])
+    if not re.fullmatch(${JSON.stringify(SESSION_ID.source)}, session):
+        return
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    for path in (home / "sessions").glob(f"????/??/??/rollout-*-{session}.jsonl"):
+        if main_rollout(path, session):
+            yield str(path)
+
 def rollouts():
+    global denied
     for process in [root, *(proc / c for c in children if c.isdecimal())]:
         try:
             if (process / "comm").read_text().strip() != "codex":
@@ -203,16 +232,18 @@ def rollouts():
                     path = os.readlink(fd)
                     if "/sessions/" not in path or not Path(path).match("rollout-*.jsonl"):
                         continue
-                    with open(path, "rb") as f:
-                        kind, meta, _ = record(f.readline(max_line))
-                    if kind == "session_meta" and meta.get("source") in ("cli", "vscode") and not meta.get("parent_thread_id"):
+                    if main_rollout(path):
                         yield path
-                except OSError:
+                except PermissionError:
+                    denied = True
+                except (FileNotFoundError, ProcessLookupError):
                     continue
-        except OSError:
+        except PermissionError:
+            denied = True
+        except (FileNotFoundError, ProcessLookupError):
             continue
 
-ready = re.compile(r"^✓ worktree ready: (/[^\n]{0,1023}?)  \(branch ([^,()\n]{1,255}), base ", re.M)
+ready = re.compile(${JSON.stringify(READY_LINE.source)}, re.M)
 def worktrees(output):
     for item in output if isinstance(output, list) else [output]:
         text = item.get("text") if isinstance(item, dict) else item
@@ -276,7 +307,21 @@ def scan(path):
         return dict(result, at=at)
 
 files = set(rollouts())
-print(json.dumps(scan(files.pop()) if len(files) == 1 else {}))`;
+if not files:
+    try:
+        files = set(resumed())
+    except PermissionError:
+        denied = True
+    except (FileNotFoundError, ProcessLookupError):
+        pass
+if not files and denied:
+    sys.exit(77)
+try:
+    print(json.dumps(scan(files.pop()) if len(files) == 1 else {}))
+except PermissionError:
+    sys.exit(77)
+except FileNotFoundError:
+    print("{}")`;
 
 export const CODEX_LIMITS = String.raw`import json, os, signal, subprocess, sys
 
@@ -299,7 +344,12 @@ def request(method, params, number=None):
 
 os.chdir(os.path.expanduser("~"))
 signal.signal(signal.SIGALRM, timeout)
-server = subprocess.Popen(["codex", "app-server", "--listen", "stdio://"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+try:
+    server = subprocess.Popen(["codex", "app-server", "--listen", "stdio://"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+except FileNotFoundError:
+    sys.exit(127)
+except PermissionError:
+    sys.exit(77)
 try:
     signal.alarm(40)
     request("initialize", {"clientInfo": {"name": "herdr", "title": "herdr", "version": "1.0"}}, 1)
@@ -311,6 +361,10 @@ try:
         result = request("account/rateLimits/read", {}, 2)
         limits = (result.get("rateLimitsByLimitId") or {}).get("codex") or result.get("rateLimits")
         print(json.dumps({"rateLimits": limits}))
+except TimeoutError:
+    sys.exit(124)
+except (EOFError, KeyError, ValueError, TypeError, AttributeError, OSError):
+    sys.exit(70)
 finally:
     signal.alarm(0)
     try:
@@ -319,6 +373,10 @@ finally:
     except (BrokenPipeError, subprocess.TimeoutExpired):
         server.kill()
         server.wait()`;
+
+function checkCodex(code) {
+  if (code !== 0) throw new Error(({ 70: "RPC failed", 77: "permission denied", 124: "timed out", 127: "CLI not found" })[code] ?? `exit ${code}`);
+}
 
 export function codexLimits(snapshot) {
   if ((snapshot?.limitId ?? snapshot?.limit_id ?? "codex") !== "codex") return null;
@@ -340,7 +398,8 @@ export function codexLimits(snapshot) {
 async function readCodex(view, address, site, pid) {
   const known = view.codex.get(address);
   const r = await execAt(site, "python3", ["-Ic", CODEX_SESSION, String(pid), known?.file ?? "", String(known?.inode ?? ""), String(known?.at ?? "")]);
-  const delta = r.code === 0 && parsed(r.stdout);
+  checkCodex(r.code);
+  const delta = parsed(r.stdout);
   if (!delta) throw new Error(`rollout reader failed (exit ${r.code})`);
   if (!delta.file) {
     view.codex.delete(address);
@@ -538,6 +597,7 @@ function sessionLabels(s, provider) {
 function startSupply(view, cx) {
   view.sessions = new Map();
   view.codex = new Map();
+  view.pendingClaude = new Map();
   view.asked = new Map();
   view.pollingHere = false;
   view.noMillion = new Map();
@@ -558,6 +618,10 @@ function supply(view, cx) {
   const supported = terminals().filter(suppliedBy);
   const here = new Set(supported.filter((t) => machineOf(t.address) === null).map((t) => t.address));
   for (const address of view.asked.keys()) if (!here.has(address)) view.asked.delete(address);
+  for (const address of view.pendingClaude.keys()) if (!supported.some((t) => t.address === address && t.program.key === "claude")) view.pendingClaude.delete(address);
+  for (const t of supported) {
+    if (t.program.key === "claude" && t.labels?.["usage.provider"] !== "claude" && !view.pendingClaude.has(t.address)) view.pendingClaude.set(t.address, null);
+  }
   const active = new Set(supported.filter((t) => t.program.key === "codex").map((t) => t.address));
   for (const address of view.codex.keys()) if (!active.has(address)) view.codex.delete(address);
   if (!window()?.visible) return;
@@ -576,7 +640,6 @@ function supply(view, cx) {
   }
 }
 
-// Half a tick of slack, as for a machine's poll.
 const due = (asked, t, now) => !asked || asked.provider !== t.program.key || asked.status !== (t.status ?? null) || t.status === "working" || now - asked.at >= RESTING_EVERY - SUPPLY_EVERY / 2;
 
 function pollHere(view, cx, list) {
@@ -620,6 +683,11 @@ async function supplyOne(view, { address, program }, site) {
     sayOnce(view, `read ${address}`, `cannot read ${provider === "codex" ? "Codex" : "Claude Code"}'s session in ${address}: ${firstLine(e)}`);
   }
   if (s === undefined) return;
+  if (provider === "claude" && view.pendingClaude.has(address)) {
+    const pending = view.pendingClaude.get(address);
+    view.pendingClaude.delete(address);
+    if (pending) await writeLabels(view, address, pending, provider);
+  }
   let limits = newestLimits(address, provider);
   const fallback = provider === "codex" && codexLimits(s?.limits);
   if (fallback && s.limitsAt > (whole(limits["usage.limits.at"]) ?? 0)) limits = limitLabels(fallback, s.limitsAt);
@@ -630,7 +698,6 @@ function pollMachine(view, cx, on, list) {
   if (!view.polls.has(on)) view.polls.set(on, { at: -Infinity, busy: false, failures: 0, until: 0 });
   const p = view.polls.get(on);
   const now = Date.now();
-  // Half a tick of slack: the 5 s timer polls every other tick.
   if (p.busy || now < p.until || now - p.at < REMOTE_EVERY - SUPPLY_EVERY / 2) return;
   p.busy = true;
   p.at = now;
@@ -703,7 +770,7 @@ async function gitDirAt(site, cwd) {
 const homeOf = (site) => (site.on === null ? home() : site.home);
 
 function newestLimits(address, provider) {
-  const all = terminals().filter((t) => suppliedBy(t) && t.program.key === provider && (!t.labels?.["usage.provider"] || t.labels["usage.provider"] === provider) && machineOf(t.address) === machineOf(address));
+  const all = terminals().filter((t) => suppliedBy(t) && t.program.key === provider && t.labels?.["usage.provider"] === provider && machineOf(t.address) === machineOf(address));
   const readAt = (t) => whole(t?.labels?.["usage.limits.at"]);
   const newest = all.reduce((a, t) => ((readAt(t) ?? -1) > (readAt(a) ?? -1) ? t : a), null);
   if (!newest || readAt(newest) === null) return {};
@@ -714,7 +781,7 @@ async function writeLabels(view, address, want, provider) {
   const terminal = terminals().find((t) => t.address === address);
   if (!terminal || terminal.program?.key !== provider) return;
   const have = terminal.labels ?? {};
-  const switching = have["usage.provider"] && have["usage.provider"] !== provider;
+  const switching = have["usage.provider"] !== provider;
   if (switching && !want["usage.provider"]) want = { ...sessionLabels(null, provider), ...want };
   const limits = switching || Object.keys(want).some(isLimitKey);
   const gone = limits ? Object.keys(have).filter((k) => isLimitKey(k) && !(k in want)) : [];
@@ -887,7 +954,8 @@ function askProvider(view, cx, on, provider) {
       const options = on === null ? { cwd: home(), timeout: USAGE_TIMEOUT } : { on, timeout: USAGE_TIMEOUT };
       if (provider === "codex") {
         const r = await exec("python3", ["-Ic", CODEX_LIMITS], options);
-        read = r.code === 0 && codexLimits(parsed(r.stdout)?.rateLimits);
+        checkCodex(r.code);
+        read = codexLimits(parsed(r.stdout)?.rateLimits);
         if (!read) throw new Error(`exit ${r.code}, no rate limits`);
       } else {
         const r = await exec("claude", USAGE_ARGS, options);
@@ -906,7 +974,10 @@ function askProvider(view, cx, on, provider) {
     }
     view.supplySaid.delete(key);
     const want = limitLabels(read, Math.floor(Date.now() / 1000));
-    for (const t of terminals().filter((t) => suppliedBy(t) && t.program.key === provider && machineOf(t.address) === on)) await writeLabels(view, t.address, want, provider);
+    for (const t of terminals().filter((t) => suppliedBy(t) && t.program.key === provider && machineOf(t.address) === on)) {
+      if (provider === "claude" && view.pendingClaude.has(t.address)) view.pendingClaude.set(t.address, want);
+      else await writeLabels(view, t.address, want, provider);
+    }
   });
 }
 // ---- end supply ----
@@ -969,7 +1040,6 @@ function startBar(view, cx) {
 
 const accountSaid = new Set();
 
-// Claude Code's documented `claude auth status` JSON; never its credential files.
 function askAccounts(view, cx) {
   const on = props().machine ?? null;
   const providers = providersNow(usageByTerminal(), on);
@@ -977,12 +1047,14 @@ function askAccounts(view, cx) {
     const key = JSON.stringify(["codex", on]);
     try {
       const r = await exec("python3", ["-Ic", CODEX_LIMITS, "account/read"], on === null ? { cwd: home(), timeout: USAGE_TIMEOUT } : { on, timeout: USAGE_TIMEOUT });
-      if (r.code !== 0) throw new Error(`exit ${r.code}`);
-      view.accounts = { ...view.accounts, codex: JSON.parse(r.stdout).email };
+      checkCodex(r.code);
+      const account = parsed(r.stdout);
+      if (!account) throw new Error("invalid account reply");
+      view.accounts = { ...view.accounts, codex: account.email };
       accountSaid.delete(key);
       cx.notify();
     } catch (e) {
-      if (!accountSaid.has(key)) console.warn(`status-bar: codex account/read failed: ${firstLine(e)}`);
+      if (!accountSaid.has(key)) console.warn(`status-bar: codex account/read${on === null ? "" : ` on ${on}`} failed: ${firstLine(e)}`);
       accountSaid.add(key);
     }
   });

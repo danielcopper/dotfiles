@@ -1099,8 +1099,10 @@ by that run. Which files of the package git tracks is set in the root
   For Codex the bar needs Linux, Python 3 and the Codex CLI on each
   machine running a Codex terminal. At the same polling intervals it
   checks the foreground process and its children for an open rollout
-  under `/proc`. It reads only one unambiguous main session, even when
-  several terminals share a working directory. Python reads the rollout
+  under `/proc`. If the app server runs separately, an explicit
+  `codex resume <uuid>` can identify the rollout by its filename and
+  session metadata. The bar never picks a session by working directory.
+  Without a unique match it shows only account limits. Python reads the rollout
   on that machine and resumes after the last complete line. It skips
   records larger than 2 MiB. The model
   comes from `turn_context`, the context from `last_token_usage.total_tokens`

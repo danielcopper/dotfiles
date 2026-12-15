@@ -59,15 +59,41 @@ export function registerCodexTests(supplier) {
         f.write(record("response_item", type="custom_tool_call_output", output=[dict(type="input_text", text=json.dumps(dict(output=output)))]))
         f.write(record("compacted"))
         f.write(line[:20])
+    readable = script
+    script = """
+from pathlib import Path
+entries = Path.iterdir
+def accessible(self):
+    if self.name == "fd" and self.parent.name == "101":
+        raise PermissionError()
+    return entries(self)
+Path.iterdir = accessible
+""" + script
     first = read(101, "", 0, 0)
     with main.open("a") as f:
         f.write(line[20:])
     second = read(101, first["file"], first["inode"], first["at"])
+    other = rollout("102", 6, "ambiguous")
+    ambiguous = read(101, "", 0, 0)
+    other.unlink()
+    original = script
+    script = "from unittest.mock import patch\npatch('os.readlink', side_effect=PermissionError()).start()\n" + original
+    denied = run(101, "", 0, 0).returncode
+    script = readable
     main.unlink()
     gone = read(101, first["file"], first["inode"], second["at"])
-    print(json.dumps([first, second, gone]))
+    session = "01234567-1234-4234-8234-123456789abc"
+    resumed = folder / ("rollout-2026-01-01T00-00-00-" + session + ".jsonl")
+    resumed.write_text(record("session_meta", id=session, session_id=session, cwd=tmp, source="exec", thread_source="user")
+                       + record("turn_context", model="resumed", cwd=tmp))
+    cmdline = root / "proc/101/cmdline"
+    cmdline.write_bytes(b"codex\0resume\0--last\0")
+    unspecified = read(101, "", 0, 0)
+    cmdline.write_bytes(b"codex\0resume\0" + session.encode() + b"\0")
+    resume = read(101, "", 0, 0)
+    print(json.dumps([first, second, gone, ambiguous, denied, unspecified, resume]))
 `);
-    const [first, second, gone] = data;
+    const [first, second, gone, ambiguous, denied, unspecified, resume] = data;
     assert.equal(first.model, "main");
     assert.equal(first.tokens, 1234);
     assert.deepEqual(first.made, { path: "/tmp/linked", branch: "feature/example" });
@@ -79,6 +105,10 @@ export function registerCodexTests(supplier) {
     assert.equal(second.tokens, 2345);
     assert.ok(second.at > first.at);
     assert.deepEqual(gone, {});
+    assert.deepEqual(ambiguous, {});
+    assert.equal(denied, 77);
+    assert.deepEqual(unspecified, {});
+    assert.equal(resume.model, "resumed");
   });
 
   test("Codex waits for the matching RPC reply and keeps account data out of limit results", () => {
@@ -102,6 +132,7 @@ for line in sys.stdin:
     else:
         raise ValueError(method)
     print(json.dumps({"method":"unrelated","params":{}}), flush=True)
+    print(json.dumps({"id":99,"result":{}}), flush=True)
     print(json.dumps({"id":msg["id"],"result":value}), flush=True)
 """)
     stub.chmod(0o700)
@@ -109,11 +140,14 @@ for line in sys.stdin:
     account = read("account/read")
     stub.write_text("#!/bin/sh\nexit 1\n")
     failed = run()
-    print(json.dumps([limits, failed.returncode, account]))
+    stub.unlink()
+    missing = run()
+    print(json.dumps([limits, failed.returncode, account, missing.returncode]))
 `);
     assert.equal(result[0].rateLimits.primary.usedPercent, 31);
     assert.ok(!JSON.stringify(result[0]).includes("private"));
-    assert.notEqual(result[1], 0);
+    assert.equal(result[1], 70);
+    assert.equal(result[3], 127);
     assert.deepEqual(result[2], { email: "example@example.org" });
   });
 }
