@@ -186,7 +186,7 @@ git_trouble() {
 no_folding_pkgs=(herdr-app)
 
 # Reference copies: tracked, but not stowed (each package's
-# .stow-local-ignore). The app writes into the live file (CLAUDE.md, "Claude
+# .stow-local-ignore). The app writes into the live file (AGENTS.md, "Claude
 # config lives here"; README, "herdr app").
 reference_copies=(claude/dot-claude/settings.json codex/dot-codex/config.toml herdr-app/.config/herdr-app/settings.json)
 reference_lives=()

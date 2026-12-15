@@ -36,7 +36,7 @@ lua/worktree.lua              git worktree switcher (<leader>gw)
 
 All plugins are managed by `vim.pack` (Nvim 0.12+ built-in). Each plugin is self-contained in `plugin/<name>.lua` — the file calls `vim.pack.add({...})` to install and then sets up the plugin. Nvim auto-sources all `plugin/*.lua` files alphabetically after `init.lua`.
 
-Load order and dependencies between plugins follow the rules in [CLAUDE.md](CLAUDE.md).
+Load order and dependencies between plugins follow the rules in [AGENTS.md](AGENTS.md).
 
 | Command                       | Description                               |
 | ----------------------------- | ----------------------------------------- |
@@ -106,4 +106,4 @@ Press `<leader>?` for buffer-local keymap overview (which-key).
 - Neovim options: `lua/config/options.lua`
 - Plugin config: `plugin/<name>.lua`
 - Filetype-specific: `ftplugin/<ft>.lua`
-- New LSP server or plugin: follow the rules in [CLAUDE.md](CLAUDE.md)
+- New LSP server or plugin: follow the rules in [AGENTS.md](AGENTS.md)

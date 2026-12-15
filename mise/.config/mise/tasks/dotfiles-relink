@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Global mise task: re-link stow packages after a pull that touched the dotfiles
 # repo, then take the live hook entries out whose script the repo deleted; why
-# and what else it reports: the dotfiles CLAUDE.md, "Claude config lives here".
+# and what else it reports: the dotfiles AGENTS.md, "Claude config lives here".
 #
 # Usage: mise run dotfiles-relink [package...]   (defaults to claude, agents and
 # opencode: ~/.claude/CLAUDE.md imports the AGENTS.md of agents, and opencode
