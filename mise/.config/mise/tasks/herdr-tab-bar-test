@@ -11,7 +11,8 @@
 #   e.g. --test-name-pattern=UI
 set -euo pipefail
 
-dotfiles="${DOTFILES_DIR:-$HOME/dotfiles}"
+top=$(git -C "${MISE_ORIGINAL_CWD:-$PWD}" rev-parse --show-toplevel 2>/dev/null) && [ -f "$top/stow-packages.sh" ] || top=$HOME/dotfiles
+dotfiles="${DOTFILES_DIR:-$top}"
 test="$dotfiles/tests/herdr-app/tab-bar.test.mjs"
 [ -f "$test" ] || { echo "herdr-tab-bar-test: no such file: $test" >&2; exit 1; }
 if [ -n "${HERDR_LASSO_DIR:-}" ]; then

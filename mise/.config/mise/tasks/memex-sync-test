@@ -7,7 +7,8 @@
 #        mise run memex-sync-test --mutants [memex-sync] (break each guard in turn)
 set -euo pipefail
 
-dotfiles="${DOTFILES_DIR:-$HOME/dotfiles}"
+top=$(git -C "${MISE_ORIGINAL_CWD:-$PWD}" rev-parse --show-toplevel 2>/dev/null) && [ -f "$top/stow-packages.sh" ] || top=$HOME/dotfiles
+dotfiles="${DOTFILES_DIR:-$top}"
 tests="$dotfiles/tests/memex-sync"
 [ -d "$tests" ] || { echo "memex-sync-test: no such directory: $tests" >&2; exit 1; }
 

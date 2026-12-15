@@ -6,7 +6,8 @@
 #        mise run skill-trigger-test --test [unittest option...]
 set -euo pipefail
 
-dotfiles="${DOTFILES_DIR:-$HOME/dotfiles}"
+top=$(git -C "${MISE_ORIGINAL_CWD:-$PWD}" rev-parse --show-toplevel 2>/dev/null) && [ -f "$top/stow-packages.sh" ] || top=$HOME/dotfiles
+dotfiles="${DOTFILES_DIR:-$top}"
 runner="$dotfiles/tests/skill-triggers/run.py"
 [ -f "$runner" ] || { echo "skill-trigger-test: no such file: $runner" >&2; exit 1; }
 

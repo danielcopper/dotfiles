@@ -5,7 +5,8 @@
 # Usage: mise run herdr-usage-check [--no-usage] [--timeout SECONDS]
 set -euo pipefail
 
-dotfiles="${DOTFILES_DIR:-$HOME/dotfiles}"
+top=$(git -C "${MISE_ORIGINAL_CWD:-$PWD}" rev-parse --show-toplevel 2>/dev/null) && [ -f "$top/stow-packages.sh" ] || top=$HOME/dotfiles
+dotfiles="${DOTFILES_DIR:-$top}"
 check="$dotfiles/tests/herdr-app/usage-check.mjs"
 [ -f "$check" ] || { echo "herdr-usage-check: no such file: $check" >&2; exit 1; }
 exec node "$check" "$@"
