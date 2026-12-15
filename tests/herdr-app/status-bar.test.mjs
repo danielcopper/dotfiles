@@ -9,6 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { setImmediate } from "node:timers";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { registerCodexTests } from "./codex-supplier.mjs";
 import { element, installHerdr, lineDiff, markedCopy, sized } from "./herdr-stub.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -142,6 +143,10 @@ async function onMachine(m, cmd, args) {
   }
   if (cmd === "tail" && args[1].startsWith("+")) return ok(bytes(args.at(-1)).subarray(Number(args[1].slice(1)) - 1).toString());
   if (cmd === "stat") return m.disk[args.at(-1)] === undefined ? { code: 1, stdout: "", stderr: "stat: cannot stat" } : ok(`${args[1].replace("%s", bytes(args.at(-1)).length).replace("%i", m.inodes[args.at(-1)] ?? 1)}\n`);
+  if (cmd === "python3" && args[0] === "-Ic") {
+    if (args[1] === supplier.CODEX_SESSION) return m.codex.sessions[args[2]];
+    if (args[1] === supplier.CODEX_LIMITS) return args[2] === "account/read" ? m.codex?.account ?? ok('{"email":null}') : m.codex.limits;
+  }
   if (cmd === "claude") return args[0] === "-p" ? m.usageRun : m.auth;
   if (cmd === "git" || cmd === "env") return m.git[(cmd === "env" ? args.slice(2) : args)[HARDENED.length]];
   return onDisk(m, cmd, args);
@@ -149,7 +154,7 @@ async function onMachine(m, cmd, args) {
 
 const hereOf = (host) => ({
   home: host.home(), files: host.files, disk: host.disk, inodes: host.inodes, environ: host.environ, findRun: host.findRun, hold: host.hold,
-  hcGot: host.hcGot, git: host.git, usageRun: host.usageRun, auth: host.auth,
+  hcGot: host.hcGot, git: host.git, usageRun: host.usageRun, auth: host.auth, codex: host.codex,
 });
 
 function fakeHost() {
@@ -277,6 +282,7 @@ async function consoleWarnings(fn) {
 let imports = 0;
 const barModule = async (file = join(barDir, "main.js")) => import(`${pathToFileURL(file).href}?start=${++imports}`);
 const supplier = await barModule();
+registerCodexTests(supplier);
 
 async function withClock(seconds, fn) {
   const now = Date.now;
@@ -1432,14 +1438,14 @@ const TURNS = [
 const transcript = (lines) => `${lines.join("\n")}\n`;
 
 // A Claude Code session in t1 (pid 4242) that works, in a linked worktree of
-// dotfiles; a shell, a Codex and a Claude on a machine not connected beside it.
+// dotfiles; a shell, a Pi and a Claude on a machine not connected beside it.
 function supplyHost() {
   const host = fakeHost();
   host.machineList = [{ name: null, layout: "ready" }, { name: "vps", layout: "unavailable" }];
   host.terminalList = [
     { address: "t1", program: CLAUDE, status: "working", labels: { "herdr.space": "s1" } },
     { address: "t3", program: SHELL, labels: { "herdr.space": "s1" } },
-    { address: "t6", program: prog("codex"), labels: { "herdr.space": "s1" } },
+    { address: "t6", program: prog("pi"), labels: { "herdr.space": "s1" } },
     { address: "vps/t8", program: CLAUDE, labels: { "herdr.space": "s2" } },
   ];
   host.hcGot.t1 = { code: 0, stdout: JSON.stringify({ address: "t1", pid: 100, foreground: { pid: 4242, name: "claude" } }), stderr: "" };
@@ -1531,7 +1537,7 @@ test("supplier: while the window is seen, a Claude terminal on this computer get
   const warned = await consoleWarnings(() => supplyTick(cx));
   assert.deepEqual(contextOf(host, "t1"), { ...SESSION_LABELS, "usage.at": String(NOW) });
   assert.deepEqual(host.hcCalls.filter((a) => a[0] === "get"), [], "hc get runs in POLL");
-  assert.deepEqual(["t3", "t6", "vps/t8"].map((a) => usageOf(host, a)), [{}, {}, {}], "a shell, a Codex, a Claude on a machine not connected: nothing");
+  assert.deepEqual(["t3", "t6", "vps/t8"].map((a) => usageOf(host, a)), [{}, {}, {}], "a shell, a Pi, a Claude on a machine not connected: nothing");
   assert.deepEqual(host.reads.map(([path]) => path).filter((p) => !p.startsWith("/fake-home/")), [SESSION_FILE, `${TREE_DIR}/commondir`], "no credential, no ~/.claude.json");
   const size = String(Buffer.byteLength(host.disk[TRANSCRIPT]));
   assert.deepEqual(host.execs.filter(([cmd]) => !["claude"].includes(cmd)).map(shown), [
@@ -2136,6 +2142,175 @@ const there = (host, on = "minisforum") => host.execs.filter(([, , o]) => o?.on 
 const polls = (host) => there(host).filter(([cmd, args]) => cmd === "sh" && args[1] === supplier.POLL);
 const usageRuns = (host) => host.execs.filter(([cmd, args]) => cmd === "claude" && args[0] === "-p");
 
+const codexReport = (percent) => ok(JSON.stringify({
+  rateLimits: {
+    primary: { usedPercent: percent, windowDurationMins: 300, resetsAt: NOW + 7200 },
+    secondary: { usedPercent: 15, windowDurationMins: 10080, resetsAt: NOW + 345600 },
+  },
+}));
+const codexRollout = (pid, fields = {}) => ok(JSON.stringify({
+  file: `/sessions/rollout-${pid}.jsonl`, inode: String(pid), at: 8192, reset: true,
+  cwd: "/w", branch: "feat/codex", model: "gpt-5.3-codex", tokens: 25000, size: 100000, compactions: 1,
+  ...fields,
+}));
+function addCodex(host, id, pid, on = null) {
+  const machine = on ? host.remotes[on] : host;
+  machine.codex ??= { sessions: {}, limits: codexReport(29) };
+  machine.codex.sessions[pid] = codexRollout(pid);
+  machine.hcGot[id] = ok(JSON.stringify({ address: id, foreground: { pid, name: "codex" } }));
+  host.terminalList.push({ address: on ? `${on}/${id}` : id, program: prog("codex"), status: "working", labels: { "herdr.space": on ? "s3" : "s1" } });
+  return machine.codex;
+}
+const codexRuns = (host, script) => host.execs.filter(([cmd, args]) => cmd === "python3" && args[1] === script);
+const codexOnly = () => {
+  const host = supplyHost();
+  host.terminalList = [];
+  addCodex(host, "t1", 111);
+  return host;
+};
+
+test("supplier: Codex shares limits per machine, keeps each pane's context and switches the bar with focus, independently of Claude", async () => {
+  const host = remoteHost();
+  addCodex(host, "t4", 111);
+  addCodex(host, "t5", 222).sessions[222] = codexRollout(222, { tokens: 56000 });
+  const remote = addCodex(host, "t4", 111, "minisforum");
+  remote.limits = codexReport(67);
+  remote.sessions[111] = codexRollout(111, { tokens: 38000 });
+  const { cx, render } = await statusBar({ host });
+  host.windowValue.visible = false;
+  await supplyTick(cx, NOW - 5);
+  assert.deepEqual(host.execs, []);
+  host.windowValue.visible = true;
+  assert.deepEqual(await consoleWarnings(() => supplyTick(cx)), []);
+  assert.deepEqual(contextOf(host, "t4"), {
+    "usage.provider": "codex", "usage.model": "gpt-5.3-codex", "usage.at": String(NOW),
+    "usage.context.tokens": "25000", "usage.context.size": "100000", "usage.context.percent": "25",
+    "usage.worktree": "feat/codex", "usage.compactions": "1",
+  });
+  const addresses = ["t4", "t5", "minisforum/t4"];
+  const values = (key) => addresses.map((a) => usageOf(host, a)[key]);
+  assert.deepEqual(values("usage.context.percent"), ["25", "56", "38"]);
+  assert.deepEqual(values("usage.limit.session.percent"), ["29", "29", "67"]);
+  assert.deepEqual(["t1", "minisforum/t9"].map((a) => usageOf(host, a)["usage.limit.weekly_all.percent"]), ["31", "77"]);
+  const asked = () => codexRuns(host, supplier.CODEX_LIMITS).map(([, , opts]) => opts?.on ?? null);
+  assert.deepEqual(asked(), [null, "minisforum"]);
+  assert.deepEqual(limitsLogo(await render()).with.path, ["icons/claude.svg"]);
+  host.focusedValue.terminal = "t4";
+  const bar = await render();
+  assert.deepEqual(limitsLogo(bar).with.path, ["icons/codex.svg"]);
+  assert.deepEqual(texts(byId(bar, "pane-usage")), ["gpt-5.3-codex", "100k", "25%"]);
+  assert.deepEqual(texts(byId(bar, "worktree")), ["feat/codex"]);
+  assert.deepEqual(limitIds(bar), ["limit-session", "limit-weekly_all"]);
+  assert.deepEqual(limitOf(bar, "limit-session")[0].slice(0, 2), ["5h", "29%"]);
+  assert.deepEqual(limitOf(bar, "limit-weekly_all")[0].slice(0, 2), ["wk", "15%"]);
+  assert.ok(tickOf(track(byId(bar, "limit-weekly_all"))));
+  await supplyTick(cx, NOW + 5);
+  assert.equal(codexRuns(host, supplier.CODEX_SESSION).length, 5, "two working panes here and no second remote read yet");
+  await supplyTick(cx, NOW + 170);
+  assert.deepEqual(asked(), [null, "minisforum"]);
+  await supplyTick(cx, NOW + 180);
+  assert.deepEqual(asked(), [null, "minisforum", null, "minisforum"]);
+});
+
+test("supplier: Codex resumes at the last complete line, drops stale context on rotation and keeps account limits before the next rollout", async () => {
+  const host = codexOnly();
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  assert.deepEqual(usageRuns(host), []);
+  host.codex.sessions[111] = ok(JSON.stringify({ file: "/sessions/rollout-111.jsonl", inode: "111", at: 9000, reset: false, tokens: 35000 }));
+  await supplyTick(cx, NOW + 5);
+  assert.deepEqual(codexRuns(host, supplier.CODEX_SESSION).map(([, args]) => args[2]), ["111", "111"]);
+  assert.deepEqual(codexRuns(host, supplier.CODEX_SESSION).at(-1)[1].slice(2), ["111", "/sessions/rollout-111.jsonl", "111", "8192"]);
+  assert.equal(contextOf(host, "t1")["usage.context.percent"], "35");
+  host.codex.sessions[111] = ok(JSON.stringify({ file: "/sessions/next.jsonl", inode: "112", at: 20, reset: true }));
+  await supplyTick(cx, NOW + 10);
+  assert.deepEqual(contextOf(host, "t1"), { "usage.provider": "codex", "usage.at": String(NOW + 10) });
+  host.codex.sessions[111] = ok("{}");
+  await supplyTick(cx, NOW + 15);
+  assert.equal(usageOf(host, "t1")["usage.limit.session.percent"], "29");
+});
+
+test("supplier: a failed Codex account read falls back to dated rollout limits, then an older rollout cannot replace a successful refresh", async () => {
+  const host = codexOnly();
+  host.codex.limits = { code: 1, stdout: "", stderr: "offline" };
+  host.codex.sessions[111] = codexRollout(111, {
+    limitsAt: NOW - 500,
+    limits: { primary: { used_percent: 36.2, window_minutes: 300, resets_at: NOW + 900 }, secondary: null },
+  });
+  const { cx } = await statusBar({ host });
+  assert.equal((await consoleWarnings(() => supplyTick(cx))).length, 1);
+  const labels = () => usageOf(host, "t1");
+  assert.deepEqual([labels()["usage.limits.at"], labels()["usage.limit.session.percent"], labels()["usage.limit.session.window"], labels()["usage.limit.session.resets_at"]],
+    [String(NOW - 500), "36", "18000", String(NOW + 900)]);
+  host.codex.limits = codexReport(48);
+  await supplyTick(cx, NOW + 180);
+  await supplyTick(cx, NOW + 185);
+  assert.deepEqual([labels()["usage.limits.at"], labels()["usage.limit.session.percent"]], [String(NOW + 180), "48"]);
+  host.codex.limits = ok("{}");
+  assert.equal((await consoleWarnings(() => supplyTick(cx, NOW + 360))).length, 1);
+  assert.deepEqual([labels()["usage.limits.at"], labels()["usage.limit.session.percent"]], [String(NOW + 180), "48"]);
+});
+
+test("supplier: a newer Codex rollout replaces both windows, removing labels for an absent week", async () => {
+  const host = codexOnly();
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  assert.equal(usageOf(host, "t1")["usage.limit.weekly_all.percent"], "15");
+  host.codex.sessions[111] = codexRollout(111, {
+    limitsAt: NOW + 4,
+    limits: { limit_id: "codex", primary: { used_percent: 31, window_minutes: 300, resets_at: NOW + 900 }, secondary: null },
+  });
+  await supplyTick(cx, NOW + 5);
+  const labels = usageOf(host, "t1");
+  assert.deepEqual([labels["usage.limits"], labels["usage.limit.session.percent"]], ["session", "31"]);
+  assert.deepEqual(Object.keys(labels).filter((key) => key.startsWith("usage.limit.weekly_all.")), []);
+});
+
+test("supplier: a failed Codex rollout read clears old session data and warns once without disclosing output", async () => {
+  const host = codexOnly();
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  host.codex.sessions[111] = { code: 1, stderr: "private diagnostic", stdout: "private content" };
+  const warnings = await consoleWarnings(async () => {
+    await supplyTick(cx, NOW + 5);
+    await supplyTick(cx, NOW + 10);
+  });
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /Codex.*t1/);
+  assert.doesNotMatch(warnings[0], /private/);
+  assert.deepEqual(contextOf(host, "t1"), { "usage.provider": "codex", "usage.at": String(NOW + 5) });
+  assert.equal(usageOf(host, "t1")["usage.limit.session.percent"], "29");
+});
+
+test("supplier: a reused Codex terminal gets no late account result when its foreground agent has become Claude", async () => {
+  const host = codexOnly();
+  let answer;
+  host.codex.limits = new Promise((resolve) => (answer = resolve));
+  const { cx } = await statusBar({ host });
+  await supplyTick(cx);
+  assert.equal(usageOf(host, "t1")["usage.provider"], "codex");
+  host.terminalList[0].program = CLAUDE;
+  host.hcGot.t1 = supplyHost().hcGot.t1;
+  await supplyTick(cx, NOW + 5);
+  await withClock(NOW + 6, async () => {
+    answer(codexReport(92));
+    await settle();
+  });
+  assert.deepEqual(contextOf(host, "t1"), { ...SESSION_LABELS, "usage.at": String(NOW + 5) });
+  assert.equal(usageOf(host, "t1")["usage.limit.weekly_all.percent"], "31");
+  assert.equal(usageOf(host, "t1")["usage.limit.session.percent"], undefined);
+});
+
+test("UI: the Codex card asks its own machine for the account just once and never shares the email", async () => {
+  const host = fakeHost();
+  host.remotes.vps = { auth: host.auth, codex: { account: ok('{"email":"codex@example.com"}') } };
+  const { render } = await openedCard({ card: true, machine: "vps", provider: "codex" }, host);
+  assert.deepEqual(texts(byId(await render(), "card-head")), ["Codex", "vps · codex@example.com"]);
+  await render();
+  assert.deepEqual(codexRuns(host, supplier.CODEX_LIMITS).map(([, args, opts]) => [args.slice(2), opts.on]), [[["account/read"], "vps"]]);
+  assert.deepEqual([host.sharedValues, host.hcCalls, host.reads], [{}, [], []]);
+});
+
 test("supplier: a Claude terminal on a connected machine gets its session's labels from that machine, written with hc label <machine>/<terminal>: its home from printenv HOME there, every read there with a 10 s timeout, the transcript's end with dd and its compactions and ready line with grep up to the byte read; hc get, the session file and the transcript's size come in one run of POLL there every 10 s", async () => {
   const host = remoteHost();
   const { cx } = await statusBar({ host });
@@ -2500,6 +2675,7 @@ test("UI: the limits, +N and the card are the focused terminal's machine's, else
   assert.deepEqual(cardAt.execs, [["claude", ["auth", "status"], { on: "minisforum", timeout: 10000 }]]);
   const down = fakeHost();
   down.remotes.minisforum = { down: "minisforum: not connected\nmore", files: {} };
+  down.terminalList = cardAt.terminalList;
   down.propsValue = cardAt.propsValue;
   assert.deepEqual(await consoleWarnings(async () => (await statusBar({ host: down })).render()), ["status-bar: claude auth status on minisforum failed: minisforum: not connected"]);
 });

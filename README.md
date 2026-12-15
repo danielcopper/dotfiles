@@ -944,17 +944,16 @@ by that run. Which files of the package git tracks is set in the root
   how many points under or over the pace the use is, and the percent at the
   reset at this pace; a dim line says what the tick is (`tick = how much of
   the window has passed; a bar left of it is under pace`); then extra usage.
-  Below, "This session" for the focused pane: model and window, the context
-  with its tokens of the window and the compactions (how many, the last
-  one's trigger and tokens before and after); the git card names the
-  worktree. No plan and no cost: no source the bar reads gives them
-  reliably. Claude's account is the `email` of `claude auth status`, else
-  its `authMethod`; the card asks once when it opens, on its machine, the
-  bar never, and neither reads a credential file. The card keeps the answer
-  in its own memory and saves it nowhere; where the ask fails it shows no
-  account and says why once on the console: for an exit other than 0 without
-  output its exit code and the first line claude wrote to stderr, for output
-  that is no JSON the JSON parser's message. Like the side bar, the copy
+  Below, "This session" shows the focused pane's model, context window,
+  token count and number of compactions. Where available it also shows
+  what triggered the last compaction and the token counts before and
+  after it. The git card names the worktree.
+  The card asks each provider on the selected machine for its account
+  when it opens. For Claude it shows the `email` from `claude auth status`,
+  falling back to `authMethod`. For Codex it shows the email from the app
+  server's `account/read`. The answer stays in the card's memory. On
+  failure the card omits the account and logs the error once.
+  Like the side bar, the copy
   compares herdr's
   `~/.config/herdr-app/mods/workspace-status/main.js` with its
   `upstream/main.js` at every start; to port, do as for the tab bar, with
@@ -968,8 +967,8 @@ by that run. Which files of the package git tracks is set in the root
   herdr's.
 - **The status bar's settings are this machine's alone.** They live in
   `~/.config/herdr-app/status-bar/settings.json`, outside the dotfiles, and
-  are edited by hand: `{ "limits_every": 300 }` asks for Claude's limits
-  every 300 s, 60 or more; 180 without it. A missing file means 180 s; a
+  are edited by hand: `{ "limits_every": 300 }` asks for each active provider's
+  limits every 300 s, 60 or more; 180 without it. A missing file means 180 s; a
   file the bar cannot use (no JSON, an unknown key, another value) is named
   in one notice a start and 180 s holds. The bar reads it at its start and
   never writes it. `mise run herdr-status-bar-test` (without mise, `node
@@ -978,8 +977,9 @@ by that run. Which files of the package git tracks is set in the root
   its settings, its git, its card, its supply of the usage labels from
   fixture transcripts, here and on another machine (`POLL` under `sh` and,
   where there is one, `dash`), its comparison with herdr's mod and the
-  scroll height of every bar it draws, and herdr-usage-check's script. It
-  needs node.
+  scroll height of every bar it draws, and herdr-usage-check's script. The
+  tests need Node and Python 3. They use a fake Linux process tree and a
+  stand-in for the Codex app server.
 - **Usage labels are the contract between the agents and the bars.** A
   supplier writes them on its agent's terminal (`hc label <terminal>
   k=v`), the side bar and the status bar read them from `terminals()`; no
@@ -989,7 +989,7 @@ by that run. Which files of the package git tracks is set in the root
   is text, numbers are whole, times are Unix seconds, an empty value
   removes the label:
 
-  - `usage.provider`: who meters it (`claude`; later `codex`,
+  - `usage.provider`: who meters it (`claude`, `codex`; later
     `antigravity`, `openrouter`). Without it the others are ignored.
   - `usage.model`: the model's name for people (`Opus 5.5`).
   - `usage.context.percent`, `usage.context.tokens`, `usage.context.size`:
@@ -999,7 +999,7 @@ by that run. Which files of the package git tracks is set in the root
     time's `usage.compaction.trigger` (`auto` or `manual`) and the tokens
     before and after it, `usage.compaction.pre` and `.post`.
   - `usage.worktree`: the branch of the session's worktree, if any: the
-    linked worktree Claude's last turn runs in, else the one the session
+    linked worktree the agent's last turn runs in, else the one the session
     last made with `mise run worktree-new`, while its folder is there.
   - `usage.limits`: the ids of the limits its provider reports, no other,
     comma-separated, in the order they show
@@ -1095,6 +1095,25 @@ by that run. Which files of the package git tracks is set in the root
   model and the branch. The transcript's format is Claude Code's own and may
   change with any release: `mise run herdr-usage-check` (below) says whether
   the fields still are where the bar looks.
+
+  For Codex the bar needs Linux, Python 3 and the Codex CLI on each
+  machine running a Codex terminal. At the same polling intervals it
+  checks the foreground process and its children for an open rollout
+  under `/proc`. It reads only one unambiguous main session, even when
+  several terminals share a working directory. Python reads the rollout
+  on that machine and resumes after the last complete line. It skips
+  records larger than 2 MiB. The model
+  comes from `turn_context`, the context from `last_token_usage.total_tokens`
+  and `model_context_window` in a `token_count` event. The bar counts
+  compactions and recognises the worktree that `mise run worktree-new`
+  reports in tool output.
+
+  For account limits the bar starts `codex app-server --listen stdio://`
+  once per refresh on each machine with a Codex terminal. It asks for
+  `account/rateLimits/read` and closes the server. Each bar uses the
+  window length, percent used and reset time Codex reports. A rollout
+  supplies a newer reading between refreshes or when the app server
+  is unavailable. The bar uses the event's timestamp for that reading.
 - **`mise run herdr-usage-check` is for your machine, after a Claude Code
   update.** With a Claude Code session open it takes the newest session
   whose process still runs, its transcript and a run of `claude -p
