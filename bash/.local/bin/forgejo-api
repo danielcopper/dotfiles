@@ -1,0 +1,249 @@
+#!/usr/bin/env bash
+# Call the Forgejo API with the login fj holds for the instance, and print
+# the response.
+#
+# usage: forgejo-api [-H <host>] [-X <method>] [-d <body>] <route>
+#
+# Sends <method> (GET, or POST with a body) to <route> below /api/v1 of the
+# instance, as in `forgejo-api /repos/<owner>/<repo>/pulls/3/reviews`, and
+# prints the response body on stdout. <route> may carry a query; curl does not
+# expand {} or [] in it. -d sends <body> as JSON: the text itself, @<file> the
+# file's content, @- stdin.
+#
+# The instance is -H <host>, read as fj's -H: host[:port][/path], or an
+# https or http URL. Without -H it is the host of the current repo's remote,
+# where fj would find it: the only remote, else the current branch's upstream
+# remote; the URL without its last two path segments, https unless the
+# remote is http. fj's aliases apply; ssh_config HostName and
+# FJ_FALLBACK_HOST do not. The token goes over https, over http only to a
+# loopback host (localhost, 127.0.0.0/8, [::1]), and curl may use no other
+# protocol. Any other -H scheme, which fj would rewrite to https, and http to
+# another host are a usage error, raised before fj refreshes a login.
+#
+# The token is the one fj saved for that host in
+# $XDG_DATA_HOME/forgejo-cli/keys.json, with ~/.local/share for an unset or
+# relative XDG_DATA_HOME. An OAuth login whose expires_at has passed is
+# refreshed by fj: forgejo-api runs `fj -H <host> whoami` once, quietly, and
+# reads the file again. forgejo-api never writes the file. A token with a
+# line break in it is refused. The token reaches curl through a header file
+# on a pipe, never through an argument, and is never printed; curl runs
+# without SSLKEYLOGFILE, reads no .curlrc and follows no redirect, so it is
+# sent to that host only, through a proxy curl's proxy variables
+# (http_proxy, https_proxy, ALL_PROXY) may name. curl gives up after 10
+# seconds without a connection and 30 in all.
+#
+# Exit codes: 0 a 2xx response, its body printed; 1 no host, no login for it
+# (the message names `fj -H <host> auth login`), a login fj could not
+# refresh, a keys file it cannot read or a token in it with a line break,
+# curl failing or timing out (curl's message on stderr), or any other HTTP
+# status (the status, and the API's message or the body cut to 200
+# printable characters, on one line on stderr, nothing on stdout); 2 usage.
+
+# Under bash -x the trace would print the token.
+{ set +x; } 2>/dev/null
+set -euo pipefail
+shopt -s inherit_errexit
+
+die() {
+  printf 'forgejo-api: %s\n' "$*" >&2
+  exit 1
+}
+usage() {
+  [ $# -eq 0 ] || printf 'forgejo-api: %s\n' "$*" >&2
+  echo "usage: forgejo-api [-H <host>] [-X <method>] [-d <body>] <route>" >&2
+  exit 2
+}
+
+host='' method='' body='' has_body=0 route=''
+while [ $# -gt 0 ]; do
+  case $1 in
+    -H | --host | -X | --method | -d | --data)
+      [ $# -ge 2 ] || usage "$1 needs a value"
+      case $1 in
+        -H | --host) host=$2 ;;
+        -X | --method) method=$2 ;;
+        *) body=$2 has_body=1 ;;
+      esac
+      shift 2
+      ;;
+    --host=*) host=${1#*=}; shift ;;
+    --method=*) method=${1#*=}; shift ;;
+    --data=*) body=${1#*=} has_body=1; shift ;;
+    --)
+      shift
+      [ $# -eq 0 ] || { [ $# -eq 1 ] && [ -z "$route" ]; } || usage "more than one route"
+      route=${1-$route}
+      break
+      ;;
+    -*) usage "unknown option: $1" ;;
+    *)
+      [ -z "$route" ] || usage "more than one route"
+      route=$1
+      shift
+      ;;
+  esac
+done
+[ -n "$route" ] || usage "no route"
+[[ -z $method || $method =~ ^[A-Z]+$ ]] || usage "not an HTTP method: $method"
+
+# split_url <url>: sets scheme, auth (host[:port], lowercase, a default port
+# dropped) and path (without a trailing /) as the url crate reads them.
+split_url() {
+  local rest=${1#*://}
+  scheme=${1%%://*}
+  scheme=${scheme,,}
+  auth=${rest%%/*}
+  if [[ $rest == */* ]]; then path=/${rest#*/}; else path=''; fi
+  auth=${auth##*@}
+  auth=${auth,,}
+  case $scheme in
+    https) auth=${auth%:443} ;;
+    http) auth=${auth%:80} ;;
+  esac
+  path=${path%%[?#]*}
+  path=${path%/}
+}
+
+# remote_url: the URL of the remote fj would take in the current directory.
+remote_url() {
+  local remotes name='' branch
+  git rev-parse --git-dir >/dev/null 2>&1 ||
+    die "no host: pass -H <host> or run this inside a repo with a remote on the instance"
+  remotes=$(git remote)
+  if [ -n "$remotes" ] && [[ $remotes != *$'\n'* ]]; then
+    name=$remotes
+  elif branch=$(git symbolic-ref -q --short HEAD); then
+    name=$(git config "branch.$branch.remote" || true)
+    [ "$name" != . ] || name=''
+  fi
+  [ -n "$name" ] || die "no host: pass -H <host>, as this repo has no remote fj would take"
+  git remote get-url "$name"
+}
+
+loopback() {
+  local octet
+  [[ $1 =~ ^(localhost|\[::1\]|127\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3}))(:[0-9]+)?$ ]] || return 1
+  for octet in "${BASH_REMATCH[@]:2:3}"; do
+    [ -z "$octet" ] || ((10#$octet < 256)) || return 1
+  done
+}
+
+if [ -n "$host" ]; then
+  if [[ $host =~ ^[A-Za-z][A-Za-z0-9+.-]*:// ]]; then
+    split_url "$host"
+  else
+    split_url "https://$host"
+  fi
+  case $scheme in
+    http | https) ;;
+    *) usage "-H takes https, or http to a loopback host: $host" ;;
+  esac
+else
+  url=$(remote_url)
+  if ! [[ $url =~ ^[A-Za-z][A-Za-z0-9+.-]*:// ]]; then
+    # scp-like user@host:owner/repo, as fj reads it
+    if [[ $url == *@* ]]; then
+      hostpart=${url#*@}
+      url="ssh://${url%%@*}@${hostpart/:/\/}"
+    else
+      url="ssh://${url/:/\/}"
+    fi
+  fi
+  split_url "$url"
+  [ -n "$auth" ] || die "no host in the remote's URL: pass -H <host>"
+  case $scheme in
+    http | https) ;;
+    *) scheme=https auth=${auth%:443} ;;
+  esac
+  path=${path%/*}
+  path=${path%/*}
+fi
+[ -n "$auth" ] || usage "no host in -H $host"
+
+data_home=${XDG_DATA_HOME:-}
+[[ $data_home == /* ]] || data_home=$HOME/.local/share
+keys_file=$data_home/forgejo-cli/keys.json
+
+if [ -f "$keys_file" ]; then
+  replacement=$(jq -r --arg h "$auth$path" '.aliases[$h] // empty' "$keys_file") ||
+    die "cannot read $keys_file"
+  [ -z "$replacement" ] || auth=$replacement
+fi
+key=$auth$path
+[ "$scheme" = https ] || loopback "$auth" ||
+  usage "the token goes over https, over http only to a loopback host, not to $scheme://$key:" \
+    "pass -H <host> for https"
+fj_host=$key
+[ "$scheme" = https ] || fj_host=$scheme://$key/
+
+# read_login: sets login_type, expired (yes, no or unknown) and token from the
+# login for $key; returns 1 when there is none.
+read_login() {
+  local out
+  [ -f "$keys_file" ] || return 1
+  out=$(jq -r --arg h "$key" '
+    # time::OffsetDateTime without serde-human-readable, as fj 0.7 saves it:
+    # [year, ordinal, hour, minute, second, nanosecond, offset h, m, s]
+    def epoch:
+      if type == "array" and length == 9 and all(.[]; type == "number") then
+        ([.[0], 0, 1, 0, 0, 0, 0, 0] | mktime) + (.[1] - 1) * 86400 + .[2] * 3600 + .[3] * 60 + .[4]
+          - (.[6] * 3600 + .[7] * 60 + .[8])
+      else null end;
+    .hosts[$h] // empty |
+    (.type // ""),
+    (if .type != "OAuth" then "no"
+     else (.expires_at | epoch) as $e | if $e == null then "unknown" elif now >= $e then "yes" else "no" end
+     end),
+    (.token // "")' "$keys_file") || die "cannot read $keys_file"
+  [ -n "$out" ] || return 1
+  login_type=${out%%$'\n'*}
+  out=${out#*$'\n'}
+  expired=${out%%$'\n'*}
+  token=${out#"$expired"}
+  token=${token#$'\n'}
+}
+
+no_login="run fj -H $fj_host auth login"
+read_login || die "no fj login for $key: $no_login"
+case $login_type in
+  Application | OAuth) ;;
+  *) die "the fj login for $key in $keys_file has an unknown type '$login_type'" ;;
+esac
+[ "$expired" != unknown ] || die "cannot read the expiry of the fj login for $key in $keys_file"
+if [ "$expired" = yes ]; then
+  command -v fj >/dev/null || die "the fj login for $key has expired and fj is not installed to refresh it"
+  if ! fj_out=$(cd / && fj -H "$fj_host" whoami 2>&1); then
+    [ -z "$fj_out" ] || printf '%s\n' "$fj_out" >&2
+    die "fj could not refresh the login for $key: $no_login"
+  fi
+  read_login || die "no fj login for $key after fj's refresh: $no_login"
+  [ "$expired" = no ] || die "the fj login for $key is still expired after fj's refresh: $no_login"
+fi
+[ -n "$token" ] || die "the fj login for $key in $keys_file has no token: $no_login"
+[[ $token != *[$'\r\n']* ]] || die "the fj login for $key in $keys_file has a line break in its token"
+
+proto='=https'
+[ "$scheme" = https ] || proto='=http,https'
+args=(-q -sS --globoff --proto "$proto" --connect-timeout 10 --max-time 30 -w '\n%{http_code}'
+  -H 'Accept: application/json')
+[ -z "$method" ] || args+=(-X "$method")
+[ "$has_body" = 0 ] || args+=(-H 'Content-Type: application/json' --data-binary "$body")
+reply=$(env -u SSLKEYLOGFILE curl "${args[@]}" -H @<(printf 'Authorization: token %s\n' "$token") \
+  "$scheme://$key/api/v1/${route#/}") || die "curl failed with exit code $? on $scheme://$key"
+status=${reply##*$'\n'}
+reply=${reply%$'\n'*}
+
+if [[ $status != 2[0-9][0-9] ]]; then
+  message=$(printf '%s' "$reply" |
+    jq -r 'if type == "object" and (.message | type) == "string" then .message else empty end' 2>/dev/null) ||
+    message=''
+  [ -n "$message" ] || message=$reply
+  message=${message//[$'\t\r\n']/ }
+  message=${message//[^[:print:]]/}
+  while [[ $message == *'  '* ]]; do message=${message//'  '/ }; done
+  message=${message# }
+  message=${message% }
+  message=${message:0:200}
+  die "HTTP $status${message:+: $message}"
+fi
+printf '%s' "$reply"

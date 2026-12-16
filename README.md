@@ -289,6 +289,33 @@ failed: connect failed: Connection refused` after the login are harmless: fj
 has closed the port, and the browser's later requests to it find nothing on
 the server's end of the tunnel.
 
+## forgejo-api
+
+`~/.local/bin/forgejo-api` (`bash` package) calls the Forgejo API with the
+login fj holds, for what fj 0.7 cannot do: posting a review with line
+comments, and reading reviews or a repository's fork and mirror flags as
+data (`fj` prints them only as text). It prints the response's JSON and
+knows no routes itself:
+
+```bash
+forgejo-api -H git.kueppermann.com /repos/<owner>/<repo>/pulls/3/reviews
+forgejo-api -X POST -d @review.json /repos/<owner>/<repo>/pulls/3/reviews
+```
+
+The route is the path below `/api/v1`. Without `-H` the host is the current
+repo's remote, the one fj would take; `-d` sends a JSON body, `@<file>` or
+`@-` for stdin. It reads the token from fj's login file
+(`~/.local/share/forgejo-cli/keys.json`) and nothing else: without a login
+for the host it exits 1 and names `fj -H <host> auth login`. When fj's OAuth
+token has expired, it runs `fj -H <host> whoami` once, which refreshes and
+saves it, and reads the file again; it never writes the file. The token
+reaches curl through a header file on a pipe, so it shows in no process's
+arguments and in no output. It goes over https, over http only to a
+loopback host (localhost, 127.0.0.0/8, `[::1]`); http to another host, or
+`-H` with any other scheme, exits 2. A status other than 2xx exits 1 with
+the status and the API's message on stderr. The script's header has the
+details.
+
 ## Ghostty
 
 Ghostty is the terminal on the arch and steamdeck classes. wsl-arch keeps
@@ -1770,7 +1797,8 @@ debian ("fj"), in throwaway homes. Run the migration cases alone with
 `mise run shell-test` (without mise, `tests/bash/startup.sh`,
 `tests/bash/preview-serve.sh`, `tests/bash/image-page.sh`,
 `tests/bash/agent-env.sh`, `tests/bash/worktree-new.sh`,
-`tests/bash/pr-wait.sh` and `tests/bash/task-checkout.sh`)
+`tests/bash/pr-wait.sh`, `tests/bash/task-checkout.sh` and
+`tests/bash/forgejo-api.sh`)
 checks the startup of an interactive bash: the
 greeter, the TMUX variables a herdr terminal unsets and, on wsl-arch, how a
 shell finds or starts the keyring daemon, and the one line it prints on
@@ -1800,7 +1828,15 @@ issue's working files. In a repo that lands branches by fast-forward
 refuses one it does not, on a GitHub origin too and without asking for a
 pull request, that the same setting in the user's git config does not
 count, and that without that config an origin on neither platform is
-refused through pr-state. It checks that the mise tasks reading this repo
+refused through pr-state. With a throwaway fj login file and stand-ins for
+curl and fj that log their arguments, it checks that `forgejo-api` sends the
+token to the host and path it should, taken from `-H` or the repo's remote,
+that the token shows in no argument of the commands it runs through PATH
+and in no output and goes over https only (http only to a loopback host),
+that it names `fj -H <host> auth login` without a login and the status and
+the API's message on an HTTP error, and that it has fj refresh an expired
+OAuth login and never writes the file itself.
+It checks that the mise tasks reading this repo
 take the checkout they are called from, as "Install / update" says, and
 that `dotfiles-pull` and `dotfiles-relink` keep `~/dotfiles`.
 Each file's header lists its cases, `--list` prints their names, and naming
