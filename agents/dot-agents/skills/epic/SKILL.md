@@ -9,7 +9,7 @@ that is next. It never implements; the owner starts each `/implement <N>` himsel
 
 The **set** is the epic's sub-issues (`/epic <N>`) or the repo's open issues on a topic (`/epic <text>`). The **note**
 is `~/Memory/<repo>/epic-<slug>.md`, `<slug>` from the epic's title or the topic and `<repo>` as
-[`~/.claude/repo-config.md`](../../repo-config.md) defines it. An issue's **edges** are as `repo-config.md`, "Blocking
+`~/.claude/repo-config.md` defines it. An issue's **edges** are as `repo-config.md`, "Blocking
 edges", reads them; an **override** is an edge the owner adds or drops here, kept in the note only and winning over
 GitHub — /epic writes no edge to GitHub. An issue is **unblocked** when every issue it waits on, its edges with the
 overrides applied, is closed. An issue's open questions count as `repo-config.md`, "Questions and decisions in an

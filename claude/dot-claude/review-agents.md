@@ -6,102 +6,62 @@ else's PR goes by the last paragraph.
 
 ## Which agents run
 
-Read the diff (`git diff --name-status <range>`, and `git diff <range>` for content triggers such as error handling)
-and start every agent whose trigger hits, in parallel in one message. The table alone decides; there are no size tiers.
+Inspect the changed files and diff. Run matching reviewers in parallel against the same snapshot.
+Keep it unchanged while they read. Use fresh contexts and pass the relevant earlier findings.
+A review with no concrete defect is complete.
 
-- **Code** — production code, a changed test file, or a changed instruction file (agent definition, skill,
-  `AGENTS.md`, `CLAUDE.md`, `.claude/rules/`, this file).
-- **Production code** — a changed source file outside tests, docs and config, and an instruction file the diff adds a
-  rule, section or skill to. A change to an instruction file's existing rules is only code.
-- **Prose** — a comment, docstring, doc page, README, ADR or invariant register the diff adds or changes, and an
-  instruction file the diff adds a rule, section or skill to. Docs written for humans (READMEs, `docs/`, ADRs) are
-  prose only.
+| Agent | Run when |
+|---|---|
+| `reviewer` | Code, tests, configuration or agent instructions change |
+| `architecture-reviewer` | A change introduces a module, boundary, shared rule or contract, changes ownership, or replaces behaviour that might survive elsewhere |
+| `prose-reviewer` | Human documentation, comments, docstrings, or agent instructions change |
+| `test-reviewer` | Test files change |
+| `failure-reviewer` | Error handling, fallback, retry or failure reporting changes |
+| `security-reviewer` | Untrusted data reaches a shell, subprocess, path or URL, or the change touches authentication, credentials, permissions, guards, external deserialization or network exposure |
 
-| Agent | Run when | Why |
-|---|---|---|
-| `reviewer` | code changed | does the diff deliver the spec; correctness; project-guideline violations |
-| `architecture-reviewer` | production code changed | fit with the tree: reuse, one home per fact, sibling patterns, written rules and design practice, less code, no site left doing the old behaviour |
-| `prose-reviewer` | prose changed | is every sentence true at head, and every comment and instruction needed; in a first review, the comments already in the touched units too; docs for humans and commit messages for truth only |
-| `test-reviewer` | test files changed (`*Tests*`, `*.test.*`, `*.spec.*`, `test_*.py`, `*_test.py`, `tests/**`) | do new tests pin the claimed behaviour? At most one mutation probe per new "Done when" test |
-| `failure-reviewer` | first review only: error handling changed (`try`/`catch`/`except`, `Result<>`, `.catch(`, fallback branches and defaults, retries, discarded exit codes) | swallowed failures, unasked fallbacks, fail-open paths, messages for the wrong audience |
-| `security-reviewer` | first review only: the change touches a security topic — untrusted input (network, other people's repositories or files, model output) reaching a shell, subprocess, path or URL; auth, tokens or credentials; permissions, guards or safety hooks; deserialising outside data; a service exposed to the network. A shell call or path write with the owner's own values is none | exploitable paths from an untrusted source to a sink |
-
-The last three rows are the **specialists**. Exception: a single-file edit the lead writes itself, or a fix round's
-delta, that changes only docs written for humans or only comments gets `prose-reviewer` alone; in a fix round its
-prompt carries every finding to judge and it gives the verdict on each. For an unusually complex or critical change,
-the lead offers the user a Fable-model reviewer and starts it only on their yes.
+Count agent definitions, skills, rule files and this table as instructions. Pure copy edits to
+instructions and comment-only or documentation-only changes need just prose review unless
+another risk in the table applies. For prose, check truth in human docs and commit messages,
+and necessity as well in instructions and code comments. For critical changes, offer the optional
+Fable review only where available and only run it with permission.
 
 ## Fix rounds
 
-After the first review and each fix round, the findings sent to the implementer go out in one fix dispatch. Such a
-dispatch carrying a Critical or Important finding has its delta reviewed as the next **fix round**; one carrying only
-Minor findings gets no round, and the final pass reads it. A change gets at most two fix rounds. A fix round reviews
-only the delta, `git diff <last-reviewed> HEAD`, also across an autosquash; after a rebase onto a moved base the lead
-agrees the range with the user first (`git range-diff`). Every agent starts fresh. Who runs in a round below holds
-unless the exception in "Which agents run" covers the delta.
+For our changes, batch the confirmed fixes. The lead checks each fix against the original
+finding, the final diff and the affected tests. End there for minor fixes with no new risk.
 
-The **findings to judge** are those the last fix dispatch sent to the implementer, plus earlier ones a verdict left not
-or partially addressed — not those waiting on the user's list.
+For a Critical or Important fix, a behaviour change or a new risk, run one
+focused review of the delta from the last reviewed SHA. Use `reviewer` in re-review mode for
+code, tests, configuration and instructions. Add specialists only for risks the fix touches. Pure prose goes to
+`prose-reviewer`. Give each agent the earlier findings it must verify. Dispatch the security or failure reviewer for new paths matching their triggers, including in CI fixes and changes requested by the owner. After a rebase onto
+a moved base, agree the range with the owner using `git range-diff`.
 
-- `reviewer` — always, in the re-review shape of `agents/reviewer.md`, with the previous round's saved files and the
-  findings to judge.
-- `prose-reviewer` — when the delta changes prose; `architecture-reviewer` — when it adds a unit (a function, file,
-  constant, section, or rule of an instruction file). Both get the previous round's saved files, so an earlier topic is
-  no new finding.
-- `test-reviewer` — when the delta changes a test file.
+Stop after that check. Bring unresolved defects and new findings to the owner with evidence
+and a recommendation. Block landing on unresolved Critical or Important defects. A fix the
+owner requests gets the same targeted check. Repeat a full review only on request.
 
-After fix round 2, every open Critical or Important finding goes on the user's list with the lead's recommendation.
-When a fix round's findings are mostly new cases rather than defects in what the change set out to do, the lead stops
-the rounds early the same way.
-
-When the rounds end, the loop ends with them unless a fix dispatch changed the branch since the first review. Then one
-**final pass** reads the whole change, base to head: `reviewer` in the re-review shape with the findings to judge, and
-`architecture-reviewer`, `prose-reviewer` and `test-reviewer` where their triggers hit the whole change, each with every
-earlier round's saved files, so a topic raised before is no new finding. Its findings are routed like any other, and
-those sent to the implementer, Minor ones included, go out in one fix dispatch that one **verify-only** pass by
-`reviewer` alone checks; what that pass leaves open, the breakage it reports and its `### Noticed` items go on the
-user's list. The loop ends there, or after the final pass when it sends the implementer nothing.
-
-A finding the user rules fix now — during the rounds, after them, with or without a final pass — gets one fix dispatch
-of its own, reviewed with a fix round's cast but not counted against the two; no round follows it, and what that review
-leaves open or finds goes on the user's list. One landing during the rounds counts as a fix that changed the branch, so
-the final pass still follows them.
-
-A PR re-review (`/pr-review`, after the author pushed fixes) is a fix round with the user's earlier threads as the
-findings to judge, and `security-reviewer` runs as well when its trigger hits the author's new delta; N counts the
-user's earlier rounds on the PR (ask when unclear). After re-review 2 every open thread goes on the user's list with the
-lead's recommendation, and no re-review runs unless the user asks.
+For `pr-review` on someone else's changes, check the author's delta against earlier threads.
+Assign each thread to its relevant reviewer even when that file did not change. Use the table
+for new risks, including security. After two re-reviews bring open threads to the owner and
+wait for a request before another round.
 
 ## Routing the findings
 
 Merge all findings into one list, each tagged with its agent. Every agent grades on one scale — Critical, Important
 or Minor, with a score from 0 to 100 and nothing below 50 reported — as its definition under `agents/` sets.
 
-On a change of our own, the lead checks each finding at its artifact — the cited file:line, quoted text or command —
-and it is fixed as recommended, without asking the user; fix rounds run without a go. Only what needs the user goes on
-**the user's list**:
+The lead checks every finding against the cited evidence. Send confirmed in-scope fixes
+to the implementer together. For work without an implementer, the lead fixes them.
 
-- **On the change** → the implementer, reviewed as "Fix rounds" says. It goes on the user's list instead when its fix
-  changes behaviour or touches a decision recorded in the issue, or when the lead recommends deferring or dropping it,
-  with the reason. A finding about a case the spec leaves out — what the change is not for, or its Out of scope — is no
-  defect of the change: it goes on the user's list in the defer-or-drop group, recommended as a later issue or as an
-  accepted gap, and reaches the implementer only when the user rules it in. One that does not hold at its artifact, or
-  cannot be confirmed, is listed marked "not confirmed".
-- **By-catch** (tagged `pre-existing`, or listed by the implementer) goes by its class, as
-  [`agents/implementer.md`](agents/implementer.md), "## Scope", defines small:
-  - **Small** → fixed in this change as its own commit; the PR body names it in one sentence.
-  - **Changes behaviour** → the user's list, recommending a fix here; a yes becomes a decision of the issue.
-  - **Large** → the user's list: fix here, open an issue, or drop. Nobody proposes an issue by default.
+Bring the owner one list (the **user's list** in the skills) of open decisions with evidence and recommendations. Include
+unconfirmed findings, proposed changes to agreed behaviour or decisions, anything outside
+scope, and proposed deferrals or dismissals. Group related items. Ask early only for blockers.
+When the owner chooses a fix, use the same focused verification.
 
-The user's list is one list, each entry with the lead's recommendation, handed to the user when the review loop ends;
-it stops the run earlier only when the work cannot go on without an answer. Whatever the user rules fix now goes to the
-implementer as "Fix rounds" says.
-
-On the user's list, findings are grouped: those the lead recommends deferring or dropping, one group per theme,
-deduplicated, ruled as a whole or split; findings whose fix changes behaviour or touches a decision, not-confirmed
-findings, behaviour-changing by-catch, large by-catch, the cap's leftovers, and what a verify-only pass or a ruling's
-review leaves open or reports, each a group of its own with its own choices. A group names each finding on a line of its
-own; every finding stays in its saved file (`skills/implement/dispatch.md`). None is dropped.
+For pre-existing issues use [the implementer's scope rules](agents/implementer.md#scope).
+Fix small, behaviour-preserving by-catch in a separate commit and mention it in the PR body.
+Ask before changing behaviour. For larger items let the owner choose whether to fix now,
+file an issue or drop. File only what the owner selects.
 
 **Someone else's PR** (`/pr-review`) has no implementer: every finding, `pre-existing` included, goes on the user's
 list, which `/pr-review` keeps as one task per finding, and a `pre-existing` finding's comment asks the contributor

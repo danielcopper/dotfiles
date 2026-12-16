@@ -12,7 +12,7 @@ The lead writes `~/Memory/<repo>/brief-<N>.md` before dispatching — paste noth
 - **Issue** — `#<N>`, plus the epic `#<E>` when the issue says "See epic #E"
 - **Worktree** — the absolute path, and the **base SHA**
 - **Gate** and **agent rules** — verbatim from the `## Pipeline` of `AGENTS.md` (else `CLAUDE.md`), or the profile in a foreign repo
-  ([`~/.claude/repo-config.md`](../../repo-config.md))
+  (`~/.claude/repo-config.md`)
 - **Extras** — task-specific only: files to read first, an exemplar to match, verification specifics, an ADR to write
 
 In a convention repo the issue is the spec (`## Wanted`, `## Decisions`, `## Done when`, `## Out of scope`, and the
@@ -46,12 +46,10 @@ reports to avoid repeating the full review. These roles apply to Claude Code and
 Spawn `implementer` with the brief path and any session constraint the user added. End the prompt with: *"Send your
 full report as a message. Your final answer is then one sentence: status and head."*
 
-Save every report next to the brief: the implementer's whole to `report-<N>.md`, a fix round's appended; a review
-agent's as an extract to `review-<N>-<round>-<agent>.md` — per finding its file:line, severity, score, what is wrong,
-the evidence and the suggested fix, plus the `reviewer`'s ⚠️ items, every verdict that is not "addressed", and a
-verify-only pass's `### Noticed` items. The final pass saves as `review-<N>-final-<agent>.md`, the verify-only pass as
-`review-<N>-verify-reviewer.md`, the review of the user's K-th fix-now ruling as `review-<N>-ruling<K>-<agent>.md`. Fix
-dispatches and later rounds work from these files.
+Keep the implementer report in `report-<N>.md` next to the brief. Append fixes to it.
+Record review findings in `review-<N>-<round>-<agent>.md` only when there are findings,
+warnings or unresolved verdicts. Include the reviewed SHA, file and line, severity, score,
+evidence, suggested fix and verdict. Summarize clean results in the report.
 
 ### Status routing
 
@@ -66,7 +64,7 @@ what the issue or the repo's facts already answer.
 
 ## Review dispatch
 
-Start the agents [`review-agents.md`](../../review-agents.md) names. Each gets the range as two SHAs and fetches the
+Start the agents `~/.claude/review-agents.md` names. Each gets the range as two SHAs and fetches the
 diff itself: `<base>` is the merge base with main (`git -C <wt> merge-base HEAD origin/main`), in a fix round the last
 reviewed commit as `review-agents.md`, "Fix rounds", sets. Beyond that:
 
@@ -82,11 +80,9 @@ The lead checks only a finding's facts, as `review-agents.md`, "Routing the find
 
 ## Fix dispatch
 
-When the routing in `review-agents.md` sends findings to the implementer, spawn a fresh `implementer` — never resume
-the previous one, whose context grows with every round and whose prompt cache has usually expired by then — with the same brief, the saved
-report and review files, and the findings to fix, ending the prompt as above; those files are its memory of the
-earlier rounds. It fixes and reports; then `review-agents.md`, "Fix rounds", says which review follows: a fix round,
-none until the final pass, the verify-only pass, or a ruling's review.
+Send the batched findings to a fresh implementer with the brief, report and relevant reviews.
+Use the same prompt ending as the initial dispatch. Apply `review-agents.md`, "Fix rounds", to
+the resulting delta.
 
 A finding against a comment or docstring — wrong, repeated, or restating code — is fixed by deleting it; the prompt
 says so. Only a contract the code cannot show is rewritten, in the fewest words, and a fix adds no comment, not even a

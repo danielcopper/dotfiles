@@ -42,5 +42,5 @@ Match the current situation against this index and recommend the right skill(s).
 
 - `/writing-for-agents` - how to write what agents read: skills, CLAUDE.md, docs reached by a pointer; model-invoked, so it also fires on its own
 - `/retro` — trace friction to its cause and suggest the simplest way to prevent it
-- `/research <question>` — a background agent researches primary sources and writes a cited note to memory; model-invoked, so it also fires when you ask for research
+- `/research <question>` — check primary sources and save a cited working note; model-invoked, so it also fires when you ask for research
 - `/wait-what` — re-pitch the last message in plain German with the glossary's terms

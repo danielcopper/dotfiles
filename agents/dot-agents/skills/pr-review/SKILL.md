@@ -53,7 +53,7 @@ author, source → target, status, file count (`git diff --shortstat <range>`), 
 
 ## Phase 2 - Run the review agents
 
-Run the agents [`review-agents.md`](../../review-agents.md) names for the range; a re-review follows its fix-round rule
+Run the agents `~/.claude/review-agents.md` names for the range; a re-review follows its fix-round rule
 (which agents, which range, who judges which thread). Each
 prompt carries:
 
