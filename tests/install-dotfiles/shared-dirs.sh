@@ -222,9 +222,9 @@
 # throwaway git repo holding a copy of this repo's files (tracked and new, as
 # they are in the working tree) and the installer under test, so files written
 # into a package stay out of this repo. HOME points into a temporary directory
-# for the whole run, and systemctl and mise are stand-ins that only log their
-# calls, so neither the user manager nor mise is reached; the directory is
-# removed at the end. Needs stow, git and tar.
+# for the whole run, and systemctl, mise and gsettings are stand-ins that only
+# log their calls, so neither the user manager, mise nor the desktop settings
+# are reached; the directory is removed at the end. Needs stow, git and tar.
 set -uo pipefail
 
 CASES=(s1_fold_undone_on_debian s2_fold_undone_on_arch s3_fold_elsewhere_kept s4_program_files_moved
@@ -289,7 +289,7 @@ export HOME=$ROOT/home
 unset XDG_CONFIG_HOME XDG_DATA_HOME
 export GIT_CONFIG_NOSYSTEM=1
 mkdir -p "$ROOT/bin" "$HOME"
-for tool in systemctl mise; do
+for tool in systemctl mise gsettings; do
   printf '#!/bin/sh\necho "%s $*" >>"%s/calls"\n' "$tool" "$ROOT" >"$ROOT/bin/$tool"
   chmod +x "$ROOT/bin/$tool"
 done
