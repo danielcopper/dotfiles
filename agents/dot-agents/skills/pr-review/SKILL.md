@@ -26,7 +26,8 @@ existing threads and which are the user's; `BASE` and `HEAD_SHA`; and a passed c
 after the author pushed fixes; if so, the platform file derives `LAST_SHA` and the per-thread details — confirm
 `LAST_SHA` with the user.
 
-Don't read the diff yourself — the agents do — and create no worktree until a task needs to run PR code.
+After the checks below, scan the diff only to select reviewers. Leave the review to them.
+Create no worktree until an approved task needs to run PR code.
 
 ### Fail fast
 

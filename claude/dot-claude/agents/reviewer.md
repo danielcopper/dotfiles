@@ -18,7 +18,7 @@ When the dispatch says "This is a PR review.", you review someone else's PR for 
 
 ## Re-review
 
-When the dispatch gives a delta and earlier findings to judge, add `### Earlier findings`: per finding, addressed / not addressed / partially, with the evidence — and check the delta broke nothing that held before. When it says **verify only**, that section plus Critical or Important breakage in the fix's own lines is the whole review; anything else goes under `### Noticed`, each item with its severity and score and only at 50 or above.
+Check assigned threads against the current head even if their file is outside the delta. When the dispatch gives a delta and earlier findings to judge, add `### Earlier findings`: per finding, addressed / not addressed / partially, with the evidence — and check the delta broke nothing that held before. When it says **verify only**, that section plus Critical or Important breakage in the fix's own lines is the whole review; anything else goes under `### Noticed`, each item with its severity and score and only at 50 or above.
 
 ## Working rules
 
@@ -47,7 +47,7 @@ Hunt every hunk for a bar the change lowers to get past a check it would otherwi
 - **Threshold moved** — a coverage floor, a timeout, a tolerance, a lint or complexity limit, a retry count, a size cap.
 - **Test made easier** — an assertion loosened or removed, a case dropped, a skip, `xfail` or `only` added, an expected value rewritten to match the output; an existing test's changed expectation is judged under Part 1.
 - **Checker silenced** — an inline suppression (`eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `# type: ignore`, `# noqa`, `istanbul ignore`, `Stryker disable`, `nosemgrep`, `gitleaks:allow`), a rule switched off in a checker's config, a path added to its exclude list.
-- **Work unfinished** — a stub or placeholder return, a `TODO` or `FIXME`, code commented out. An empty or swallowing handler is `failure-reviewer`'s in a change's first review, and yours in any later one.
+- **Work unfinished** — a stub or placeholder return, a `TODO` or `FIXME`, code commented out. Check for empty or swallowing handlers unless `failure-reviewer` is assigned.
 - **New exception** — an allow-list entry, a special case for one input, a bypass flag.
 
 Tightening is silent: a raised bar needs no mention. Loosening is loud: name every one in the report, with the decision or the reason at its line that carries it. One that nothing carries is a finding, and an unjustified new suppression is Important.

@@ -33,7 +33,9 @@ finding, the final diff and the affected tests. End there for minor fixes with n
 For a Critical or Important fix, a behaviour change or a new risk, run one
 focused review of the delta from the last reviewed SHA. Use `reviewer` in re-review mode for
 code, tests, configuration and instructions. Add specialists only for risks the fix touches. Pure prose goes to
-`prose-reviewer`. Give each agent the earlier findings it must verify. Dispatch the security or failure reviewer for new paths matching their triggers, including in CI fixes and changes requested by the owner. After a rebase onto
+`prose-reviewer`. Give each agent the earlier findings it must verify. Dispatch the security or
+failure reviewer for new paths matching their triggers, including in CI fixes and changes
+requested by the owner. After a rebase onto
 a moved base, agree the range with the owner using `git range-diff`.
 
 Stop after that check. Bring unresolved defects and new findings to the owner with evidence
@@ -41,8 +43,8 @@ and a recommendation. Block landing on unresolved Critical or Important defects.
 owner requests gets the same targeted check. Repeat a full review only on request.
 
 For `pr-review` on someone else's changes, check the author's delta against earlier threads.
-Assign each thread to its relevant reviewer even when that file did not change. Use the table
-for new risks, including security. After two re-reviews bring open threads to the owner and
+Assign earlier threads to `reviewer` to check against the current head, including unchanged
+files. Specialists inspect only the delta. Use the table for new risks, including security. After two re-reviews bring open threads to the owner and
 wait for a request before another round.
 
 ## Routing the findings
@@ -50,8 +52,9 @@ wait for a request before another round.
 Merge all findings into one list, each tagged with its agent. Every agent grades on one scale — Critical, Important
 or Minor, with a score from 0 to 100 and nothing below 50 reported — as its definition under `agents/` sets.
 
-The lead checks every finding against the cited evidence. Send confirmed in-scope fixes
-to the implementer together. For work without an implementer, the lead fixes them.
+The lead checks every finding against the cited evidence. Get the owner's decision before
+changing agreed behaviour, scope or a recorded decision. Batch the remaining confirmed
+in-scope fixes for the implementer. Without an implementer the lead applies those fixes.
 
 Bring the owner one list (the **user's list** in the skills) of open decisions with evidence and recommendations. Include
 unconfirmed findings, proposed changes to agreed behaviour or decisions, anything outside

@@ -11,10 +11,10 @@
 - **Tool output:** combine independent reads when useful. Run complete checks, extract the relevant results before returning them to context, and retain access to full diagnostics. Inspect omitted sections when they affect a decision. Avoid repeated broad reads.
 - **Upstream source:** another project's repository is read from this machine's mirror, one per repository: `~/.claude/upstream-sources.md`.
 - Ask up to three numbered questions at a time, each with a recommendation. Wait for answers before acting on them.
-- Before design or naming, read the repo's glossary (`GLOSSARY.md` or `GLOSSARY-MAP.md`) and relevant ADRs in `docs/adr/`. Use its terms and call out conflicts. Record lasting decisions with real alternatives and consequences beyond the issue in an ADR. Keep local decisions in the issue and provisional tool choices in the catalog or plan.
+- Before design or naming, read the repo's glossary (`GLOSSARY.md` or `GLOSSARY-MAP.md`) and relevant ADRs in `docs/adr/`. Use its terms and call out conflicts. Write an ADR when a decision affects more than its issue, would surprise a reader without context and had real alternatives. Keep local decisions in the issue and provisional tool choices in the catalog or plan.
 - Isolate tests from my real HOME and desktop. On the Deck run one heavy suite at a time.
 - **Git:** Conventional Commits (`type(scope): description`, lowercase, imperative). Stage files by name, never `git add .` unless the repo's `AGENTS.md` or `CLAUDE.md` allows it.
-- Keep comments to constraints or facts the code cannot express. Remove redundant comments in touched code. Follow the repo's docstring rules.
+- **Code comments:** follow repo rules. Otherwise keep only constraints and facts the code cannot express. Remove redundant comments and docstrings in touched code.
 - Published text explains results and reasons. Omit production history and AI attribution from code and public text.
 - Use LF in my repos and new files. Preserve existing line endings elsewhere.
 
