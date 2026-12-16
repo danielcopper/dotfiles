@@ -284,7 +284,10 @@ fi
 
 Open the printed URL in the local browser and authorize the app; the redirect
 to `127.0.0.1:26218` reaches fj on the server through the tunnel, and the
-login ends there. Check it with `whoami` as above.
+login ends there. Check it with `whoami` as above. Lines like `channel 3: open
+failed: connect failed: Connection refused` after the login are harmless: fj
+has closed the port, and the browser's later requests to it find nothing on
+the server's end of the tunnel.
 
 ## Ghostty
 
