@@ -6,6 +6,7 @@
 bash-completion@2
 fastfetch
 fd
+forgejo-cli
 fzf
 gh
 git

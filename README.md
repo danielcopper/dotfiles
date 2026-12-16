@@ -124,7 +124,8 @@ The `debian` class is for a headless Debian 13 server: a shell, git, mise and
 the terminal tools, without the GUI packages `ghostty`, `wezterm` and `herdr-app`. Its
 packages come from apt (`packages/debian.pkglist`), mise from mise's own apt
 repository, which `install-packages.sh` enables. Neovim and the tree-sitter
-CLI come from mise, as Debian ships both too old for the nvim config;
+CLI come from mise, as Debian ships both too old for the nvim config, and so
+does fj, which Debian does not ship at all;
 `host-debian/.config/mise/conf.d/debian.toml` says which versions.
 
 The host needs git and gh, gh logged in with HTTPS as its git protocol and
@@ -206,7 +207,8 @@ systemctl --user set-environment SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent.socke
 **Forgejo.** git takes the credentials for `https://git.kueppermann.com` from
 `~/.git-credentials`. git's store helper fills it the first time the token is
 entered, or it is written directly when the token is set up; this repo does
-not write it.
+not write it. fj has a login of its own; on this server it runs through an SSH
+tunnel ("fj", "On the Debian server").
 
 **memex.** The class stows the memex sync; the clone, the `~/Memory` link
 and the two units to enable are in "memex sync", "On the Debian server".
@@ -217,6 +219,72 @@ installer into `~/.local/bin/claude`; `claude` then signs in.
 ```bash
 curl -fsSL https://claude.ai/install.sh | bash
 ```
+
+## fj
+
+fj (forgejo-cli) is the agents' client for the Forgejo instance at
+`git.kueppermann.com`, as gh is for GitHub. arch and wsl-arch get it from
+pacman (`packages/common.pkglist`), the Steam Deck from Homebrew
+(`packages/steamdeck.brewlist`) and the Debian server from mise, as a
+download of the project's Codeberg release
+(`host-debian/.config/mise/conf.d/debian.toml`). The `forgejo-cli` package
+links `~/.config/forgejo-cli/client_ids`, which gives fj the client id of the
+instance's OAuth app. That app is a public client without a secret, created in
+the homelab repo, so its id is no secret either.
+
+`debian.toml` pins fj's version and refuses mise before 2026.8.9; its comment
+says why. A new fj release on the server is a new `version` there and a
+`mise install`. With an older mise, every mise command on the server fails,
+the shell hook at each prompt included, until `apt upgrade` brings a newer
+one from mise's apt repository.
+
+Log in once per machine, then check the login:
+
+```bash
+fj -H git.kueppermann.com auth login
+fj -H git.kueppermann.com whoami
+```
+
+`auth login` opens the instance's authorize page in the browser and waits on
+`http://127.0.0.1:26218/` for the redirect that brings the login back; `whoami`
+then names the account. fj keeps its login in `~/.local/share/forgejo-cli/`.
+git does not use it: git keeps its own credential for the instance, on the
+Debian server the one in `~/.git-credentials` ("Forgejo" under "Debian
+server").
+
+### On the Debian server
+
+The server has no browser, so the login runs in an SSH session from a machine
+that has one, forwarding fj's redirect port to the server:
+
+```bash
+ssh -L 26218:127.0.0.1:26218 <server>
+```
+
+fj opens the browser through the `open` crate (5.4.4 at fj 0.7.0), which on
+Linux outside WSL starts the first of `xdg-open`, `gio open`, `gnome-open` and
+`kde-open` it finds on `PATH`, detached and with its output discarded; fj
+prints the URL nowhere itself, and where none of the four is installed, `auth
+login` stops with "Unable to process OAuth login due to an error". In that
+session, a stand-in `xdg-open` for this one command writes the URL to the
+terminal instead; where the shell has no terminal, the snippet says so and
+starts nothing:
+
+```bash
+if t=$(tty); then
+  d=$(mktemp -d)
+  printf '#!/bin/sh\necho "$1" >%s\n' "$t" >"$d/xdg-open"
+  chmod +x "$d/xdg-open"
+  PATH="$d:$PATH" fj -H git.kueppermann.com auth login
+  rm -r "$d"
+else
+  echo "no terminal: run this in an interactive SSH session" >&2
+fi
+```
+
+Open the printed URL in the local browser and authorize the app; the redirect
+to `127.0.0.1:26218` reaches fj on the server through the tunnel, and the
+login ends there. Check it with `whoami` as above.
 
 ## Ghostty
 
@@ -1659,11 +1727,13 @@ herdr-recent-spaces-test` and `mise run herdr-upstream-watch-test` under
 "herdr app".
 
 `mise run install-dotfiles-test` (without mise,
-`tests/install-dotfiles/memory-link.sh` and `shared-dirs.sh`) checks the
-`memex` package and the `~/Memory` link that `install-dotfiles.sh` makes, and
-the directories that must be real ("Install / update" above), in
-throwaway homes. Each file's header lists its cases, `--list` prints their
-names, and naming cases runs only those. It needs stow, git and tar.
+`tests/install-dotfiles/memory-link.sh`, `shared-dirs.sh` and
+`forgejo-cli.sh`) checks the `memex` package and the `~/Memory` link that
+`install-dotfiles.sh` makes, the directories that must be real ("Install /
+update" above), and fj's client-id file on every class and fj's mise entry on
+debian ("fj"), in throwaway homes. Each file's header lists its cases,
+`--list` prints their names, and naming cases runs only those. It needs stow,
+git and tar.
 
 `mise run shell-test` (without mise, `tests/bash/startup.sh`,
 `tests/bash/preview-serve.sh`, `tests/bash/image-page.sh`,

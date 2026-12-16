@@ -6,8 +6,8 @@
 # tool is listed here when the Debian release's version is good enough for
 # the configs in this repo; otherwise mise supplies it: the shared
 # mise/.config/mise/config.toml (node, python, java, ...) or
-# host-debian/.config/mise/conf.d/debian.toml (neovim and tree-sitter). gh is
-# no entry: it is a prerequisite of the setup (README, "Debian server").
+# host-debian/.config/mise/conf.d/debian.toml (neovim, tree-sitter, ...).
+# gh is no entry: it is a prerequisite of the setup (README, "Debian server").
 
 bash-completion
 # C compiler for the parsers nvim-treesitter builds.

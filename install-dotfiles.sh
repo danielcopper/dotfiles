@@ -9,6 +9,7 @@ cd "$DIR"
 common_pkgs=(
   bash
   git
+  forgejo-cli
   inputrc
   claude
   agents

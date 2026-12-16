@@ -3,6 +3,14 @@
 # config: it needs Neovim 0.12+ (vim.pack), and nvim-treesitter's main branch
 # needs the tree-sitter CLI 0.26.1+. Debian 13 ships Neovim 0.10.4 and
 # tree-sitter 0.22.6; the other hosts get both from pacman or Homebrew.
+# Debian has no package of fj (forgejo-cli) at all; it comes from the
+# project's Codeberg releases as a pinned download. mise's forgejo backend,
+# which would find new releases, sends FORGEJO_TOKEN, the token for
+# git.kueppermann.com, to codeberg.org, and mise 2026.4.5 to 2026.8.8 sends it
+# with any download from there.
+min_version = "2026.8.9"
+
 [tools]
 neovim = "latest"
 tree-sitter = "latest"
+"http:forgejo-cli" = { version = "0.7.0", url = 'https://codeberg.org/forgejo-contrib/forgejo-cli/releases/download/v{{ version }}/forgejo-cli-{{ arch(x64="x86_64", arm64="aarch64") }}-linux.tar.gz' }

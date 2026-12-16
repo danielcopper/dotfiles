@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Global mise task: run the install-dotfiles.sh tests from the dotfiles repo;
-# what they check is in the headers of tests/install-dotfiles/memory-link.sh
-# and shared-dirs.sh.
+# what they check is in the header of each test file it runs.
 #
 # Usage: mise run install-dotfiles-test [case...]   (defaults to all)
 #   Each case runs from the test file that lists it.
@@ -14,4 +13,5 @@ tests="$dotfiles/tests/install-dotfiles"
 run_listed="$dotfiles/tests/run-listed.sh"
 [ -f "$run_listed" ] || { echo "install-dotfiles-test: no such file: $run_listed" >&2; exit 1; }
 
-exec "$run_listed" install-dotfiles-test "$tests/memory-link.sh" "$tests/shared-dirs.sh" -- "$@"
+exec "$run_listed" install-dotfiles-test "$tests/memory-link.sh" "$tests/shared-dirs.sh" \
+  "$tests/forgejo-cli.sh" -- "$@"

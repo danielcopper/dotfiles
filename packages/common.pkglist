@@ -5,6 +5,7 @@ base-devel
 bash-completion
 fastfetch
 fd
+forgejo-cli
 fzf
 github-cli
 git
