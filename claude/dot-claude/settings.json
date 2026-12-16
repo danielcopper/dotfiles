@@ -177,11 +177,6 @@
             "type": "command",
             "command": "python3 $HOME/.claude/hooks/remote_settings_watch.py",
             "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 $HOME/.claude/hooks/memory_inject.py",
-            "timeout": 10
           }
         ]
       }

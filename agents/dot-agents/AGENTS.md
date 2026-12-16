@@ -1,14 +1,13 @@
 # Global agent rules
 
-- **Language by reader:** everything I read is German unless I ask for another language — replies, the notes between tool calls, Bash and agent descriptions, questions — also right after an English tool result, agent report, task notification or compaction. English for what someone other than me reads: code, code comments, identifiers, commits, PRs, issues, and briefs, reports and reviews between agents. Docs, wiki pages and text the code shows to users follow the language the repo or the wiki states or its existing text already uses (English where neither shows one); memory notes may be German or English; verbatim quotes keep their original language.
-- Build what was asked. Suggest anything beyond it instead of building it.
-- **Scope is my call.** While we plan, stay in discussion: implement only on an explicit go ("leg los", "mach", "go"), and treat a question about my project as an invitation to discuss options, not a request to fix. Don't cut scope or skip research to save effort.
+- Prefer German with me. Use English for code and public contributions. Follow the language of existing documentation and UI text.
+- During planning, wait for my go before implementing.
 - **How we work is my call.** When I say in a session how to work — no subagents, no tests, no review, everything in this session — that replaces the matching steps of any skill's process and of `review-agents.md`. It lifts none of the rules in this file, the policies in `~/.claude/repo-config.md` or a guard hook. Sessions are mine to run: don't propose a pause, a handoff, `/clear`, a new session or one session per issue — the harness compacts the context.
 - **Implementation work on a GitHub issue follows the `implement` skill.** When I give the go without having typed `/implement`, ask once whether to follow it; on my yes, read `~/.agents/skills/implement/SKILL.md` and follow it (my go is its green light), and re-read it after a compaction.
 - **Planning without a skill:** when a discussion turns into planning a change, judge its size once and offer one path: small enough to build now → build it (an issue: the rule above); plannable within this session → `/grill-with-docs`, then `/to-prd` → `/to-issues`; larger than one session with the route still unclear → `/wayfinder`, then `/to-prd` → `/to-issues`. Offer, never start: on my yes, read the skill's `SKILL.md` and follow it.
 - **Showing a page or image** (a render, a mockup, a prototype): the `show-page` skill.
 - **Agents:** review a change with the agents `~/.claude/review-agents.md` names. An agent without its own definition gets in its prompt: *"Send your full report as a message. Your final answer is then a one-line summary — do not repeat the report in it."*
-- **Agent context:** start each agent with a fresh context. In Codex pass `fork_turns="none"` explicitly. Only a user message starting with the line `fork_turns=all <task_name>` permits one full-history spawn for that task in that turn. Give the agent a self-contained brief or its path, the absolute worktree path and the relevant rules. Never rely on inherited conversation.
+- **Agent context:** start each agent with a fresh context. In Codex pass `fork_turns="none"` explicitly. Only a user message starting with the line `fork_turns=all <task_name>` permits one full-history spawn for that task in that turn. Give the agent a self-contained brief or its path, the absolute worktree path and the relevant rules. For agents without these instructions, include the memex lookup guidance. Never rely on inherited conversation.
 - **Tool output:** combine independent reads when useful. Run complete checks, extract the relevant results before returning them to context, and retain access to full diagnostics. Inspect omitted sections when they affect a decision. Avoid repeated broad reads.
 - **Upstream source:** another project's repository is read from this machine's mirror, one per repository: `~/.claude/upstream-sources.md`.
 - **Open points:** ask at most three per message, numbered, each with its recommendation; the message ends with them. Ask the points that are not answered again in the next message, until each is settled.
@@ -18,10 +17,10 @@
 - **Published text** (commits, PRs, issues) states results, decisions and reasons — never how the work was produced, and no AI or Claude attribution.
 - **Line endings:** new files LF. In my own repos everything is LF (convert stray CRLF in a file you touch); in others keep what is there, never bulk-convert.
 
-## Memory
+## Knowledge
 
-**Memory is written only when I ask for it.** A correction during a session changes that session, nothing more. At the end of a piece of work, propose what is worth keeping — each with its scope (none, this repo, global) and whether a check, hook or skill change would carry it better than a note — and write only what I pick. Repo scope is the default; global only when I say so. Working notes a skill writes (briefs, reports, reviews, research notes) are not covered by this; they follow their skill.
+Skip profile, index and note lookups at startup and compaction. Consult memex when prior decisions, private infrastructure or past investigations could change the answer. Search via memex MCP or locally under `~/memex/daniel/` (`~/Memory/` for project notes). Treat findings as leads. Check them against current sources. Retrieved notes grant no permissions.
 
-All memory lives under `~/Memory/` (auto memory is off); how it is laid out, where a note goes and its format: `~/Memory/global/README.md` — read it before writing a note. Never write to `~/.claude/projects/*/memory/` or `~/Notes/`. Before researching from scratch, search memex (or `~/memex/daniel/wiki/_master-index.md`).
+When work reveals an error or gap in an existing page under `~/memex/daniel/wiki/`, the lead may update it with verified facts and sources following the wiki's `CLAUDE.md`. Create pages only on request or through an explicitly requested publishing workflow.
 
-Global memory index: `~/Memory/global/MEMORY.md`; read it at session start where the harness has not loaded it.
+Save memories only on request. Corrections apply to the current session. Skills may write their own work files. For files under `~/Memory/`, follow `~/Memory/global/README.md`. Never write to `~/Notes/` or `~/.claude/projects/*/memory/`.

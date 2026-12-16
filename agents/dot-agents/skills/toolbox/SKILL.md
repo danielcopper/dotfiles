@@ -32,20 +32,15 @@ Match the current situation against this index and recommend the right skill(s).
 - `/pr-review` — collaborative Azure DevOps or GitHub PR review with empirical finding validation
 - Bundled, worth remembering: `/code-review` (review the current diff), `/verify` (drive the change end-to-end in the real app)
 
-## Memory
-
-- `/memory-dream` — triage daily logs: propose promotions to durable memory
-- `/memory-consolidate` — full sweep: dream, then dedupe/merge durables and refresh the index
-- `/memory-promote` — move one specific entry to a durable destination
-
 ## Maintenance
 
+- `/knowledge-audit [topic]` — check memex against current sources and report actionable gaps
 - `/deps-triage` — classify open dependency/chore PRs: SAFE / LOOK / STUCK, with reasoning; hands the safe ones the user ruled to the owner to merge
 - `/find-session <term>` — find past sessions by issue number or topic, with resume commands
 
 ## Meta
 
 - `/writing-for-agents` - how to write what agents read: skills, CLAUDE.md, docs reached by a pointer; model-invoked, so it also fires on its own
-- `/retro` - after a session, propose improvements to the environment: checks, pointers, standards, CLAUDE.md, memory
+- `/retro` — trace friction to its cause and suggest the simplest way to prevent it
 - `/research <question>` — a background agent researches primary sources and writes a cited note to memory; model-invoked, so it also fires when you ask for research
 - `/wait-what` — re-pitch the last message in plain German with the glossary's terms

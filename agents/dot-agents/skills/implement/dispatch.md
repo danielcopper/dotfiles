@@ -1,8 +1,9 @@
 # Dispatching the implementer and the review agents
 
 The agent definitions under `~/.claude/agents/` carry the working rules, test and commit discipline, escalation,
-scoring and report contracts. A dispatch supplies only the task facts below and restates none of those rules, except
-the one sentence "Implementer dispatch" names. Models come from the definitions; another model only on the user's yes.
+scoring and report contracts. Include the shared memex lookup guidance for agents without global
+instructions. Otherwise supply only the task facts below and the sentence "Implementer dispatch" names.
+Models come from the definitions. Use another model only on the user's yes.
 
 ## Brief file
 

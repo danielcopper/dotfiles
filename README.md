@@ -39,7 +39,7 @@ A `mise install` that fails does not stop the steps after it: the run ends with 
 | `bash/`, `git/`, `nvim/`, `tmux/`, `ghostty/`, `wezterm/`, … | Stow packages — one per app. Each mirrors the target tree under `$HOME`. |
 | `host-<class>/` | Per-host packages holding `.local` addenda (`.bashrc.local`, `.gitconfig.local`) and class-specific overrides where merge isn't possible (e.g. the NVIDIA wireplumber tweak on arch). Claude Code's `settings.json` is not among them: the `claude` package keeps a reference copy that `stow-packages.sh` seeds into `~/.claude/settings.json` once, and that live file then drifts per machine (`AGENTS.md`, "Claude config lives here"). |
 | `agents/` | The global rules in `~/.agents/AGENTS.md` and the skills in `~/.agents/skills`, shared by the agent harnesses. `~/.claude/CLAUDE.md` imports the rules, `~/.claude/skills` is a link to the skills, and `~/.codex/AGENTS.md` and `~/.config/opencode/AGENTS.md` are links to the rules (`AGENTS.md`, "Claude config lives here"). |
-| `codex/` | Codex CLI: the link to the shared rules, `hooks.json` (the memory index at session start, through Claude's `memory_inject.py --global-index`, and the same Bash guard hooks as Claude's reference `settings.json`, which `test_codex_hooks.py` keeps equal), and `config.toml` (it also turns off, by name, the claude.ai account skills Claude Code had cached in `~/.agents/skills`: written for Claude's apps, many name tools Codex lacks; a skill a later sync adds stays on until its name joins the list), a reference copy that `stow-packages.sh` seeds into `~/.codex/config.toml` once, since Codex records trusted projects and the hooks it trusts in the live file; where Codex wrote that file first, carry the reference's keys over by hand (`AGENTS.md`, "Carrying something over"). |
+| `codex/` | Codex CLI: the link to the shared rules, `hooks.json` (the same Bash guard hooks as Claude's reference `settings.json`, which `test_codex_hooks.py` keeps equal), and `config.toml` (it also turns off, by name, the claude.ai account skills Claude Code had cached in `~/.agents/skills`: written for Claude's apps, many name tools Codex lacks; a skill a later sync adds stays on until its name joins the list), a reference copy that `stow-packages.sh` seeds into `~/.codex/config.toml` once, since Codex records trusted projects and the hooks it trusts in the live file; where Codex wrote that file first, carry the reference's keys over by hand (`AGENTS.md`, "Carrying something over"). |
 | `packages/common.pkglist`, `packages/arch.pkglist`, `packages/wsl-arch.pkglist` | Pacman lists: `common.pkglist` plus the class's own, for the arch and wsl-arch classes. Blank lines and `#` comments ignored. |
 | `packages/debian.pkglist` | Apt list for the debian class, used instead of `common.pkglist`, whose names are Arch's. |
 | `packages/steamdeck.brewlist` | Linuxbrew list — SteamOS root is read-only, so steamdeck uses brew instead of pacman. `install-packages.sh` bootstraps brew if missing. |
@@ -1602,8 +1602,8 @@ anyway, being listed in `git/.githooks/commit-on-main-allowed`.
 A machine with a clone writes to memex only through it. The memex MCP server
 can write too, but Claude Code on such a machine does not use its write tools,
 because both paths change the same files. When the server creates a note with
-`create`, it adds the note's line to its topic index (`MEMORY.md`), a file the
-memory skills edit in the clone. The clone gets the server's commit only with
+`create`, it adds the note's line to its topic index (`MEMORY.md`), a file
+Claude Code can also edit in the clone. The clone gets the server's commit only with
 its next fetch. If Claude Code has changed the same lines in the meantime, the
 sync's rebase fails and one side lands on a conflict branch. Searching and
 reading through the server stay. The rule is a hand step on each machine with
