@@ -1,5 +1,6 @@
 model_context_window = 500000
 model_auto_compact_token_limit = 400000
+model_reasoning_effort = "high"
 sandbox_mode = "workspace-write"
 approval_policy = "on-request"
 approvals_reviewer = "auto_review"
