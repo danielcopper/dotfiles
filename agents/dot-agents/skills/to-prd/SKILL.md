@@ -11,13 +11,13 @@ The skill publishes the PRD as a GitHub issue and puts it on the repo's board, w
 
 ### 1. Read the board
 
-Read the repo's profile, `~/Memory/<repo>/repo-profile.md`, as `~/.claude/repo-config.md` gives its path and schema. Without a profile, stop and ask the user to run `/setup-repo`; on an `azure-devops` board, stop with one line: this skill publishes GitHub issues only. Otherwise its `board` decides the board step in Publish, as `repo-config.md`, "Board", says; on a `github` board, also read the board's `Priority` options, as `repo-config.md`, "GitHub commands", reads them.
+Read the repo's profile, `~/Knowledge/workspace/<repo>/repo-profile.md`, as `~/.claude/repo-config.md` gives its path and schema. Without a profile, stop and ask the user to run `/setup-repo`; on an `azure-devops` board, stop with one line: this skill publishes GitHub issues only. Otherwise its `board` decides the board step in Publish, as `repo-config.md`, "Board", says; on a `github` board, also read the board's `Priority` options, as `repo-config.md`, "GitHub commands", reads them.
 
 ### 2. Explore and synthesize
 
 Explore the repo to understand the current state of the codebase, if you haven't already. Use the project's domain glossary vocabulary throughout the PRD, and respect any ADRs in the area you're touching.
 
-When the user points you at a wayfinder map (`~/Memory/<repo>/wayfinder-<slug>.md`), that file and the notes it links are a source alongside the conversation: its resolved Answers are confirmed decisions and become the PRD's `## Decisions`, and its `## Out of scope` lines become the PRD's Out of Scope, each written out in full, since the issue's readers cannot reach the private notes.
+When the user points you at a wayfinder map (`~/Knowledge/workspace/<repo>/wayfinder-<slug>.md`), that file and the notes it links are a source alongside the conversation: its resolved Answers are confirmed decisions and become the PRD's `## Decisions`, and its `## Out of scope` lines become the PRD's Out of Scope, each written out in full, since the issue's readers cannot reach the private notes.
 
 ### 3. Sketch the test seams
 
@@ -96,5 +96,5 @@ Any further notes about the feature.
    ```
    Capture the returned issue URL.
 3. Put the issue on the board in Ready, as `repo-config.md`, "Board", says — on a `github` board with the commands under "GitHub commands", which also set its approved priority.
-4. When a wayfinder map was a source, archive it with `~/.config/mise/tasks/memory-archive ~/Memory/<repo>/archive/<N>-<slug> '<line>' <map>`, `<N>` the PRD's issue number, the line `Historical — wayfinder map, published as PRD #N on <date>. Not current. What holds now: the PRD #N.` Then delete its `TIME-BOUND` line from `~/Memory/<repo>/MEMORY.md`.
+4. When a wayfinder map was a source, archive it with `~/.config/mise/tasks/knowledge-archive ~/Knowledge/archive/<repo>/<N>-<slug> '<line>' <map>`, `<N>` the PRD's issue number, the line `Historical — wayfinder map, published as PRD #N on <date>. Not current. What holds now: the PRD #N.`
 5. Report the issue URL to the user.

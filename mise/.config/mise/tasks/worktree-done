@@ -28,8 +28,8 @@
 # worktree's <type> directory when empty, for a worktree in the sibling
 # <repo>.worktrees/ that directory too; .worktrees/ stays, it holds the mise
 # ceiling. For a branch <type>/<N>-<slug>, it then moves the issue's working
-# files ~/Memory/<repo>/<kind>-<N>[-<suffix>].md to
-# ~/Memory/<repo>/archive/<N>-<slug>/ through memory-archive, each with the
+# files ~/Knowledge/workspace/<repo>/<kind>-<N>[-<suffix>].md to
+# ~/Knowledge/archive/<repo>/<N>-<slug>/ through knowledge-archive, each with the
 # line "Historical — working notes for #N, merged <date>. …". When a step
 # fails, it names what is done and what is left; running it again with the
 # branch finishes the rest.
@@ -122,17 +122,17 @@ archive="" files=()
 rest=${branch#*/}
 if [[ $branch == */* && $rest =~ ^([0-9]+)-. ]]; then
   n=${BASH_REMATCH[1]}
-  memory="$HOME/Memory/$repo"
-  archive="$memory/archive/$rest"
-  if [ -d "$memory" ]; then
-    for file in "$memory"/*.md; do
+  workspace="$HOME/Knowledge/workspace/$repo"
+  archive="$HOME/Knowledge/archive/$repo/$rest"
+  if [ -d "$workspace" ]; then
+    for file in "$workspace"/*.md; do
       if [ -f "$file" ] && [[ ${file##*/} =~ ^[a-z]+(-[a-z]+)*-$n(-.+)?\.md$ ]]; then files+=("$file"); fi
     done
   fi
   header="Historical — working notes for #$n, merged $merged_on. Not current."
   header+=" What holds now: the issue, the PR body, docs/ and ADRs."
   if [ ${#files[@]} -gt 0 ]; then
-    bash "$tasks/memory-archive" --check "$archive" "$header" "${files[@]}" || refuse "the archive is not free"
+    bash "$tasks/knowledge-archive" --check "$archive" "$header" "${files[@]}" || refuse "the archive is not free"
   fi
 fi
 
@@ -177,7 +177,7 @@ fi
 
 [ -n "$archive" ] || exit 0
 if [ ${#files[@]} = 0 ]; then
-  echo "no working files of #$n in ~/Memory/$repo"
+  echo "no working files of #$n in ~/Knowledge/workspace/$repo"
   exit 0
 fi
-bash "$tasks/memory-archive" "$archive" "$header" "${files[@]}"
+bash "$tasks/knowledge-archive" "$archive" "$header" "${files[@]}"

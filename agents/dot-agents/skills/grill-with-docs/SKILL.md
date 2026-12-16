@@ -61,7 +61,7 @@ Create files lazily, where the verdict puts them — only when you have somethin
 
 ### Where they are written
 
-The repo's own glossary and ADRs are read in every repo and written only in an own repo, by the verdict `~/.claude/repo-config.md`, "Own or foreign", sets out. In a foreign repo a term goes to `~/Memory/<repo>/GLOSSARY.md` and an ADR to `~/Memory/<repo>/adr/`, in the same formats (an ADR there numbered as `~/.agents/skills/grill-with-docs/ADR-FORMAT.md` says), and both places are read: the repo's and these. An ADR under `~/Memory/` is linked from no issue, since the issue's readers cannot reach private notes; where the issue has `## Decisions`, the decision stands there.
+The repo's own glossary and ADRs are read in every repo and written only in an own repo, by the verdict `~/.claude/repo-config.md`, "Own or foreign", sets out. In a foreign repo a term goes to `~/Knowledge/workspace/<repo>/GLOSSARY.md` and an ADR to `~/Knowledge/workspace/<repo>/adr/`, in the same formats (an ADR there numbered as `~/.agents/skills/grill-with-docs/ADR-FORMAT.md` says), and both places are read: the repo's and these. An ADR under `~/Knowledge/workspace/` is linked from no issue, since the issue's readers cannot reach private notes; where the issue has `## Decisions`, the decision stands there.
 
 ## During the session
 

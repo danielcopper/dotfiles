@@ -14,4 +14,4 @@ run_listed="$dotfiles/tests/run-listed.sh"
 [ -f "$run_listed" ] || { echo "install-dotfiles-test: no such file: $run_listed" >&2; exit 1; }
 
 exec "$run_listed" install-dotfiles-test "$tests/memory-link.sh" "$tests/shared-dirs.sh" \
-  "$tests/forgejo-cli.sh" -- "$@"
+  "$tests/forgejo-cli.sh" "$tests/knowledge.py" -- "$@"

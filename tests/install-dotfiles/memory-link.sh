@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Tests for the memex package and the ~/Memory link that install-dotfiles.sh
+# Tests for the memex package and the ~/Knowledge link that install-dotfiles.sh
 # makes for the classes that stow it: one run of the installer per case, each
 # in a throwaway home.
-#   m1  the link is made, relative (memex/daniel/memory) as on the Deck, and a
+#   m1  the link is made, relative (memex/daniel) as on the Deck, and a
 #       second run leaves it
-#   m2  a real directory at ~/Memory is left with its notes; the run ends
+#   m2  a real directory at ~/Knowledge is left with its notes; the run ends
 #       with exit 1 after the rest of the install
-#   m3  a link at ~/Memory to somewhere else is left; exit 1
+#   m3  a link at ~/Knowledge to somewhere else is left; exit 1
 #   m4  an absolute link to the clone counts as the link
 #   m5  without the clone no link is made; the run says why, exit 0
 #   m6  the steamdeck class gets the same link
@@ -14,7 +14,7 @@
 #   m8, m9  debian and steamdeck stow the memex package's five files
 #   m10 a failing mise install still gets the link made; the run ends with
 #       exit 1 and names mise install with its exit code
-#   m11 a failing mise install and a real directory at ~/Memory: exit 1, both
+#   m11 a failing mise install and a real directory at ~/Knowledge: exit 1, both
 #       named
 #   a1  run again from a directory holding a file named m5_no_clone, the
 #       suite takes that name for the case m5, not for the installer
@@ -78,64 +78,64 @@ run_install() {
   RC=$?
   { echo "\$ install-dotfiles.sh $1 -> exit $RC"; printf '%s\n' "$OUT"; } >>"$ROOT/$CASE.transcript"
 }
-with_clone() { mkdir -p "$HOME/memex/daniel/memory/global" && printf 'note\n' >"$HOME/memex/daniel/memory/global/MEMORY.md"; }
+with_clone() { mkdir -p "$HOME/memex/daniel/wiki" && printf 'note\n' >"$HOME/memex/daniel/wiki/_master-index.md"; }
 
 m1_link_made() {
   with_clone
   run_install debian
   check "exit 0 (got $RC)" eq "$RC" 0
-  check "Memory is a link" test -L "$HOME/Memory"
-  check "relative, as on the Deck" eq "$(readlink -- "$HOME/Memory")" memex/daniel/memory
-  check "reaches the clone's notes" eq "$(cat "$HOME/Memory/global/MEMORY.md" 2>/dev/null)" note
-  check "says so" grep -qx "linked $HOME/Memory to memex/daniel/memory" <<<"$OUT"
+  check "Knowledge is a link" test -L "$HOME/Knowledge"
+  check "relative, as on the Deck" eq "$(readlink -- "$HOME/Knowledge")" memex/daniel
+  check "reaches the clone's notes" eq "$(cat "$HOME/Knowledge/wiki/_master-index.md" 2>/dev/null)" note
+  check "says so" grep -qx "linked $HOME/Knowledge to memex/daniel" <<<"$OUT"
   run_install debian
   check "second run exit 0 (got $RC)" eq "$RC" 0
-  check "second run leaves the link" eq "$(readlink -- "$HOME/Memory")" memex/daniel/memory
-  check "second run says nothing about it" eq "$(grep -c Memory <<<"$OUT")" 0
+  check "second run leaves the link" eq "$(readlink -- "$HOME/Knowledge")" memex/daniel
+  check "second run says nothing about it" eq "$(grep -c Knowledge <<<"$OUT")" 0
 }
 
 m2_real_directory_kept() {
   with_clone
-  mkdir -p "$HOME/Memory/global"
-  printf 'own note\n' >"$HOME/Memory/global/own.md"
+  mkdir -p "$HOME/Knowledge/global"
+  printf 'own note\n' >"$HOME/Knowledge/global/own.md"
   run_install debian
   check "exit 1 (got $RC)" eq "$RC" 1
-  check "still a real directory" test -d "$HOME/Memory" -a ! -L "$HOME/Memory"
-  check "its note untouched" eq "$(cat "$HOME/Memory/global/own.md")" "own note"
-  check "the clone untouched" eq "$(cat "$HOME/memex/daniel/memory/global/MEMORY.md")" note
-  check "says why" grep -qx "$HOME/Memory exists and is not the link to $HOME/memex/daniel/memory; left as it is." <<<"$OUT"
+  check "still a real directory" test -d "$HOME/Knowledge" -a ! -L "$HOME/Knowledge"
+  check "its note untouched" eq "$(cat "$HOME/Knowledge/global/own.md")" "own note"
+  check "the clone untouched" eq "$(cat "$HOME/memex/daniel/wiki/_master-index.md")" note
+  check "says why" grep -qx "$HOME/Knowledge exists and is not the link to $HOME/memex/daniel; left as it is." <<<"$OUT"
   check "the rest of the install done first" test -L "$HOME/.bashrc"
 }
 
 m3_other_link_kept() {
   with_clone
   mkdir -p "$ROOT/elsewhere"
-  ln -s "$ROOT/elsewhere" "$HOME/Memory"
+  ln -s "$ROOT/elsewhere" "$HOME/Knowledge"
   run_install debian
   check "exit 1 (got $RC)" eq "$RC" 1
-  check "the link still points elsewhere" eq "$(readlink -- "$HOME/Memory")" "$ROOT/elsewhere"
+  check "the link still points elsewhere" eq "$(readlink -- "$HOME/Knowledge")" "$ROOT/elsewhere"
 }
 
 m4_absolute_link_accepted() {
   with_clone
-  ln -s "$HOME/memex/daniel/memory" "$HOME/Memory"
+  ln -s "$HOME/memex/daniel" "$HOME/Knowledge"
   run_install debian
   check "exit 0 (got $RC)" eq "$RC" 0
-  check "the link left as it is" eq "$(readlink -- "$HOME/Memory")" "$HOME/memex/daniel/memory"
+  check "the link left as it is" eq "$(readlink -- "$HOME/Knowledge")" "$HOME/memex/daniel"
 }
 
 m5_no_clone() {
   run_install debian
   check "exit 0 (got $RC)" eq "$RC" 0
-  check "no Memory" test ! -e "$HOME/Memory" -a ! -L "$HOME/Memory"
-  check "says what to do" grep -qx "no $HOME/memex/daniel/memory yet: clone memex and run this again for the $HOME/Memory link" <<<"$OUT"
+  check "no Knowledge" test ! -e "$HOME/Knowledge" -a ! -L "$HOME/Knowledge"
+  check "says what to do" grep -qx "no $HOME/memex/daniel yet: clone memex and run this again for the $HOME/Knowledge link" <<<"$OUT"
 }
 
 m6_steamdeck_link_too() {
   with_clone
   run_install steamdeck
   check "exit 0 (got $RC)" eq "$RC" 0
-  check "the same link on the steamdeck class" eq "$(readlink -- "$HOME/Memory")" memex/daniel/memory
+  check "the same link on the steamdeck class" eq "$(readlink -- "$HOME/Knowledge")" memex/daniel
 }
 
 # A class without the memex package gets no link.
@@ -143,7 +143,7 @@ m7_no_link_without_memex() {
   with_clone
   run_install arch
   check "exit 0 (got $RC)" eq "$RC" 0
-  check "no Memory on the arch class" test ! -e "$HOME/Memory" -a ! -L "$HOME/Memory"
+  check "no Knowledge on the arch class" test ! -e "$HOME/Knowledge" -a ! -L "$HOME/Knowledge"
 }
 
 # expect_memex_stowed <class>
@@ -165,17 +165,17 @@ m10_link_made_after_failed_mise() {
   MISE_EXIT=3 run_install debian
   check "exit 1 (got $RC)" eq "$RC" 1
   check "mise install was run" grep -qx "mise install" "$ROOT/calls"
-  check "the link made after it" eq "$(readlink -- "$HOME/Memory")" memex/daniel/memory
+  check "the link made after it" eq "$(readlink -- "$HOME/Knowledge")" memex/daniel
   check "names the mise install failure" grep -qx "mise install failed with exit 3; see its output above, fix it and run this again." <<<"$OUT"
 }
 
 m11_failed_mise_and_real_directory() {
   with_clone
-  mkdir -p "$HOME/Memory"
+  mkdir -p "$HOME/Knowledge"
   MISE_EXIT=1 run_install debian
   check "exit 1 (got $RC)" eq "$RC" 1
-  check "still a real directory" test -d "$HOME/Memory" -a ! -L "$HOME/Memory"
-  check "says why about Memory" grep -qx "$HOME/Memory exists and is not the link to $HOME/memex/daniel/memory; left as it is." <<<"$OUT"
+  check "still a real directory" test -d "$HOME/Knowledge" -a ! -L "$HOME/Knowledge"
+  check "says why about Knowledge" grep -qx "$HOME/Knowledge exists and is not the link to $HOME/memex/daniel; left as it is." <<<"$OUT"
   check "names the mise install failure" grep -qx "mise install failed with exit 1; see its output above, fix it and run this again." <<<"$OUT"
 }
 

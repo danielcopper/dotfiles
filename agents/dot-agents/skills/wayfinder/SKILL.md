@@ -1,6 +1,6 @@
 ---
 name: wayfinder
-description: Plan an effort too big for one session as a private map of open questions in ~/Memory/<repo>/, and resolve them one per call until the way to the destination is clear.
+description: Plan an effort too big for one session as a private map of open questions in ~/Knowledge/workspace/<repo>/, and resolve them one per call until the way to the destination is clear.
 disable-model-invocation: true
 ---
 
@@ -14,7 +14,7 @@ Every call ends in a decision, never a deliverable. The map is done when the way
 
 ## The map
 
-The map is one file per effort: `~/Memory/<repo>/wayfinder-<slug>.md`, `<repo>` as `~/.claude/repo-config.md` defines it. It never becomes GitHub issues. Its front matter follows `~/Memory/global/README.md`, and the repo index `~/Memory/<repo>/MEMORY.md` carries one line for it with the marker `TIME-BOUND, delete when the PRD is published` (README, "TTL marker"); once `/to-prd` publishes the PRD, it archives the map.
+The map is one file per effort: `~/Knowledge/workspace/<repo>/wayfinder-<slug>.md`, `<repo>` as `~/.claude/repo-config.md` defines it. It never becomes GitHub issues. After publication, `/to-prd` archives the map.
 
 The map is read top-down: the low-resolution sections first, then a question's entry when you zoom in. A decision lives in exactly one place, its question's **Answer**; **Decisions so far** is the index that gists it by the question's title.
 
@@ -71,7 +71,7 @@ A decision that changes is struck through in its Answer and the new one follows 
 Every question is either **HITL** (human in the loop, worked _with_ the user, who speaks for themselves) or **AFK**, driven by the agent alone. A HITL question only resolves through that live exchange; the agent never stands in for the user's side of it, and asks one question per message.
 
 - **Grilling** (HITL): conversation, the default case. Call the Skill tool with `grill-with-docs`.
-- **Research** (AFK): reading documentation, third-party APIs, or upstream sources to surface a fact a decision waits on. Call the Skill tool with `research`; its note lands in `~/Memory/<repo>/`, and the Answer links it. Use when knowledge outside the current working directory is required.
+- **Research** (AFK): reading documentation, third-party APIs, or upstream sources to surface a fact a decision waits on. Call the Skill tool with `research`; its note lands in `~/Knowledge/workspace/<repo>/`, and the Answer links it. Use when knowledge outside the current working directory is required.
 - **Prototype** (HITL): raise the fidelity of the discussion with a cheap, concrete artifact to react to. Call the Skill tool with `prototype`; the user picks, and the Answer points to the prototype branch. Use when "how should it look" or "how should it behave" is the key question, and reach for it early: a concrete artifact exposes what a long grill only circles.
 - **Task** (HITL or AFK): manual work that must happen before a _decision_ can be made: signing up for a service so its API can be judged, provisioning access, moving data so its shape can be seen. It earns its place by unblocking a decision, never by delivering part of the destination; a task that reads like a slice of the build is mis-typed: rephrase it as the question it unblocks, or rule it out of scope. The agent drives it alone where it can (AFK); otherwise it hands the user a precise checklist (HITL). Resolved when the work is done; the Answer records what was done and any resulting facts (credentials location, new URLs, row counts) later questions depend on.
 

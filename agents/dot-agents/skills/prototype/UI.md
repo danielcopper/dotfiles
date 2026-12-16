@@ -83,7 +83,7 @@ Put the switcher in one shared component, wherever shared UI lives in the projec
 
 Show it and let the user pick, as the [SKILL](SKILL.md)'s "Show it" and "The user picks" say: a web page by its link with the `?variant=` keys, a terminal UI by the exact command (and the cycle key) to run in the user's own terminal. The interesting feedback is usually **"I want the header from B with the sidebar from C"**, which is the actual design they want.
 
-Your own test runs of a terminal UI stay off the user's session, as `~/Memory/global/agents-keep-off-the-owners-session.md` says.
+Your own test runs of a terminal UI stay off the user's session.
 
 ### Static views
 

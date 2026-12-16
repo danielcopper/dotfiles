@@ -13,7 +13,7 @@ A **convention repo** has `## Where decisions live` in its `AGENTS.md` (else `CL
 ## 1. Load the repo's facts
 
 Load them as `~/.claude/repo-config.md` says. No profile, or no gate → stop and ask the user to
-run `/setup-repo`. Read `~/Memory/<repo>/handoff-<N>-*.md` when one exists: an earlier session's state of this issue.
+run `/setup-repo`. Read `~/Knowledge/workspace/<repo>/handoff-<N>-*.md` when one exists: an earlier session's state of this issue.
 
 *Done when:* gate, review checks, worktree task, board, user gate and every departure from a default are known,
 whether this is a convention repo, and the issue's handoff, if any, read.
@@ -55,7 +55,7 @@ Progress.
 
 ## 5. Implement
 
-Write the brief to `~/Memory/<repo>/brief-<N>.md` and dispatch the implementer per [`dispatch.md`](dispatch.md), which
+Write the brief to `~/Knowledge/workspace/<repo>/brief-<N>.md` and dispatch the implementer per [`dispatch.md`](dispatch.md), which
 routes its status. *(convention)* An answer that is a decision goes into the issue as `repo-config.md`, "Questions
 and decisions in an issue", says, before the agent resumes.
 
@@ -78,7 +78,7 @@ after the gate gets its affected commands re-run, by whoever changed it.
 ## 8. Pull request
 
 Draft the PR — conventional-commit title, `Closes #<N>`, one sentence per small by-catch fix, docs per the repo's policy
-(updated in the PR, or its opt-out with a reason) — and save the body to `~/Memory/<repo>/pr-body-<N>.md`. Dispatch
+(updated in the PR, or its opt-out with a reason) — and save the body to `~/Knowledge/workspace/<repo>/pr-body-<N>.md`. Dispatch
 `prose-reviewer` on the body as [`dispatch.md`](dispatch.md) says, and fix its findings in the body yourself. Once the
 gate evidence exists and the body has no open finding, push and open the PR without asking. Open it, and edit it
 later, with `gh pr create` or `gh pr edit` — the title in quotes (single quotes when it holds a backtick or `$`), the
@@ -103,7 +103,7 @@ result after each step, and what to report back. Then stop for the user's verdic
 sentence with the result to the PR body.
 
 Later edits to the body — that sentence, or a change a fix after the push needs — are written directly, without asking
-and without another `prose-reviewer` pass: update `~/Memory/<repo>/pr-body-<N>.md` and the PR with it.
+and without another `prose-reviewer` pass: update `~/Knowledge/workspace/<repo>/pr-body-<N>.md` and the PR with it.
 
 Once the user gate has passed and the user has ruled on the open decisions (step 6), its fixes in, re-read the PR body
 sentence by sentence against the final branch. *(convention)* Where the branch is one commit whose message is the PR

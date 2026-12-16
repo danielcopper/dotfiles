@@ -11,7 +11,7 @@ Answer one question — "what do we work on next?" — with a single, reasoned r
 The board from the repo's profile (`~/.claude/repo-config.md`); if the profile is missing, stop and ask the user to run `/setup-repo`. Then gather:
 
 - Board items in **In Progress** and **Ready**, with priority and parent epic — on a `github` board as `repo-config.md`, "GitHub commands", reads them; on an `azure-devops` board the items in the profile's `in_progress_state` and `ready_state`, read as `repo-config.md`, "Board", says
-- The body of each Ready issue (`gh issue view <N> --json body`), and its edges (`~/.claude/repo-config.md`, "Blocking edges") unless an `/epic` note `~/Memory/<repo>/epic-*.md` lists it
+- The body of each Ready issue (`gh issue view <N> --json body`), and its edges (`~/.claude/repo-config.md`, "Blocking edges") unless an `/epic` note `~/Knowledge/workspace/<repo>/epic-*.md` lists it
 - Open PRs and their check states (`gh pr list --json number,title,statusCheckRollup`)
 - The last ~15 commits on main (what momentum exists, what just shipped)
 

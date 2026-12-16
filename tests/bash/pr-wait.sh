@@ -3,7 +3,7 @@
 # is merged or closed, and mise/.config/mise/tasks/worktree-done, which closes
 # out a merged branch (its header says when one counts as merged); both read a
 # PR's state through the hidden task pr-state, and worktree-done archives
-# through the hidden task memory-archive.
+# through the hidden task knowledge-archive.
 # Each case runs in a clean environment (env -i, TZ=UTC) whose HOME is a
 # directory of the test, on a scratch repository "repo" with one commit whose
 # origin is $ROOT/github.com/o/repo.git, which pr-state still reads as GitHub's
@@ -50,7 +50,7 @@
 #       main lacks (a squash merge), from the main checkout: the worktree,
 #       the branch and .worktrees/feat are gone, .worktrees/.miserc.toml
 #       stays; brief-12.md, pr-body-12.md and review-12-1-reviewer.md move to
-#       ~/Memory/repo/archive/12-x/ with the "Historical" line (merged
+#       ~/Knowledge/archive/repo/12-x/ with the "Historical" line (merged
 #       2026-11-30) after the front matter, or first without one;
 #       report-123.md, plan-2026-12.md, repo-profile.md and notes-12.txt stay
 #   d2  the PR open, then closed: exit 1, one stderr line naming the state,
@@ -65,7 +65,7 @@
 #   d6  the merged branch feat/x, without an issue number: the worktree goes,
 #       no archive directory, no archive line
 #   d7  the branch main, checked out in the main checkout: exit 1, no gh call
-#   d8  an archive file of the same name already there: exit 1, memory-archive's
+#   d8  an archive file of the same name already there: exit 1, knowledge-archive's
 #       line and the refusal on stderr, everything untouched
 #   d9  an Azure DevOps origin: no PR with the source branch is exit 1,
 #       pr-state's cause and the refusal on stderr, everything untouched; a
@@ -115,12 +115,12 @@
 #       PR and a main that holds it, closed out; no gh call either time
 #   d24 the config in the user's git config only, on a GitHub origin whose
 #       main holds the branch, the PR open: refused as open, untouched
-#   m1  memory-archive by hand on a note not named <kind>-<N>, with a header
+#   m1  knowledge-archive by hand on a note not named <kind>-<N>, with a header
 #       of the caller's: the note moves to the archive with that header after
 #       its front matter, one line names the count and the directory
-#   m2  memory-archive on an existing and a missing note: exit 1, "no such
+#   m2  knowledge-archive on an existing and a missing note: exit 1, "no such
 #       file" on stderr, nothing moved, no archive directory
-#   m3  memory-archive --check on a free archive: exit 0, no output, nothing
+#   m3  knowledge-archive --check on a free archive: exit 0, no output, nothing
 #       moved or created
 # usage: pr-wait.sh [case ...]
 #        pr-wait.sh --list
@@ -373,9 +373,9 @@ add_worktree() {
 }
 
 # working_files: the issue's working files and others beside them in
-# ~/Memory/repo.
+# ~/Knowledge/workspace/repo.
 working_files() {
-  local memory=$HOME/Memory/repo
+  local memory=$HOME/Knowledge/workspace/repo
   mkdir -p "$memory"
   printf '%s\n' --- "name: brief-12" --- "" "# Brief" "" "Body." >"$memory/brief-12.md"
   printf '%s\n' "Fix the thing." "" "Closes #12" >"$memory/pr-body-12.md"
@@ -390,7 +390,7 @@ working_files() {
 snapshot() {
   git_clean -C "$ROOT/repo" worktree list --porcelain | grep '^worktree '
   git_clean -C "$ROOT/repo" branch --format='%(refname:short)'
-  find "$ROOT/repo/.worktrees" "$HOME/Memory" -printf '%p\n' 2>/dev/null | LC_ALL=C sort
+  find "$ROOT/repo/.worktrees" "$HOME/Knowledge" -printf '%p\n' 2>/dev/null | LC_ALL=C sort
   git_clean -C "$ROOT/repo/.worktrees/feat/12-x" status --porcelain 2>/dev/null
 }
 
@@ -408,7 +408,7 @@ staged_feat() {
 }
 
 d1_merged_closed_out() {
-  local archive=$HOME/Memory/repo/archive/12-x
+  local archive=$HOME/Knowledge/archive/repo/12-x
   staged_feat
   states gh "MERGED $MERGED_AT"
   done_task "$ROOT/repo" feat/12-x
@@ -428,10 +428,10 @@ d1_merged_closed_out() {
     "$(printf '%s\n' "$HEADER" "" "Fix the thing." "" "Closes #12")"
   check "review: the line after the front matter" eq "$(cat "$archive/review-12-1-reviewer.md")" \
     "$(printf '%s\n' --- "name: review" --- "" "$HEADER" "" "# Review")"
-  check "the others stay (got: $(entries "$HOME/Memory/repo"))" eq "$(entries "$HOME/Memory/repo")" \
-    "$(printf '%s\n' archive notes-12.txt plan-2026-12.md repo-profile.md report-123.md)"
+  check "the others stay (got: $(entries "$HOME/Knowledge/workspace/repo"))" eq "$(entries "$HOME/Knowledge/workspace/repo")" \
+    "$(printf '%s\n' notes-12.txt plan-2026-12.md repo-profile.md report-123.md)"
   check "says what it did (got: $OUT)" eq "$OUT" "$(printf '%s\n' "removed worktree $ROOT/repo/.worktrees/feat/12-x" \
-    "deleted branch feat/12-x" "archived 3 files to ~/Memory/repo/archive/12-x/")"
+    "deleted branch feat/12-x" "archived 3 files to ~/Knowledge/archive/repo/12-x/")"
 }
 
 # expect_untouched <stderr text> <snapshot before>: exit 1, one stderr line
@@ -483,7 +483,7 @@ d4_by_path_type_dir_kept() {
 }
 
 d5_sibling_worktree() {
-  local memory=$HOME/Memory/repo
+  local memory=$HOME/Knowledge/workspace/repo
   add_worktree "$ROOT/repo.worktrees/fix/7-y" fix/7-y
   add_worktree "$ROOT/repo.worktrees/fix/8-z" fix/8-z
   mkdir -p "$memory"
@@ -496,7 +496,7 @@ d5_sibling_worktree() {
   check "8-z: exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
   check "repo.worktrees is gone" test ! -e "$ROOT/repo.worktrees"
   check "the branches are gone" eq "$(git_clean -C "$ROOT/repo" branch --format='%(refname:short)')" main
-  check "brief-7 archived" eq "$(cat "$memory/archive/7-y/brief-7.md" 2>&1)" \
+  check "brief-7 archived" eq "$(cat "$HOME/Knowledge/archive/repo/7-y/brief-7.md" 2>&1)" \
     "$(printf '%s\n' "${HEADER//#12/#7}" "" "# Brief 7")"
 }
 
@@ -507,7 +507,7 @@ d6_no_issue_number() {
   done_task "$ROOT/repo" feat/x
   check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
   check "the worktree is gone" test ! -e "$ROOT/repo/.worktrees/feat"
-  check "no archive" test ! -e "$HOME/Memory/repo/archive"
+  check "no archive" test ! -e "$HOME/Knowledge/archive/repo"
   check "no archive line (got: $OUT)" eq "$OUT" "$(printf '%s\n' "removed worktree $ROOT/repo/.worktrees/feat/x" \
     "deleted branch feat/x")"
 }
@@ -525,17 +525,17 @@ d7_main_checkout_refused() {
 d8_archive_clash_refused() {
   local before
   staged_feat
-  mkdir -p "$HOME/Memory/repo/archive/12-x"
-  printf 'older\n' >"$HOME/Memory/repo/archive/12-x/pr-body-12.md"
+  mkdir -p "$HOME/Knowledge/archive/repo/12-x"
+  printf 'older\n' >"$HOME/Knowledge/archive/repo/12-x/pr-body-12.md"
   before=$(snapshot)
   states gh "MERGED $MERGED_AT"
   done_task "$ROOT/repo" feat/12-x
   check "exit 1 (got $RC; stdout: $OUT)" eq "$RC" 1
-  check "memory-archive's line and the refusal (got: $(err))" eq "$(err)" "$(printf '%s\n' \
-    "memory-archive: $HOME/Memory/repo/archive/12-x/pr-body-12.md already exists; nothing moved" \
+  check "knowledge-archive's line and the refusal (got: $(err))" eq "$(err)" "$(printf '%s\n' \
+    "knowledge-archive: $HOME/Knowledge/archive/repo/12-x/pr-body-12.md already exists; nothing moved" \
     "worktree-done: the archive is not free; nothing removed")"
   check "nothing changed" eq "$(snapshot)" "$before"
-  check "the older file is unchanged" eq "$(cat "$HOME/Memory/repo/archive/12-x/pr-body-12.md")" older
+  check "the older file is unchanged" eq "$(cat "$HOME/Knowledge/archive/repo/12-x/pr-body-12.md")" older
 }
 
 d9_azure_branch() {
@@ -555,7 +555,7 @@ d9_azure_branch() {
   done_task "$ROOT/repo" feat/12-x
   check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
   check "the worktree is gone" test ! -e "$ROOT/repo/.worktrees/feat"
-  check "the brief archived" grep -qxF "$HEADER" "$HOME/Memory/repo/archive/12-x/brief-12.md"
+  check "the brief archived" grep -qxF "$HEADER" "$HOME/Knowledge/archive/repo/12-x/brief-12.md"
   check "asked for the branch's PRs (log: $(cat "$ROOT/az.log"))" eq "$(cat "$ROOT/az.log")" \
     "$ROOT/repo: repos pr list --source-branch feat/12-x --status all -o json"
 }
@@ -625,18 +625,18 @@ d11_no_worktree() {
   done_task "$ROOT/repo" feat/12-x
   check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
   check "says what it did (got: $OUT)" eq "$OUT" "$(printf '%s\n' "no worktree has feat/12-x checked out; none removed" \
-    "deleted branch feat/12-x" "archived 3 files to ~/Memory/repo/archive/12-x/")"
+    "deleted branch feat/12-x" "archived 3 files to ~/Knowledge/archive/repo/12-x/")"
   check "the branch is gone" eq "$(git_clean -C "$ROOT/repo" branch --format='%(refname:short)')" main
 }
 
 d12_partial_failure_rerun() {
   local wt=$ROOT/repo/.worktrees/feat/12-x
   staged_feat
-  mkdir -p "$HOME/Memory/repo/archive"
-  chmod 555 "$HOME/Memory/repo/archive"
+  mkdir -p "$HOME/Knowledge/archive/repo"
+  chmod 555 "$HOME/Knowledge/archive/repo"
   states gh "MERGED $MERGED_AT"
   done_task "$ROOT/repo" "$wt"
-  chmod 755 "$HOME/Memory/repo/archive"
+  chmod 755 "$HOME/Knowledge/archive/repo"
   check "exit 1 (got $RC; stdout: $OUT)" eq "$RC" 1
   local expected="worktree-done: could not archive the working files of #12; done: remove the worktree $wt,"
   expected+=" delete the branch feat/12-x; left: archive the working files of #12;"
@@ -648,7 +648,7 @@ d12_partial_failure_rerun() {
   done_task "$ROOT/repo" feat/12-x
   check "again: exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
   check "again: says what it did (got: $OUT)" eq "$OUT" "$(printf '%s\n' \
-    "no worktree has feat/12-x checked out; none removed" "archived 3 files to ~/Memory/repo/archive/12-x/")"
+    "no worktree has feat/12-x checked out; none removed" "archived 3 files to ~/Knowledge/archive/repo/12-x/")"
 }
 
 d13_path_refusals() {
@@ -689,7 +689,7 @@ closed_out() {
   check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
   check "says what it did (got: $OUT)" eq "$OUT" "$(printf '%s\n' \
     "feat/12-x was behind the PR's head ${2:0:12}; nothing local is lost" "${3:-removed worktree $1}" \
-    "deleted branch feat/12-x" "archived 3 files to ~/Memory/repo/archive/12-x/")"
+    "deleted branch feat/12-x" "archived 3 files to ~/Knowledge/archive/repo/12-x/")"
   check "the branch is gone" eq "$(git_clean -C "$ROOT/repo" branch --format='%(refname:short)')" main
 }
 
@@ -783,37 +783,37 @@ d18_no_worktree_behind() {
   closed_out "" "$ahead" "no worktree has feat/12-x checked out; none removed"
 }
 
-# archive_task [arg...]: memory-archive by hand; stdout in $OUT, stderr in
+# archive_task [arg...]: knowledge-archive by hand; stdout in $OUT, stderr in
 # $ROOT/stderr, exit code in $RC.
-archive_task() { run_task memory-archive "$HOME" "$@"; }
+archive_task() { run_task knowledge-archive "$HOME" "$@"; }
 
 m1_archive_by_hand() {
-  local memory=$HOME/Memory/repo
+  local memory=$HOME/Knowledge/workspace/repo
   mkdir -p "$memory"
   printf '%s\n' --- "name: wayfinder-x" --- "# Map" >"$memory/wayfinder-x.md"
-  archive_task "$memory/archive/30-x" "Historical — wayfinder map, published as PRD #30." "$memory/wayfinder-x.md"
+  archive_task "$HOME/Knowledge/archive/repo/30-x" "Historical — wayfinder map, published as PRD #30." "$memory/wayfinder-x.md"
   check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
-  check "one line (got: $OUT)" eq "$OUT" "archived 1 file to ~/Memory/repo/archive/30-x/"
-  check "the header after the front matter" eq "$(cat "$memory/archive/30-x/wayfinder-x.md" 2>&1)" \
+  check "one line (got: $OUT)" eq "$OUT" "archived 1 file to ~/Knowledge/archive/repo/30-x/"
+  check "the header after the front matter" eq "$(cat "$HOME/Knowledge/archive/repo/30-x/wayfinder-x.md" 2>&1)" \
     "$(printf '%s\n' --- "name: wayfinder-x" --- "" "Historical — wayfinder map, published as PRD #30." "" "# Map")"
   check "the note is gone" test ! -e "$memory/wayfinder-x.md"
 }
 
 m2_missing_file_refused() {
-  local memory=$HOME/Memory/repo
+  local memory=$HOME/Knowledge/workspace/repo
   mkdir -p "$memory"
   printf 'kept\n' >"$memory/brief-30.md"
-  archive_task "$memory/archive/30-x" header "$memory/brief-30.md" "$memory/missing-30.md"
+  archive_task "$HOME/Knowledge/archive/repo/30-x" header "$memory/brief-30.md" "$memory/missing-30.md"
   check "exit 1 (got $RC; stdout: $OUT)" eq "$RC" 1
-  check "names it (got: $(err))" eq "$(err)" "memory-archive: no such file: $memory/missing-30.md; nothing moved"
+  check "names it (got: $(err))" eq "$(err)" "knowledge-archive: no such file: $memory/missing-30.md; nothing moved"
   check "nothing moved (got: $(entries "$memory"))" eq "$(entries "$memory")" brief-30.md
 }
 
 m3_check_only() {
-  local memory=$HOME/Memory/repo
+  local memory=$HOME/Knowledge/workspace/repo
   mkdir -p "$memory"
   printf 'kept\n' >"$memory/brief-30.md"
-  archive_task --check "$memory/archive/30-x" header "$memory/brief-30.md"
+  archive_task --check "$HOME/Knowledge/archive/repo/30-x" header "$memory/brief-30.md"
   check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
   check "no output (got: $OUT)" eq "$OUT" ""
   check "nothing moved or created (got: $(entries "$memory"))" eq "$(entries "$memory")" brief-30.md
@@ -831,7 +831,7 @@ forge_origin() {
 }
 
 d19_landed_by_fast_forward() {
-  local archive=$HOME/Memory/repo/archive/12-x today
+  local archive=$HOME/Knowledge/archive/repo/12-x today
   forge_origin
   staged_feat
   in_env GIT_COMMITTER_DATE=2026-01-02T00:00:00Z -- git -C "$ROOT/repo/.worktrees/feat/12-x" -c user.name=t \

@@ -8,7 +8,7 @@ Guidance above `/implement`: each call orders a set of issues with the owner, ke
 that is next. It never implements; the owner starts each `/implement <N>` himself.
 
 The **set** is the epic's sub-issues (`/epic <N>`) or the repo's open issues on a topic (`/epic <text>`). The **note**
-is `~/Memory/<repo>/epic-<slug>.md`, `<slug>` from the epic's title or the topic and `<repo>` as
+is `~/Knowledge/workspace/<repo>/epic-<slug>.md`, `<slug>` from the epic's title or the topic and `<repo>` as
 `~/.claude/repo-config.md` defines it. An issue's **edges** are as `repo-config.md`, "Blocking
 edges", reads them; an **override** is an edge the owner adds or drops here, kept in the note only and winning over
 GitHub — /epic writes no edge to GitHub. An issue is **unblocked** when every issue it waits on, its edges with the
@@ -18,7 +18,7 @@ issue", says; steps marked *(convention)* apply only in the repo that section's 
 ## 1. Load the set
 
 Load the profile as `repo-config.md` says, for the board; no profile → stop and ask the owner to run `/setup-repo`.
-A note `~/Memory/<repo>/epic-*.md` whose epic-or-topic line (step 3) names this epic's number or this topic makes
+A note `~/Knowledge/workspace/<repo>/epic-*.md` whose epic-or-topic line (step 3) names this epic's number or this topic makes
 this a **later call**: go to step 4.
 
 - `/epic <N>`: `gh issue view <N> --comments` and its native sub-issues
@@ -47,7 +47,7 @@ says. One that holds for the whole epic goes into the epic body's `## Decisions`
 
 ## 3. Keep the order
 
-Write the note: front matter as `~/Memory/global/README.md` says, then a line naming the epic's number or the topic's
+Start the note with a line naming the epic's number or the topic's
 search, by which a later call finds it, then the issues in order, each with its edges as read from GitHub, its
 overrides, what runs in parallel with it, and the reason for its place. It stays a note; a GitHub issue only when the
 owner asks for one, drafted as `public_text_drafts` in `repo-config.md` says.
@@ -75,7 +75,7 @@ board item follows as `repo-config.md`, "Board", says. Once the epic is closed, 
 found in step 1, where one exists (`<note>` its path, `<name>` its file name without `.md`):
 
 ```bash
-~/.config/mise/tasks/memory-archive ~/Memory/<repo>/archive/<name> \
+~/.config/mise/tasks/knowledge-archive ~/Knowledge/archive/<repo>/<name> \
   "Historical — order kept by /epic for <#N or the topic>, closed <date>. Not current." <note>
 ```
 

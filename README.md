@@ -210,7 +210,7 @@ entered, or it is written directly when the token is set up; this repo does
 not write it. fj has a login of its own; on this server it runs through an SSH
 tunnel ("fj", "On the Debian server").
 
-**memex.** The class stows the memex sync; the clone, the `~/Memory` link
+**memex.** The class stows the memex sync; the clone, the `~/Knowledge` link
 and the two units to enable are in "memex sync", "On the Debian server".
 
 **Claude Code** is installed by hand, as on every host, with its native
@@ -1541,9 +1541,39 @@ lays them out in an `index.html` side by side as they fit, at their real
 size, each CSS pixel `--density` image pixels (2.625 for an Android render
 drawn at that density). Its header lists the options and what it refuses.
 
+## Local knowledge
+
+`~/Knowledge/wiki/` holds reference pages, `archive/` historical material and `workspace/<repo>/`
+working files such as issue briefs and repo profiles. The optional personal profile is `profile.md`.
+On WSL these are local files. No server, clone or account is required. Fresh installations can start
+with an empty directory.
+
+For an existing laptop, finish running sessions and pause any old sync for `~/Memory` first.
+Pulling dotfiles updates the tools and leaves notes alone.
+
+```bash
+mise run dotfiles-pull agents claude codex opencode mise
+mise run knowledge-migrate
+mise run knowledge-migrate --apply
+```
+
+The preview reports counts. The move keeps the original in `~/.Memory.before-knowledge`.
+Check the new wiki indexes and repo profiles. `mise run knowledge-migrate --undo` restores
+the original and keeps the new tree at `~/.Knowledge.after-migration`. Neither command uploads
+anything. The audit skill only reports discrepancies.
+
+Older local settings survive the pull. For a fresh start check `autoMemoryEnabled: false` in
+`~/.claude/settings.json` and `memories = false` under `[features]` in `~/.codex/config.toml`.
+The migration also retires a legacy `~/.claude/memory` link to `~/Memory/global`.
+
+On synced machines wait for the central migration **before pulling these dotfiles**. Sync the
+clone first, then pull and run the same preview and apply commands. They only switch links there.
+A clone includes all areas and working files. Server 0.6.0 still indexes `workspace/`. Upgrade the
+server before moving data. The new server excludes the workspace from all tools.
+
 ## memex sync
 
-`~/Memory` is a symlink into `~/memex`, a git clone of the memex repository
+`~/Knowledge` is a symlink into `~/memex`, a git clone of the memex repository
 that the `memex` package keeps in sync. The `steamdeck` and `debian` classes
 stow it, for the Steam Deck and the Debian server: the scripts
 `~/.local/bin/memex-sync` and `~/.local/bin/memex-watch` and the user units
@@ -1562,9 +1592,9 @@ The sync's commit subjects, conflict branches and notifications name the
 machine (`deck: …`, `conflict/deck-<date>`, `memex-sync (Deck): …`); the
 script's header says where the name comes from.
 
-`install-dotfiles.sh` links `~/Memory` to `memex/daniel/memory` for both
-classes, once the clone is there; before that it only says that it made no
-link. When `~/Memory` already exists and is not that link, a directory with
+`install-dotfiles.sh` links `~/Knowledge` to `memex/daniel` for both
+classes once the clone has migrated. An old `memory/` directory blocks the link.
+With no clone there is only a notice. When `~/Knowledge` already exists and is not that link, a directory with
 notes of its own say, the run leaves it as it is and, once everything else is
 done, ends with exit 1 and says why: move what it holds into the clone,
 remove it and run the script again. The script enables neither unit, because
@@ -1602,14 +1632,14 @@ anyway, being listed in `git/.githooks/commit-on-main-allowed`.
 A machine with a clone writes to memex only through it. The memex MCP server
 can write too, but Claude Code on such a machine does not use its write tools,
 because both paths change the same files. When the server creates a note with
-`create`, it adds the note's line to its topic index (`MEMORY.md`), a file
+`create`, it adds the note's line to its topic index (`_index.md`), a file
 Claude Code can also edit in the clone. The clone gets the server's commit only with
 its next fetch. If Claude Code has changed the same lines in the meantime, the
 sync's rebase fails and one side lands on a conflict branch. Searching and
 reading through the server stay. The rule is a hand step on each machine with
 a clone, the Deck and the Debian server: it goes into that machine's live
 `~/.claude/settings.json`, not into the reference copy here, which every host
-shares, while a machine without a clone writes through the server. It goes
+shares, while a machine using MCP alone writes through the server. It goes
 under `permissions.deny`:
 
 ```json
@@ -1642,7 +1672,7 @@ keyring. Git's libsecret helper keeps one entry per host and user, as
 to the owner's: a remote that names its user in the URL gets that user's
 entry, one without a user may get either. Once the token is stored, switch the
 clone's remote to the bot (only the user part of the URL changes), give its
-commits the Deck's machine address, link `~/Memory` and enable both units:
+commits the Deck's machine address, link `~/Knowledge` and enable both units:
 
 ```bash
 git -C ~/memex remote set-url origin \
@@ -1730,13 +1760,12 @@ herdr-recent-spaces-test` and `mise run herdr-upstream-watch-test` under
 "herdr app".
 
 `mise run install-dotfiles-test` (without mise,
-`tests/install-dotfiles/memory-link.sh`, `shared-dirs.sh` and
-`forgejo-cli.sh`) checks the `memex` package and the `~/Memory` link that
+`tests/install-dotfiles/memory-link.sh`, `shared-dirs.sh`, `forgejo-cli.sh` and
+`knowledge.py`) checks the `memex` package and the `~/Knowledge` link that
 `install-dotfiles.sh` makes, the directories that must be real ("Install /
 update" above), and fj's client-id file on every class and fj's mise entry on
-debian ("fj"), in throwaway homes. Each file's header lists its cases,
-`--list` prints their names, and naming cases runs only those. It needs stow,
-git and tar.
+debian ("fj"), in throwaway homes. Run the migration cases alone with
+`mise run install-dotfiles-test knowledge_migration`. The suite needs stow, git, tar and Python 3.9+.
 
 `mise run shell-test` (without mise, `tests/bash/startup.sh`,
 `tests/bash/preview-serve.sh`, `tests/bash/image-page.sh`,

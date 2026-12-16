@@ -8,7 +8,7 @@ def main_repo_root(cwd) -> Path | None:
     """The main checkout's root for cwd, also from a linked worktree; None outside a repository.
 
     Uses --git-common-dir rather than --show-toplevel so a worktree resolves to the main
-    checkout, whose basename keys the ~/Memory/<repo>/ tier.
+    checkout, whose basename keys the ~/Knowledge/workspace/<repo>/ tier.
     """
     try:
         result = subprocess.run(

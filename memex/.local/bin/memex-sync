@@ -11,7 +11,7 @@
 #   dot. Notifications spell it with a capital, e.g. "memex-sync (Deck)".
 # - Every change in the clone is committed in one commit. One file gives
 #   "<machine>: <action> <path>", e.g.
-#   "deck: update daniel/memory/global/MEMORY.md"; several give
+#   "deck: update daniel/wiki/global/_index.md"; several give
 #   "<machine>: N files in <dir>", <dir> the deepest directory that holds them
 #   all (left out when there is none), and one line "<action> <path>" per file
 #   in the body. The action is create, update or delete; a rename is a delete
@@ -48,7 +48,7 @@
 #    memex-sync.service no longer says activating: a run already going is
 #    left to finish.
 # 2. git fetch origin && git rebase --autostash origin/main, and resolve each
-#    conflicting file (in MEMORY.md, say, keep both lines, in the right
+#    conflicting file (in _index.md, say, keep both lines, in the right
 #    order), git add it, git rebase --continue. When the stashed changes do
 #    not apply cleanly at the end, git still exits 0, but leaves conflict
 #    markers in those files and keeps the changes in the stash: resolve those

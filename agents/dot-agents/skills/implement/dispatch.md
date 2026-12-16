@@ -7,7 +7,7 @@ Models come from the definitions. Use another model only on the user's yes.
 
 ## Brief file
 
-The lead writes `~/Memory/<repo>/brief-<N>.md` before dispatching — paste nothing an agent can read. It holds:
+The lead writes `~/Knowledge/workspace/<repo>/brief-<N>.md` before dispatching — paste nothing an agent can read. It holds:
 
 - **Issue** — `#<N>`, plus the epic `#<E>` when the issue says "See epic #E"
 - **Worktree** — the absolute path, and the **base SHA**
@@ -71,7 +71,7 @@ reviewed commit as `review-agents.md`, "Fix rounds", sets. Beyond that:
 - `reviewer` — the brief path, the saved report path and the repo's review checks
 - `architecture-reviewer` — the worktree, the brief path, and per decision the old behaviour it replaces
 - `prose-reviewer` — the worktree and the brief path; on the drafted PR body (`SKILL.md`, step 8), the worktree,
-  `<base SHA>..HEAD` and the body's path `~/Memory/<repo>/pr-body-<N>.md`
+  `<base SHA>..HEAD` and the body's path `~/Knowledge/workspace/<repo>/pr-body-<N>.md`
 - `test-reviewer` — the worktree, the brief path, the saved report path and the gate's test command
 - `failure-reviewer`, `security-reviewer` — the worktree and the brief path
 

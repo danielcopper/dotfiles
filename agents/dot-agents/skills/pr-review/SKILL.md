@@ -102,8 +102,7 @@ recommend dropping with its reason. The user's ruling on that list replaces step
 2. **Validate empirically**: run, mutate and probe (with step 1's yes), cite source lines and exit codes; read the
    installed library source rather than trusting memory — without the yes, the version the lockfile pins, read from
    the upstream source. `cmd | tail` returns `tail`'s exit code (use
-   `${PIPESTATUS[0]}`); force flaky failures to repeat (e.g. `--testTimeout=1`). A real code path is not a reachable one
-   (`~/Memory/global/verification-reachability.md`).
+   `${PIPESTATUS[0]}`); force flaky failures to repeat (e.g. `--testTimeout=1`). Check that the reported path is reachable.
 3. Report the evidence with your lean (post / skip), then wait: post, skip, shorter, more proof, or a draft to show
    first.
 4. Post or drop per the platform file's Phase 5, and record the outcome.

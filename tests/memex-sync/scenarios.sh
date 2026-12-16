@@ -789,20 +789,20 @@ expect_message() {
 }
 
 s34_message_one_file() {
-  mkdir -p "$T/memex/daniel/memory"
-  printf 'one\n' >"$T/memex/daniel/memory/note.md"
-  expect_message "deck: create daniel/memory/note.md"
-  printf 'two\n' >>"$T/memex/daniel/memory/note.md"
-  expect_message "deck: update daniel/memory/note.md"
+  mkdir -p "$T/memex/daniel/wiki"
+  printf 'one\n' >"$T/memex/daniel/wiki/note.md"
+  expect_message "deck: create daniel/wiki/note.md"
+  printf 'two\n' >>"$T/memex/daniel/wiki/note.md"
+  expect_message "deck: update daniel/wiki/note.md"
 }
 
 # The first file lies deeper than the common directory.
 s35_message_common_dir() {
-  mkdir -p "$T/memex/daniel/memory/global"
-  printf 'a\n' >"$T/memex/daniel/memory/global/a.md"
-  printf 'c\n' >"$T/memex/daniel/memory/global/c.md"
-  printf 'z\n' >"$T/memex/daniel/memory/z.md"
-  expect_message $'deck: 3 files in daniel/memory\n\ncreate daniel/memory/global/a.md\ncreate daniel/memory/global/c.md\ncreate daniel/memory/z.md'
+  mkdir -p "$T/memex/daniel/wiki/global"
+  printf 'a\n' >"$T/memex/daniel/wiki/global/a.md"
+  printf 'c\n' >"$T/memex/daniel/wiki/global/c.md"
+  printf 'z\n' >"$T/memex/daniel/wiki/z.md"
+  expect_message $'deck: 3 files in daniel/wiki\n\ncreate daniel/wiki/global/a.md\ncreate daniel/wiki/global/c.md\ncreate daniel/wiki/z.md'
 }
 
 # notes/ and notes2/ share the start of their names, not a directory.
@@ -815,11 +815,11 @@ s36_message_no_common_dir() {
 
 # Same content under a new name, which rename detection would pair up.
 s37_message_rename() {
-  mkdir -p "$T/memex/daniel/memory"
-  printf 'a note long enough to be taken for a rename\n' >"$T/memex/daniel/memory/old.md"
-  expect_message "deck: create daniel/memory/old.md"
-  mv "$T/memex/daniel/memory/old.md" "$T/memex/daniel/memory/new.md"
-  expect_message $'deck: 2 files in daniel/memory\n\ncreate daniel/memory/new.md\ndelete daniel/memory/old.md'
+  mkdir -p "$T/memex/daniel/wiki"
+  printf 'a note long enough to be taken for a rename\n' >"$T/memex/daniel/wiki/old.md"
+  expect_message "deck: create daniel/wiki/old.md"
+  mv "$T/memex/daniel/wiki/old.md" "$T/memex/daniel/wiki/new.md"
+  expect_message $'deck: 2 files in daniel/wiki\n\ncreate daniel/wiki/new.md\ndelete daniel/wiki/old.md'
 }
 
 s38_message_delete() {

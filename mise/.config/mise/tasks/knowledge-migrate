@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+#MISE description="Preview the local move from ~/Memory to ~/Knowledge. Use --apply to move."
+import argparse
+from collections import Counter, defaultdict
+import os
+from pathlib import Path
+import re
+import shutil
+import tempfile
+
+HOME = Path.home()
+OLD = HOME / "Memory"
+NEW = HOME / "Knowledge"
+BACKUP = HOME / ".Memory.before-knowledge"
+CLONE = HOME / "memex/daniel"
+LEGACY = HOME / ".claude/memory"
+SAVED_LINK = LEGACY.with_name(".memory.before-knowledge")
+WORK = re.compile(
+    r"^(brief|review|report|prd|pr-body|issue|epic|plan|research|handoff|wayfinder|drafts?|notes|mockup|prototype|fixes?)-|^.+-\d+(-|\.md$)"
+)
+
+
+def require(ok, message):
+    if not ok:
+        raise SystemExit(message)
+
+
+def unused(path):
+    require(not os.path.lexists(path), f"{path} already exists. Nothing overwritten.")
+
+
+def files(root):
+    require(
+        root.is_dir() and not root.is_symlink(), f"Expected a local directory at {root}"
+    )
+    for path in sorted(root.iterdir()):
+        require(not path.is_symlink(), f"Unexpected link at {path}")
+        if path.is_dir():
+            yield from files(path)
+        else:
+            require(path.is_file(), f"Unexpected file type at {path}")
+            yield path
+
+
+def destination(source, relative):
+    if relative == Path("profile.md"):
+        return relative
+    parts = relative.parts
+    if len(parts) > 2 and parts[1] == "archive":
+        return Path("archive", parts[0], *parts[2:])
+    if "archive" in parts[1:-1] or "daily" in parts[1:-1]:
+        return Path("archive") / relative
+    if relative.name in (
+        "MEMORY.md",
+        "AGENTS.md",
+        "CLAUDE.md",
+        "CLAUDE.local.md",
+    ) or relative == Path("global/README.md"):
+        return Path("archive/legacy") / relative
+    if (
+        relative.suffix != ".md"
+        or relative.name in ("repo-profile.md", "GLOSSARY.md", "GLOSSARY-MAP.md")
+        or any(p.startswith(".") for p in parts)
+        or "adr" in parts[:-1]
+        or "research" in parts
+        or relative.name == "research.md"
+        or any(WORK.match(p) for p in parts)
+    ):
+        return Path("workspace") / relative
+    with source.open("rb") as note:
+        header = note.read(2048).replace(b"\r\n", b"\n").split(b"\n---", 1)[0]
+    if header.startswith(b"---\n") and re.search(
+        rb"(?m)^type:\s*(feedback|user)\s*$", header
+    ):
+        return Path("archive/legacy") / relative
+    if len(parts) == 1:
+        relative = Path("notes") / relative
+    elif parts[0] in {"archive", "daily", "raw", "attachments"}:
+        relative = Path(f"project-{parts[0]}", *parts[1:])
+    if re.search(r"[\n\r|#\[\]<>@]", relative.as_posix()) or relative.name in (
+        "_index.md",
+        "_master-index.md",
+    ):
+        return Path("archive/legacy") / relative
+    return Path("wiki") / relative
+
+
+def plan(root, area=None):
+    entries = {}
+    topics = defaultdict(list)
+    for source in files(area or root):
+        if source.is_relative_to(root):
+            relative = destination(source, source.relative_to(root))
+            if relative.parts[0] == "wiki":
+                topics[relative.parts[1]].append(relative)
+        else:
+            relative = source.relative_to(area)
+        require(relative not in entries, f"Two files would occupy {relative}")
+        entries[relative] = source
+    for path in entries:
+        require(
+            not any(parent in entries for parent in path.parents),
+            f"File in the way of {path}",
+        )
+    return entries, topics
+
+
+def add_links(path, heading, links):
+    original = path.read_text() if path.exists() else f"# {heading}\n"
+    existing = set(re.findall(r"\[\[([^|\]\n]+)", original))
+    new = [link for link in links if link[2:].split("|", 1)[0] not in existing]
+    if new:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            original.rstrip()
+            + "\n\n## Import\n\n"
+            + "".join(f"- {link}\n" for link in new)
+        )
+
+
+def build(target, entries, topics):
+    for relative, source in entries.items():
+        dest = target / relative
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        unused(dest)
+        shutil.copy2(source, dest)
+    for topic, pages in topics.items():
+        add_links(
+            target / "wiki" / topic / "_index.md",
+            topic,
+            [f"[[{p.with_suffix('')}|{p.stem}]]" for p in pages],
+        )
+    add_links(
+        target / "wiki/_master-index.md",
+        "Wiki master index",
+        [f"[[wiki/{t}/_index|{t}]]" for t in topics],
+    )
+    for name in ("wiki", "archive", "workspace"):
+        (target / name).mkdir(exist_ok=True)
+
+
+def snapshot(root):
+    return {
+        p.relative_to(root): (s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+        for p in files(root)
+        for s in (p.stat(),)
+    }
+
+
+def migrate(apply, area=None, output=NEW):
+    root = area / "memory" if area else OLD
+    unused(output)
+    if not area:
+        unused(BACKUP)
+    before = snapshot(area or root)
+    entries, topics = plan(root, area)
+    print(f"{len(entries)} files", dict(Counter(p.parts[0] for p in entries)))
+    if not apply:
+        print("Preview only. Close writers and use --apply to migrate locally.")
+        return
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+        target = Path(temp) / "Knowledge"
+        target.mkdir(mode=0o700)
+        build(target, entries, topics)
+        require(
+            snapshot(area or root) == before,
+            "Source changed. Retry with writers closed.",
+        )
+        unused(output)
+        if area:
+            target.rename(output)
+            return
+        unused(BACKUP)
+        OLD.rename(BACKUP)
+        try:
+            require(
+                snapshot(BACKUP) == before, "Source changed. Retry with writers closed."
+            )
+            target.rename(NEW)
+        except BaseException:
+            unused(OLD)
+            BACKUP.rename(OLD)
+            raise
+        retire_link()
+        print(f"Original retained in {BACKUP}. Use --undo to restore it.")
+
+
+def retire_link():
+    if LEGACY.is_symlink() and LEGACY.resolve() == OLD / "global":
+        unused(SAVED_LINK)
+        LEGACY.rename(SAVED_LINK)
+
+
+def undo():
+    saved = HOME / ".Knowledge.after-migration"
+    unused(OLD)
+    require(BACKUP.is_dir() and not BACKUP.is_symlink(), f"Missing backup at {BACKUP}")
+    if SAVED_LINK.is_symlink() and SAVED_LINK.resolve() == OLD / "global":
+        unused(LEGACY)
+    if os.path.lexists(NEW):
+        require(NEW.is_dir() and not NEW.is_symlink(), f"Unexpected {NEW}")
+        unused(saved)
+        NEW.rename(saved)
+        print(f"Kept the new tree at {saved}.")
+    BACKUP.rename(OLD)
+    if SAVED_LINK.is_symlink() and SAVED_LINK.resolve() == OLD / "global":
+        SAVED_LINK.rename(LEGACY)
+    print(f"Restored {OLD}.")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Move local notes. Never starts sync or contacts a server."
+    )
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--apply", action="store_true")
+    actions.add_argument("--undo", action="store_true")
+    actions.add_argument(
+        "--stage",
+        nargs=2,
+        type=Path,
+        metavar=("AREA", "OUTPUT"),
+        help="Build a separate copy of a memex area, preserving the original",
+    )
+    args = parser.parse_args()
+    if args.stage:
+        area, output = (p.absolute() for p in args.stage)
+        require(
+            not output.resolve().is_relative_to(area.resolve()),
+            "Output must be outside the source.",
+        )
+        require((area / "memory").is_dir(), "No memory directory in the source area.")
+        require(
+            not output.resolve().is_relative_to(CLONE.parent.resolve()),
+            "Keep staging files outside the synced clone.",
+        )
+        if (area.parent / ".git").exists():
+            require(
+                not output.resolve().is_relative_to(area.parent.resolve()),
+                "Keep staging files outside the source checkout.",
+            )
+        if area.name == "household":
+            require(
+                not any(
+                    (area / p).exists() for p in ("profile.md", "memory/profile.md")
+                ),
+                "Review the shared profile before migration.",
+            )
+        migrate(True, area, output)
+    elif args.undo:
+        undo()
+    elif not any(os.path.lexists(p) for p in (OLD, NEW)) and BACKUP.is_dir():
+        raise SystemExit("Interrupted migration. Use --undo to restore the original.")
+    elif OLD.is_symlink() or CLONE.is_dir():
+        require(
+            CLONE.is_dir()
+            and CLONE.resolve() == CLONE
+            and not os.path.lexists(CLONE / "memory")
+            and (CLONE / "wiki").is_dir(),
+            "Wait for the memex migration and sync the clone first.",
+        )
+        if os.path.lexists(OLD):
+            require(
+                OLD.is_symlink() and OLD.resolve() == CLONE / "memory",
+                f"Unexpected {OLD}. Left alone.",
+            )
+        if os.path.lexists(NEW):
+            require(
+                NEW.is_symlink() and NEW.resolve() == CLONE,
+                f"Unexpected {NEW}. Left alone.",
+            )
+        if args.apply:
+            if not NEW.is_symlink():
+                NEW.symlink_to("memex/daniel")
+            if OLD.is_symlink():
+                OLD.unlink()
+            retire_link()
+        print(
+            "Clone links checked."
+            if args.apply
+            else "Preview only. --apply links Knowledge and removes the old Memory link."
+        )
+    elif not os.path.lexists(OLD):
+        if NEW.is_dir() and args.apply:
+            retire_link()
+        print("No local Memory directory to migrate.")
+    else:
+        migrate(args.apply)
+
+
+if __name__ == "__main__":
+    main()

@@ -6,13 +6,13 @@ The facts the pipeline needs about a repository have three homes, by kind:
 |---|---|---|
 | Policies that hold everywhere | this file, "Global defaults" | `merge_policy`, `green_definition`, `public_text_drafts` |
 | Facts about the repository | the repo's own `AGENTS.md` (else `CLAUDE.md`), section `## Pipeline` | gate, review checks, worktree task, agent rules |
-| The owner's own facts per repo | `~/Memory/<repo>/repo-profile.md` | ownership, board, user gate, departures from a global default — and, for a foreign repo, the repository facts too |
+| The owner's own facts per repo | `~/Knowledge/workspace/<repo>/repo-profile.md` | ownership, board, user gate, departures from a global default — and, for a foreign repo, the repository facts too |
 
 In the owner's repos that have moved, and in an own repo that had neither file, the root `CLAUDE.md` is only
 `@AGENTS.md`, since Claude Code reads no `AGENTS.md` beside a `CLAUDE.md`; the facts live in `AGENTS.md`.
 
 `<repo>` is the basename of the main checkout's root
-(`basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"`), the name the memory tier uses.
+(`basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"`), the name the workspace uses.
 `/setup-repo` writes the profile and drafts `## Pipeline`; a skill that needs the profile and finds none asks the owner
 to run it.
 
@@ -21,7 +21,7 @@ to run it.
 The profile's `ownership` is `/setup-repo`'s verdict. Without a profile, a skill that needs only the verdict runs
 `~/.agents/skills/setup-repo/ownership.sh <root>` and reads it as `setup-repo`, step 2, says; no verdict → ask the
 owner. Before a skill writes about a repo, it states **"own repo"** or **"foreign repo, writing only to
-~/Memory/<repo>/"**.
+~/Knowledge/workspace/<repo>/"**.
 
 ## Global defaults
 
@@ -86,7 +86,7 @@ states a fact, the entry points there.
 
 ## `repo-profile.md`
 
-`~/Memory/<repo>/repo-profile.md` is a memory file: front matter, a heading, and one fenced yaml block.
+`~/Knowledge/workspace/<repo>/repo-profile.md` contains front matter, a heading, and one fenced yaml block.
 
 ```markdown
 ---
