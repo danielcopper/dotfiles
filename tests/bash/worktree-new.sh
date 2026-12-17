@@ -31,6 +31,18 @@
 #       descriptions with the word in them: no setup run, the ready line
 #   w8  listing the local tasks fails: the same as w6, with the line saying
 #       mise could not list the tasks
+#   w9  local main has origin/main as upstream, first level with it, then
+#       behind it: the task fetches, the worktree starts at origin's tip, the
+#       ready line names base origin/main, local main stays where it was, the
+#       new branch has no upstream, no warning
+#   w10 local main ahead of origin/main, then diverged from it: base main;
+#       diverged adds one stderr line saying so, ahead none
+#   w11 the remote is gone, then an ssh remote whose ssh fails with a
+#       CR-terminated cause before git's own error: each time one stderr line
+#       saying the fetch failed and why (ssh's cause, without the CR), base
+#       main
+#   w12 the fetch prunes origin/main: one stderr line saying the comparison
+#       failed, base main
 #   c1  the ceiling task by hand, without an argument from a subdirectory of
 #       the main checkout, and with a sibling worktree as argument: the ceiling
 #       file in the main checkout's .worktrees/, nothing on stdout
@@ -56,7 +68,9 @@
 set -uo pipefail
 
 CASES=(w1_main_checkout w2_ceiling_rewritten w3_from_other_worktrees w4_toml_escaping w5_ceiling_before_setup
-  w6_trust_failure_visible w7_setup_only_local_exact w8_task_listing_failure_visible c1_ceiling_by_hand h1_hook_type_slug h2_hook_flat_name
+  w6_trust_failure_visible w7_setup_only_local_exact w8_task_listing_failure_visible
+  w9_behind_starts_from_upstream w10_ahead_or_diverged_stays_local w11_fetch_failure_visible
+  w12_comparison_failure_visible c1_ceiling_by_hand h1_hook_type_slug h2_hook_flat_name
   r1_symlinked_dir_refused r2_symlinked_file_refused r3_tracked_file_refused r4_tracked_dir_refused)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
@@ -249,6 +263,91 @@ w7_setup_only_local_exact() {
   check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
   check "no setup run (log: $(mise_log))" eq "$(grep -c 'run setup' "$ROOT/mise.log")" 0
   check "ready line (got: $OUT)" grep -qF "✓ worktree ready: $ROOT/repo/.worktrees/feat/x" <<<"$OUT"
+}
+
+with_origin() {
+  git_clean init -q --bare -b main "$ROOT/origin.git"
+  git_clean -C "$ROOT/repo" remote add origin "$ROOT/origin.git"
+  git_clean -C "$ROOT/repo" push -q -u origin main 2>/dev/null
+  git_clean clone -q "$ROOT/origin.git" "$ROOT/other"
+}
+
+# push_from_other <message>: one more commit on origin's main.
+push_from_other() {
+  commit_in "$ROOT/other" "$1" --allow-empty
+  git_clean -C "$ROOT/other" push -q origin main 2>/dev/null
+}
+
+w9_behind_starts_from_upstream() {
+  local repo=$ROOT/repo
+  with_origin
+  task "$repo" feat level
+  check "level: exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
+  check "level: base origin/main (got: $OUT)" grep -qF "(branch feat/level, base origin/main)" <<<"$OUT"
+  push_from_other ahead
+  local tip local_main
+  tip=$(git_clean -C "$ROOT/other" rev-parse HEAD)
+  local_main=$(git_clean -C "$repo" rev-parse main)
+  task "$repo" feat x
+  check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
+  check "starts at origin's tip" eq "$(git_clean -C "$repo/.worktrees/feat/x" rev-parse HEAD)" "$tip"
+  check "ready line names the base (got: $OUT)" grep -qF "(branch feat/x, base origin/main)" <<<"$OUT"
+  check "local main unchanged" eq "$(git_clean -C "$repo" rev-parse main)" "$local_main"
+  check "no upstream on the new branch" eq "$(git_clean -C "$repo" config branch.feat/x.merge)" ""
+  check "no warning (got: $(err))" eq "$(grep -c '^worktree-new:' "$ROOT/stderr")" 0
+}
+
+w10_ahead_or_diverged_stays_local() {
+  local repo=$ROOT/repo
+  with_origin
+  commit_in "$repo" local --allow-empty
+  task "$repo" feat ahead
+  check "ahead: exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
+  check "ahead: at local main" eq "$(git_clean -C "$repo/.worktrees/feat/ahead" rev-parse HEAD)" \
+    "$(git_clean -C "$repo" rev-parse main)"
+  check "ahead: base main (got: $OUT)" grep -qF "(branch feat/ahead, base main)" <<<"$OUT"
+  check "ahead: no warning (got: $(err))" eq "$(grep -c '^worktree-new:' "$ROOT/stderr")" 0
+  push_from_other remote
+  task "$repo" feat diverged
+  check "diverged: exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
+  check "diverged: at local main" eq "$(git_clean -C "$repo/.worktrees/feat/diverged" rev-parse HEAD)" \
+    "$(git_clean -C "$repo" rev-parse main)"
+  check "diverged: base main (got: $OUT)" grep -qF "(branch feat/diverged, base main)" <<<"$OUT"
+  check "diverged: one line saying so (got: $(err))" eq "$(grep -c '^worktree-new:' "$ROOT/stderr")/$(grep -cxF \
+    "worktree-new: main and origin/main have diverged; starting from the local main" "$ROOT/stderr")" 1/1
+}
+
+w11_fetch_failure_visible() {
+  local repo=$ROOT/repo
+  with_origin
+  rm -rf "$ROOT/origin.git"
+  task "$repo" feat x
+  check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
+  check "base main (got: $OUT)" grep -qF "(branch feat/x, base main)" <<<"$OUT"
+  check "one line saying so and why (got: $(err))" eq "$(grep -c '^worktree-new:' "$ROOT/stderr")/$(grep -cE \
+    "^worktree-new: could not fetch origin \(.*origin\.git.*\); starting from the local main, which may be behind origin/main$" \
+    "$ROOT/stderr")" 1/1
+  printf '#!%s\nprintf "ssh: Could not resolve hostname nowhere\\r\\n" >&2\nexit 255\n' "$BASH_BIN" >"$ROOT/bin/ssh"
+  chmod +x "$ROOT/bin/ssh"
+  git_clean -C "$repo" remote set-url origin nowhere:repo.git
+  task "$repo" feat ssh
+  rm -f "$ROOT/bin/ssh"
+  check "ssh: exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
+  check "ssh: one line with ssh's cause (got: $(err | cat -A))" eq "$(grep -c '^worktree-new:' "$ROOT/stderr")/$(grep -cxF \
+    "worktree-new: could not fetch origin (ssh: Could not resolve hostname nowhere); starting from the local main, which may be behind origin/main" \
+    "$ROOT/stderr")" 1/1
+}
+
+w12_comparison_failure_visible() {
+  local repo=$ROOT/repo
+  with_origin
+  git_clean -C "$repo" config fetch.prune true
+  git_clean -C "$ROOT/origin.git" update-ref -d refs/heads/main
+  task "$repo" feat x
+  check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
+  check "base main (got: $OUT)" grep -qF "(branch feat/x, base main)" <<<"$OUT"
+  check "one line saying so (got: $(err))" eq "$(grep -c '^worktree-new:' "$ROOT/stderr")/$(grep -cE \
+    "^worktree-new: could not compare main with origin/main \(.+\); starting from the local main$" "$ROOT/stderr")" 1/1
 }
 
 c1_ceiling_by_hand() {

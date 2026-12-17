@@ -24,6 +24,37 @@ default_base="$(git -C "$orig" rev-parse --abbrev-ref HEAD)"
 [ "$default_base" = "HEAD" ] && default_base="$(git -C "$orig" rev-parse HEAD)"
 base="${3:-$default_base}"
 
+# is_ancestor <a> <b>: prints 0 (yes), 1 (no) or git's error.
+is_ancestor() {
+  local out rc=0
+  out="$(git -C "$repo_root" merge-base --is-ancestor "$1" "$2" 2>&1)" || rc=$?
+  case $rc in 0 | 1) echo "$rc" ;; *) head -n1 <<<"$out" ;; esac
+}
+
+if git -C "$repo_root" show-ref --verify --quiet "refs/heads/$base" &&
+  upstream_ref="$(git -C "$repo_root" rev-parse --symbolic-full-name "$base@{upstream}" 2>/dev/null)"; then
+  upstream="$(git -C "$repo_root" rev-parse --abbrev-ref "$base@{upstream}")"
+  remote="$(git -C "$repo_root" config "branch.$base.remote")"
+  fetch_rc=0
+  if [ "$remote" != . ]; then
+    fetch_err="$(GIT_TERMINAL_PROMPT=0 timeout --foreground 60 git -C "$repo_root" fetch --quiet "$remote" 2>&1)" || fetch_rc=$?
+  fi
+  if [ "$fetch_rc" != 0 ]; then
+    reason="$(tr -d '\r' <<<"$fetch_err" | grep -v -m1 -e '^$' -e '^warning:' || true)"
+    [ "$fetch_rc" = 124 ] && reason="no answer within 60 s"
+    echo "worktree-new: could not fetch $remote ($reason); starting from the local $base, which may be behind $upstream" >&2
+  else
+    compared="$(is_ancestor "refs/heads/$base" "$upstream_ref")"
+    [ "$compared" = 1 ] && compared="ahead $(is_ancestor "$upstream_ref" "refs/heads/$base")"
+    case $compared in
+      0) base="$upstream" ;;
+      "ahead 0") ;;
+      "ahead 1") echo "worktree-new: $base and $upstream have diverged; starting from the local $base" >&2 ;;
+      *) echo "worktree-new: could not compare $base with $upstream (${compared#ahead }); starting from the local $base" >&2 ;;
+    esac
+  fi
+fi
+
 worktrees="$repo_root/.worktrees"
 wt_parent="$worktrees/${type}"
 wt="$wt_parent/${slug}"
