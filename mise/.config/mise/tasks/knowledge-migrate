@@ -42,10 +42,13 @@ def files(root):
             yield path
 
 
-def destination(source, relative):
+def destination(source, relative, *, staged):
     if relative == Path("profile.md"):
         return relative
     parts = relative.parts
+    # In a local tree the first folder can be a repository with the same name.
+    if staged and parts[0] in {"archive", "daily"}:
+        return relative if parts[0] == "archive" else Path("archive") / relative
     if len(parts) > 2 and parts[1] == "archive":
         return Path("archive", parts[0], *parts[2:])
     if "archive" in parts[1:-1] or "daily" in parts[1:-1]:
@@ -90,7 +93,9 @@ def plan(root, area=None):
     topics = defaultdict(list)
     for source in files(area or root):
         if source.is_relative_to(root):
-            relative = destination(source, source.relative_to(root))
+            relative = destination(
+                source, source.relative_to(root), staged=area is not None
+            )
             if relative.parts[0] == "wiki":
                 topics[relative.parts[1]].append(relative)
         else:

@@ -174,6 +174,23 @@ class Migration(unittest.TestCase):
         self.task("--apply", ok=False)
         self.assertFalse(self.new.exists() or self.backup.exists())
 
+    def test_stage_preserves_legacy_history(self):
+        area = self.home / "memex/example"
+        output = self.home / "export"
+        for name in ("archive/old-car.md", "daily/2026-10-10.md"):
+            source = area / "memory" / name
+            source.parent.mkdir(parents=True)
+            source.write_text(name)
+        self.task("--stage", area, output)
+        self.assertEqual(
+            (output / "archive/old-car.md").read_text(), "archive/old-car.md"
+        )
+        self.assertEqual(
+            (output / "archive/daily/2026-10-10.md").read_text(), "daily/2026-10-10.md"
+        )
+        self.assertFalse(any((output / "wiki").iterdir()))
+        self.assertFalse(any((output / "workspace").iterdir()))
+
     def test_clone(self):
         area = self.home / "memex/daniel"
         (area / "memory").mkdir(parents=True)
