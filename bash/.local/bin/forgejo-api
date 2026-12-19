@@ -33,10 +33,11 @@
 # seconds without a connection and 30 in all.
 #
 # Exit codes: 0 a 2xx response, its body printed; 1 no host, no login for it
-# (the message names `fj -H <host> auth login`), a login fj could not
-# refresh, a keys file it cannot read or a token in it with a line break,
-# curl failing or timing out (curl's message on stderr), or any other HTTP
-# status (the status, and the API's message or the body cut to 200
+# (the message names `fj -H <host> auth add-key`, after `fj -H <host> auth
+# logout <host>` for a login without a token), a login fj could not refresh
+# (the same two commands), a keys file it cannot read or a token in it with a
+# line break, curl failing or timing out (curl's message on stderr), or any
+# other HTTP status (the status, and the API's message or the body cut to 200
 # printable characters, on one line on stderr, nothing on stdout); 2 usage.
 
 # Under bash -x the trace would print the token.
@@ -203,7 +204,8 @@ read_login() {
   token=${token#$'\n'}
 }
 
-no_login="run fj -H $fj_host auth login"
+no_login="run fj -H $fj_host auth add-key"
+replace_login="run fj -H $fj_host auth logout $key, then fj -H $fj_host auth add-key"
 read_login || die "no fj login for $key: $no_login"
 case $login_type in
   Application | OAuth) ;;
@@ -214,12 +216,12 @@ if [ "$expired" = yes ]; then
   command -v fj >/dev/null || die "the fj login for $key has expired and fj is not installed to refresh it"
   if ! fj_out=$(cd / && fj -H "$fj_host" whoami 2>&1); then
     [ -z "$fj_out" ] || printf '%s\n' "$fj_out" >&2
-    die "fj could not refresh the login for $key: $no_login"
+    die "fj could not refresh the login for $key: $replace_login"
   fi
   read_login || die "no fj login for $key after fj's refresh: $no_login"
-  [ "$expired" = no ] || die "the fj login for $key is still expired after fj's refresh: $no_login"
+  [ "$expired" = no ] || die "the fj login for $key is still expired after fj's refresh: $replace_login"
 fi
-[ -n "$token" ] || die "the fj login for $key in $keys_file has no token: $no_login"
+[ -n "$token" ] || die "the fj login for $key in $keys_file has no token: $replace_login"
 [[ $token != *[$'\r\n']* ]] || die "the fj login for $key in $keys_file has a line break in its token"
 
 proto='=https'

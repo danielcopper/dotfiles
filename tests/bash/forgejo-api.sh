@@ -44,8 +44,9 @@
 #   r4  no host: outside a repo, and in a repo with two remotes and no
 #       upstream: exit 1, the message names -H, no curl call
 #   l1  no login: no keys.json, a keys.json without the host, a login without
-#       a token: exit 1, the message names `fj -H <host> auth login` (for an
-#       http instance the URL as -H), no curl call
+#       a token: exit 1, the message names `fj -H <host> auth add-key` (for an
+#       http instance the URL as -H), after `fj -H <host> auth logout <host>`
+#       only for the login without a token, no curl call
 #   l2  a keys.json that is no JSON, a login of an unknown type, an OAuth
 #       login whose expires_at is no 9-number array, a token holding a \n or
 #       a \r: exit 1, the message names the file, no curl or fj call
@@ -71,8 +72,9 @@
 #       instance fj gets the URL as -H
 #   o3  an expired OAuth login fj cannot refresh: fj failing (its message
 #       shown), fj leaving it expired, fj not installed: exit 1, the message
-#       names `fj -H git.example.org auth login` (fj missing: fj), fj called
-#       at most once, no curl call
+#       names `fj -H git.example.org auth logout git.example.org`, then
+#       `fj -H git.example.org auth add-key` (fj missing: fj), fj called at
+#       most once, no curl call
 #   o4  expires_at with an offset: an instant 30 minutes ago written at
 #       +02:00 is expired, one 30 minutes ahead written at -02:00 is not
 #   x1  XDG_DATA_HOME: an absolute one holds the login that is used, a
@@ -424,19 +426,22 @@ l1_no_login() {
   respond 200 '{}'
   run -H git.example.org /x
   check "no file: exit 1 (got $RC)" eq "$RC" 1
-  check "no file: names auth login (got $(err))" contains "$(err)" "fj -H git.example.org auth login"
+  check "no file: names auth add-key (got $(err))" contains "$(err)" "fj -H git.example.org auth add-key"
+  check "no file: no logout (got $(err))" not contains "$(err)" "auth logout"
   check "no file: no curl" no_curl
   app_keys other.example.org tok-dummy-other
   run -H git.example.org /x
   check "other host: exit 1 (got $RC)" eq "$RC" 1
-  check "other host: names auth login (got $(err))" contains "$(err)" "fj -H git.example.org auth login"
+  check "other host: names auth add-key (got $(err))" contains "$(err)" "fj -H git.example.org auth add-key"
+  check "other host: no logout (got $(err))" not contains "$(err)" "auth logout"
   check "other host: no curl" no_curl
   run -H http://localhost:3000 /x
-  check "http: names auth login (got $(err))" contains "$(err)" "fj -H http://localhost:3000/ auth login"
+  check "http: names auth add-key (got $(err))" contains "$(err)" "fj -H http://localhost:3000/ auth add-key"
   keys '{"hosts":{"git.example.org":{"type":"Application","token":""}}}'
   run -H git.example.org /x
   check "empty token: exit 1 (got $RC)" eq "$RC" 1
-  check "empty token: names auth login (got $(err))" contains "$(err)" "fj -H git.example.org auth login"
+  check "empty token: names auth logout, then auth add-key (got $(err))" contains "$(err)" \
+    "fj -H git.example.org auth logout git.example.org, then fj -H git.example.org auth add-key"
   check "empty token: no curl" no_curl
 }
 
@@ -579,14 +584,16 @@ o3_refresh_fails() {
   run -H git.example.org /x
   check "fj fails: exit 1 (got $RC)" eq "$RC" 1
   check "fj fails: fj's message (got $(err))" contains "$(err)" "Error: invalid refresh token"
-  check "fj fails: names auth login (got $(err))" contains "$(err)" "fj -H git.example.org auth login"
+  check "fj fails: names auth logout, then auth add-key (got $(err))" contains "$(err)" \
+    "fj -H git.example.org auth logout git.example.org, then fj -H git.example.org auth add-key"
   check "fj fails: fj once" eq "$(calls fj)" 1
   check "fj fails: no curl" no_curl
 
   printf 'noop' >"$ROOT/fj.mode"
   run -H git.example.org /x
   check "still expired: exit 1 (got $RC)" eq "$RC" 1
-  check "still expired: names auth login (got $(err))" contains "$(err)" "fj -H git.example.org auth login"
+  check "still expired: names auth logout, then auth add-key (got $(err))" contains "$(err)" \
+    "fj -H git.example.org auth logout git.example.org, then fj -H git.example.org auth add-key"
   check "still expired: fj once" eq "$(calls fj)" 1
   check "still expired: no curl" no_curl
 
