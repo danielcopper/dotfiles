@@ -36,9 +36,10 @@
 # (the message names `fj -H <host> auth add-key`, after `fj -H <host> auth
 # logout <key>` for a login without a token, <key> being the login's key in
 # keys.json: host[:port][/path], no scheme), a login fj could not refresh
-# (the same two commands), a keys file it cannot read or a token in it with a
-# line break, curl failing or timing out (curl's message on stderr), or any
-# other HTTP status (the status, and the API's message or the body cut to 200
+# (the same two commands; without fj installed, the message says fj is
+# missing), a keys file it cannot read or a token in it with a line break,
+# curl failing or timing out (curl's message on stderr), or any other HTTP
+# status (the status, and the API's message or the body cut to 200
 # printable characters, on one line on stderr, nothing on stdout); 2 usage.
 
 # Under bash -x the trace would print the token.
