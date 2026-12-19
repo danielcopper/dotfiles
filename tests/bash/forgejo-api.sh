@@ -45,8 +45,9 @@
 #       upstream: exit 1, the message names -H, no curl call
 #   l1  no login: no keys.json, a keys.json without the host, a login without
 #       a token: exit 1, the message names `fj -H <host> auth add-key` (for an
-#       http instance the URL as -H), after `fj -H <host> auth logout <host>`
-#       only for the login without a token, no curl call
+#       http instance the URL as -H), after `fj -H <host> auth logout <key>`
+#       only for the login without a token, <key> being the login's key in
+#       keys.json (localhost:3000 for http://localhost:3000), no curl call
 #   l2  a keys.json that is no JSON, a login of an unknown type, an OAuth
 #       login whose expires_at is no 9-number array, a token holding a \n or
 #       a \r: exit 1, the message names the file, no curl or fj call
@@ -74,7 +75,9 @@
 #       shown), fj leaving it expired, fj not installed: exit 1, the message
 #       names `fj -H git.example.org auth logout git.example.org`, then
 #       `fj -H git.example.org auth add-key` (fj missing: fj), fj called at
-#       most once, no curl call
+#       most once, no curl call; fj dropping the login: exit 1, the message
+#       names `fj -H git.example.org auth add-key` and no logout, fj called
+#       once, no curl call
 #   o4  expires_at with an offset: an instant 30 minutes ago written at
 #       +02:00 is expired, one 30 minutes ahead written at -02:00 is not
 #   x1  XDG_DATA_HOME: an absolute one holds the login that is used, a
@@ -437,6 +440,12 @@ l1_no_login() {
   check "other host: no curl" no_curl
   run -H http://localhost:3000 /x
   check "http: names auth add-key (got $(err))" contains "$(err)" "fj -H http://localhost:3000/ auth add-key"
+  keys '{"hosts":{"localhost:3000":{"type":"Application","token":""}}}'
+  run -H http://localhost:3000 /x
+  check "http, empty token: exit 1 (got $RC)" eq "$RC" 1
+  check "http, empty token: logout names the login's key (got $(err))" contains "$(err)" \
+    "fj -H http://localhost:3000/ auth logout localhost:3000, then fj -H http://localhost:3000/ auth add-key"
+  check "http, empty token: no curl" no_curl
   keys '{"hosts":{"git.example.org":{"type":"Application","token":""}}}'
   run -H git.example.org /x
   check "empty token: exit 1 (got $RC)" eq "$RC" 1
@@ -602,6 +611,18 @@ o3_refresh_fails() {
   check "no fj: exit 1 (got $RC)" eq "$RC" 1
   check "no fj: says fj is missing (got $(err))" contains "$(err)" "fj is not installed"
   check "no fj: no curl" no_curl
+
+  fj_installed
+  keys "{\"hosts\":{\"git.example.org\":$(oauth_json tok-dummy-old "$PAST")}}"
+  printf '{"hosts":{}}' >"$ROOT/fj.keys"
+  printf 'refresh' >"$ROOT/fj.mode"
+  run -H git.example.org /x
+  check "login dropped: exit 1 (got $RC)" eq "$RC" 1
+  check "login dropped: names auth add-key (got $(err))" contains "$(err)" \
+    "no fj login for git.example.org after fj's refresh: run fj -H git.example.org auth add-key"
+  check "login dropped: no logout (got $(err))" not contains "$(err)" "auth logout"
+  check "login dropped: fj once" eq "$(calls fj)" 1
+  check "login dropped: no curl" no_curl
 }
 
 # tuple <epoch> <offset seconds>: the instant as fj saves expires_at, written
