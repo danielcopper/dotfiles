@@ -1764,8 +1764,9 @@ herdr-recent-spaces-test` and `mise run herdr-upstream-watch-test` under
 `tests/install-dotfiles/memory-link.sh`, `shared-dirs.sh`, `forgejo-cli.sh` and
 `knowledge.py`) checks the `memex` package and the `~/Knowledge` link that
 `install-dotfiles.sh` makes, the directories that must be real ("Install /
-update" above), that no class gets fj an OAuth client id and fj's mise entry
-on debian ("fj"), in throwaway homes. Run the migration cases alone with
+update" above), fj's mise entry on debian, and that `install-dotfiles.sh`
+and `dotfiles-relink` drop the link the former `forgejo-cli` package left
+("fj"), in throwaway homes. Run the migration cases alone with
 `mise run install-dotfiles-test knowledge_migration`. The suite needs stow, git, tar and Python 3.9+.
 
 `mise run shell-test` (without mise, `tests/bash/startup.sh`,

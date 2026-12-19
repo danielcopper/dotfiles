@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# Tests for fj's setup (README, "fj"): no OAuth client id from the installer
-# and fj's entry in debian's mise config, each case in a throwaway home;
-# f1..f6 run the installer once.
-#   f1..f4 arch, debian, steamdeck and wsl-arch put nothing at
-#       ~/.config/forgejo-cli/client_ids, neither a file nor a link
+# Tests for fj's setup (README, "fj"): the link the removed forgejo-cli
+# package leaves and fj's entry in debian's mise config, each case in a
+# throwaway home; f1, f5 and f6 run the installer once.
+#   f1  a home holding ~/.config/forgejo-cli as stow folded it, one relative
+#       link to the package's former directory, loses that link on
+#       install-dotfiles.sh debian
+#   f2  such a home loses it on dotfiles-relink with its default packages,
+#       the relink dotfiles-pull runs after the pull
 #   f5  debian gets fj from mise: the stowed ~/.config/mise/conf.d/debian.toml
 #       lists forgejo-cli as a download, and mise install runs
 #   f6  the stowed debian.toml names no forgejo backend, in either quoting, and
 #       sets min_version 2026.8.9 or later above its first table
 #   f7  f6's check rejects a debian.toml with a single-quoted forgejo key
 #   f8  f6's check rejects a debian.toml whose min_version sits in [tools]
-#   a1  run again from a directory holding a file named f2_no_client_ids_on_debian,
-#       the suite takes that name for the case f2, not for the installer
+#   a1  run again from a directory holding a file named
+#       f1_folded_forgejo_cli_link_pruned, the suite takes that name for the
+#       case f1, not for the installer
 # usage: forgejo-cli.sh [installer] [case ...]
 #        forgejo-cli.sh --list
 #   The installer defaults to the repo's install-dotfiles.sh, the cases to all
@@ -27,8 +31,7 @@
 # stow and git.
 set -uo pipefail
 
-CASES=(f1_no_client_ids_on_arch f2_no_client_ids_on_debian f3_no_client_ids_on_steamdeck
-  f4_no_client_ids_on_wsl_arch
+CASES=(f1_folded_forgejo_cli_link_pruned f2_folded_forgejo_cli_link_pruned_on_relink
   f5_fj_from_mise_on_debian f6_no_forgejo_token_to_codeberg_on_debian
   f7_single_quoted_forgejo_key_rejected f8_min_version_in_tools_rejected
   a1_forgejo_cli_case_beside_file)
@@ -78,16 +81,31 @@ run_install() {
   { echo "\$ install-dotfiles.sh $1 -> exit $RC"; printf '%s\n' "$OUT"; } >>"$ROOT/$CASE.transcript"
 }
 
-expect_no_client_ids() {
-  run_install "$1"
-  check "exit 0 (got $RC)" eq "$RC" 0
-  local live=$HOME/.config/forgejo-cli/client_ids
-  check "nothing at ~/.config/forgejo-cli/client_ids" nothing_at "$live"
+# fold_forgejo_cli: ~/.config/forgejo-cli as stow folded it, a relative link
+# to the package's former directory, which must be gone.
+fold_forgejo_cli() {
+  local former
+  former=$(dirname "$SUT")/forgejo-cli/.config/forgejo-cli
+  check "the package's former directory is gone" nothing_at "$former"
+  mkdir -p "$HOME/.config"
+  ln -s "$(realpath -m --relative-to="$HOME/.config" "$former")" "$HOME/.config/forgejo-cli"
 }
-f1_no_client_ids_on_arch() { expect_no_client_ids arch; }
-f2_no_client_ids_on_debian() { expect_no_client_ids debian; }
-f3_no_client_ids_on_steamdeck() { expect_no_client_ids steamdeck; }
-f4_no_client_ids_on_wsl_arch() { expect_no_client_ids wsl-arch; }
+
+f1_folded_forgejo_cli_link_pruned() {
+  fold_forgejo_cli
+  run_install debian
+  check "exit 0 (got $RC)" eq "$RC" 0
+  check "nothing at ~/.config/forgejo-cli" nothing_at "$HOME/.config/forgejo-cli"
+}
+
+f2_folded_forgejo_cli_link_pruned_on_relink() {
+  fold_forgejo_cli
+  OUT=$(DOTFILES_DIR=$(dirname "$SUT") "$(dirname "$SUT")/mise/.config/mise/tasks/dotfiles-relink" 2>&1)
+  RC=$?
+  { echo "\$ dotfiles-relink -> exit $RC"; printf '%s\n' "$OUT"; } >>"$ROOT/$CASE.transcript"
+  check "exit 0 (got $RC)" eq "$RC" 0
+  check "nothing at ~/.config/forgejo-cli" nothing_at "$HOME/.config/forgejo-cli"
+}
 
 DEBIAN_TOML=.config/mise/conf.d/debian.toml
 
@@ -155,7 +173,7 @@ expect_case_beside_file() {
   check "$name beside a file of its name: exit 0 (got $rc)" eq "$rc" 0
   check "$name beside a file of its name: only its PASS line (got: $out)" eq "$out" "PASS $name"
 }
-a1_forgejo_cli_case_beside_file() { expect_case_beside_file f2_no_client_ids_on_debian; }
+a1_forgejo_cli_case_beside_file() { expect_case_beside_file f1_folded_forgejo_cli_link_pruned; }
 
 in_cases() {
   local name
