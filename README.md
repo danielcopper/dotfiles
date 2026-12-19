@@ -249,8 +249,8 @@ in through OAuth among them, logs out first:
 fj -H git.kueppermann.com auth logout git.kueppermann.com
 ```
 
-`auth add-key` then reads the token from stdin (at the prompt `new key:` in
-an English locale), and `whoami` names the account:
+`auth add-key` then reads the token from stdin (at the prompt `new key:`),
+and `whoami` names the account:
 
 ```bash
 fj -H git.kueppermann.com auth add-key
@@ -289,13 +289,13 @@ repo's remote, the one fj would take; `-d` sends a JSON body, `@<file>` or
 `@-` for stdin. It reads the token from fj's login file
 (`~/.local/share/forgejo-cli/keys.json`) and nothing else: without a login
 for the host it exits 1 and names `fj -H <host> auth add-key`, with `fj -H
-<host> auth logout <host>` before it where a login it cannot use is in the
-way. It never writes the file. The token reaches curl through a header file
-on a pipe, so it shows in no process's arguments and in no output. It goes
-over https, over http only to a loopback host (localhost, 127.0.0.0/8,
-`[::1]`); http to another host, or `-H` with any other scheme, exits 2. A
-status other than 2xx exits 1 with the status and the API's message on
-stderr. The script's header has the details.
+<host> auth logout <key>` (the login's key in keys.json) before it where a
+login it cannot use is in the way. It never writes the file. The token
+reaches curl through a header file on a pipe, so it shows in no process's
+arguments and in no output. It goes over https, over http only to a
+loopback host (localhost, 127.0.0.0/8, `[::1]`); http to another host, or
+`-H` with any other scheme, exits 2. A status other than 2xx exits 1 with the
+status and the API's message on stderr. The script's header has the details.
 
 ## Ghostty
 
