@@ -237,28 +237,35 @@ one from mise's apt repository.
 Each machine logs in with an access token of its own, which does not
 expire: named after the machine (`fj-steamdeck`, …), with the scopes
 write:repository, write:issue and read:user, created at
-`https://git.kueppermann.com/user/settings/applications`. `auth add-key`
-reads the token from stdin (at the prompt `new key:`), and `whoami` then
-names the account:
+`https://git.kueppermann.com/user/settings/applications`. Not OAuth: fj asks
+for no scope, so Forgejo gives its OAuth token every right, and machines
+sharing the instance's OAuth app sign each other out whenever one of them
+refreshes its login.
+
+A machine that has a login for the instance already, every machine logged
+in through OAuth among them, logs out first:
+
+```bash
+fj -H git.kueppermann.com auth logout git.kueppermann.com
+```
+
+`auth add-key` then reads the token from stdin (at the prompt `new key:` in
+an English locale), and `whoami` names the account:
 
 ```bash
 fj -H git.kueppermann.com auth add-key
 fj -H git.kueppermann.com whoami
 ```
 
-Not OAuth: fj asks for no scope, so Forgejo gives its OAuth token every
-right, and machines sharing the instance's OAuth app sign each other out
-whenever one of them refreshes its login.
+For a host that still has a login, `auth add-key` stores nothing: it prints
+`key for git.kueppermann.com already exists` and exits 0, and `whoami` then
+answers through the old login: it names the account either way.
 
-`auth add-key` refuses a host that already has a login, so a machine still
-logged in through OAuth logs out first. The link
-`~/.config/forgejo-cli/client_ids` from the former `forgejo-cli` package
-then points nowhere and may go:
-
-```bash
-fj -H git.kueppermann.com auth logout git.kueppermann.com
-rm ~/.config/forgejo-cli/client_ids
-```
+The former `forgejo-cli` package left `~/.config/forgejo-cli` as one link to
+its directory in the repo, which points nowhere once the pull has removed
+that directory. `mise run dotfiles-pull` drops the link as it relinks, and
+so does the next `./bootstrap.sh <class>` or `install-dotfiles.sh <class>`;
+by hand, after the pull, `rm ~/.config/forgejo-cli` removes the link alone.
 
 fj keeps its login in `~/.local/share/forgejo-cli/`. git does not use it: git
 keeps its own credential for the instance, on the Debian server the one in
