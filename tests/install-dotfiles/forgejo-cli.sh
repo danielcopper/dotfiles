@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
-# Tests for fj's setup (README, "fj"): the client-id file the forgejo-cli
-# package links and fj's entry in debian's mise config, each case in a
-# throwaway home; f1..f6 run the installer once.
-#   f1..f4 arch, debian, steamdeck and wsl-arch link
-#       ~/.config/forgejo-cli/client_ids to the package's file, and that file,
-#       read the way fj 0.7.0 reads it, gives the instance a client id
+# Tests for fj's setup (README, "fj"): no OAuth client id from the installer
+# and fj's entry in debian's mise config, each case in a throwaway home;
+# f1..f6 run the installer once.
+#   f1..f4 arch, debian, steamdeck and wsl-arch put nothing at
+#       ~/.config/forgejo-cli/client_ids, neither a file nor a link
 #   f5  debian gets fj from mise: the stowed ~/.config/mise/conf.d/debian.toml
 #       lists forgejo-cli as a download, and mise install runs
 #   f6  the stowed debian.toml names no forgejo backend, in either quoting, and
 #       sets min_version 2026.8.9 or later above its first table
 #   f7  f6's check rejects a debian.toml with a single-quoted forgejo key
 #   f8  f6's check rejects a debian.toml whose min_version sits in [tools]
-#   a1  run again from a directory holding a file named f2_client_ids_on_debian,
+#   a1  run again from a directory holding a file named f2_no_client_ids_on_debian,
 #       the suite takes that name for the case f2, not for the installer
 # usage: forgejo-cli.sh [installer] [case ...]
 #        forgejo-cli.sh --list
@@ -28,7 +27,8 @@
 # stow and git.
 set -uo pipefail
 
-CASES=(f1_client_ids_on_arch f2_client_ids_on_debian f3_client_ids_on_steamdeck f4_client_ids_on_wsl_arch
+CASES=(f1_no_client_ids_on_arch f2_no_client_ids_on_debian f3_no_client_ids_on_steamdeck
+  f4_no_client_ids_on_wsl_arch
   f5_fj_from_mise_on_debian f6_no_forgejo_token_to_codeberg_on_debian
   f7_single_quoted_forgejo_key_rejected f8_min_version_in_tools_rejected
   a1_forgejo_cli_case_beside_file)
@@ -56,8 +56,6 @@ for tool in systemctl mise gsettings; do
 done
 PATH=$ROOT/bin:$PATH
 
-HOST=git.kueppermann.com
-
 failures=0
 fail() { echo "FAIL $CASE: $*"; FAILED=1; }
 check() { # check <description> <command...>
@@ -66,6 +64,7 @@ check() { # check <description> <command...>
   "$@" || fail "$what"
 }
 eq() { [ "$1" = "$2" ]; }
+nothing_at() { [ ! -e "$1" ] && [ ! -L "$1" ]; }
 absent() { # absent <pattern> <file>: no line matches; a grep error fails too
   grep -q -- "$1" "$2"
   [ $? = 1 ]
@@ -79,34 +78,16 @@ run_install() {
   { echo "\$ install-dotfiles.sh $1 -> exit $RC"; printf '%s\n' "$OUT"; } >>"$ROOT/$CASE.transcript"
 }
 
-# client_id_for <file> <host>: prints the host's client id as fj 0.7.0 reads
-# the file (parse_client_info_file in src/auth.rs): text from the first # on
-# dropped, each line trimmed, blank ones skipped, host and client id split on
-# whitespace, the last line of a host winning. A line without a client id
-# fails the whole file, as it does in fj.
-client_id_for() {
-  awk -v host="$2" '
-    { sub(/#.*/, "") }
-    NF == 0 { next }
-    NF < 2 { bad = 1; exit }
-    $1 == host { id = $2 }
-    END { if (bad || id == "") exit 1; print id }
-  ' "$1" 2>/dev/null
-}
-
-expect_client_ids() {
+expect_no_client_ids() {
   run_install "$1"
   check "exit 0 (got $RC)" eq "$RC" 0
   local live=$HOME/.config/forgejo-cli/client_ids
-  check "client_ids in place" test -f "$live"
-  check "client_ids linked to the forgejo-cli package" \
-    eq "$(readlink -f -- "$live")" "$(readlink -f -- "$(dirname "$SUT")/forgejo-cli/.config/forgejo-cli/client_ids")"
-  check "fj reads a client id for $HOST" test -n "$(client_id_for "$live" "$HOST")"
+  check "nothing at ~/.config/forgejo-cli/client_ids" nothing_at "$live"
 }
-f1_client_ids_on_arch() { expect_client_ids arch; }
-f2_client_ids_on_debian() { expect_client_ids debian; }
-f3_client_ids_on_steamdeck() { expect_client_ids steamdeck; }
-f4_client_ids_on_wsl_arch() { expect_client_ids wsl-arch; }
+f1_no_client_ids_on_arch() { expect_no_client_ids arch; }
+f2_no_client_ids_on_debian() { expect_no_client_ids debian; }
+f3_no_client_ids_on_steamdeck() { expect_no_client_ids steamdeck; }
+f4_no_client_ids_on_wsl_arch() { expect_no_client_ids wsl-arch; }
 
 DEBIAN_TOML=.config/mise/conf.d/debian.toml
 
@@ -174,7 +155,7 @@ expect_case_beside_file() {
   check "$name beside a file of its name: exit 0 (got $rc)" eq "$rc" 0
   check "$name beside a file of its name: only its PASS line (got: $out)" eq "$out" "PASS $name"
 }
-a1_forgejo_cli_case_beside_file() { expect_case_beside_file f2_client_ids_on_debian; }
+a1_forgejo_cli_case_beside_file() { expect_case_beside_file f2_no_client_ids_on_debian; }
 
 in_cases() {
   local name
