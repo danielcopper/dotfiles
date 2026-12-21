@@ -67,5 +67,5 @@ Ask before changing behaviour. For larger items let the owner choose whether to 
 file an issue or drop. File only what the owner selects.
 
 **Someone else's PR** (`/pr-review`) has no implementer: every finding, `pre-existing` included, goes on the user's
-list, which `/pr-review` keeps as one task per finding, and a `pre-existing` finding's comment asks the contributor
+list, which `/pr-review` keeps as a numbered list, one entry per finding, and a `pre-existing` finding's comment asks the contributor
 whether they fix it in their PR.

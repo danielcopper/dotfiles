@@ -45,7 +45,7 @@ git fetch origin refs/heads/<base>:refs/remotes/origin/<base> refs/pull/<n>/head
 
 ## Phase 5 - Posting comments
 
-Nothing goes out during Phase 4. An approved comment is recorded in its task's Outcome (final text, path, line) and waits. When the user has ruled on every task, show the whole batch - one short review body plus each comment with its anchor - and on their go submit it as **one review**:
+Nothing goes out during Phase 4. An approved comment is recorded in its finding's Outcome (final text, path, line) and waits. When the user has ruled on every finding, show the whole batch - one short review body plus each comment with its anchor - and on their go submit it as **one review**:
 
 ```json
 {
