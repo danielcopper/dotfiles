@@ -35,6 +35,12 @@
 #       "foreign:"; gh failing: no verdict, its message on stderr; gh called
 #       with the repository, no forgejo-api call. Under another owner:
 #       "foreign:" without a gh call
+#   u1  origins of a listed forge and of the owner's GitHub account whose URL
+#       holds another host that git contacts instead, or none git can contact,
+#       or that end in no plain repository name: no verdict, a message without
+#       anything from the URL but the listed host, no forgejo-api or gh call;
+#       under an unlisted owner: "foreign:"
+#   u2  the ordinary forms of URL: "own:", for the forge and for GitHub
 #   k1  no tracked file of the repo names FORGEJO_TOKEN on a line that does not
 #       start with "#"
 # usage: ownership.sh [ownership.sh] [case ...]
@@ -47,7 +53,8 @@
 set -uo pipefail
 
 CASES=(v1_own_forgejo v2_foreign_forgejo v3_other_cwd v4_not_listed n1_without_login n2_without_forgejo_api
-  n3_api_error n4_api_hangs n5_bad_answer n6_http_port g1_github k1_no_forgejo_token)
+  n3_api_error n4_api_hangs n5_bad_answer n6_http_port g1_github u1_other_host
+  u2_plain_forms k1_no_forgejo_token)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
   exit 0
@@ -316,6 +323,86 @@ g1_github() {
   run them
   verdict "another owner" foreign
   check "another owner: no gh call" eq "$(gh_calls)" ""
+}
+
+refused() { # refused <url> <listed host>: no verdict, and nobody asked
+  no_verdict "$1"
+  check "$1: the message (got $ERR)" eq "$ERR" "undecided: the origin's URL is not a plain host/owner/repository URL, so git may contact another host than $2: look at it with git remote -v"
+  check "$1: no forgejo-api call (got $(api_calls))" eq "$(api_calls)" ""
+  check "$1: no gh call (got $(gh_calls))" eq "$(gh_calls)" ""
+}
+
+u1_other_host() {
+  local n=0 form url account
+  answer api 0 "$(repo_json false false)"
+  answer gh 0 "$(gh_json false false)"
+  while read -r form; do
+    for account in git.example.org/me github.com/danielcopper; do
+      n=$((n + 1))
+      url=${form//ACCOUNT/$account}
+      repo "other$n" "$url"
+      run "other$n"
+      refused "$url" "${account%/*}"
+    done
+  done <<'END'
+https://evil.example.net?@ACCOUNT/app
+https://evil.example.net#@ACCOUNT/app
+https://evil.example.net\?@ACCOUNT/app
+evil.example.net:x@ACCOUNT/app
+ssh://evil.example.net%2F@ACCOUNT/app
+ssh://[evil.example.net]@ACCOUNT/app
+ssh://%5Bevil.example.net%5D@ACCOUNT/app
+ssh://user%40%5bevil.example.net%5d@ACCOUNT/app
+git://evil.example.net%2F@ACCOUNT/app
+git://evil.example.net@ACCOUNT/app
+foo://ACCOUNT/app
+https://user:password@ACCOUNT/a+b
+END
+  for url in '[evil.example.net]@git.example.org:me/app' evil.example.net:x@git.example.org:me/app \
+    file://git.example.org/me/app git@git.example.org:2222/me/app 'https://git.example.org/me/app?x=y' \
+    'https://git.example.org/me/app#x' https://git.example.org/me/app%2Fx; do
+    n=$((n + 1))
+    repo "other$n" "$url"
+    run "other$n"
+    refused "$url" git.example.org
+  done
+  check "all origins read (got $n)" eq "$n" 31
+  repo them 'https://evil.example.net?@git.example.org/them/app'
+  run them
+  verdict "another owner" foreign
+  check "another owner: no forgejo-api call" eq "$(api_calls)" ""
+}
+
+u2_plain_forms() {
+  local n=0 form url account
+  answer api 0 "$(repo_json false false)"
+  answer gh 0 "$(gh_json false false)"
+  while read -r form; do
+    for account in git.example.org/me github.com/danielcopper; do
+      n=$((n + 1))
+      url=${form/HOST/${account%/*}}
+      url=${url/OWNER/${account#*/}}
+      repo "plain$n" "$url"
+      run "plain$n"
+      verdict "$url" own
+    done
+  done <<'END'
+https://HOST/OWNER/app.name_x-1.git
+https://HOST:3000/OWNER/app
+https://user@HOST/OWNER/app
+https://user:p!$&'()*+,;=~|^`"<>{}[]\%2F%3f%5B@HOST:3000/OWNER/app.git
+http://HOST/OWNER/app
+http://user:password@HOST/OWNER/app.git
+ssh://HOST/OWNER/app
+ssh://git@HOST/OWNER/app.git
+ssh://me.x_y+z-1@HOST:2222/OWNER/app
+git://HOST/OWNER/app
+git://HOST:9419/OWNER/app.git
+HOST:OWNER/app.git
+git@HOST:OWNER/app
+me.x_y+z-1@HOST:OWNER/app
+END
+  check "all origins read (got $n)" eq "$n" 28
 }
 
 k1_no_forgejo_token() {

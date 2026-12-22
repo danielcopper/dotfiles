@@ -37,6 +37,15 @@ verdict() {
   esac
 }
 
+# Where the pattern matches, git takes $host as the host too: it ends the host of
+# an http URL at ? or #, and decodes %XX in an ssh:// URL before it splits it.
+require_plain_url() {
+  local user='([A-Za-z0-9._+-]+@)?' name='[A-Za-z0-9.-]+' port='(:[0-9]+)?' pair='[A-Za-z0-9._-]+/[A-Za-z0-9._-]+'
+  local plain="^((https?://([^@/?#]+@)?|ssh://$user|git://)$name$port/|$user$name:)$pair\$"
+  [[ $url =~ $plain ]] \
+    || undecided "the origin's URL is not a plain host/owner/repository URL, so git may contact another host than $host: look at it with git remote -v"
+}
+
 (($# == 1)) || undecided "usage: ownership.sh <path inside the checkout>"
 checkout=$1
 git -C "$checkout" rev-parse --git-dir >/dev/null 2>&1 \
@@ -65,6 +74,7 @@ owner=${repo_path%%/*}
 name=${repo_path#*/}
 
 if [[ $host == "$GITHUB_HOST" && $owner == "$GITHUB_OWNER" ]]; then
+  require_plain_url
   answer=$(timeout --foreground 30 gh repo view "$GITHUB_HOST/$repo_path" --json isFork,isMirror,owner \
     --jq '"\(.isFork) \(.isMirror) \(.owner.login)"' 2>"$errors") || {
     (($? == 124)) && undecided "origin $norm, and gh did not answer within 30 s"
@@ -102,6 +112,7 @@ if [[ $listed == false ]]; then
   echo "foreign: $not_github, and no line of $own_remotes_file names $host/$owner/"
   exit 0
 fi
+require_plain_url
 
 # The forge's API answers on an https origin's own port.
 api_host=$host
