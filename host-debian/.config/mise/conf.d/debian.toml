@@ -5,9 +5,9 @@
 # tree-sitter 0.22.6; the other hosts get both from pacman or Homebrew.
 # Debian has no package of fj (forgejo-cli) at all; it comes from the
 # project's Codeberg releases as a pinned download. mise's forgejo backend,
-# which would find new releases, sends FORGEJO_TOKEN, the token for
-# git.kueppermann.com, to codeberg.org, and mise 2026.4.5 to 2026.8.8 sends it
-# with any download from there.
+# which would find new releases, sends FORGEJO_TOKEN, where it is set, to
+# codeberg.org, and mise 2026.4.5 to 2026.8.8 sends it with any download from
+# there.
 min_version = "2026.8.9"
 
 [tools]

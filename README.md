@@ -277,7 +277,8 @@ keeps its own credential for the instance, on the Debian server the one in
 login fj holds, for what fj 0.7 cannot do: posting a review with line
 comments, and reading reviews or a repository's fork and mirror flags as
 data (`fj` prints them only as text). It prints the response's JSON and
-knows no routes itself:
+knows no routes itself. `/setup-repo` asks it for the two flags to tell an
+own repository from a foreign one. Reading and posting reviews:
 
 ```bash
 forgejo-api -H git.kueppermann.com /repos/<owner>/<repo>/pulls/3/reviews
@@ -1779,8 +1780,8 @@ and `dotfiles-relink` drop the link the former `forgejo-cli` package left
 `mise run shell-test` (without mise, `tests/bash/startup.sh`,
 `tests/bash/preview-serve.sh`, `tests/bash/image-page.sh`,
 `tests/bash/agent-env.sh`, `tests/bash/worktree-new.sh`,
-`tests/bash/pr-wait.sh`, `tests/bash/task-checkout.sh` and
-`tests/bash/forgejo-api.sh`)
+`tests/bash/pr-wait.sh`, `tests/bash/task-checkout.sh`,
+`tests/bash/forgejo-api.sh` and `tests/bash/ownership.sh`)
 checks the startup of an interactive bash: the
 greeter, the TMUX variables a herdr terminal unsets and, on wsl-arch, how a
 shell finds or starts the keyring daemon, and the one line it prints on
@@ -1818,7 +1819,12 @@ and in no output and goes over https only (http only to a loopback host),
 that it names `fj -H <host> auth add-key` without a login, `auth logout`
 before it for a login it cannot use, and the status and the API's message
 on an HTTP error, and that it has fj refresh an expired OAuth login and
-never writes the file itself.
+never writes the file itself. In scratch repositories, with stand-ins for gh
+and `forgejo-api` (the real `forgejo-api` for a missing login and a
+timeout), it checks which verdict `/setup-repo`'s `ownership.sh` gives an
+origin on GitHub or on a Forgejo of the own-remotes file, that `forgejo-api`
+gets the origin's host, and that a missing login, an error, a timeout or an
+answer without the flags gives no verdict.
 It checks that the mise tasks reading this repo
 take the checkout they are called from, as "Install / update" says, and
 that `dotfiles-pull` and `dotfiles-relink` keep `~/dotfiles`.

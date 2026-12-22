@@ -14,9 +14,9 @@
 # ~/.local/bin/agent-env. No dummy value contains the word of another and
 # every one contains "dummy", which no other output does.
 #   l1  the shipped lists of claude, opencode and pi pass SONARQUBE_CLI_ORG,
-#       SONARQUBE_CLI_TOKEN, SQLCMDPASSWORD, AZURE_DEVOPS_EXT_PAT,
-#       FORGEJO_TOKEN and OPENAI_API_KEY, nothing else of the file, and no
-#       stderr; codex's the same without OPENAI_API_KEY
+#       SONARQUBE_CLI_TOKEN, SQLCMDPASSWORD, AZURE_DEVOPS_EXT_PAT
+#       and OPENAI_API_KEY, nothing else of the file, and no stderr; codex's
+#       the same without OPENAI_API_KEY
 #   f1  an interactive shell on bash/.bashrc that sourced the file, which is
 #       then rewritten: `claude` in that shell gets the new value, the shell
 #       held the old one when it started
@@ -153,7 +153,6 @@ export OTHER_TOKEN=other-dummy-1
   PLAIN_SECRET=plain-dummy-1
 export SQLCMDPASSWORD=sql-dummy-1
 export AZURE_DEVOPS_EXT_PAT=azure-dummy-1
-export FORGEJO_TOKEN=forgejo-dummy-1
 export OPENAI_API_KEY=openai-dummy-1
 END
 
@@ -236,7 +235,6 @@ l1_shipped_lists() {
     check "$h: token passed" has SONARQUBE_CLI_TOKEN tok-dummy-1
     check "$h: SQL password passed" has SQLCMDPASSWORD sql-dummy-1
     check "$h: Azure DevOps PAT passed" has AZURE_DEVOPS_EXT_PAT azure-dummy-1
-    check "$h: Forgejo token passed" has FORGEJO_TOKEN forgejo-dummy-1
     check "$h: OpenAI key passed" has OPENAI_API_KEY openai-dummy-1
     check "$h: OTHER_TOKEN not passed" lacks OTHER_TOKEN
     check "$h: PLAIN_SECRET not passed" lacks PLAIN_SECRET
@@ -248,7 +246,6 @@ l1_shipped_lists() {
   check "codex: token passed" has SONARQUBE_CLI_TOKEN tok-dummy-1
   check "codex: SQL password passed" has SQLCMDPASSWORD sql-dummy-1
   check "codex: Azure DevOps PAT passed" has AZURE_DEVOPS_EXT_PAT azure-dummy-1
-  check "codex: Forgejo token passed" has FORGEJO_TOKEN forgejo-dummy-1
   check "codex: OpenAI key not passed" lacks OPENAI_API_KEY
   check "codex: OTHER_TOKEN not passed" lacks OTHER_TOKEN
   check "codex: PLAIN_SECRET not passed" lacks PLAIN_SECRET
