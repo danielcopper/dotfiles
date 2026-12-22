@@ -5,12 +5,14 @@ What it refuses, how it reads a command, and why an error of its own lets most c
 written once, in ~/.claude/README.md, "Merge hook" under "Guard hooks".
 """
 
+import dataclasses
+import itertools
 import json
 import os
 import re
 import stat
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import cast
 
 REASON = (
@@ -66,21 +68,36 @@ SHELL_C_CAT = re.compile(
 SEPARATOR = re.compile(r"&&|\|\||[;&|\n()`]")  # ends a simple command
 STATEMENT = re.compile(r"&&|\|\||[;&\n]")  # ends a pipeline
 ASSIGNMENT = re.compile(r"\w+=\S*")
-SUBSTITUTION = re.compile(r"(?:(\w+)=)?\$\(([^()]*)\)")
+SUBSTITUTION = re.compile(r"(?:(?<!\w)(\w+)=)?\$\(([^()]*)\)")
 ASSIGNMENT_PREFIX = re.compile(
     rf"\s*(?:(?:export|local|readonly|declare|typeset)(?:\s+-\w+)*\s+)?(?:{ASSIGNMENT.pattern}\s+)*"
 )
-GITHUB_TOOLS = {"gh", "curl", "wget"}  # the tools that reach GitHub
-REQUEST_TOOLS = GITHUB_TOOLS | {"az"}  # the tools that send a request body
+GITHUB_TOOLS = {"gh", "curl", "wget"}
+REQUEST_TOOLS = GITHUB_TOOLS | {"az"}
+REST_TOOLS = GITHUB_TOOLS | {"forgejo-api"}
+MERGE_TOOLS = REST_TOOLS | {"az", "fj"}
 
-METHOD = re.compile(r"(?:-X|--method|--request|--http-method)=?(.*)")
+METHOD = re.compile(r"(?:-i*X|--method|--request|--http-method)=?(.*)")
+CURL_METHOD = re.compile(r"-[0-46aBfgGiIjJklLMnNOpqRsSvVZ#]+X(.*)")
 BODY_OPTION = {  # options that make the tool send a request body
     "gh": re.compile(r"-[a-zA-Z]*[fF]|--(?:field|raw-field|input)"),
-    "curl": re.compile(r"-[a-zA-Z]*[dFT]|--(?:data|json|form|upload-file)"),
+    "curl": re.compile(r"-[a-zA-WYZ]*[dFT]|--(?:data|json|form|upload-file)"),
     "wget": re.compile(r"--(?:post|body)-"),
+    "forgejo-api": re.compile(r"-d|--data"),
 }
+PIECES = {
+    "": re.compile(r"[^\s\\'\"`$<>()#;&|]+|\\.|\$?['\"]|[$<>]\(|[<>]&|&>|.", re.DOTALL),
+    '"': re.compile(r"[^\\\"`$]+|\\.|\$\(|.", re.DOTALL),
+    "'": re.compile(r"[^']+|'"),
+    "$'": re.compile(r"[^\\']+|\\.|.", re.DOTALL),
+}
+COMMAND_TOOL = re.compile(rf"(?<![\w-])(?:{'|'.join(MERGE_TOOLS)})(?![\w-])")
 REST_MERGE = re.compile(
-    r"pulls/[^/\s]+/merge(?![\w-])|repos/\S+/merges(?![\w-])|merge_method\s*[=:]", re.IGNORECASE
+    (
+        r"pulls/[^/\s]+(?:/[^{}\s]*\}[^/\s]*)?/merge(?![\w-])"
+        r"|repos/\S+/merges(?![\w-])|merge_method\s*[=:]"
+    ),
+    re.IGNORECASE,
 )
 MUTATION = re.compile(r"mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest")
 COMPLETION = re.compile(
@@ -201,14 +218,16 @@ def literal(word: str) -> str:
     return os.path.normpath(re.sub(r"^\$HOME(?=/|$)", "~", word))
 
 
-def normalise(command: str) -> tuple[str, str, dict[str, str]]:
-    """*command* with backslash-newlines joined, the bodies of heredocs that are not run dropped,
-    quotes, backslashes and the commas and brackets of a list removed; the bodies of the heredocs
-    a request tool receives; and the heredoc bodies written to a file, by the file's literal
-    word (a body `>>` or `tee -a` appends is added to it). A marker opens a heredoc only outside
-    quotes and comments, and only when its delimiter line comes."""
+def normalise(command: str) -> tuple[str, str, dict[str, str], list[str]]:
+    """*command* with backslash-newlines joined and the bodies of heredocs that are not run
+    dropped, its quotes still in place (see plain); the bodies of the heredocs a request tool
+    receives; the heredoc bodies written to a file, by the file's literal word (a body `>>` or
+    `tee -a` appends is added to it); and the first of these texts in parts, each body on its
+    own."""
     lines = command.replace("\\\n", "").split("\n")
     kept: list[str] = []
+    outer: list[str] = []
+    ran: list[str] = []
     sent: list[str] = []
     written: dict[str, str] = {}
     pending: list[tuple[str, str, list[tuple[str, bool]], list[str]]] = []
@@ -218,6 +237,8 @@ def normalise(command: str) -> tuple[str, str, dict[str, str]]:
             delimiter, role, paths, body = pending[0]
             if line.strip() == delimiter:
                 _ = pending.pop(0)
+                if role == "run":
+                    ran.append("\n".join(body))
                 for path, append in paths:
                     key = literal(path)
                     written[key] = (written.get(key, "") + "\n" if append else "") + "\n".join(body)
@@ -226,11 +247,129 @@ def normalise(command: str) -> tuple[str, str, dict[str, str]]:
                 {"run": kept, "send": sent}.get(role, []).append(line)
             continue
         kept.append(line)
+        outer.append(line)
         for marker in HEREDOC.finditer(line):
             if last.get(marker[2], -1) > i and opens_heredoc(line, marker.start()):
                 role, paths = heredoc_role(line, marker)
                 pending.append((marker[2], role, paths, []))
-    return re.sub(r"[,\[\]]", " ", unquoted("\n".join(kept))), "\n".join(sent), written
+    return "\n".join(kept), "\n".join(sent), written, ["\n".join(outer), *ran]
+
+
+def plain(text: str) -> str:
+    return re.sub(r"[,\[\]]", " ", unquoted(text))
+
+
+@dataclasses.dataclass(slots=True)
+class Frame:
+    closer: str = ""
+    quote: str = ""
+    parens: int = 0
+    word: list[str] | None = None
+    words: list[str] = dataclasses.field(default_factory=list)
+    names_route: bool = False
+
+
+@dataclasses.dataclass(slots=True)
+class Scan:
+    commands: list[list[str]] = dataclasses.field(default_factory=list)
+    nested: list[str] = dataclasses.field(default_factory=list)
+    stack: list[Frame] = dataclasses.field(default_factory=lambda: [Frame()])
+
+    def add(self, piece: str) -> None:
+        frame = self.stack[-1]
+        if frame.word is None:
+            frame.word = []
+        frame.word.append(piece)
+
+    def end_word(self) -> None:
+        frame = self.stack[-1]
+        if frame.word is not None:
+            word = "".join(frame.word)
+            frame.words.append(word)
+            if re.search(r"\s", word) and COMMAND_TOOL.search(word):
+                self.nested.append(word)
+        frame.word = None
+
+    def end_command(self) -> None:
+        self.end_word()
+        frame = self.stack[-1]
+        if frame.words:
+            self.commands.append(frame.words)
+            if frame.closer and names_rest_merge(frame.words):
+                frame.names_route = True
+        frame.words = []
+
+    def close(self) -> None:
+        self.end_command()
+        self.add("$(merge_method=)" if self.stack.pop().names_route else "$()")
+
+
+def scan(text: str) -> Scan:
+    """The simple commands of the shell *text*, those in a substitution on their own and standing
+    as `$()` in the command around it (`$(merge_method=)` when they name a merge route)."""
+    state = Scan()
+    in_backticks = False
+    k = 0
+    while k < len(text):
+        frame = state.stack[-1]
+        quote = frame.quote
+        match = PIECES[quote].match(text, k)
+        assert match
+        piece = match[0]
+        k = match.end()
+        if quote in ("'", "$'"):
+            if piece == "'":
+                frame.quote = ""
+            else:
+                state.add(piece[1:] if quote == "$'" and piece[0] == "\\" else piece)
+        elif piece in ("$(", "<(", ">("):
+            state.stack.append(Frame(closer=")"))
+        elif piece == "`" and in_backticks:
+            while state.stack[-1].closer != "`":
+                state.close()
+            state.close()
+            in_backticks = False
+        elif piece == "`":
+            state.stack.append(Frame(closer="`"))
+            in_backticks = True
+        elif quote:
+            if piece == '"':
+                frame.quote = ""
+            else:
+                state.add(piece[1:] if piece[0] == "\\" and piece[1:] in '"\\$`' else piece)
+        elif piece in ("'", '"', "$'", '$"'):
+            frame.quote = '"' if piece == '$"' else piece
+            state.add("")
+        elif piece == "#" and frame.word is None:
+            stop = re.compile(r"[\n`]" if in_backticks else r"\n").search(text, k)
+            k = stop.start() if stop else len(text)
+        elif piece == ")" and frame.closer == ")" and not frame.parens:
+            state.close()
+        elif piece in ("(", ")", ";", "&", "|", "\n"):
+            state.end_command()
+            frame.parens = max(0, frame.parens + {"(": 1, ")": -1}.get(piece, 0))
+        elif piece.isspace():
+            state.end_word()
+        else:
+            state.add(piece[1:] if piece[0] == "\\" else piece)
+    while len(state.stack) > 1:
+        state.close()
+    state.end_command()
+    return state
+
+
+def shell_commands(parts: list[str]) -> Iterator[list[str]]:
+    """The simple commands of each text in *parts*, its quotes still in place, as words the way
+    bash splits them, those of a quoted word too."""
+    texts = list(parts)
+    while texts:
+        state = scan(texts.pop())
+        yield from state.commands
+        texts += state.nested
+
+
+def names_rest_merge(words: list[str]) -> bool:
+    return bool(REST_MERGE.search(plain(" ".join(words))))
 
 
 def next_word_is(words: list[str], start: int, wanted: str) -> int | None:
@@ -301,11 +440,9 @@ def alias_merges(words: list[str], imported: Callable[[list[str]], str]) -> bool
 
 
 def writes(words: list[str]) -> bool:
-    """Whether a gh, curl or wget among *words* sends a method other than GET or HEAD, or a
-    body."""
-    present = tools(words) & GITHUB_TOOLS
+    present = tools(words) & REST_TOOLS
     for k, word in enumerate(words):
-        method = METHOD.fullmatch(word)
+        method = METHOD.fullmatch(word) or ("curl" in present and CURL_METHOD.fullmatch(word))
         if method:
             value = method[1] or (words[k + 1] if k + 1 < len(words) else "")
             if present and value.upper() not in ("GET", "HEAD"):
@@ -378,11 +515,12 @@ def fed_paths(text: str) -> list[str]:
     used = set(re.findall(r"\$\{?(\w+)", requests))
     for statement in statements:
         flat = SUBSTITUTION.sub(" ", statement)
+        sends = has_request(flat)
         for found in SUBSTITUTION.finditer(statement):
             # `NAME=$( )` before the command word assigns a variable; elsewhere, as in
             # `-f query=$( )`, the substitution is a word of the command
             assigned = found[1] and ASSIGNMENT_PREFIX.fullmatch(statement[: found.start()])
-            if has_request(flat) or (assigned and found[1] in used):
+            if sends or (assigned and found[1] in used):
                 paths += stdin_paths(found[2].split(), cat=True)
         paths += pipeline_feeds(flat, lambda words: bool(REQUEST_TOOLS & tools(words)))
     return paths
@@ -501,30 +639,40 @@ def check(command: str, cwd: str | None = None) -> str | None:
     """The merge form *command* holds, or None."""
     if len(command) > MAX_SIZE:
         raise ValueError(f"the command is longer than {MAX_SIZE:,} characters")
-    text, sent, written = normalise(command)
+    quoted, sent, written, parts = normalise(command)
+    text = plain(quoted)
     segments = simple_commands(text)
-    ran = [written[word] for word in run_scripts(text) if word in written]
-    if ran:  # a script this command writes and runs is read as commands too
-        more_text, more_sent, more_written = normalise("\n".join(ran))
-        text, sent = f"{text}\n{more_text}", f"{sent}\n{more_sent}"
+    scripts = run_scripts(text)
+    ran = [body for word, body in written.items() if word in scripts]
+    for script in ran:  # a script this command writes and runs is read as commands too
+        more_quoted, more_sent, more_written, more_parts = normalise(script)
+        quoted, sent = f"{quoted}\n{more_quoted}", f"{sent}\n{more_sent}"
+        parts += more_parts
         for key, body in more_written.items():  # joined: any version of a file counts
             written[key] = f"{written.get(key, '')}\n{body}"
+    if ran:
+        text = plain(quoted)
         segments = simple_commands(text)
     names = tools([word for segment in segments for word in segment])
 
     def imported(args: list[str]) -> str:
         return "\n".join([sent] + [read_body(arg, cwd, written) for arg in args])
 
-    for segment in segments:
-        if subcommand(segment, "gh", ["pr", "merge"]) is not None:
-            return "gh pr merge"
+    seen: set[tuple[str, ...]] = set()
+    for segment in itertools.chain(segments, shell_commands(parts)):
+        if tuple(segment) in seen or not MERGE_TOOLS & tools(segment):
+            continue
+        seen.add(tuple(segment))
+        for tool in ("gh", "fj"):
+            if subcommand(segment, tool, ["pr", "merge"]) is not None:
+                return f"{tool} pr merge"
         if alias_merges(segment, imported):
             return "a gh alias that merges"
         found = az_pr_completes(segment)
         if found:
             return found
-        if writes(segment) and REST_MERGE.search(" ".join(segment)):
-            return "a GitHub REST merge (pulls/<n>/merge, /merges or merge_method)"
+        if writes(segment) and names_rest_merge(segment):
+            return "a REST merge (pulls/<n>/merge, /merges or merge_method)"
     if not names & REQUEST_TOOLS:
         return None
     paths = [path for segment in segments for path in body_paths(segment)] + fed_paths(text)

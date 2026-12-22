@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Black-box tests for block_pr_merge.py: feed it hook input, assert the decision.
+"""Run: python3 claude/dot-claude/hooks/test_block_pr_merge.py"""
 
-Run: python3 claude/dot-claude/hooks/test_block_pr_merge.py
-"""
-
+import fnmatch
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -22,6 +21,8 @@ assert _spec and _spec.loader
 corpus = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(corpus)
 real_merge = cast("Callable[[str], bool]", corpus.real_merge)
+SETTINGS = HOOK.parents[1] / "settings.json"
+OPENCODE = HOOK.parents[3] / "opencode/.config/opencode/opencode.jsonc"
 SECRET = "SECRET_PLACEHOLDER"  # stands in for a token the real command held
 
 # Body files the commands name as {d}/<file>; HOME is {d}/home, the hook's cwd is {d}.
@@ -57,7 +58,17 @@ AZ_PR = "https://dev.azure.com/o/p/_apis/git/repositories/r/pullrequests/5?api-v
 AZ_THREAD = (
     "https://dev.azure.com/o/p/_apis/git/repositories/r/pullRequests/5/threads/7?api-version=7.1"
 )
+FORGEJO_PR = "https://git.example.com/api/v1/repos/o/r/pulls/5"
+GITHUB_PR = "https://api.github.com/repos/o/r/pulls/5"
+# A merge body as a session writes one: a title and line breaks bring separators into it.
+SQUASH = '{"Do": "squash", "MergeTitleField": "feat(hooks): guard; tests & docs (#5)"}'
+SQUASH_LINES = '{\n  "Do": "squash",\n  "delete_branch_after_merge": true\n}'
+QUOTED_IN_SSH = f"ssh h 'curl -d @b.json -H \"X-Note: $(cat t)\" '\\''{FORGEJO_PR}/merge'\\'''"
 INVOKE_PR = "az devops invoke --area git --resource pullRequests --route-parameters pullRequestId=5"
+
+
+def jq_body(title: str) -> str:
+    return f'"$(jq -n --arg t {title} \'{{Do:"squash",MergeTitleField:$t}}\')"'
 
 
 def written_then(body: str, then: str) -> str:
@@ -105,11 +116,109 @@ STDIN_FORMS = [
 ]
 STDIN_RUNS = [written_then("gh pr merge 5", form) for form in STDIN_FORMS]
 
-# Every explicit merge form, by the text its refusal names.
+SEPARATOR_FIRST = [
+    f"forgejo-api -d '{SQUASH}' /repos/o/r/pulls/5/merge",
+    f"forgejo-api -X POST -d '{SQUASH_LINES}' /repos/o/r/pulls/5/merge",
+    f"forgejo-api --data='{SQUASH}' /repos/o/r/pulls/5/merge",
+    f"curl -s -d '{SQUASH}' {FORGEJO_PR}/merge",
+    f"curl -s --data-raw '{SQUASH_LINES}' {FORGEJO_PR}/merge",
+    f"curl -s --json '{SQUASH_LINES}' {FORGEJO_PR}/merge",
+    f'curl -s -d "$(jq -n \'{{Do: "squash"}}\')" {FORGEJO_PR}/merge',
+    f"curl -X POST -H 'Content-Type: application/json; charset=utf-8' {FORGEJO_PR}/merge",
+    (
+        'forgejo-api -d \'{"Do":"squash","MergeTitleField":"\'"$(git log -1 --format=%s)"\'"}\''
+        " /repos/o/r/pulls/5/merge"
+    ),
+    f"bash -c \"forgejo-api -d '{SQUASH_LINES}' /repos/o/r/pulls/5/merge\"",
+    (
+        'forgejo-api -d "{\\"Do\\":\\"squash\\",\\"MergeTitleField\\":\\"feat(x): y\\"}"'
+        " /repos/o/r/pulls/5/merge"
+    ),
+    f"curl -X POST --header 'Content-Type: application/json; charset=utf-8' {FORGEJO_PR}/merge",
+    *(
+        f"forgejo-api {method}-d {jq_body(title)} /repos/o/r/pulls/5/merge"
+        for method in ("", "-X POST ")
+        for title in ('"my title"', '"fix(x): y"', '"$(git log -1 --format=%s)"')
+    ),
+    f"curl -s -d {jq_body('"$(git log -1 --format=%s)"')} {FORGEJO_PR}/merge",
+    "forgejo-api -X POST -d $(jq -nc '{Do:\"squash\"}') /repos/o/r/pulls/5/merge",
+    "forgejo-api -d $(jq -nc '{Do:\"squash\"}') /repos/o/r/pulls/5/merge",
+    'forgejo-api -d "$(cat "my body.json")" /repos/o/r/pulls/5/merge',
+    "forgejo-api -d `cat b.json` /repos/o/r/pulls/5/merge",
+    "forgejo-api -d `cd x; cat b.json` /repos/o/r/pulls/5/merge",
+    "forgejo-api -H $(cat host) -X POST -d @b.json /repos/o/r/pulls/5/merge",
+    f'curl -sH "Authorization: token $(cat ~/t)" -d \'{{"Do":"squash"}}\' {FORGEJO_PR}/merge',
+    f'curl -s -u "me:$(cat ~/t)" -d \'{{"Do":"squash"}}\' {FORGEJO_PR}/merge',
+    (
+        'curl -sS -X POST -H @<(printf "Authorization: token %s" "$T")'
+        f' -d \'{{"Do":"squash"}}\' {FORGEJO_PR}/merge'
+    ),
+    f'curl -s -w "\n%{{http_code}}" -d \'{{"Do":"squash"}}\' {FORGEJO_PR}/merge',
+    f"curl -sd '{SQUASH}' {FORGEJO_PR}/merge",
+    f"curl -F 'title=fix(x): y' {FORGEJO_PR}/merge",
+    f'curl -s -o "$(mktemp)" -X POST -d \'{{"Do":"squash"}}\' {FORGEJO_PR}/merge',
+    f"curl -X POST -w '(%{{http_code}})' -d @b.json {FORGEJO_PR}/merge",
+    f"wget --post-data='{SQUASH}' {FORGEJO_PR}/merge",
+    'gh api -X PUT -f commit_title="feat(x): y" repos/o/r/pulls/5/merge',
+    "gh api -X PUT -f commit_title='fix(x): y' repos/o/r/pulls/5/merge",
+    'curl -s -X PUT -d "$(jq -n \'{merge_method:"squash"}\')" "$PR_URL"',
+    (
+        'bash -c "cd repo; forgejo-api -X POST -d \'{\\"MergeTitleField\\":\\"fix(x): y; z\\"}\''
+        ' /repos/o/r/pulls/5/merge"'
+    ),
+    f"# don't wait\nforgejo-api -d '{SQUASH}' /repos/o/r/pulls/5/merge",
+    f"curl -X PUT --max-time $((60 * 2)) {FORGEJO_PR}/merge",
+    "forgejo-api -X POST -d $'l1\\nl2 (x)' /repos/o/r/pulls/5/merge",
+    'forgejo-api -d $\'{"MergeTitleField":"don\\\'t; stop"}\' /repos/o/r/pulls/5/merge',
+    "forgejo-api -X POST 2>&1 /repos/o/r/pulls/5/merge",
+]
+SPACED_FJ = [
+    'fj -H "$(git remote get-url origin | cut -d/ -f3)" pr merge 5',
+    'fj -C "$(git rev-parse --show-toplevel)" pr merge 5',
+    'fj -C "/home/me/my repo" pr merge 5',
+    'fj -C "/srv/a \\"b c\\" d" pr merge 5',
+    "bash -c 'fj -C \"/home/me/my repo\" pr merge 5'",
+    'echo it\'s; fj -C "/home/me/my repo" pr merge 5',
+]
+SPACED_GH = ['gh -R "$(git remote get-url origin | cut -d: -f2)" pr merge 5']
+SPACED_ALIAS = """gh -R "$(git remote get-url origin | cut -d: -f2)" alias set m 'pr merge'"""
+RUN_HEREDOCS = [
+    f"bash <<'EOF'\nforgejo-api -d '{SQUASH}' /repos/o/r/pulls/5/merge\nEOF",
+    "bash <<'EOF'\nfj -C \"/home/me/my repo\" pr merge 5\nEOF",
+]
+
 DENIED = {
+    "fj pr merge": [
+        "fj pr merge",
+        "fj pr merge 5",
+        "fj pr merge 5 -M squash -d -t 'feat: x' -m 'why'",
+        "fj pr merge o/r#5 --method rebase --delete",
+        "fj -H git.example.com pr merge 5",
+        "fj --host=git.example.com pr merge 5",
+        "fj -C ../repo --style minimal pr merge 5",
+        "fj pr -R origin merge 5",
+        "fj pr --remote origin -H git.example.com merge 5",
+        "~/.local/bin/fj pr merge 5",
+        "env FJ_FALLBACK_HOST=git.example.com fj pr merge 5",
+        "timeout 30 fj pr merge 5",
+        "echo 5 | xargs -n1 fj pr merge",
+        "fj pr status 5 --wait && fj pr merge 5",
+        "fj pr view 5; fj pr merge 5",
+        "fj pr search\nfj pr merge 5",
+        "(cd repo && fj pr merge 5)",
+        "echo $(fj pr merge 5)",
+        "bash -c 'fj pr merge 5'",
+        'bash -c "fj pr status 5 && fj -H git.example.com pr merge 5"',
+        "bash <<'EOF'\nfj pr merge 5\nEOF",
+        "cat > m.sh <<'EOF'\nfj pr merge 5\nEOF\nbash m.sh",
+        "python3 - <<'PY'\nimport subprocess\nsubprocess.run(['fj', 'pr', 'merge', '5'])\nPY",
+        *SPACED_FJ,
+        RUN_HEREDOCS[1],
+    ],
     "gh pr merge": [
         "gh pr merge 12",
         "gh pr merge 12 --squash --delete-branch",
+        *SPACED_GH,
         "gh -R o/r pr merge 5",
         "gh pr -R o/r merge 5 --squash",
         "gh --repo=o/r pr merge 5",
@@ -205,6 +314,39 @@ DENIED = {
         "wget -q --method=PUT https://api.github.com/repos/o/r/pulls/5/merge",
         "curl --request POST https://api.github.com/repos/o/r/merges -d @{d}/comment.json",
         'bash -c "gh api -X PUT repos/o/r/pulls/5/merge"',
+        # Forgejo's route, through forgejo-api
+        "forgejo-api -X POST /repos/o/r/pulls/5/merge",
+        "forgejo-api -XPOST /repos/o/r/pulls/5/merge",
+        "forgejo-api /repos/o/r/pulls/5/merge -X POST",
+        "forgejo-api --method POST /repos/o/r/pulls/5/merge",
+        "forgejo-api --method=POST repos/o/r/pulls/$N/merge",
+        "forgejo-api -X DELETE /repos/o/r/pulls/5/merge",
+        'forgejo-api -H git.example.com -d \'{"Do":"squash"}\' /repos/o/r/pulls/5/merge',
+        "forgejo-api /repos/o/r/pulls/5/merge -d @{d}/comment.json",
+        'forgejo-api --data=\'{"Do":"rebase"}\' /repos/o/r/pulls/5/merge',
+        'forgejo-api -d @- /repos/o/r/pulls/5/merge <<\'EOF\'\n{"Do": "squash"}\nEOF',
+        'echo \'{"Do":"squash"}\' | forgejo-api -d @- /repos/o/r/pulls/5/merge',
+        "~/.local/bin/forgejo-api -X POST /repos/o/r/pulls/5/merge",
+        "env XDG_DATA_HOME=/srv/x forgejo-api -X POST /repos/o/r/pulls/5/merge",
+        "forgejo-api /repos/o/r/pulls/5 && forgejo-api -X POST /repos/o/r/pulls/5/merge",
+        "bash -c 'forgejo-api -X POST /repos/o/r/pulls/5/merge'",
+        # and through curl
+        f'curl -X POST -H "Authorization: token $TOKEN" {FORGEJO_PR}/merge',
+        f'curl -s {FORGEJO_PR}/merge -d \'{{"Do":"squash"}}\'',
+        f'curl -s --json \'{{"Do":"squash"}}\' {FORGEJO_PR}/merge',
+        f"curl -X DELETE {FORGEJO_PR}/merge",
+        f"curl -sX PUT {GITHUB_PR}/merge",
+        f"curl -sSXPUT {GITHUB_PR}/merge",
+        f"curl -sX DELETE {GITHUB_PR}/merge",
+        "gh api -iX PUT repos/o/r/pulls/5/merge",
+        "gh api -iXPUT repos/o/r/pulls/5/merge",
+        'forgejo-api -X POST "/repos/o/r/pulls/${url##*/}/merge"',
+        'gh api -X PUT "repos/o/r/pulls/${url##*/}/merge"',
+        "cat > m.sh <<'EOF'\nforgejo-api -X POST /repos/o/r/pulls/5/merge\nEOF\nbash m.sh",
+        *SEPARATOR_FIRST,
+        RUN_HEREDOCS[0],
+        f"bash <<'EOF'\necho it's\nEOF\n{QUOTED_IN_SSH}",
+        f"cat > b.sh <<'EOF'\necho it's\nEOF\ncat > a.sh <<'EOF'\n{QUOTED_IN_SSH}\nEOF\nbash b.sh; bash a.sh",
     ],
     "GraphQL": [
         f"gh api graphql -f query='{MERGE_QUERY}'",
@@ -253,6 +395,7 @@ DENIED = {
     "a gh alias that merges": [
         "gh alias set mm 'pr merge --squash'",
         "gh alias set mm 'pr -R o/r merge'",
+        SPACED_ALIAS,
         "gh alias set --clobber am 'api graphql -f query=mutation{enablePullRequestAutoMerge}'",
         "gh alias import {d}/aliases.yml",
         "gh alias import - <<'EOF'\nmm: pr merge --squash\nEOF",
@@ -263,6 +406,8 @@ DENIED = {
         "az repos pr update --id 5 --status=completed",
         "az repos pr update --id 5 --stat Completed",
         "git push && az repos pr update --id 5 --status completed --squash",
+        "az repos pr update --id 5 --title 'fix(x): y' --status completed",
+        "az repos pr update --id 5 --title 'fix(x): y' --stat Completed",
     ],
     "--auto-complete": [
         "az repos pr update --id 5 --auto-complete true",
@@ -270,6 +415,7 @@ DENIED = {
         "az repos pr update --id 5 --auto-comp true",
         "az repos pr create --title 'fix: x' --source-branch f --auto-complete true",
         "az repos pr create --source-branch f --auto-comp",
+        "az repos pr create --title 'fix(x): y' --source-branch f --auto-comp",
         "az repos pr create --source-branch f \\\n  --auto-complete true",
     ],
     "Azure DevOps pull request completion": [
@@ -375,6 +521,60 @@ PASSES = [
     "gh api -X POST repos/o/r/pulls/5/reviews --input {d}/comment.json",
     "gh api -X PATCH repos/o/r -f allow_merge_commit=false -f allow_squash_merge=true",
     "gh repo edit o/r --enable-squash-merge --enable-merge-commit=false --delete-branch-on-merge",
+    # fj pr forms that read, open, edit, review or comment
+    "fj pr view 5",
+    "fj pr view 5 comments",
+    "fj -H git.example.com pr view 5",
+    "fj pr -R origin view 5 files",
+    "fj pr search --state closed",
+    "fj pr list",
+    "fj pr status 5 --wait",
+    "fj pr checkout 5",
+    "fj pr create 'fix: merge the two lists' --body-file body.md",
+    "fj pr comment 5 'ready to merge once the owner agrees'",
+    "fj pr edit 5 title 'feat: merge queue docs'",
+    "fj pr review 5",
+    "fj pr close 5 -w superseded",
+    "fj repo view o/merge-tool",
+    "cat > notes.md <<'EOF'\nRun `fj pr merge 5` when the owner says so.\nEOF",
+    # Forgejo REST reads and writes that cannot merge
+    "forgejo-api /repos/o/r/pulls/5",
+    "forgejo-api /repos/o/r/pulls/5/merge",
+    "forgejo-api -H git.example.com -X GET /repos/o/r/pulls/5/merge",
+    f"curl -s {FORGEJO_PR}/merge",
+    f'curl -s -o /dev/null -w "%{{http_code}}" -H "Authorization: token $TOKEN" {FORGEJO_PR}/merge',
+    'forgejo-api -X POST -d \'{"body": "merge after CI"}\' /repos/o/r/issues/5/comments',
+    (
+        "forgejo-api -d @- /repos/o/r/issues/5/comments <<'EOF'\n"
+        '{"body": "the owner runs fj pr merge 5"}\nEOF'
+    ),
+    "forgejo-api -X PATCH -d '{\"allow_squash_merge\": true}' /repos/o/r",
+    # a write, then a read of the merge route in a command of its own
+    (
+        'forgejo-api -d \'{"body": "x (y)"}\' /repos/o/r/issues/5/comments\n'
+        "forgejo-api /repos/o/r/pulls/5/merge"
+    ),
+    "forgejo-api /repos/o/r/issues/5/comments -d @c.json; forgejo-api /repos/o/r/pulls/5/merge",
+    (
+        'forgejo-api -d "$(jq -n --arg b "x (y)" \'{body:$b}\')" /repos/o/r/issues/5/comments'
+        " && forgejo-api /repos/o/r/pulls/5/merge"
+    ),
+    (
+        "bash -c 'forgejo-api -d @c.json /repos/o/r/issues/5/comments;"
+        " forgejo-api /repos/o/r/pulls/5/merge'"
+    ),
+    f"curl -X POST -d @c.json $(cat url); curl -s {FORGEJO_PR}/merge",
+    "docker compose up -d\nforgejo-api /repos/o/r/pulls/5/merge",
+    f"sort -d\ncurl -s {FORGEJO_PR}/merge",
+    'forgejo-api -H "$(git remote get-url origin | cut -d/ -f3)" /repos/o/r/pulls/5/merge',
+    f"curl -sX GET {FORGEJO_PR}/merge",
+    f"curl -XGET {FORGEJO_PR}/merge",
+    f"curl -sXGET {FORGEJO_PR}/merge",
+    f"curl -sSXGET {FORGEJO_PR}/merge",
+    "gh api -iX GET repos/o/r/pulls/5/merge",
+    'forgejo-api "/repos/o/r/pulls/${url##*/}/merge"',
+    f"curl -s -H'X-Token: abc' {FORGEJO_PR}/merge",
+    'fj -C "/home/me/my repo" pr view 5',
     # GraphQL reads, and body files that hold no mutation or cannot be read
     (
         'gh api graphql -f query=\'query { repository(owner: "o", name: "r")'
@@ -478,15 +678,11 @@ PASSES = [
     "gh alias set prs 'pr list --search merged'",
     "gh alias list",
     "gh alias import {d}/other-aliases.yml",
-    # mentions without a request tool
     "grep -rn mergePullRequest claude/dot-claude/hooks",
     "az boards work-item update --id 5 --discussion 'needs the mergePullRequest scope'",
     "echo 'status: completed'",
 ]
 
-# DENIED forms the corpus detector does not flag: the merge lies in a file on disk, a variable,
-# a script path spelled two ways or a heredoc body the detector drops as data, not in the
-# command's text.
 NOT_DETECTED = {
     "gh api graphql -F query=@{d}/merge.graphql",
     'gh api graphql -f query="$(cat {d}/merge.graphql)" -f id=PR_x',
@@ -531,6 +727,20 @@ NOT_DETECTED = {
     # the script written as ${S}/m.sh and run as $S/m.sh
     "cat > ${S}/m.sh <<'EOF'\ngh pr merge 5\nEOF\nbash $S/m.sh",
     f"cat > $HOME/q2.json <<'EOF'\n{QUEUE_JSON}\nEOF\ngh api graphql --input ~/q2.json",
+    "forgejo-api -X DELETE /repos/o/r/pulls/5/merge",
+    f"curl -X DELETE {FORGEJO_PR}/merge",
+    *(command for command in SEPARATOR_FIRST if re.search(r"[;\n|&]", command)),
+    f"curl -F 'title=fix(x): y' {FORGEJO_PR}/merge",
+    'curl -s -X PUT -d "$(jq -n \'{merge_method:"squash"}\')" "$PR_URL"',
+    *SPACED_FJ,
+    *SPACED_GH,
+    SPACED_ALIAS,
+    *RUN_HEREDOCS,
+    "gh api -iX PUT repos/o/r/pulls/5/merge",
+    "gh api -iXPUT repos/o/r/pulls/5/merge",
+    f"curl -sX PUT {GITHUB_PR}/merge",
+    f"curl -sSXPUT {GITHUB_PR}/merge",
+    f"curl -sX DELETE {GITHUB_PR}/merge",
     # a cat heredoc fed to a shell's -c, which the detector strips as data
     "bash -c \"$(cat <<'X'\ngh pr merge 5\nX\n)\"",
     # a written script fed to a runner through stdin, which the detector strips as data
@@ -629,17 +839,41 @@ class BlockPrMerge(unittest.TestCase):
             ),
         )
 
+    def test_a_rest_refusal_names_no_platform(self):
+        out = self.decide("forgejo-api -X POST /repos/o/r/pulls/5/merge")
+        assert out is not None
+        self.assertIn(
+            "(found: a REST merge (pulls/<n>/merge, /merges or merge_method))",
+            out["permissionDecisionReason"],
+        )
+
     def test_an_empty_command_passes(self):
         self.assertEqual(self.stdout(""), "")
 
     def test_long_commands_are_judged_within_a_second(self):
         assignments = "\n".join(f"V{n}=$(cat {{d}}/read.graphql)" for n in range(3000))
         chain = " &&\n".join(f"gh pr view {n} --json state" for n in range(1000))
-        for command in (assignments + '\ngh api graphql -f query="$V1"', chain):
+        quotes = "# merge\n" + "echo \"$(date) 'x; y'\"\n" * 2000
+        for command in (assignments + '\ngh api graphql -f query="$V1"', chain, quotes):
             with self.subTest(command=command[:40]):
                 started = time.monotonic()
                 self.assertEqual(self.stdout(command), "")
                 self.assertLess(time.monotonic() - started, 1.0)
+
+    def test_large_commands_are_judged_far_within_the_hook_timeout(self):
+        end = "gh pr view 5; echo merge"
+        for command in (
+            "a " * 60_000 + end,
+            "' curl " * 30_000 + end,
+            "curl " * 40_000 + "'; echo merge",
+            "echo " + "$(" * 40_000 + ")" * 40_000 + " merge",
+            "$(x)a " * 10_000 + end,
+            "f" * 30_000 + " " + end,
+        ):
+            with self.subTest(command=command[:40]):
+                started = time.monotonic()
+                self.assertEqual(self.stdout(command), "")
+                self.assertLess(time.monotonic() - started, 6.0)
 
     def test_unreadable_input_with_a_merge_word_is_refused_naming_the_byte(self):
         proc = subprocess.run(
@@ -698,6 +932,44 @@ class BlockPrMerge(unittest.TestCase):
                         message,
                     )
                     self.assertTrue(message.endswith("); it was allowed"), message)
+
+
+def settings_deny() -> list[str]:
+    settings = cast("dict[str, dict[str, list[str]]]", json.loads(SETTINGS.read_text()))
+    rules = [rule[5:-1] for rule in settings["permissions"]["deny"] if rule.startswith("Bash(")]
+    return [re.sub(r":\*$", "*", rule) for rule in rules]
+
+
+def opencode_deny() -> list[str]:
+    found = re.findall(r'"resource": "shell:([^"]*)", "effect": "deny"', OPENCODE.read_text())
+    return cast("list[str]", found)
+
+
+class DenyLists(unittest.TestCase):
+    def test_they_deny_the_plain_forgejo_merges_and_let_reads_through(self) -> None:
+        route = "/repos/o/r/pulls/5/merge"
+        merges = [
+            "fj pr merge 5",
+            "fj pr merge 5 -M squash",
+            f"forgejo-api -X POST {route}",
+            f"forgejo-api {route} -X POST",
+            f'forgejo-api -H git.example.com -d \'{{"Do":"squash"}}\' {route}',
+            f"forgejo-api {route} -d @body.json",
+        ]
+        reads = [
+            "fj pr view 5",
+            "fj pr comment 5 'ready to merge'",
+            f"forgejo-api {route}",
+            f"forgejo-api -H git.example.com {route}",
+            "forgejo-api -X POST -d @body.json /repos/o/r/issues/5/comments",
+        ]
+        wrapped = "env FJ_FALLBACK_HOST=git.example.com fj pr merge 5"
+        self.assertTrue(any(fnmatch.fnmatchcase(wrapped, rule) for rule in settings_deny()))
+        for name, rules in (("settings", settings_deny()), ("opencode", opencode_deny())):
+            for command in merges + reads:
+                with self.subTest(list=name, command=command):
+                    denied = any(fnmatch.fnmatchcase(command, rule) for rule in rules)
+                    self.assertEqual(denied, command in merges)
 
 
 if __name__ == "__main__":

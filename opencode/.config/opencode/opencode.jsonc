@@ -39,6 +39,11 @@
         { "action": "tool.use", "resource": "shell:*enqueuePullRequest*", "effect": "deny" },
         { "action": "tool.use", "resource": "shell:gh alias set *", "effect": "deny" },
         { "action": "tool.use", "resource": "shell:gh alias import *", "effect": "deny" },
+        { "action": "tool.use", "resource": "shell:fj pr merge *", "effect": "deny" },
+        { "action": "tool.use", "resource": "shell:forgejo-api *-X POST*pulls/*/merge*", "effect": "deny" },
+        { "action": "tool.use", "resource": "shell:forgejo-api *pulls/*/merge*-X POST*", "effect": "deny" },
+        { "action": "tool.use", "resource": "shell:forgejo-api *-d *pulls/*/merge*", "effect": "deny" },
+        { "action": "tool.use", "resource": "shell:forgejo-api *pulls/*/merge*-d *", "effect": "deny" },
         { "action": "tool.use", "resource": "shell:az repos pr update *--status*completed*", "effect": "deny" },
         { "action": "tool.use", "resource": "shell:az repos pr update *--auto-complete*", "effect": "deny" },
         { "action": "tool.use", "resource": "shell:az repos pr create *--auto-complete*", "effect": "deny" }

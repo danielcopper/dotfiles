@@ -15,9 +15,11 @@ With --show it also prints the refused commands and the errors, tokens masked an
 or git only read left out unless the file they write is sent (`@file`, `--input`, `--in-file`,
 `--body-file`) or run by a shell, an interpreter, `source`, `.` or as `./file` later in the
 command, spelled the same way: a merge that lies in a file on disk or a variable is the hook's
-to find. It counts only the hook's scope, not the spellings ~/.claude/README.md, "Merge hook", leaves out
-as deliberate. Reading the commands' body files is the hook's doing; this script writes nothing
-but stdout.
+to find. It ends a REST write at every `;`, `|`, `&` and line break, quoted ones too, and knows no
+DELETE, no method in a cluster (`-sX PUT`) and no quoted or `$( )` value of an option before
+`pr merge`: such a merge the hook lets through is not in its count. Nor are the spellings
+~/.claude/README.md, "Merge hook", leaves out as deliberate. Reading the commands' body files is
+the hook's doing; this script writes nothing but stdout.
 
 Run: python3 claude/dot-claude/hooks/merge_corpus.py [--show] [--width N]
 """
@@ -48,8 +50,10 @@ USE = (
 )
 GAP = r"\s+"
 REPO = rf"(?:(?:-R|--repo)[\s=]\S+{GAP})?"
-# What may stand before gh as a command word: an operator, a keyword, a wrapper, an assignment,
-# xargs with its options, or the quote that opens a `-c` or `eval` string or a call's argument.
+FJ_OPTIONS = rf"(?:(?:-[HCR]|--(?:host|cwd|remote|style))[\s=]\S+{GAP})*"
+# What may stand before gh or fj as a command word: an operator, a keyword, a wrapper, an
+# assignment, xargs with its options, or the quote that opens a `-c` or `eval` string or a call's
+# argument.
 PREFIX = (
     r"(?:^|[;&|`\n]|(?<![\w$])\(|\$\(|\(['\"]|(?:-c|eval)\s+['\"])\s*"
     r"(?:(?:\w+=\S*|env|sudo|nohup|command|exec|time|do|then|else|timeout\s+\S+"
@@ -63,6 +67,7 @@ CURL_WRITE = (
     r"(?:-X\s*(?:PUT|POST)|--request[\s=]+(?:PUT|POST)|--method[\s=]+(?:PUT|POST)"
     r"|\s-d|--data|--json)"
 )
+FORGEJO_WRITE = r"(?:(?:-X|--method)[\s=]*(?:PUT|POST)|\s-d|--data)"
 COMPLETION = r"(?:\"?status\"?\s*:\s*\"?(?:completed|3)\b|autoCompleteSetBy)"
 # Toward an Azure DevOps pull request itself, or toward a URL from a variable in a simple command
 # that spells no literal URL (the hook's scope; a header URL beside it is out of scope).
@@ -75,6 +80,12 @@ REAL_MERGE = re.compile(
         [
             rf"{PREFIX}(?:\S*/)?gh{GAP}{REPO}pr{GAP}{REPO}\$?['\"]?merge['\"]?(?![\w-])",
             r"[\"']gh[\"']\s*,\s*[\"']pr[\"']\s*,\s*[\"']merge[\"']",
+            rf"{PREFIX}(?:\S*/)?fj{GAP}{FJ_OPTIONS}pr{GAP}{FJ_OPTIONS}merge(?![\w-])",
+            r"[\"']fj[\"']\s*,\s*[\"']pr[\"']\s*,\s*[\"']merge[\"']",
+            (
+                r"(?<![\w-])forgejo-api\b(?=[^\n;|&]*pulls/\S+/merge(?![\w-]))"
+                rf"(?=[^\n;|&]*{FORGEJO_WRITE})"
+            ),
             rf"\bgh\s+api\b(?=[^\n;|&]*pulls/\S+/merge(?![\w-]))(?=[^\n;|&]*{GH_WRITE})",
             rf"\bgh\s+api\b(?=[^\n;|&]*repos/\S+/merges\b)(?=[^\n;|&]*{GH_WRITE})",
             r"\bgh\s+api\b[^\n;|&]*merge_method=",
