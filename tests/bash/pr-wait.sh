@@ -117,6 +117,9 @@
 #       main holds the branch, the PR open: refused as open, untouched
 #   d25 a worktree list longer than a pipe holds, the merged branch feat/x near
 #       its start: exit 0, its worktree and branch gone, the other one kept
+#   d26 the merged branch feat/x checked out in the main checkout and, forced,
+#       in a worktree too: exit 1, one stderr line naming the main checkout,
+#       both checkouts and the branch left
 #   m1  knowledge-archive by hand on a note not named <kind>-<N>, with a header
 #       of the caller's: the note moves to the archive with that header after
 #       its front matter, one line names the count and the directory
@@ -137,7 +140,8 @@ CASES=(p1_merged p2_closed p3_timeout p4_persistent_error p5_errors_recover p6_f
   d13_path_refusals d14_behind_pr_head d15_head_fetched d16_diverged_refused d17_fetch_failure_refused
   d18_no_worktree_behind d19_landed_by_fast_forward d20_fast_forward_refusals
   d21_other_origin_without_landing_refused d22_no_origin_refused d23_fast_forward_on_a_github_origin
-  d24_landing_config_outside_the_clone d25_long_worktree_list p12_https_origin
+  d24_landing_config_outside_the_clone d25_long_worktree_list
+  d26_branch_checked_out_twice_refused p12_https_origin
   m1_archive_by_hand m2_missing_file_refused m3_check_only)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
@@ -959,6 +963,16 @@ d25_long_worktree_list() {
   check "the other worktree and branch are left" eq "$(git_clean -C "$repo" branch --format='%(refname:short)')" \
     "$(printf '%s\n' main zz)"
   check "the other worktree is there" test -f "$repo/.worktrees/zz/.git"
+}
+
+d26_branch_checked_out_twice_refused() {
+  local repo=$ROOT/repo before
+  git_clean -C "$repo" checkout -q -b feat/x
+  git_clean -C "$repo" worktree add -q -f "$repo/.worktrees/zz" feat/x
+  states gh "MERGED $MERGED_AT"
+  before=$(snapshot)
+  done_task "$repo" feat/x
+  expect_untouched "worktree-done: feat/x is checked out in the main checkout $repo; nothing removed" "$before"
 }
 
 in_cases() {
