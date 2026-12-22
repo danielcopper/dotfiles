@@ -115,6 +115,8 @@
 #       PR and a main that holds it, closed out; no gh call either time
 #   d24 the config in the user's git config only, on a GitHub origin whose
 #       main holds the branch, the PR open: refused as open, untouched
+#   d25 a worktree list longer than a pipe holds, the merged branch feat/x near
+#       its start: exit 0, its worktree and branch gone, the other one kept
 #   m1  knowledge-archive by hand on a note not named <kind>-<N>, with a header
 #       of the caller's: the note moves to the archive with that header after
 #       its front matter, one line names the count and the directory
@@ -135,7 +137,7 @@ CASES=(p1_merged p2_closed p3_timeout p4_persistent_error p5_errors_recover p6_f
   d13_path_refusals d14_behind_pr_head d15_head_fetched d16_diverged_refused d17_fetch_failure_refused
   d18_no_worktree_behind d19_landed_by_fast_forward d20_fast_forward_refusals
   d21_other_origin_without_landing_refused d22_no_origin_refused d23_fast_forward_on_a_github_origin
-  d24_landing_config_outside_the_clone p12_https_origin
+  d24_landing_config_outside_the_clone d25_long_worktree_list p12_https_origin
   m1_archive_by_hand m2_missing_file_refused m3_check_only)
 if [ "${1:-}" = --list ]; then
   printf '%s\n' "${CASES[@]}"
@@ -940,6 +942,23 @@ d24_landing_config_outside_the_clone() {
   done_task "$ROOT/repo" feat/12-x
   git_clean config --global --unset worktree-done.landing
   expect_untouched "worktree-done: the PR for feat/12-x is open, not merged; nothing removed" "$before"
+}
+
+d25_long_worktree_list() {
+  local repo=$ROOT/repo length
+  add_worktree "$repo/.worktrees/feat/x" feat/x
+  add_worktree "$repo/.worktrees/zz" zz
+  # The list prints the reason of a lock, and git lists feat/x before zz.
+  git_clean -C "$repo" worktree lock --reason "$(printf '%0100000d' 0)" "$repo/.worktrees/zz"
+  length=$(git_clean -C "$repo" worktree list --porcelain | wc -c)
+  check "the list outgrows a pipe (got $length bytes)" test "$length" -gt 65536
+  states gh "MERGED $MERGED_AT"
+  done_task "$repo" feat/x
+  check "exit 0 (got $RC; stderr: $(err))" eq "$RC" 0
+  check "the worktree is gone" test ! -e "$repo/.worktrees/feat"
+  check "the other worktree and branch are left" eq "$(git_clean -C "$repo" branch --format='%(refname:short)')" \
+    "$(printf '%s\n' main zz)"
+  check "the other worktree is there" test -f "$repo/.worktrees/zz/.git"
 }
 
 in_cases() {

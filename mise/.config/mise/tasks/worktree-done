@@ -73,9 +73,10 @@ if [[ $target == /* ]]; then
   branch="$(git -C "$wt" symbolic-ref --short -q HEAD)" || refuse "$wt has no branch checked out"
 else
   branch=$target
+  # awk reads to the end: leaving early kills git with SIGPIPE on a long list, which pipefail turns into a failure.
   wt="$(git -C "$repo_root" worktree list --porcelain | awk -v ref="branch refs/heads/$branch" '
     /^worktree / { path = substr($0, 10) }
-    $0 == ref { print path; exit }')"
+    $0 == ref && !found { print path; found = 1 }')"
 fi
 [ "$wt" != "$repo_root" ] || refuse "$branch is checked out in the main checkout $repo_root"
 
