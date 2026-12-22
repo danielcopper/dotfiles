@@ -53,7 +53,10 @@
 #       a \r: exit 1, the message names the file, no curl or fj call
 #   e1  an HTTP error: 404 with Forgejo's JSON message, 422 with a body that
 #       is no JSON, 500 with no body, a 302: exit 1, "HTTP <status>" and the
-#       message (or the body) on stderr, nothing on stdout; a body and a
+#       message (or the body) on stderr, nothing on stdout; behind it, on the
+#       same line, a 401 names `fj -H <host> auth logout <key>`, then `fj -H
+#       <host> auth add-key`, and a 403 and a 404 say that the login for the
+#       host may lack access, the other statuses neither; a body and a
 #       message with line breaks, tabs, an escape and runs of spaces come out
 #       on one line, without the escape, the spaces collapsed and trimmed;
 #       a 300-character body is cut to 200
@@ -480,7 +483,10 @@ e1_http_error() {
   app_keys git.example.org tok-dummy-app
   local spec status body want
   for spec in \
-    "404|{\"message\":\"The target couldn't be found.\",\"url\":\"https://git.example.org/api/swagger\"}|forgejo-api: HTTP 404: The target couldn't be found." \
+    "404|{\"message\":\"The target couldn't be found.\",\"url\":\"https://git.example.org/api/swagger\"}|forgejo-api: HTTP 404: The target couldn't be found. (the fj login for git.example.org may lack access)" \
+    "403|{\"message\":\"token does not have scope\"}|forgejo-api: HTTP 403: token does not have scope (the fj login for git.example.org may lack access)" \
+    "404||forgejo-api: HTTP 404 (the fj login for git.example.org may lack access)" \
+    "401|{\"message\":\"invalid token\"}|forgejo-api: HTTP 401: invalid token (for a new login, run fj -H git.example.org auth logout git.example.org, then fj -H git.example.org auth add-key)" \
     "422|bad input|forgejo-api: HTTP 422: bad input" \
     "500||forgejo-api: HTTP 500" \
     "302||forgejo-api: HTTP 302"; do
@@ -491,6 +497,13 @@ e1_http_error() {
     check "$status: message (got $(err))" eq "$(err)" "$want"
     check "$status: nothing on stdout (got $OUT)" eq "$OUT" ""
   done
+
+  app_keys localhost:3000 tok-dummy-app
+  respond 401
+  run -H http://localhost:3000 /x
+  check "401 over http: the URL as -H, the login's key for logout (got $(err))" eq "$(err)" \
+    "forgejo-api: HTTP 401 (for a new login, run fj -H http://localhost:3000/ auth logout localhost:3000, then fj -H http://localhost:3000/ auth add-key)"
+  app_keys git.example.org tok-dummy-app
 
   local long
   long=$(printf 'x%.0s' {1..300})

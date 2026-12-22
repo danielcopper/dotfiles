@@ -40,7 +40,9 @@
 # missing), a keys file it cannot read or a token in it with a line break,
 # curl failing or timing out (curl's message on stderr), or any other HTTP
 # status (the status, and the API's message or the body cut to 200
-# printable characters, on one line on stderr, nothing on stdout); 2 usage.
+# printable characters, on one line on stderr, nothing on stdout; on a 401
+# also the commands for a new login, the same two, on a 403 or 404 that the
+# login may lack access); 2 usage.
 
 # Under bash -x the trace would print the token.
 { set +x; } 2>/dev/null
@@ -248,6 +250,11 @@ if [[ $status != 2[0-9][0-9] ]]; then
   message=${message# }
   message=${message% }
   message=${message:0:200}
-  die "HTTP $status${message:+: $message}"
+  hint=''
+  case $status in
+    401) hint=" (for a new login, $replace_login)" ;;
+    403 | 404) hint=" (the fj login for $key may lack access)" ;;
+  esac
+  die "HTTP $status${message:+: $message}$hint"
 fi
 printf '%s' "$reply"
