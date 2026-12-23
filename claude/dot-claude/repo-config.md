@@ -118,6 +118,10 @@ board:
 #   project: <project>
 #   ready_state: <the state name for "ready", e.g. To Do>
 #   in_progress_state: <the state name for "in progress", e.g. In Progress>
+# board:
+#   kind: forgejo
+#   host: <host[:port], e.g. git.example.org>
+#   repository: <owner>/<repo>
 
 # What only the owner can verify before a change counts as done (target
 # hardware, an environment they control); empty if none. In a convention
@@ -142,10 +146,10 @@ agent_rules: |                 # optional
 
 ## Board
 
-The profile's `board` kind decides every board step: `github` uses the commands below; `azure-devops` goes through the
-`azure-devops-boards` skill, under the profile's `ready_state` and `in_progress_state`; no board skips every board step
-and says so in one line. Only GitHub's automation moves an item to Done; on `azure-devops` the owner confirms first, and
-no skill moves one to Done on its own.
+The profile's `board` kind decides every board step: `github` and `forgejo` use the commands below; `azure-devops` goes
+through the `azure-devops-boards` skill, under the profile's `ready_state` and `in_progress_state`; no board skips every
+board step and says so in one line. Only GitHub's automation moves an item to Done; on `forgejo` Done is the closed
+issue; on `azure-devops` the owner confirms first, and no skill moves one to Done on its own.
 
 ### GitHub commands
 
@@ -185,3 +189,40 @@ gh project item-edit --id "$item_id" --project-id <project_id> --field-id <prior
 ```
 
 A board without that field has no priority step, and Publish says so in one line.
+
+### Forgejo commands
+
+Forgejo's API cannot move a project item, so two labels stand in for the columns: `status/ready` and `status/in-progress`. Both are exclusive, so setting one removes the other. `<host>` and `<repository>` are the profile's `host` and `repository`.
+
+Creating the labels (`/setup-repo`): read which of the two exist, then create only what is missing, since Forgejo accepts a second label of the same name. The last command repairs one that is not exclusive or is archived:
+
+```bash
+labels=$(forgejo-api -H <host> /repos/<repository>/labels) && jq -c '.[] | select(.name == ("status/ready", "status/in-progress")) | {id, name, exclusive, is_archived}' <<<"$labels"
+
+fj -H <host> repo labels <repository> create status/ready 0e8a16 --exclusive -d "Ready to be picked up"
+fj -H <host> repo labels <repository> create status/in-progress fbca04 --exclusive -d "Being worked on"
+
+fj -H <host> repo labels <repository> edit <id> --exclusive true --archived false
+```
+
+Reading the open issues in progress and ready (`/next`), page by page until an empty one. The labels are matched here because the API's own `labels` filter ignores a name it does not know and then returns every issue:
+
+```bash
+page=1
+while issues=$(forgejo-api -H <host> "/repos/<repository>/issues?type=issues&state=open&limit=50&page=$page") || exit 1; [ "$issues" != '[]' ]; do
+  jq -c '.[] | {number, title, labels: [.labels[].name]} | select(any(.labels[]; . == ("status/ready", "status/in-progress")))' <<<"$issues"
+  page=$((page + 1))
+done
+```
+
+Moving an existing issue to In Progress:
+
+```bash
+fj -H <host> issue edit <repository>#<N> labels --add status/in-progress
+```
+
+Run it for the issue and for its parent epic. A new issue (`/to-prd`, `/to-issues`) goes to Ready the same way, with `status/ready`, once it exists. The command prints nothing on success; for a label the repo lacks it prints `'<label>' doesn't exist`, still exits 0 and sets nothing: have the owner run `/setup-repo`.
+
+Closing: `closes #<N>` in a commit message closes the issue once the commit reaches the default branch; in a repo that takes changes by pull request it stands in the PR body. No skill closes an issue on its own.
+
+There is no priority step, and Publish says so in one line.

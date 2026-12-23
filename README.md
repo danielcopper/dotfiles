@@ -275,10 +275,11 @@ keeps its own credential for the instance, on the Debian server the one in
 
 `~/.local/bin/forgejo-api` (`bash` package) calls the Forgejo API with the
 login fj holds, for what fj 0.7 cannot do: posting a review with line
-comments, and reading reviews or a repository's fork and mirror flags as
-data (`fj` prints them only as text). It prints the response's JSON and
-knows no routes itself. `/setup-repo` asks it for the two flags to tell an
-own repository from a foreign one. Reading and posting reviews:
+comments, and reading reviews, issues, labels or a repository's fork and
+mirror flags as data (`fj` prints them only as text). It prints the
+response's JSON and knows no routes itself. `/setup-repo` asks it for the
+two flags to tell an own repository from a foreign one, and for the version
+and the labels to set up a Forgejo board. Reading and posting reviews:
 
 ```bash
 forgejo-api -H git.kueppermann.com /repos/<owner>/<repo>/pulls/3/reviews
