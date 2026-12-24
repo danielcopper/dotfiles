@@ -56,8 +56,9 @@ In a repo whose `AGENTS.md` (else `CLAUDE.md`) has `## Where decisions live`, th
 ## Blocking edges
 
 An issue's **edges** are the issues it is blocked by, in the two places `/to-issues` writes them: the native
-dependencies (`gh api 'repos/{owner}/{repo}/issues/<n>/dependencies/blocked_by' --jq 'map(.number)'`) and, where the
-endpoint was unavailable, the `Blocked by #<n>` lines in its body; both are read. An edge to an open issue blocks it.
+dependencies (`gh api 'repos/{owner}/{repo}/issues/<n>/dependencies/blocked_by' --jq 'map(.number)'`; on a `forgejo`
+board as "Forgejo commands" reads them) and, where the endpoint was unavailable, the `Blocked by #<n>` lines in its
+body; both are read. An edge to an open issue blocks it.
 
 ## The `## Pipeline` section of the repo's `AGENTS.md` (else `CLAUDE.md`)
 
@@ -194,6 +195,8 @@ A board without that field has no priority step, and Publish says so in one line
 
 Forgejo's API cannot move a project item, so two labels stand in for the columns: `status/ready` and `status/in-progress`. Both are exclusive, so setting one removes the other. `<host>` and `<repository>` are the profile's `host` and `repository`.
 
+Checking `origin` (`/to-prd`, `/to-issues`), so that nothing is published into another repository: `git remote get-url origin` must name the profile's `host`, an ssh remote's port aside, and its `repository`. Otherwise stop, name both, and ask the user to run `/setup-repo`.
+
 Creating the labels (`/setup-repo`): read which of the two exist, then create only what is missing, since Forgejo accepts a second label of the same name. The last command repairs one that is not exclusive or is archived:
 
 ```bash
@@ -222,6 +225,48 @@ fj -H <host> issue edit <repository>#<N> labels --add status/in-progress
 ```
 
 Run it for the issue and for its parent epic. A new issue (`/to-prd`, `/to-issues`) goes to Ready the same way, with `status/ready`, once it exists. The command prints nothing on success; for a label the repo lacks it prints `'<label>' doesn't exist`, still exits 0 and sets nothing: have the owner run `/setup-repo`.
+
+Reading an issue with its comments (`/to-issues`):
+
+```bash
+fj -H <host> issue view <repository>#<N> && fj -H <host> issue view <repository>#<N> comments
+```
+
+Creating an issue (`/to-prd`, `/to-issues`), then assigning it to the logged-in user. First write the title and the body to a file each with a file tool, since in a shell command backticks and `$NAME` in them would be expanded:
+
+```bash
+fj -H <host> issue create -r <repository> --no-template "$(cat <titlefile>)" --body-file <tmpfile>
+
+user=$(forgejo-api -H <host> /user) && fj -H <host> issue assign <repository>#<N> "$(jq -r .login <<<"$user")"
+```
+
+The first prints `created issue #<N>: <title>` on stderr; the issue's URL is `https://<host>/<repository>/issues/<N>`. Then move it to Ready, as above. `--no-template` is needed wherever the repo has issue templates. Where the repo has disabled blank issues, fj answers that a template is required and creates nothing: stop and tell the user.
+
+Each issue is created once. When the create command fails in any other way, the issue may exist all the same: look for its title among the newest issues before running it again:
+
+```bash
+issues=$(forgejo-api -H <host> "/repos/<repository>/issues?type=issues&state=open&limit=10") && jq -c '.[] | {number, title}' <<<"$issues"
+```
+
+When a later step fails, name it to the user with the issue's number and repeat that step alone.
+
+Recording a blocking edge (`/to-issues`), both given by issue number; the first waits for the second:
+
+```bash
+fj -H <host> issue depend add <repository>#<blocked> <blocker>
+```
+
+fj does not say why an add failed, and an edge that already exists fails too, so read the blocked issue's edges, page by page until an empty one:
+
+```bash
+page=1
+while edges=$(forgejo-api -H <host> "/repos/<repository>/issues/<N>/dependencies?limit=50&page=$page") || exit 1; [ "$edges" != '[]' ]; do
+  jq -c '.[] | {number, state, repository: .repository.full_name}' <<<"$edges"
+  page=$((page + 1))
+done
+```
+
+An HTTP 404 here, for an issue that can be read, means the repo has dependencies switched off: its edges are the `Blocked by #<n>` lines alone. `/to-issues` then puts that line under the slice's `Type:` line, with `fj -H <host> issue edit <repository>#<N> body "$(cat <tmpfile>)"`, and leaves a parent issue as it is, telling the user that the link is missing.
 
 Closing: `closes #<N>` in a commit message closes the issue once the commit reaches the default branch; in a repo that takes changes by pull request it stands in the PR body. No skill closes an issue on its own.
 

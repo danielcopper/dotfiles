@@ -1,23 +1,25 @@
 ---
 name: to-issues
-description: Break a plan, spec, or PRD into independently-grabbable GitHub issues using tracer-bullet vertical slices, and publish them on the repo's board. Use when user wants to convert a plan into issues, create implementation tickets, or break down work into issues.
+description: Break a plan, spec, or PRD into independently-grabbable issues using tracer-bullet vertical slices, and publish them on the repo's board. Use when user wants to convert a plan into issues, create implementation tickets, or break down work into issues.
 ---
 
 # To Issues
 
-Break a plan into independently-grabbable GitHub issues using vertical slices (tracer bullets).
+Break a plan into independently-grabbable issues using vertical slices (tracer bullets).
 
-Publishes the issues on GitHub and puts them on the repo's board, where it has one.
+Publishes the issues and puts them on the repo's board, where it has one.
 
 ## Process
 
 ### 1. Read the board
 
-Read the repo's profile, `~/Knowledge/workspace/<repo>/repo-profile.md`, as `~/.claude/repo-config.md` gives its path and schema. Without a profile, stop and ask the user to run `/setup-repo`; on an `azure-devops` board, or, whatever the board, when `origin`'s host is not github.com, stop with one line: this skill publishes GitHub issues only. Otherwise its `board` decides the board step in Publish, as `repo-config.md`, "Board", says; on a `github` board, also read the board's `Priority` options, as `repo-config.md`, "GitHub commands", reads them.
+Read the repo's profile, `~/Knowledge/workspace/<repo>/repo-profile.md`, as `~/.claude/repo-config.md` gives its path and schema. Without a profile, stop and ask the user to run `/setup-repo`; on an `azure-devops` board, or when `origin`'s host is not github.com and the board is not `forgejo`, stop with one line: this skill publishes to GitHub, and to Forgejo only on a `forgejo` board, which `/setup-repo` sets up. Otherwise its `board` decides the board step in Publish, as `repo-config.md`, "Board", says; on a `github` board, also read the board's `Priority` options, as `repo-config.md`, "GitHub commands", reads them.
+
+On a `forgejo` board, first check `origin` against the profile, as `repo-config.md`, "Forgejo commands", says. Every issue command, reading included, then comes from that section, never from `gh`.
 
 ### 2. Gather context
 
-Work from whatever is already in the conversation context. If the user passes an issue reference (issue number or URL) as an argument, fetch it with `gh issue view <ref> --comments` and read its full body and comments.
+Work from whatever is already in the conversation context. If the user passes an issue reference (issue number or URL) as an argument, fetch it with `gh issue view <ref> --comments` and read its full body and comments. On a `forgejo` board, "Reading an issue" in `repo-config.md`, "Forgejo commands", does that for an issue of the profile's repository; for any other, ask the user to paste it.
 
 ### 3. Explore the codebase (optional)
 
@@ -63,7 +65,9 @@ Iterate until the user approves the breakdown.
 
 ### 6. Publish
 
-Detect the target repo from `git remote get-url origin` (parse `owner/name`).
+On a `forgejo` board, this replaces steps 1 to 4: publish each approved slice, blockers first, with the issue body template below and the commands in `repo-config.md`, "Forgejo commands": "Creating an issue", then "Recording a blocking edge" for each issue the slice is blocked by. When the source was an existing issue (an epic or a PRD) of the profile's repository, record one more, with that parent as the blocked issue and the slice as its blocker: Forgejo has no sub-issues. For a source issue of any other repository, record no such edge, cite it in the body by its URL instead of `#<N>`, and tell the user that no parent link was recorded.
+
+On GitHub, detect the target repo from `git remote get-url origin` (parse `owner/name`).
 
 For each approved slice, in dependency order (blockers first) so each blocker exists before the issues it gates — its internal id is then available for the native blocking relationship (the blocked_by sub-step below):
 
@@ -123,6 +127,6 @@ What this slice leaves untouched. Leave the section out when there is nothing to
 
 </issue-template>
 
-Do NOT close or edit the body of any parent issue; the native sub-issue link is the only change it gets.
+Do NOT close or edit the body of any parent issue; the native link (a sub-issue, on Forgejo a dependency) is the only change it gets.
 
 Report all created issue URLs to the user at the end.

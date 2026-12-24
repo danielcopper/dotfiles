@@ -5,13 +5,15 @@ description: Turn the current conversation context into a PRD and publish it as 
 
 This skill takes the current conversation context and codebase understanding and produces a PRD. Do NOT interview the user — just synthesize what you already know.
 
-The skill publishes the PRD as a GitHub issue and puts it on the repo's board, where it has one.
+The skill publishes the PRD as an issue and puts it on the repo's board, where it has one.
 
 ## Process
 
 ### 1. Read the board
 
-Read the repo's profile, `~/Knowledge/workspace/<repo>/repo-profile.md`, as `~/.claude/repo-config.md` gives its path and schema. Without a profile, stop and ask the user to run `/setup-repo`; on an `azure-devops` board, or, whatever the board, when `origin`'s host is not github.com, stop with one line: this skill publishes GitHub issues only. Otherwise its `board` decides the board step in Publish, as `repo-config.md`, "Board", says; on a `github` board, also read the board's `Priority` options, as `repo-config.md`, "GitHub commands", reads them.
+Read the repo's profile, `~/Knowledge/workspace/<repo>/repo-profile.md`, as `~/.claude/repo-config.md` gives its path and schema. Without a profile, stop and ask the user to run `/setup-repo`; on an `azure-devops` board, or when `origin`'s host is not github.com and the board is not `forgejo`, stop with one line: this skill publishes to GitHub, and to Forgejo only on a `forgejo` board, which `/setup-repo` sets up. Otherwise its `board` decides the board step in Publish, as `repo-config.md`, "Board", says; on a `github` board, also read the board's `Priority` options, as `repo-config.md`, "GitHub commands", reads them.
+
+On a `forgejo` board, first check `origin` against the profile, as `repo-config.md`, "Forgejo commands", says. Every issue command, reading included, then comes from that section, never from `gh`.
 
 ### 2. Explore and synthesize
 
@@ -88,6 +90,8 @@ Any further notes about the feature.
 </prd-template>
 
 ### 5. Publish
+
+On a `forgejo` board, "Creating an issue" in `repo-config.md`, "Forgejo commands", replaces steps 1 to 3.
 
 1. Detect the target repo from `git remote get-url origin` (parse `owner/name`).
 2. Create the issue:

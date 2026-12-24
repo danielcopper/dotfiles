@@ -89,7 +89,7 @@ TTS calls are debounced (2s) to prevent overlapping announcements when multiple 
 
 ## Workflow system
 
-GitHub-issue work runs through skills (user-invoked, except where the table says otherwise) backed by custom agents, per-repo config, and guard hooks. Everything global lives in this package (stowed), except the global rules and the skills, which live in the `agents` package (`~/.agents/AGENTS.md`, `~/.agents/skills`); the per-repo facts live where "Per-repo config" below says.
+Issue work runs through skills (user-invoked, except where the table says otherwise) backed by custom agents, per-repo config, and guard hooks. Everything global lives in this package (stowed), except the global rules and the skills, which live in the `agents` package (`~/.agents/AGENTS.md`, `~/.agents/skills`); the per-repo facts live where "Per-repo config" below says.
 
 ### Skills (`skills/`)
 
