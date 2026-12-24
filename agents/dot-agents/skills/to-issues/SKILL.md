@@ -71,9 +71,9 @@ On GitHub, detect the target repo from `git remote get-url origin` (parse `owner
 
 For each approved slice, in dependency order (blockers first) so each blocker exists before the issues it gates — its internal id is then available for the native blocking relationship (the blocked_by sub-step below):
 
-1. Create the issue:
+1. Create the issue. First write the title and the body to a file each with a file tool, since in a shell command backticks and `$NAME` in them would be expanded:
    ```
-   gh issue create -R <owner>/<name> --title "<slice title>" --body-file <tmpfile> --assignee @me
+   gh issue create -R <owner>/<name> --title "$(cat <titlefile>)" --body-file <tmpfile> --assignee @me
    ```
    Capture the returned issue URL and number.
 2. Put the issue on the board in Ready, as `repo-config.md`, "Board", says — on a `github` board with the commands under "GitHub commands", which also set its approved priority.
