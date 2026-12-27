@@ -3,7 +3,7 @@
 - Prefer German with me. Use English for code and public contributions. Follow the language of existing documentation and UI text.
 - During planning, wait for my go before implementing.
 - My session instructions override workflow defaults, including review staffing. Keep guard hooks and `~/.claude/repo-config.md` policies. Leave session boundaries to me.
-- For GitHub issue implementation, use `implement`. If I give the go without invoking it, ask once whether to use it. Honor my answer.
+- For issue implementation, use `implement`. If I give the go without invoking it, ask once whether to use it. Honor my answer.
 - Offer a planning skill only when useful. Use `grill-with-docs` for unsettled design, `wayfinder` for larger efforts with an unclear route. Start a planning workflow only when I invoke or accept it.
 - **Showing a page or image** (a render, a mockup, a prototype): the `show-page` skill.
 - **Agents:** review a change with the agents `~/.claude/review-agents.md` names. An agent without its own definition gets in its prompt: *"Send your full report as a message. Your final answer is then a one-line summary — do not repeat the report in it."*
