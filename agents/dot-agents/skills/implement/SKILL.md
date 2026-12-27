@@ -1,10 +1,10 @@
 ---
 name: implement
-description: "Implement a GitHub issue end-to-end — align, worktree, board, implementer + review agents, gates, PR or direct landing. Argument: the issue number; append --go to skip the align gate when nothing is unclear (a fully specified issue skips it without)."
+description: "Implement an issue end-to-end — align, worktree, board, implementer + review agents, gates, PR or direct landing. Argument: the issue number; append --go to skip the align gate when nothing is unclear (a fully specified issue skips it without)."
 disable-model-invocation: true
 ---
 
-Run one GitHub issue through the pipeline: understand → align → implement → review → PR → green → handoff → merge →
+Run one issue through the pipeline: understand → align → implement → review → PR → green → handoff → merge →
 close-out. You are the lead: you orchestrate and own push and PR; agents work in the issue's worktree by its absolute
 path while you stay in the main checkout. Keep going between steps.
 
@@ -15,12 +15,17 @@ A **convention repo** has `## Where decisions live` in its `AGENTS.md` (else `CL
 Load them as `~/.claude/repo-config.md` says. No profile, or no gate → stop and ask the user to
 run `/setup-repo`. Read `~/Knowledge/workspace/<repo>/handoff-<N>-*.md` when one exists: an earlier session's state of this issue.
 
+Stop also where `repo-config.md`, "Board", says this skill does not work. On a `forgejo` board, first check
+`origin` against the profile, as `repo-config.md`, "Forgejo commands", says; every issue and pull request command then
+comes from that section, never from `gh`.
+
 *Done when:* gate, review checks, worktree task, board, user gate and every departure from a default are known,
 whether this is a convention repo and whether it takes pull requests, and the issue's handoff, if any, read.
 
 ## 2. Understand the issue
 
-`gh issue view <N> --comments`, plus its parent epic and its edges as `repo-config.md`, "Blocking edges", says.
+`gh issue view <N> --comments`, plus its parent epic and its edges as `repo-config.md`, "Blocking edges", says;
+on a `forgejo` board the parent is the one "Parent and slices" there defines.
 *(convention)* Read its `## To decide`, `## Decisions` and `## Done when`, and the epic's `## Decisions` when it says
 "See epic #N". Read the area's docs, ADRs and glossary, and explore the code far enough to know the blast radius.
 Check each claim the issue makes about an invariant against the code and the place the repo records it (an invariant
@@ -94,9 +99,9 @@ body as `--body-file <path>`, and `-R <owner>/<repo>` or the worktree as the wor
 
 ## 9. Watch to green
 
-Poll `gh pr checks` until `green_definition` (`repo-config.md`) holds. A failure goes back to the implementer, or you
-fix it when trivial; check fixes under `review-agents.md`, "Fix rounds". After a rebase onto a moved main, `git -C <wt> push --force-with-lease`. *(convention)* A red
-`decisions` check names its rule: a missing `## Decisions` or an open question is fixed in the linked issue, and editing
+Poll `gh pr checks` (on a `forgejo` board the checks of the head commit) until `green_definition` (`repo-config.md`)
+holds. A failure goes back to the implementer, or you fix it when trivial; check fixes under `review-agents.md`, "Fix
+rounds". After a rebase onto a moved main, `git -C <wt> push --force-with-lease`. *(convention)* A red `decisions` check names its rule: a missing `## Decisions` or an open question is fixed in the linked issue, and editing
 it re-runs the check; the other rules are fixed in the PR.
 
 At green, flag any required device test before merge. Run the profile's `user_gate` where it applies. Prepare it in full from the issue, its decisions and the
@@ -112,10 +117,11 @@ sentence by sentence against the final branch. *(convention)* Where the branch i
 body, also compare the PR title and body with that message (`git -C <wt> log -1 --format=%B`), word by word, and bring
 them in line. Then hand the PR over to the owner, who merges it (`merge_policy`, `repo-config.md`), start `mise run
 pr-wait <PR#>` from the main checkout as a background command (Claude Code: Bash with `run_in_background`, which wakes
-the session when the command exits), and stop.
+the session when the command exits), and stop. On a `forgejo` board start no watcher, since `pr-wait` cannot read it: the
+owner's word starts step 10.
 
 *Done when:* green, the user gate passed *(convention)* with its result in the PR body, open decisions resolved with their
-fixes in, the body re-read against the final branch, the PR handed over, and its watcher running.
+fixes in, the body re-read against the final branch, the PR handed over, and its watcher, where it has one, running.
 
 ## Landing without a pull request
 

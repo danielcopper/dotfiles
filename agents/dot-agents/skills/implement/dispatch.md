@@ -9,7 +9,8 @@ Models come from the definitions. Use another model only on the user's yes.
 
 The lead writes `~/Knowledge/workspace/<repo>/brief-<N>.md` before dispatching — paste nothing an agent can read. It holds:
 
-- **Issue** — `#<N>`, plus the epic `#<E>` when the issue says "See epic #E"
+- **Issue** — `#<N>`, plus the epic `#<E>` when the issue says "See epic #E"; on a `forgejo` board also the
+  command that reads them (`~/.claude/repo-config.md`, "Forgejo commands", "Reading an issue"), filled in
 - **Worktree** — the absolute path, and the **base SHA**
 - **Gate** and **agent rules** — verbatim from the `## Pipeline` of `AGENTS.md` (else `CLAUDE.md`), or the profile in a foreign repo
   (`~/.claude/repo-config.md`)
