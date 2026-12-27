@@ -1,6 +1,6 @@
 ---
 name: implement
-description: "Implement a GitHub issue end-to-end — align, worktree, board, implementer + review agents, gates, PR. Argument: the issue number; append --go to skip the align gate when nothing is unclear (a fully specified issue skips it without)."
+description: "Implement a GitHub issue end-to-end — align, worktree, board, implementer + review agents, gates, PR or direct landing. Argument: the issue number; append --go to skip the align gate when nothing is unclear (a fully specified issue skips it without)."
 disable-model-invocation: true
 ---
 
@@ -16,7 +16,7 @@ Load them as `~/.claude/repo-config.md` says. No profile, or no gate → stop an
 run `/setup-repo`. Read `~/Knowledge/workspace/<repo>/handoff-<N>-*.md` when one exists: an earlier session's state of this issue.
 
 *Done when:* gate, review checks, worktree task, board, user gate and every departure from a default are known,
-whether this is a convention repo, and the issue's handoff, if any, read.
+whether this is a convention repo and whether it takes pull requests, and the issue's handoff, if any, read.
 
 ## 2. Understand the issue
 
@@ -77,6 +77,8 @@ after the gate gets its affected commands re-run, by whoever changed it.
 
 ## 8. Pull request
 
+In a repo whose rules say it takes no pull requests, "Landing without a pull request" below replaces steps 8 and 9.
+
 Draft the PR — conventional-commit title, `Closes #<N>`, one sentence per small by-catch fix, docs per the repo's policy
 (updated in the PR, or its opt-out with a reason) — and save the body to `~/Knowledge/workspace/<repo>/pr-body-<N>.md`. Dispatch
 `prose-reviewer` on the body as [`dispatch.md`](dispatch.md) says, and fix its findings in the body yourself. Once the
@@ -115,19 +117,36 @@ the session when the command exits), and stop.
 *Done when:* green, the user gate passed *(convention)* with its result in the PR body, open decisions resolved with their
 fixes in, the body re-read against the final branch, the PR handed over, and its watcher running.
 
+## Landing without a pull request
+
+Landing is the push to origin's default branch; a merge into local main that the user gate asks for comes before it.
+
+1. Rebase onto origin's default branch where that has moved; the gate evidence (step 7) is for the tree that lands.
+2. Re-read each commit message of the branch sentence by sentence against the final diff, and amend what does not hold.
+   One of them carries `Closes #<N>`. The docs are updated per the repo's policy.
+3. Run the profile's `user_gate` where it applies, and any required device test, as step 9 says, and stop for the user's
+   verdict and their ruling on the open decisions (step 6). After a fix repeat points 1 to 3; where only origin has
+   moved again, points 1 and 2.
+4. Once the user gate has passed and the decisions are ruled on, show the owner the commits, the gate evidence and the
+   landing command the repo's rules give, and stop for their go. On that go, and no earlier one, land the branch as those
+   rules say.
+
+*Done when:* origin's default branch holds the branch.
+
 ## 10. Close the loop
 
-This step starts when the watcher's line says the PR is merged, or when the owner says so, and runs once: a watcher
-line after the owner's word changes nothing. Any other line of the watcher goes to the owner, and the session stops.
+This step starts when the watcher's line says the PR is merged, when the owner says so, or when the branch has landed
+without a pull request, and runs once: a watcher line after the owner's word changes nothing. Any other line of the
+watcher goes to the owner, and the session stops.
 
 From the main checkout, run `mise run worktree-done <type>/<N>-<slug>`, as the `worktree` skill's "Merge and cleanup"
 says; when it refuses or fails, its output goes to the owner.
 
 Check the issue closed and, where there is a board, reached Done (the epic stays In Progress while siblings are open;
-after the last one, `/epic <E>` closes it). Delete, by name, each subdirectory of the session scratchpad that an agent
-of this change worked in. File the issues the user chose for large by-catch as `public_text_drafts` says, in the
-Planned change shape (`## Today`, `## Wanted`, `## To decide`, `## Done when`), with generic data shapes and glossary
-terms.
+after the last one, `/epic <E>` closes it). An issue still open is named to the owner, who closes it. Delete, by name,
+each subdirectory of the session scratchpad that an agent of this change worked in. File the issues the user chose for
+large by-catch as `public_text_drafts` says, in the Planned change shape (`## Today`, `## Wanted`, `## To decide`,
+`## Done when`), with generic data shapes and glossary terms.
 
 *Done when:* `worktree-done` has run, the board is consistent, the scratchpad directories are gone, and those issues
 are filed.
