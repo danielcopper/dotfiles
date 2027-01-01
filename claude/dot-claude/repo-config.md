@@ -153,7 +153,8 @@ board step and says so in one line. Only GitHub's automation moves an item to Do
 issue; on `azure-devops` the owner confirms first, and no skill moves one to Done on its own.
 
 `/next` and `/implement` work on GitHub, on Azure DevOps, and on Forgejo with a `forgejo` board, which `/setup-repo`
-sets up. When `origin` is on anything else, they stop and say this in one line.
+sets up; `/epic` works on GitHub and on such a Forgejo. When `origin` is on anything else, they stop and say this in one
+line.
 
 ### GitHub commands
 
@@ -198,7 +199,7 @@ A board without that field has no priority step, and Publish says so in one line
 
 Forgejo's API cannot move a project item, so two labels stand in for the columns: `status/ready` and `status/in-progress`. Both are exclusive, so setting one removes the other. `<host>` and `<repository>` are the profile's `host` and `repository`.
 
-Checking `origin` (`/to-prd`, `/to-issues`, `/implement`, `/grill-with-docs`), so that nothing is written into another repository: `git remote get-url origin` must name the profile's `host`, an ssh remote's port aside, and its `repository`. Otherwise stop, name both, and ask the user to run `/setup-repo`.
+Checking `origin` (`/to-prd`, `/to-issues`, `/implement`, `/epic`, `/grill-with-docs`), so that nothing is written into another repository: `git remote get-url origin` must name the profile's `host`, an ssh remote's port aside, and its `repository`. Otherwise stop, name both, and ask the user to run `/setup-repo`.
 
 Creating the labels (`/setup-repo`): read which of the two exist, then create only what is missing, since Forgejo accepts a second label of the same name. The last command repairs one that is not exclusive or is archived:
 
@@ -229,13 +230,23 @@ fj -H <host> issue edit <repository>#<N> labels --add status/in-progress
 
 Run it for the issue and for its parent ("Parent and slices" below). A new issue (`/to-prd`, `/to-issues`) goes to Ready the same way, with `status/ready`, once it exists. The command prints nothing on success; for a label the repo lacks it prints `'<label>' doesn't exist`, still exits 0 and sets nothing: have the owner run `/setup-repo`.
 
-Reading an issue with its comments (`/to-issues`, `/next`, `/implement`):
+Reading an issue with its comments (`/to-issues`, `/next`, `/implement`, `/epic`):
 
 ```bash
 fj -H <host> issue view <repository>#<N> && fj -H <host> issue view <repository>#<N> comments
 ```
 
-Changing an issue's body (`/to-issues`, `/implement`, `/grill-with-docs`) replaces it whole. Right before the change, write the raw body to a file, since `fj issue view` puts `> ` before each line; edit that file with a file tool, then send it. An empty text would erase the body, so it is not sent:
+Searching the issues by title, body, label and milestone (`/epic`), page by page until an empty one; `state=all` adds the closed ones. `<regex>` ignores case, as in `save|sync`. It is matched here because the API's `q` searches neither labels nor milestones, and its filters ignore an unknown name:
+
+```bash
+page=1
+while issues=$(forgejo-api -H <host> "/repos/<repository>/issues?type=issues&state=open&limit=50&page=$page") || exit 1; [ "$issues" != '[]' ]; do
+  jq -c --arg re '<regex>' '.[] | select(any(.title, .body, .labels[].name, (.milestone.title // ""); test($re; "i"))) | {number, state, title, labels: [.labels[].name], milestone: .milestone.title}' <<<"$issues"
+  page=$((page + 1))
+done
+```
+
+Changing an issue's body (`/to-issues`, `/implement`, `/epic`, `/grill-with-docs`) replaces it whole. Right before the change, write the raw body to a file, since `fj issue view` puts `> ` before each line; edit that file with a file tool, then send it. An empty text would erase the body, so it is not sent:
 
 ```bash
 issue=$(forgejo-api -H <host> /repos/<repository>/issues/<N>) && jq -j .body <<<"$issue" > <bodyfile>
@@ -243,7 +254,7 @@ issue=$(forgejo-api -H <host> /repos/<repository>/issues/<N>) && jq -j .body <<<
 body=$(cat <bodyfile>) && [ -n "$body" ] && fj -H <host> issue edit <repository>#<N> body -- "$body"
 ```
 
-Creating an issue (`/to-prd`, `/to-issues`, `/implement`), then assigning it to the logged-in user. First write the title and the body to a file each with a file tool, since in a shell command backticks and `$NAME` in them would be expanded:
+Creating an issue (`/to-prd`, `/to-issues`, `/implement`, `/epic`), then assigning it to the logged-in user. First write the title and the body to a file each with a file tool, since in a shell command backticks and `$NAME` in them would be expanded:
 
 ```bash
 fj -H <host> issue create -r <repository> --no-template "$(cat <titlefile>)" --body-file <tmpfile>
@@ -269,7 +280,7 @@ fj -H <host> issue depend add <repository>#<blocked> <blocker>
 
 fj does not say why an add failed, and an edge that already exists fails too, so then read the blocked issue's edges.
 
-Reading an issue's edges (`/to-issues`, `/next`, `/implement`), page by page until an empty one; an edge into another repository is named with it:
+Reading an issue's edges (`/to-issues`, `/next`, `/implement`, `/epic`), page by page until an empty one; an edge into another repository is named with it:
 
 ```bash
 page=1
@@ -281,7 +292,7 @@ done
 
 An HTTP 404 here, for an issue that can be read, means the repo has dependencies switched off: its edges are the `Blocked by #<n>` lines alone. `/to-issues` then puts that line under the slice's `Type:` line, as "Changing an issue's body" above says, and leaves a parent issue as it is, telling the user that the link is missing.
 
-Parent and slices (`/next`, `/implement`): Forgejo has no sub-issues, so a parent issue (a PRD or an epic) has an edge to each of its slices, and the slice's body says `See epic #<parent>`; the command above prints such an edge with `slice: true`. An issue's parent is the one its body names this way and whose edges list it; with dependencies switched off, the body alone names it. The parent's edges do not block its slices; a slice waits only for its own edges.
+Parent and slices (`/next`, `/implement`, `/epic`): Forgejo has no sub-issues, so a parent issue (a PRD or an epic) has an edge to each of its slices, and the slice's body says `See epic #<parent>`; the command above prints such an edge with `slice: true`. An edge into another repository is no slice, whatever it prints. An issue's parent is the one its body names this way and whose edges list it; with dependencies switched off, the body alone names it, and "Searching the issues" with `state=all` and `See epic #<parent>\b` finds the slices. The parent's edges do not block its slices; a slice waits only for its own edges.
 
 Opening a pull request, and changing its title or body (`/implement`), each text from a file as for an issue:
 
@@ -305,6 +316,22 @@ while prs=$(forgejo-api -H <host> "/repos/<repository>/pulls?state=open&limit=50
 done
 ```
 
+Reading the pull requests that close an issue, merged and closed ones too (`/epic`), page by page until an empty one:
+
+```bash
+page=1
+while events=$(forgejo-api -H <host> "/repos/<repository>/issues/<N>/timeline?limit=50&page=$page") || exit 1; [ "$(jq length <<<"$events")" != 0 ]; do
+  jq -c '.[] | select(.ref_action == "closes") | .ref_issue | {number, title, state, merged: .pull_request.merged, repository: .repository.full_name}' <<<"$events"
+  page=$((page + 1))
+done
+```
+
+In a repo that takes no pull requests, reading the commits on the default branch that close an issue (`/epic`):
+
+```bash
+git fetch -q origin && git log --oneline -i -E --grep '\b(close[sd]?|fix(e[sd])?|resolve[sd]?):? #<N>\b' origin/<default-branch>
+```
+
 Reading the checks of a pull request (`/next`, `/implement`) by its head commit, page by page until an empty one. The command exits 0 whatever they say, and prints nothing while none has reported:
 
 ```bash
@@ -315,6 +342,10 @@ while checks=$(forgejo-api -H <host> "/repos/<repository>/commits/<sha>/status?l
 done
 ```
 
-Closing: `Closes #<N>` in a commit message closes the issue once the commit reaches the default branch; in a repo that takes changes by pull request it stands in the PR body and closes the issue at the merge. Forgejo leaves a blocked issue open. No skill closes an issue on its own.
+Closing: `Closes #<N>` in a commit message closes the issue once the commit reaches the default branch; in a repo that takes changes by pull request it stands in the PR body and closes the issue at the merge. Forgejo leaves a blocked issue open. No skill closes an issue on its own; `/epic` closes the epic on the owner's yes:
+
+```bash
+fj -H <host> issue close <repository>#<N>
+```
 
 There is no priority: Publish and `/next` say so in one line.
